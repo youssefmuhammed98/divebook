@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
-import { syncNow, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
+import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -44,6 +44,9 @@ const state = {
   attachTo: null,
   syncStatus: '',
   listPrefilter: null,
+  // Set the moment somebody types into a form on the current screen. A sync
+  // that lands while he is typing must not redraw the screen under him.
+  formTouched: false,
 };
 
 const scanner = new MrzScanner({ base: './' });
@@ -231,9 +234,56 @@ async function logFormPrint(form, { date, boatName, tripName, count }) {
 
 // --- boot --------------------------------------------------------------
 
+// Anything that goes wrong on this phone is written down here, not only to a
+// console nobody on a beach can open: the last few are shown in settings, so a
+// seller can read out what happened when a booking would not save.
+const ERRORS_KEY = 'errors';
+async function logError(where, err, extra = {}) {
+  const rec = {
+    at: new Date().toISOString(),
+    where: String(where || ''),
+    message: String((err && err.message) || err || 'unknown'),
+    stack: String((err && err.stack) || '').slice(0, 600),
+    hash: String(location.hash || ''),
+    who: state.account ? state.account.name + ' (' + state.account.role + ')' : '',
+    ...extra,
+  };
+  console.error('[divebook]', where, err);
+  try {
+    const prev = (await local.get(ERRORS_KEY)) || [];
+    await local.put(ERRORS_KEY, [rec, ...prev].slice(0, 20));
+  } catch (e) {
+    /* the store itself is broken; the console line is all that is left */
+  }
+  return rec;
+}
+async function recentErrors() {
+  try {
+    return (await local.get(ERRORS_KEY)) || [];
+  } catch (e) {
+    return [];
+  }
+}
+
 export async function boot() {
   await openDb();
   await requestPersistent();
+  // Two things that used to disappear into a console: an error thrown while
+  // somebody is working, and a promise nobody caught.
+  window.addEventListener('error', (e) => {
+    logError('window', e.error || e.message);
+  });
+  window.addEventListener('unhandledrejection', (e) => {
+    logError('promise', e.reason);
+  });
+  // Does the screen in front of him have something typed into it right now?
+  const touched = (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest('form') || t.closest('.card.form')) state.formTouched = true;
+  };
+  document.addEventListener('input', touched, true);
+  document.addEventListener('change', touched, true);
   const centreKey = await meta.get('centreKey');
   if (!centreKey) {
     renderSetup();
@@ -252,6 +302,17 @@ export async function boot() {
   route(location.hash || '#/login');
 }
 
+// Is somebody in the middle of something on this screen? A sync that redraws
+// the page takes his half-typed booking, or the search box he is filling, with
+// it. The rows are still loaded into memory; the screen redraws on the next
+// tick after he is done, or the moment he moves to another screen.
+function screenBusy() {
+  if (state.formTouched) return true;
+  const a = document.activeElement;
+  if (a && a.closest && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+  return false;
+}
+
 // What every finished sync does: the status line, the verifier retry, and a
 // refresh of the current screen when rows arrived.
 function onSyncStatus(r) {
@@ -267,8 +328,17 @@ function onSyncStatus(r) {
     // centre's own name, have to be in memory before the next screen draws.
     if (r && !r.error && !r.offline && !r.skipped) {
       reload()
-        .then(() => route(location.hash || '#/home'))
-        .catch((e) => console.warn('reload after sync failed', e));
+        .then(() => {
+          // Never redraw over a screen somebody is filling in. A tick every
+          // fifteen seconds used to wipe a half-typed booking and the error
+          // under it, so the seller saw his work vanish and nothing saved.
+          if (screenBusy()) {
+            state.syncPending = true;
+            return;
+          }
+          route(location.hash || '#/home');
+        })
+        .catch((e) => logError('reload after sync', e));
     }
   }
 }
@@ -331,6 +401,9 @@ function bare(html) {
 // A normal screen: top bar, content, bottom nav.
 function page(inner, { nav = true, active = '', back = null, action = null } = {}) {
   wipeSheets();
+  // A fresh screen starts untouched; whatever was half-typed on the old one is
+  // gone with it, which is why a sync never redraws over a form in use.
+  state.formTouched = false;
   document.body.classList.toggle('no-nav', !nav);
   $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${inner}</div>${nav ? bottomNav(active) : ''}`;
   window.scrollTo(0, 0);
@@ -623,7 +696,7 @@ function pinSheet(account) {
           const centreKey = await meta.get('centreKey');
           const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
           setSession({ accountId: fresh.id, accountKey });
-          const r = await syncNow({ force: true });
+          const r = await syncNowFresh({ force: true });
           if (r && !r.error && !r.skipped) {
             ok = true;
             const rec = await newPinRecord(String(pin));
@@ -665,14 +738,17 @@ function pinSheet(account) {
       // A sign-in is also the moment to catch up: whoever just signed in wants
       // the rows the others added while this phone was closed.
       startAutoSync(onSyncStatus);
-      syncNow({ force: true })
+      // syncNowFresh, not syncNow: a tick that fired a moment before this
+      // sign-in started before there was a session, and its answer is
+      // "signed-out" for a person who has just typed the right PIN.
+      syncNowFresh({ force: true })
         .then(async (r) => {
           if (r && !r.error && !r.offline && !r.skipped) {
             await reload();
-            route(location.hash || '#/home');
+            if (!screenBusy()) route(location.hash || '#/home');
           }
         })
-        .catch((e) => console.warn('reload after sign-in failed', e));
+        .catch((e) => logError('sync after sign-in', e));
       // And the manager has just proved who he is with his PIN on this device:
       // this is when every account's verifier is made sure of on the server.
       if (fresh.role === 'manager') {
@@ -1221,13 +1297,21 @@ function renderReview() {
           source: scanNow.source || bk.source || 'typed',
         };
         delete merged.namesVerified;
-        store.put('booking', merged, bk.id).then(async () => {
-          state.scan = null;
-          await reload();
-          syncNow();
-          toast('الباسور اتضاف على الحجز');
-          location.hash = '#/booking/' + bk.id;
-        });
+        store
+          .put('booking', merged, bk.id)
+          .then(async () => {
+            state.scan = null;
+            await reload();
+            syncNow();
+            toast('الباسور اتضاف على الحجز');
+            location.hash = '#/booking/' + bk.id;
+          })
+          .catch((err) => {
+            logError('attach passport', err, { bookingId: bk.id });
+            const box = $('#review-err');
+            if (box) box.innerHTML = '<div>مقدرتش أضيف الباسور: ' + esc(err.message || err) + '</div>';
+            toast('مقدرتش أضيف الباسور', 'err');
+          });
         return;
       }
     }
@@ -1294,7 +1378,7 @@ function renderTrip() {
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
           ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
-          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01' })}
+          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
           ${textField('pax', 'Pax (بالغين)', '1', { type: 'number', step: '1' })}
           ${textField('infants', 'Inf (أطفال رضع)', '0', { type: 'number', step: '1' })}
           ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
@@ -1329,6 +1413,7 @@ function renderTrip() {
 
   const form = $('#trip-form');
   let snorkelOnly = false;
+  let saving = false;
 
   // The trip's own price is the default; the seller can still change it here.
   const prefillPrice = async () => {
@@ -1389,20 +1474,31 @@ function renderTrip() {
       toast('لسه فيه حاجات ناقصة', 'err');
       return;
     }
+    if (saving) return;
+    saving = true;
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
       const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly });
+      // The booking has to be readable back before the screen says it is done:
+      // a save that silently went nowhere is the one thing worse than an error.
+      const back = await store.get(saved.id);
+      if (!back) throw new Error('الحجز مش موجود في التخزين بعد الحفظ — ' + saved.id);
       state.scan = null;
       state.draft = null;
       // Opening the list later lands on the day this booking belongs to.
       state.listPrefilter = { date: saved.tripDate };
       location.hash = '#/booking/' + saved.id;
     } catch (err) {
+      await logError('trip submit', err, { fields: Object.keys(v || {}).length });
       btn.disabled = false;
       btn.textContent = 'إنشاء التكت ';
+      const box = $('#trip-err');
+      if (box) box.innerHTML = '<div>مقدرتش أحفظ الحجز: ' + esc(err.message || err) + '</div>';
       toast('مقدرتش أحفظ: ' + (err.message || err), 'err');
+    } finally {
+      saving = false;
     }
   });
 }
@@ -1420,6 +1516,16 @@ async function nextSerial(tripDate) {
   return serial;
 }
 
+function priceOf(v) {
+  return Number(v.price || 0) || 0;
+}
+
+function paidOf(v) {
+  const typed = String(v.amountPaid == null ? '' : v.amountPaid).trim();
+  if (typed === '') return priceOf(v);
+  return Number(typed) || 0;
+}
+
 async function saveBooking(v) {
   const scan = state.scan;
   const id = uid();
@@ -1433,8 +1539,10 @@ async function saveBooking(v) {
     hotel: String(v.hotel || '').trim(),
     room: String(v.room || '').trim(),
     roomsCount: roomCount(v.room),
-    price: Number(v.price || 0),
-    amountPaid: Number(v.amountPaid || 0) || 0,
+    price: priceOf(v),
+    // Paid defaults to the price: a seller who leaves it empty has taken the
+    // whole amount, and the ticket must not read "paid 0" against a price.
+    amountPaid: paidOf(v),
     currency: v.currency || currency(),
     pax: Number(v.pax || 1) || 1,
     infants: Number(v.infants || 0) || 0,
@@ -2829,6 +2937,7 @@ async function renderSettings() {
     <button class="ghost" data-go="#/sellers"> إدارة الحسابات</button>
     <button class="ghost" data-go="#/lists">${icon('list')} القوائم (فنادق / مراكب / رحلات)</button>`
       : ''}
+    <div id="s-errors"></div>
     <h2 class="section">البيانات</h2>
     <div class="btn-row">
       <button class="ghost" id="s-export">نسخة احتياطية</button>
@@ -2887,6 +2996,17 @@ async function renderSettings() {
     location.hash = '#/login';
   };
   $('#s-export').onclick = exportBackup;
+  // What went wrong on this phone, in plain words, so a seller can read it out
+  // instead of a booking vanishing with nothing to show for it.
+  recentErrors().then((list) => {
+    const el = $('#s-errors');
+    if (!el || !list.length) return;
+    el.innerHTML = `<h2 class="section">آخر الأخطاء على الجهاز ده</h2>
+      <div class="card"><div class="hint">${list
+        .slice(0, 4)
+        .map((e) => `${esc(String(e.at || '').slice(0, 16).replace('T', ' '))} — ${esc(e.where)}: ${esc(e.message)}`)
+        .join('<br>')}</div></div>`;
+  });
   storageEstimate().then((est) => {
     if (!est) return;
     const el = $('#s-storage');

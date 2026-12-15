@@ -178,6 +178,21 @@ export function syncNow({ force = false } = {}) {
   return running;
 }
 
+// A sync that really runs now, even if one is in flight: the caller gets its
+// own answer instead of the answer to somebody else's request. Sign-in needs
+// this, because the tick that fired a moment earlier started before the session
+// existed and answers "signed-out".
+export async function syncNowFresh(opts = {}) {
+  if (running) {
+    try {
+      await running;
+    } catch (e) {
+      /* the in-flight one failed; ours still runs */
+    }
+  }
+  return syncNow(opts);
+}
+
 async function run(force) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
@@ -188,10 +203,18 @@ async function run(force) {
   if (!session) return { skipped: 'signed-out' };
 
   const centre = await centreIdFor(centreKey);
-  // The cursor is the server's clock, but the rows carry each phone's clock.
-  // A phone whose clock is behind would otherwise write rows that sit behind
-  // the cursor and never come back. So every pull re-reads the last few
-  // minutes; applyRemote keeps the newer copy of anything seen twice.
+  // Two cursors, because the server and the phones do not share a clock.
+  //
+  // sinceSeq is the one that matters: the server stamps every write with a
+  // version number from a per-centre counter and this phone asks for everything
+  // above the last version it saw. A booking can then never be written behind
+  // the cursor, however wrong a phone's clock is and however exactly it lands
+  // inside another phone's pull.
+  //
+  // since is the clock cursor the first builds used, kept so this phone still
+  // works against a server that has not been updated: it re-reads the last five
+  // minutes, and applyRemote keeps the newer copy of anything seen twice.
+  const lastSeq = Number((await meta.get('lastSeq')) || 0) || 0;
   const lastSync = (await meta.get('lastSync')) || '1970-01-01T00:00:00.000Z';
   const overlap = 5 * 60 * 1000;
   const since = new Date(new Date(lastSync).getTime() - overlap).toISOString();
@@ -202,6 +225,7 @@ async function run(force) {
     auth: await authFor(centreKey),
     ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
     since,
+    sinceSeq: lastSeq,
     changes: dirty.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -231,10 +255,12 @@ async function run(force) {
   const json = await res.json();
   await store.markClean(dirty.map((r) => r.id));
   const changed = await store.applyRemote(json.changes || []);
+  // Only forward to a version we were actually handed rows for.
+  if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) await meta.set('lastSeq', json.cursor);
   await meta.set('lastSync', json.now || new Date().toISOString());
   await meta.set('lastSyncError', null);
   await meta.set('lastSyncAt', new Date().toISOString());
-  return { pushed: dirty.length, pulled: (json.changes || []).length, changed };
+  return { pushed: dirty.length, pulled: (json.changes || []).length, changed, cursor: json.cursor };
 }
 
 let started = false;

@@ -160,7 +160,7 @@ function eurTotal(list, field = 'amountPaid') {
 // counted in its own money, never added together.
 function perCurrencyLine(per) {
   return per
-    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}، ${money(p.total, p.cur)}`)
+    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}${getLang() === 'en' ? ', ' : '، '}${money(p.total, p.cur)}`)
     .join(' · ');
 }
 
@@ -1811,6 +1811,11 @@ function renderTrip() {
       toast('لسه فيه حاجات ناقصة', 'err');
       return;
     }
+    // A date in the past is allowed — he may be writing up yesterday's paper —
+    // but it must not happen by accident, because that booking never lands in
+    // today's takings.
+    const d = String(v.tripDate || '');
+    if (d && d < todayISO() && !confirm(`التاريخ ${fmtDate(d)} فات — تسجله زي ما هو؟`)) return;
     if (saving) return;
     saving = true;
     const btn = form.querySelector('button[type=submit]');

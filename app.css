@@ -672,3 +672,11 @@ body { padding-top: 28px; }
 
 /* His own job on the home screen, before everything else. */
 .quick-row.job-row .quick.job { font-weight: 700; }
+
+/* One bar when a new version has landed, above the nav, out of the way. */
+.sw-bar {
+  position: fixed; inset-inline: 16px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  background: #e9b94a; color: #10233b; font-weight: 700; font-size: 13.5px;
+  padding: 11px 14px; border-radius: 14px; text-align: center; z-index: 80; cursor: pointer;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
+}

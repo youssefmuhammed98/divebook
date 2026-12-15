@@ -22,7 +22,43 @@
   <script type="module" src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+      // A phone that already had the app keeps running the cached copy for the
+      // first load after a deploy. When a new worker takes over, say so with one
+      // bar and let a tap load the new version — never reload under his hands.
+      const bar = (text, onTap) => {
+        let el = document.getElementById('sw-bar');
+        if (!el) {
+          el = document.createElement('div');
+          el.id = 'sw-bar';
+          el.className = 'sw-bar';
+          document.body.appendChild(el);
+        }
+        el.textContent = text;
+        el.onclick = onTap;
+      };
+      window.addEventListener('load', () => {
+        navigator.serviceWorker
+          .register('sw.js')
+          .then((reg) => {
+            if (reg.waiting && navigator.serviceWorker.controller) {
+              bar('فيه نسخة جديدة من التطبيق — اضغط للتحديث', () => location.reload());
+            }
+            reg.addEventListener('updatefound', () => {
+              const nw = reg.installing;
+              if (!nw) return;
+              nw.addEventListener('statechange', () => {
+                if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+                  bar('فيه نسخة جديدة من التطبيق — اضغط للتحديث', () => location.reload());
+                }
+              });
+            });
+          })
+          .catch(() => {});
+      });
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (document.getElementById('sw-bar')) return;
+        bar('اتحدّث التطبيق — اضغط لإعادة التحميل', () => location.reload());
+      });
     }
   </script>
 </body>

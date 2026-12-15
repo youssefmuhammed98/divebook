@@ -21,9 +21,11 @@ export function money(amount, currency = 'EUR') {
   const s = n % 1 === 0 ? String(n) : n.toFixed(2);
   // Symbol first: the same string on the screen, in the QR image and on the
   // paper, so a price cannot read two ways.
-  // The leading LRM makes the first strong character left-to-right, so the
-  // symbol stays in front even in an Arabic line: "€ 65", never "65 €".
-  return `\u200e${CURRENCY[currency] || currency} ${s}`;
+  // The whole amount is isolated left-to-right (LRI … PDI) so the symbol stays
+  // in front of the number in an Arabic line — "€ 65", and for an Arabic symbol
+  // "ج.م 500", never "500 م.ج". A plain LRM was not enough for ج.م: the dot
+  // inside it let the run split and the two letters came out reversed.
+  return `\u2066${CURRENCY[currency] || currency} ${s}\u2069`;
 }
 
 export function todayISO() {

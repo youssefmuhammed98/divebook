@@ -562,3 +562,66 @@ input[type="time"] { direction: ltr; text-align: right; }
    the bottom, even when the content is shorter than the viewport. */
 .screen { padding-bottom: calc(var(--nav-h) + 24px); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
+
+/* A currency left out of the euro total is said out loud, not hidden. */
+.hint.missing-rate {
+  color: #f0b34a;
+  border-inline-start: 3px solid #f0b34a;
+  padding-inline-start: 8px;
+  margin-top: 6px;
+}
+
+/* The strip across the top of every screen: the day, the weather, the clock.
+   It sits above the app in its own layer, so no screen can push it and it
+   cannot push the topbar or the nav out of place. */
+.topstrip {
+  position: fixed; top: 0; inset-inline: 0; height: 28px; z-index: 45;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 0 12px; font-size: 12px; line-height: 1; white-space: nowrap;
+  background: #04101d; color: #cfe4f2;
+  border-bottom: 1px solid rgba(255, 255, 255, .07);
+}
+.topstrip > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.topstrip .ts-date { font-weight: 600; }
+.topstrip .ts-clock { font-variant-numeric: tabular-nums; letter-spacing: .3px; }
+.topstrip .ts-wx { opacity: .92; font-variant-numeric: tabular-nums; }
+body { padding-top: 28px; }
+.topbar { top: 28px; }
+body.no-nav .toast { top: 44px; }
+
+/* The company head on every printed sheet: logo, name, centre. */
+.doc-brand-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.doc-brand-head .doc-logo { height: 34px; width: auto; max-width: 120px; object-fit: contain; }
+.doc-brand-head .doc-brand-name { font-size: 15pt; font-weight: 800; letter-spacing: .4px; color: #0d2b47; line-height: 1.05; }
+.doc-brand-head .doc-brand-centre { font-size: 9pt; color: #445; }
+
+/* The login screen: the real wordmark, a compact language switch, nothing else. */
+.login-head { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-bottom: 8px; }
+.login-logo { height: 64px; width: auto; max-width: 220px; object-fit: contain; }
+.lang-pill {
+  display: inline-flex; gap: 4px; padding: 3px; border-radius: 999px;
+  background: rgba(255, 255, 255, .06); border: 1px solid rgba(255, 255, 255, .1);
+}
+.lang-pill button {
+  border: none; background: transparent; color: var(--muted); font: inherit; font-size: 12.5px;
+  padding: 5px 12px; border-radius: 999px; cursor: pointer;
+}
+.lang-pill button.on { background: #e9b94a; color: #10233b; font-weight: 700; }
+
+/* A date field that reads dd/mm/yyyy: the browser's date input keeps the value
+   and the picker, a plain echo over it shows the day first. */
+.date-shell { position: relative; display: block; }
+.date-shell input[type="date"] { color: transparent; }
+.date-shell input[type="date"]::-webkit-datetime-edit { color: transparent; }
+.date-shell .date-echo {
+  position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; direction: ltr; font-variant-numeric: tabular-nums;
+}
+.date-shell .date-echo.empty { opacity: .5; }
+
+/* The report table: a long hotel name wraps between words under the trip, never
+   inside a word. */
+.mini.report-table td .cell-main { display: block; }
+.mini.report-table td .cell-sub { display: block; font-size: 11px; opacity: .7; margin-top: 2px; }
+.mini.report-table td { word-break: normal; overflow-wrap: normal; hyphens: none; }
+.mini.report-table td.nowrap { white-space: nowrap; }

@@ -57,10 +57,23 @@ function boatField(name) {
   return `<b class="bfit">${esc(String(name || ''))}</b>`;
 }
 
+// The company identity on the papers that leave the office: the logo and the
+// name at the top of the sheet. The centre's own logo when he uploaded one,
+// the app's asset otherwise, sized so it prints inside the A4 margin.
+function brandHead(centre = {}) {
+  const src = centre.logo || 'assets/logo-scubaworld.png';
+  return `<div class="doc-brand-head">
+    <img class="doc-logo" src="${esc(src)}" alt="">
+    <div class="doc-brand-text">
+      <div class="doc-brand-name">Scubaworld</div>
+      <div class="doc-brand-centre">${esc(centre.name || 'Diving & Snorkeling Centre')}</div>
+    </div>
+  </div>`;
+}
+
 function header(centre, title, sub) {
   return `<header class="doc-head">
-    <div class="doc-brand">Scubaworld</div>
-    <div class="doc-centre">${esc(centre.name || 'Dive Centre')}</div>
+    ${brandHead(centre)}
     <div class="doc-title">${esc(title)}</div>
     ${sub ? `<div class="doc-sub">${esc(sub)}</div>` : ''}
   </header>`;
@@ -186,7 +199,7 @@ const BL_COLS = [
   ['Waiver Signed<br>Erkl. unterz.', 'c', '17mm'],
 ];
 
-export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] }) {
+export function printBoatList({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
   const body = [];
   for (let i = 0; i < 20; i++) {
     const r = rows[i];
@@ -209,6 +222,7 @@ export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] 
   }
   printDoc(
     `<div class="bl">
+      ${brandHead(centre)}
       <div class="form-title">
         <div class="ft-en">BOAT LIST</div><div class="ft-de">BOOTSLISTE</div>
         <div class="ft-sub">Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug</div>
@@ -266,7 +280,7 @@ const RF_COLS = [
   ['Signature (guardian if under 18)<br>Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)', 'c', '17mm'],
 ];
 
-export function printRegistrationForm({ date, boatName, tripName, setup = {}, rows = [] }) {
+export function printRegistrationForm({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
   const body = [];
   for (let i = 0; i < 10; i++) {
     const r = rows[i];
@@ -291,6 +305,7 @@ export function printRegistrationForm({ date, boatName, tripName, setup = {}, ro
   }
   printDoc(
     `<div class="rf">
+      ${brandHead(centre)}
       <div class="form-title">
         <div class="ft-en">REGISTRATION &amp; MEDICAL FORM</div><div class="ft-de">ANMELDUNG UND GESUNDHEITSERKLÄRUNG</div>
         <div class="ft-sub">Snorkelers and Boat Passengers &nbsp;|&nbsp; Schnorchler und Bootspassagiere</div>
@@ -504,7 +519,7 @@ export async function ticketCanvas(b, centre) {
     [T.name, `${b.firstName} ${b.lastName}`],
     [T.trip, b.tripName],
     [T.boat, boatPair(b.boatName)],
-    [T.date, `${fmtDate(b.tripDate)}  ${b.tripTime || b.slot || ''}`],
+    [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : ''}`],
     [T.room, b.room],
     [T.hotel, b.hotel],
     [T.pax, `${b.pax || 1} / ${b.infants || 0}`],

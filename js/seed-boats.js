@@ -7,15 +7,15 @@
 // measuring the line after layout.
 
 export const BOATS = [
-  { name: 'اسكوبا وولد', nameEn: 'Scubaworld' },
-  { name: 'مستر او', nameEn: 'Mister O' },
-  { name: 'بلو دايموند', nameEn: 'Blue Diamond' },
-  { name: 'اسكوبا وولد دايڤر', nameEn: 'Scubaworld Diver' },
-  { name: 'بلاك اي', nameEn: 'Black Eye' },
-  { name: 'مكادي اكسبلور', nameEn: 'Makadi Explorer' },
-  { name: 'اسكوبا وولد ١', nameEn: 'Scubaworld 1' },
-  { name: 'اسكوبا وولد ٢', nameEn: 'Scubaworld 2' },
-  { name: 'اسكوبا وولد ٥', nameEn: 'Scubaworld 5' },
+  { name: 'Scubaworld' },
+  { name: 'Mr. O' },
+  { name: 'Blue Diamond' },
+  { name: 'Scubaworld Diver' },
+  { name: 'Black Eye' },
+  { name: 'Makadi Explorer' },
+  { name: 'Scubaworld 1' },
+  { name: 'Scubaworld 2' },
+  { name: 'Scubaworld 5' },
 ];
 
 // Lookups cover the seeded boats and any boat the manager adds in the lists

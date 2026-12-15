@@ -1760,7 +1760,7 @@ function ticketPanel(bk) {
         ${tcell('الاسم', `${bk.firstName} ${bk.lastName}`)}
         ${tcell('الرحلة', bk.tripName)}
         ${tcell('المركب', boatPair(bk.boatName))}
-        ${tcell('التاريخ', `${fmtDate(bk.tripDate)}${bk.tripTime ? ' · ' + bk.tripTime : ''}`)}
+        ${tcell('التاريخ', `${fmtDate(bk.tripDate)}${bk.tripTime ? ' · ' + bk.tripTime : ''}${bk.slot ? '\u00a0' + bk.slot : ''}`)}
         ${tcell('الغرفة', bk.room)}
         ${tcell('الفندق', hotelPair(bk.hotel))}
       </div>

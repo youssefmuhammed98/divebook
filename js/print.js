@@ -392,7 +392,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>الاسم</span><b>${esc(b.firstName)} ${esc(b.lastName)}</b></div>
         <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
         <div><span>المركب</span>${boatField(b.boatName)}</div>
-        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}${b.tripTime ? ' · ' + esc(b.tripTime) : ''}${b.slot ? ' ' + esc(b.slot) : ''}</b></div>
+        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}${b.tripTime ? ' · ' + esc(b.tripTime) : ''}${b.slot ? '\u00a0' + esc(b.slot) : ''}</b></div>
         <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
         <div><span>الفندق</span><b>${esc(b.hotel)}</b></div>
         <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>

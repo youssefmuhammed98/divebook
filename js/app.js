@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
-import { syncNow, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, verifierFor } from './sync.js';
+import { syncNow, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -110,6 +110,12 @@ async function saveTripSetup(date, boatName, tripName, data) {
 // A seller picks from these; only the manager adds to them. Deactivating an
 // item hides it from the pickers and never touches the tickets that use it.
 
+// A new centre starts with these two trips so the first booking is possible.
+const EXAMPLE_TRIPS = [
+  { name: 'Giftun - غوص ١ غطسة', sites: ['Orange Bay', 'Giftun', ''] },
+  { name: 'Orange Bay - سنوركل', sites: ['Orange Bay', '', ''] },
+];
+
 const LIST_TYPES = [
   ['hotel', 'الفنادق'],
   ['boat', 'المراكب'],
@@ -170,6 +176,16 @@ async function seedLists() {
         seeded: true,
         createdAt: new Date().toISOString(),
       },
+      id,
+    );
+  }
+  // Two example trips, so a new centre can sell before the manager has built
+  // his own list. He can rename or switch them off in القوائم.
+  for (const t of EXAMPLE_TRIPS) {
+    const id = listId('trip', t.name);
+    await store.put(
+      'list',
+      { id, type: 'trip', name: t.name, price: null, currency: '', slots: ['AM', 'PM'], sites: t.sites, active: true, seeded: true, createdAt: new Date().toISOString() },
       id,
     );
   }
@@ -455,11 +471,23 @@ async function renderJoin() {
     await setSyncUrl(form.get('url') || '');
     await meta.set('centreKey', key);
     await setCentreKey(key);
-    const r = await syncNow({ force: true });
+    // The centre code is the only thing this device has, so the staff list comes
+    // from the join endpoint; the records arrive after the person signs in.
+    const r = await fetchAccounts(key);
+    if (r.error) {
+      const why = r.error === 'network' ? 'مفيش نت' : r.error === 401 ? 'الكود مش مظبوط' : 'السيرفر رد ' + r.error;
+      return toast('مقدرتش أفتح البيانات — ' + why, 'err');
+    }
+    if (!r.accounts.length) return toast('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير الأول', 'err');
+    // Store the staff list so the login screen has names to show.
+    for (const a of r.accounts) {
+      const id = a.id;
+      const existing = state.accounts.find((x) => x.id === id) || {};
+      await store.put('account', { ...existing, id, name: a.name, role: a.role, active: a.active !== false }, id);
+    }
     await reload();
-    if (!state.accounts.length) return toast('مفيش بيانات — اتأكد من الكود والنت', 'err');
-    state.centre = (await meta.get('centre')) || state.centre;
     location.hash = '#/login';
+    toast('تمام — اختار اسمك واكتب رقمك', 'ok');
   });
 }
 
@@ -569,7 +597,26 @@ function pinSheet(account) {
         s.close();
         return;
       }
-      const ok = await verifyPin(fresh, pin);
+      let ok = await verifyPin(fresh, pin);
+      if (!ok && !fresh.pinHash) {
+        // This phone joined with the centre code, so the PIN was never stored
+        // here. The server holds the verifier: derive the key and ask it.
+        try {
+          const centreKey = await meta.get('centreKey');
+          const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
+          setSession({ accountId: fresh.id, accountKey });
+          const r = await syncNow({ force: true });
+          if (r && !r.error && !r.skipped) {
+            ok = true;
+            const rec = await newPinRecord(String(pin));
+            await store.put('account', { ...fresh, ...rec }, fresh.id);
+          } else {
+            setSession(null);
+          }
+        } catch (e) {
+          setSession(null);
+        }
+      }
       if (!ok) {
         pin = '';
         paint();
@@ -584,29 +631,39 @@ function pinSheet(account) {
         const centreKey = await meta.get('centreKey');
         const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
         setSession({ accountId: fresh.id, accountKey });
-        // The first sign-in is also when an account's key reaches the server:
-        // the manager's own account is created at setup, before any session.
+        // The first sign-in is also when an account's key reaches the server.
+        // The manager's own verifier has to land before any other account, or
+        // the server ends up with rows it cannot authenticate.
         if (!fresh.verifier) {
-          (async () => {
-            const verifier = await verifierFor(accountKey);
-            await store.put('account', { ...fresh, verifier }, fresh.id);
-            state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, verifier } : a));
-            const pushed = await pushAccount({ accountId: fresh.id, name: fresh.name, role: fresh.role, verifier, active: fresh.active !== false });
-            if (pushed && !pushed.error) await store.put('account', { ...fresh, verifier, verifierPushed: true }, fresh.id);
-          })().catch(() => {});
+          const verifier = await verifierFor(accountKey);
+          await store.put('account', { ...fresh, verifier }, fresh.id);
+          state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, verifier } : a));
         }
       } catch (e) {
         setSession(null);
       }
       s.close();
       location.hash = '#/home';
-      // The manager has just proved who he is with his PIN on this device: this
-      // is the moment to make sure every account's verifier is on the server.
+      // A sign-in is also the moment to catch up: whoever just signed in wants
+      // the rows the others added while this phone was closed.
+      syncNow({ force: true }).catch(() => {});
+      // And the manager has just proved who he is with his PIN on this device:
+      // this is when every account's verifier is made sure of on the server.
       if (fresh.role === 'manager') flushVerifiers().catch(() => {});
       return;
     } else if (pin.length < 8) pin += k;
     paint();
   });
+}
+
+// One account to the server, with the bulk push as the fallback: the first
+// push from a manager whose own verifier is not there yet is refused, and the
+// bulk push (which can repair) is what puts things right.
+async function pushAccountSafe(a) {
+  const r = await pushAccount(a);
+  if (r && !r.error) return r;
+  await flushVerifiers().catch(() => {});
+  return r;
 }
 
 // Accounts created before a sync URL was set never reached the server. The
@@ -764,8 +821,9 @@ function bookingRow(b, { withSeller = false } = {}) {
   const amount = showMoney() && (isManager() || canEdit(b)) ? `<span class="row-amount">${esc(money(b.amountPaid, b.currency))}</span>` : '';
   return `<a class="row" href="#/booking/${esc(b.id)}">
     <span class="row-main">
-      <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)} <span class="serial">${esc(b.serial)}</span></span>
-      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · غرفة ${esc(b.room || '—')}</span>
+      <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)}</span>
+      <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(b.boatName || '—')} · غرفة ${esc(b.room || '—')}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
     </span>
     ${amount}
@@ -1258,7 +1316,10 @@ function renderTrip() {
       if (!String(v.certOrg || '').trim()) problems.push('جهة إصدار الشهادة ناقصة');
     }
     if (problems.length) {
-      $('#trip-err').innerHTML = problems.map((p) => `<div>• ${esc(p)}</div>`).join('');
+      const noTrips = !state.lists.some((l) => l.type === 'trip' && l.active !== false);
+      $('#trip-err').innerHTML =
+        problems.map((p) => `<div>• ${esc(p)}</div>`).join('') +
+        (noTrips ? '<div>مفيش رحلات متسجلة — المدير يضيفها من «القوائم».</div>' : '');
       toast('لسه فيه حاجات ناقصة', 'err');
       return;
     }
@@ -2141,7 +2202,7 @@ function renderSellers() {
     if (!acc) return;
     if (!confirm(`توقف ${acc.name}؟ مش هيقدر يدخل تاني، وحجوزاته بتفضل زي ما هي.`)) return;
     await store.put('account', { ...acc, active: false, deactivatedAt: new Date().toISOString() }, acc.id);
-    if (acc.verifier) await pushAccount({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false });
+    if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false });
     await reload();
     syncNow();
     toast('اتوقف');
@@ -2151,7 +2212,7 @@ function renderSellers() {
     const acc = state.accounts.find((a) => a.id === t.dataset.on);
     if (!acc) return;
     await store.put('account', { ...acc, active: true }, acc.id);
-    if (acc.verifier) await pushAccount({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: true });
+    if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: true });
     await reload();
     syncNow();
     toast('رجع يشتغل');
@@ -2169,9 +2230,12 @@ function renderSellers() {
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, id, String(pin)));
     await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier }, id);
-    const pushed = await pushAccount({ accountId: id, name, role, verifier, active: true });
+    const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, active: true });
     if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, verifierPushed: true }, id);
     await reload();
+    // If the server did not know this manager's token yet, the bulk push is what
+    // makes the new account reachable from another phone.
+    if (!pushed || pushed.error) flushVerifiers().catch(() => {});
     syncNow();
     toast(pushed && pushed.error ? 'اتضاف على الجهاز — السيرفر مش متاح دلوقتي' : 'اتضاف');
     renderSellers();
@@ -2193,7 +2257,8 @@ function resetPinSheet(account) {
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
     await store.put('account', { ...account, ...rec, verifier }, account.id);
-    await pushAccount({ accountId: account.id, name: account.name, role: account.role, verifier, active: account.active !== false });
+    const pushed = await pushAccountSafe({ accountId: account.id, name: account.name, role: account.role, verifier, active: account.active !== false });
+    if (!pushed || pushed.error) flushVerifiers().catch(() => {});
     await reload();
     syncNow();
     s.close();

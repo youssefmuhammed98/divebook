@@ -126,6 +126,26 @@ export async function pushAllAccounts(accounts) {
   return r;
 }
 
+// A new device: the centre code is all it has, so it asks for the staff list.
+// Nothing else is readable with the centre credential.
+export async function fetchAccounts(centreKeyB64) {
+  const url = await syncConfig();
+  if (!url || !centreKeyB64) return { error: 'no-url' };
+  try {
+    const res = await fetch(url + '/v1/join', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ centre: await centreIdFor(centreKeyB64), auth: await authFor(centreKeyB64) }),
+    });
+    const text = await res.text().catch(() => '');
+    if (!res.ok) return { error: res.status, text: text.slice(0, 120) };
+    const data = JSON.parse(text);
+    return { accounts: Array.isArray(data.accounts) ? data.accounts : [] };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
 let running = null;
 
 export function syncNow({ force = false } = {}) {

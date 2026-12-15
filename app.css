@@ -489,3 +489,5 @@ body.no-nav .toast { bottom: 20px; }
 }
 
 .boat-en { font-size: 11px; opacity: .7; line-height: 1.2; }
+
+.serial-line { font-family: ui-monospace, monospace; font-size: 11.5px; opacity: .75; letter-spacing: .02em; }

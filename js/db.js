@@ -1,0 +1,308 @@
+// Storage, encryption and accounts.
+//
+// Everything the app keeps is a record: { id, kind, updatedAt, deleted, data }.
+// Records are stored in IndexedDB with their payload encrypted (AES-GCM) by a
+// key derived from the centre key. The same encrypted blob is what sync sends,
+// so the server only ever holds ciphertext.
+
+const DB_NAME = 'divebook';
+const DB_VERSION = 1;
+const textEnc = new TextEncoder();
+const textDec = new TextDecoder();
+
+let dbp = null;
+
+export function openDb() {
+  if (dbp) return dbp;
+  dbp = new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, DB_VERSION);
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if (!db.objectStoreNames.contains('meta')) db.createObjectStore('meta', { keyPath: 'k' });
+      if (!db.objectStoreNames.contains('records')) {
+        const s = db.createObjectStore('records', { keyPath: 'id' });
+        s.createIndex('kind', 'kind');
+        s.createIndex('dirty', 'dirty');
+        s.createIndex('updatedAt', 'updatedAt');
+      }
+      if (!db.objectStoreNames.contains('local')) db.createObjectStore('local', { keyPath: 'id' });
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  return dbp;
+}
+
+async function tx(store, mode, fn) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction(store, mode);
+    const s = t.objectStore(store);
+    let out;
+    try {
+      out = fn(s);
+    } catch (e) {
+      reject(e);
+      return;
+    }
+    t.oncomplete = () => resolve(out && out.result !== undefined ? out.result : out);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+
+export const meta = {
+  async get(k, dflt = null) {
+    const row = await tx('meta', 'readonly', (s) => s.get(k));
+    return row ? row.v : dflt;
+  },
+  async set(k, v) {
+    await tx('meta', 'readwrite', (s) => s.put({ k, v }));
+    return v;
+  },
+};
+
+// --- crypto ------------------------------------------------------------
+
+const b64 = {
+  enc: (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))),
+  dec: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
+};
+
+export function randomB64(bytes = 32) {
+  return b64.enc(crypto.getRandomValues(new Uint8Array(bytes)));
+}
+
+let recordKey = null;
+
+// The centre key is 32 random bytes generated on the first device. It is the
+// one thing that can decrypt the synced data, so it is shown once as a
+// recovery code and typed into any other device (the manager's phone).
+export async function setCentreKey(centreKeyB64) {
+  const raw = b64.dec(centreKeyB64);
+  const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
+  recordKey = await crypto.subtle.deriveKey(
+    { name: 'HKDF', hash: 'SHA-256', salt: textEnc.encode('divebook-v1'), info: textEnc.encode('records') },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+  return recordKey;
+}
+
+export async function encryptJson(obj) {
+  if (!recordKey) throw new Error('locked');
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, recordKey, textEnc.encode(JSON.stringify(obj)));
+  return { iv: b64.enc(iv), ct: b64.enc(ct) };
+}
+
+export async function decryptJson(blob) {
+  if (!recordKey) throw new Error('locked');
+  const pt = await crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv: b64.dec(blob.iv) },
+    recordKey,
+    b64.dec(blob.ct),
+  );
+  return JSON.parse(textDec.decode(pt));
+}
+
+// Recovery code: the 20-byte centre key as 32 base32 characters, in groups of 4.
+const B32 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export function keyToCode(b64key) {
+  const bytes = b64.dec(b64key);
+  let bits = '';
+  for (const b of bytes) bits += b.toString(2).padStart(8, '0');
+  let out = '';
+  for (let i = 0; i + 5 <= bits.length; i += 5) out += B32[parseInt(bits.slice(i, i + 5), 2)];
+  return out.match(/.{1,4}/g).join('-');
+}
+
+export function codeToKey(code) {
+  const clean = String(code || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
+  let bits = '';
+  for (const ch of clean) {
+    const v = B32.indexOf(ch);
+    if (v < 0) continue;
+    bits += v.toString(2).padStart(5, '0');
+  }
+  const bytes = [];
+  for (let i = 0; i + 8 <= bits.length && bytes.length < 20; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+  if (bytes.length !== 20) return null;
+  return b64.enc(new Uint8Array(bytes));
+}
+
+// --- accounts ----------------------------------------------------------
+
+const PBKDF2_ITERATIONS = 120000;
+
+export async function hashPin(pin, saltB64, iterations = PBKDF2_ITERATIONS) {
+  const salt = b64.dec(saltB64);
+  const base = await crypto.subtle.importKey('raw', textEnc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base, 256);
+  return b64.enc(bits);
+}
+
+export async function newPinRecord(pin) {
+  const salt = randomB64(16);
+  const hash = await hashPin(pin, salt);
+  return { pinSalt: salt, pinHash: hash, iterations: PBKDF2_ITERATIONS };
+}
+
+export async function verifyPin(account, pin) {
+  if (!account || !account.pinHash) return false;
+  const h = await hashPin(pin, account.pinSalt, account.iterations || PBKDF2_ITERATIONS);
+  return timingSafeEqual(h, account.pinHash);
+}
+
+function timingSafeEqual(a, b) {
+  if (a.length !== b.length) return false;
+  let out = 0;
+  for (let i = 0; i < a.length; i++) out |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return out === 0;
+}
+
+// --- records -----------------------------------------------------------
+
+function uuid() {
+  return crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now();
+}
+
+export const store = {
+  async put(kind, data, id = null) {
+    const enc = await encryptJson(data);
+    const row = {
+      id: id || data.id || uuid(),
+      kind,
+      updatedAt: new Date().toISOString(),
+      deleted: 0,
+      dirty: 1,
+      iv: enc.iv,
+      ct: enc.ct,
+    };
+    await tx('records', 'readwrite', (s) => s.put(row));
+    return row.id;
+  },
+
+  async get(id) {
+    const row = await tx('records', 'readonly', (s) => s.get(id));
+    if (!row || row.deleted) return null;
+    return { ...(await decryptJson({ iv: row.iv, ct: row.ct })), id: row.id, updatedAt: row.updatedAt };
+  },
+
+  async list(kind) {
+    const db = await openDb();
+    const rows = await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readonly');
+      const idx = t.objectStore('records').index('kind');
+      const req = idx.getAll(kind);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const out = [];
+    for (const row of rows) {
+      if (row.deleted) continue;
+      try {
+        out.push({ ...(await decryptJson({ iv: row.iv, ct: row.ct })), id: row.id, updatedAt: row.updatedAt });
+      } catch (e) {
+        console.warn('record could not be decrypted', row.id, e);
+      }
+    }
+    return out;
+  },
+
+  async remove(id) {
+    const row = await tx('records', 'readonly', (s) => s.get(id));
+    if (!row) return;
+    await tx('records', 'readwrite', (s) =>
+      s.put({ ...row, deleted: 1, dirty: 1, updatedAt: new Date().toISOString(), iv: null, ct: null }),
+    );
+  },
+
+  async dirty() {
+    const db = await openDb();
+    return new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readonly');
+      const req = t.objectStore('records').index('dirty').getAll(1);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  },
+
+  async markClean(ids) {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      for (const id of ids) {
+        const g = s.get(id);
+        g.onsuccess = () => {
+          const row = g.result;
+          if (row) s.put({ ...row, dirty: 0 });
+        };
+      }
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+  },
+
+  // Apply records pulled from the server: last write wins per record.
+  async applyRemote(rows) {
+    const db = await openDb();
+    let changed = 0;
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      for (const r of rows) {
+        const g = s.get(r.id);
+        g.onsuccess = () => {
+          const local = g.result;
+          if (local && local.dirty && local.updatedAt >= r.updatedAt) return; // keep the local edit
+          s.put({ id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, iv: r.iv, ct: r.ct });
+          changed++;
+        };
+      }
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+    return changed;
+  },
+};
+
+export const local = {
+  async put(id, data) {
+    await tx('local', 'readwrite', (s) => s.put({ id, data }));
+  },
+  async get(id) {
+    const row = await tx('local', 'readonly', (s) => s.get(id));
+    return row ? row.data : null;
+  },
+  async remove(id) {
+    await tx('local', 'readwrite', (s) => s.delete(id));
+  },
+  async clear() {
+    await tx('local', 'readwrite', (s) => s.clear());
+  },
+};
+
+export async function requestPersistent() {
+  try {
+    if (navigator.storage && navigator.storage.persist) {
+      const already = await navigator.storage.persisted();
+      if (already) return true;
+      return await navigator.storage.persist();
+    }
+  } catch (e) {
+    /* ignore */
+  }
+  return false;
+}
+
+export async function storageEstimate() {
+  try {
+    return await navigator.storage.estimate();
+  } catch (e) {
+    return null;
+  }
+}

@@ -389,7 +389,9 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
 // --- the ticket as an A4 sheet ----------------------------------------
 
 export function printTicketPlaceholder({ centre, b, currency }) {
-  const due = Number(b.price || 0) - Number(b.amountPaid || 0);
+  const hasMoney = b.price != null && b.price !== '';
+  const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
+  const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency || currency));
   printDoc(`
     <div class="print-ticket-card">
       <div class="print-ticket-head">
@@ -403,7 +405,8 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>الاسم</span><b>${esc(b.firstName)} ${esc(b.lastName)}</b></div>
         <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
         <div><span>المركب</span>${boatField(b.boatName)}</div>
-        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}${b.tripTime ? ' · ' + esc(b.tripTime) : ''}${b.slot ? '\u00a0' + esc(b.slot) : ''}</b></div>
+        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}</b></div>
+        <div><span>الوقت</span><b>${esc(b.tripTime ? `${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : '—')}</b></div>
         <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
         <div><span>الفندق</span><b>${esc(b.hotel)}</b></div>
         <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
@@ -411,8 +414,10 @@ export function printTicketPlaceholder({ centre, b, currency }) {
       </div>
       <div class="print-ticket-qr">
         ${qrSvg(ticketPayload(b), { size: 120 })}
-        <div>
-          <div class="print-ticket-price">المتبقي ${esc(money(due, b.currency || currency))}</div>
+        <div class="print-ticket-money">
+          <div class="ptm-row"><span>السعر</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
+          <div class="ptm-row"><span>المدفوع</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
+          <div class="ptm-row due"><span>المتبقي</span><b>${esc(cash(due))}</b></div>
           <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
         </div>
       </div>
@@ -563,8 +568,15 @@ export async function ticketCanvas(b, centre) {
   x.fillRect(qrX - 10, H - 360, qrSize + 20, qrSize + 20);
   drawMatrix(x, ticketPayload(b), qrX, H - 350, qrSize);
 
-  const due = Number(b.price || 0) - Number(b.amountPaid || 0);
+  const hasMoney = b.price != null && b.price !== '';
+  const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
+  const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency));
   const tx = rtl ? 80 : W - 80;
+  // The price and what was paid, small, above the balance the boat master reads.
+  x.textAlign = rtl ? 'left' : 'right';
+  x.fillStyle = '#9dbdd4';
+  x.font = '22px system-ui, sans-serif';
+  x.fillText(`${T.price} ${cash(hasMoney ? b.price : null)}   ·   ${T.paid} ${cash(hasMoney ? b.amountPaid : null)}`, tx, H - 330);
   x.textAlign = rtl ? 'left' : 'right';
   x.fillStyle = '#9dbdd4';
   x.font = '24px system-ui, sans-serif';
@@ -572,7 +584,7 @@ export async function ticketCanvas(b, centre) {
   x.fillStyle = '#e9b94a';
   x.font = 'bold 54px system-ui, sans-serif';
   x.direction = 'ltr';
-  x.fillText(money(due, b.currency), tx, H - 240);
+  x.fillText(cash(due), tx, H - 240);
   x.direction = rtl ? 'rtl' : 'ltr';
   x.fillStyle = '#a8c6da';
   x.font = '24px system-ui, sans-serif';

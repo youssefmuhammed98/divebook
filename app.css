@@ -625,3 +625,15 @@ body.no-nav .toast { top: 44px; }
 .mini.report-table td .cell-sub { display: block; font-size: 11px; opacity: .7; margin-top: 2px; }
 .mini.report-table td { word-break: normal; overflow-wrap: normal; hyphens: none; }
 .mini.report-table td.nowrap { white-space: nowrap; }
+
+/* The ticket's three amounts, one under the other so they can be compared at a
+   glance, with the balance the strongest of the three. */
+.ticket-price .tp-row { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
+.ticket-price .tp-row b { font-size: 17px; font-weight: 700; color: #eaf4fb; line-height: 1.5; }
+.ticket-price .tp-row.due { margin-top: 4px; }
+.ticket-price .tp-row.due b { font-size: 26px; font-weight: 800; color: var(--amber); }
+.print-ticket-money { display: flex; flex-direction: column; gap: 2px; }
+.print-ticket-money .ptm-row { display: flex; justify-content: space-between; gap: 10px; font-size: 11pt; }
+.print-ticket-money .ptm-row b { font-weight: 700; }
+.print-ticket-money .ptm-row.due { margin-top: 4px; font-size: 14pt; }
+.print-ticket-money .ptm-row.due b { font-weight: 800; }

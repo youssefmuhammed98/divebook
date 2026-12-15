@@ -1911,7 +1911,11 @@ function tcell(label, value) {
 }
 
 function ticketPanel(bk) {
-  const due = Number(bk.price || 0) - Number(bk.amountPaid || 0);
+  // An unfinished booking has no price yet: a dash, not a zero, so nothing on
+  // the paper can read as a free trip.
+  const hasMoney = bk.price != null && bk.price !== '';
+  const due = hasMoney ? Number(bk.price || 0) - Number(bk.amountPaid || 0) : null;
+  const cash = (v) => (v == null || v === '' ? '—' : money(v, bk.currency));
   const sendable = canEdit(bk);
   return `<div class="ticket-card">
       <div class="ticket-head">
@@ -1923,15 +1927,17 @@ function ticketPanel(bk) {
         ${tcell('الاسم', `${bk.firstName} ${bk.lastName}`)}
         ${tcell('الرحلة', bk.tripName)}
         ${tcell('المركب', boatPair(bk.boatName))}
-        ${tcell('التاريخ', `${fmtDate(bk.tripDate)}${bk.tripTime ? ` · ${bk.tripTime}${bk.slot ? ' ' + bk.slot : ''}` : ''}`)}
+        ${tcell('التاريخ', fmtDate(bk.tripDate))}
+        ${tcell('الوقت', bk.tripTime ? `${bk.tripTime}${bk.slot ? ' ' + bk.slot : ''}` : '—')}
         ${tcell('الغرفة', bk.room)}
         ${tcell('الفندق', hotelPair(bk.hotel))}
       </div>
       <div class="ticket-foot">
         <div class="qr-box">${qrSvg(ticketPayload(bk), { size: 104 })}</div>
         <div class="ticket-price">
-          <span class="tlabel">المتبقي</span>
-          <b>${esc(money(due, bk.currency))}</b>
+          <div class="tp-row"><span class="tlabel">السعر</span><b>${esc(cash(hasMoney ? bk.price : null))}</b></div>
+          <div class="tp-row"><span class="tlabel">المدفوع</span><b>${esc(cash(hasMoney ? bk.amountPaid : null))}</b></div>
+          <div class="tp-row due"><span class="tlabel">المتبقي</span><b>${esc(cash(due))}</b></div>
           <div class="ticket-serial"><span dir="ltr">${esc(bk.serial)}</span>${
             showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
@@ -3107,10 +3113,15 @@ const arDigits = (s) => String(s).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩
 // that is the day. It is a label, not a button: the date field does the picking.
 // The strip's own day: the weekday and the date, never "today", because the
 // strip is the same on every screen and is not a filter.
+// The strip reads English in both interface languages, with Latin digits, so it
+// is the same line whichever pill is selected.
+const EN_WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
 function stripDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
-  return `${AR_WEEKDAY[new Date(y, m - 1, d).getDay()]} ${arDigits(d)} ${AR_MONTH[m - 1]}`;
+  return `${EN_WEEKDAY[new Date(y, m - 1, d).getDay()]} ${d} ${EN_MONTH[m - 1]}`;
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');

@@ -12,7 +12,7 @@
 
 import { esc, money, fmtDate } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
-import { boatPair, boatEn } from './seed-boats.js';
+import { boatPair } from './seed-boats.js';
 
 function printDoc(inner, { landscape = false, page = '' } = {}) {
   let area = document.getElementById('print-area');
@@ -51,14 +51,10 @@ function fitBoats(root) {
   });
 }
 
-// A boat name for a printed field, with the English bracket marked so fitBoats
-// can drop it when the field is too narrow.
+// A boat name for a printed field. A boat has one name now, so the field
+// prints exactly what he typed and nothing rides on a second line.
 function boatField(name) {
-  const ar = String(name || '');
-  const en = boatEn(ar);
-  // The Latin name goes on its own line instead of in brackets: a bracket pair
-  // around a Latin run inside an Arabic line gets split by bidi.
-  return `<b class="bfit">${esc(ar)}${en ? `<span class="ben">${esc(en)}</span>` : ''}</b>`;
+  return `<b class="bfit">${esc(String(name || ''))}</b>`;
 }
 
 function header(centre, title, sub) {

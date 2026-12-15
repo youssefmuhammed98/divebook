@@ -547,3 +547,18 @@ body.no-nav .toast { top: 16px; }
 
 /* A list row reads Arabic, then the Latin name whole on its own line. */
 .staff-en { display: block; direction: ltr; unicode-bidi: isolate; font-size: 12px; color: var(--muted); }
+
+/* A time control lays its own text out left-to-right, so it reads "08:30 AM"
+   and not "AM8:30", whatever the Arabic line around it does. */
+input[type="time"] { direction: ltr; text-align: right; }
+/* The day label: the answer to "which day am I looking at", not a button. */
+.day-label {
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 14px; border-radius: 14px; background: var(--card);
+  border: 1px solid var(--line-soft); color: var(--text);
+  font-size: 13.5px; font-weight: 600; white-space: nowrap;
+}
+/* Nothing sits under the bar: every screen keeps the nav height plus its gap at
+   the bottom, even when the content is shorter than the viewport. */
+.screen { padding-bottom: calc(var(--nav-h) + 24px); }
+.empty { padding: 18px 4px calc(var(--nav-h) + 24px); }

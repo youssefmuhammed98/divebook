@@ -32,16 +32,9 @@ export function boatEn(name) {
   return registry.get(String(name || '').trim()) || '';
 }
 
-// Arabic first, English in brackets. Arabic-only when there is no English name.
+// A boat carries one name now: whatever he types, Arabic or English. The
+// English name stays in the seed only for the boats already on his centre, so
+// an old export or a stored record can still be read; nothing shows it.
 export function boatPair(name) {
-  const ar = String(name || '').trim();
-  const en = boatEn(ar);
-  // The Latin name is wrapped in an isolate so an Arabic line does not shuffle
-  // its brackets or split it across the line.
-  // Two lines, no brackets: the Arabic name, then the Latin name on its own
-  // line. Brackets around a Latin run inside an Arabic line get split by bidi
-  // (the opening bracket ends up at the start of the next line), and an isolate
-  // did not hold in Chrome; a separate line cannot be split that way and a long
-  // Latin name still wraps between words. Displayed with white-space: pre-line.
-  return en ? `${ar}\n${en}` : ar;
+  return String(name || '').trim();
 }

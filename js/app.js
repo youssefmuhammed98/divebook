@@ -69,7 +69,7 @@ const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'با
 async function reload() {
   if (!reload.toppedUp) {
     reload.toppedUp = true;
-    await topUpLists().catch(() => 0);
+    await migrateLists().catch(() => 0);
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
@@ -198,88 +198,77 @@ function listSelect(name, label, type, opts = {}) {
   </label>`;
 }
 
-// A new centre opens with the Makadi hotels already in the list, so the seller
-// picks instead of typing. Boats are not seeded: those names come from him.
-// A centre that already has its lists still gets anything that was added to the
-// seed after it was made: the four trips he named, a boat he had not listed.
-// Nothing is renamed or removed, so his own edits and stops stay as they are.
-async function topUpLists() {
-  const existing = await store.list('list').catch(() => []);
-  if (!existing.length) return 0;
-  const has = (type, name) => existing.some((l) => l.type === type && l.name === name);
-  let added = 0;
+// The lists a centre starts with: the 21 Makadi hotels, the six trips he
+// named, the nine boats. A centre made before a seed existed has none of them,
+// and nothing here fills a list after the fact — so fill each list once, and
+// only when it is completely empty. The flag on the centre is the guard, not
+// the count: delete every boat tomorrow and the list stays empty.
+const LISTS_SEEDED = 'v33';
+
+async function seedHotels() {
+  for (const h of MAKADI_HOTELS) {
+    const id = listId('hotel', h.name);
+    await store.put(
+      'list',
+      { id, type: 'hotel', name: h.name, nameEn: h.nameEn || '', aliases: h.aliases || [], active: true, seeded: true, createdAt: new Date().toISOString() },
+      id,
+    );
+  }
+  return MAKADI_HOTELS.length;
+}
+
+async function seedTrips() {
   for (const t of EXAMPLE_TRIPS) {
-    if (has('trip', t.name)) continue;
     const id = listId('trip', t.name);
     await store.put(
       'list',
       { id, type: 'trip', name: t.name, price: null, currency: '', slots: ['AM', 'PM'], sites: t.sites, active: true, seeded: true, createdAt: new Date().toISOString() },
       id,
     );
-    added++;
   }
-  for (const h of MAKADI_HOTELS) {
-    if (has('hotel', h.name)) continue;
-    const id = listId('hotel', h.name);
-    await store.put('list', { id, type: 'hotel', name: h.name, nameEn: h.nameEn || '', aliases: h.aliases || [], active: true, seeded: true, createdAt: new Date().toISOString() }, id);
-    added++;
-  }
+  return EXAMPLE_TRIPS.length;
+}
+
+// A boat has one name, whatever language he types it in.
+async function seedBoats() {
   for (const [i, b] of BOATS.entries()) {
-    if (has('boat', b.name)) continue;
     const id = listId('boat', b.name);
-    await store.put('list', { id, type: 'boat', name: b.name, nameEn: b.nameEn, order: i, active: true, seeded: true, createdAt: new Date().toISOString() }, id);
-    added++;
+    await store.put('list', { id, type: 'boat', name: b.name, order: i, active: true, seeded: true, createdAt: new Date().toISOString() }, id);
   }
+  return BOATS.length;
+}
+
+async function markListsSeeded() {
+  if (state.centre.listsSeeded === LISTS_SEEDED) return;
+  state.centre = { ...state.centre, listsSeeded: LISTS_SEEDED };
+  // Both places: the centre record travels with the sync, the meta key stays on
+  // this phone even if the centre record comes back from the server without it.
+  await meta.set('listsSeeded', LISTS_SEEDED).catch(() => {});
+  await meta.set('centre', state.centre).catch(() => {});
+  await store.put('centre', state.centre, 'centre').catch(() => {});
+}
+
+async function migrateLists() {
+  if (!state.centre.name) return 0;
+  const done = state.centre.listsSeeded === LISTS_SEEDED || (await meta.get('listsSeeded')) === LISTS_SEEDED;
+  if (done) return 0;
+  const existing = await store.list('list').catch(() => []);
+  const empty = (type) => !existing.some((l) => l.type === type);
+  let added = 0;
+  if (empty('hotel')) added += await seedHotels();
+  if (empty('trip')) added += await seedTrips();
+  if (empty('boat')) added += await seedBoats();
+  await markListsSeeded();
   return added;
 }
 
 async function seedLists() {
   const existing = await store.list('list').catch(() => []);
   if (existing.length) return;
-  for (const h of MAKADI_HOTELS) {
-    const id = listId('hotel', h.name);
-    await store.put(
-      'list',
-      {
-        id,
-        type: 'hotel',
-        name: h.name,
-        nameEn: h.nameEn || '',
-        aliases: h.aliases || [],
-        active: true,
-        seeded: true,
-        createdAt: new Date().toISOString(),
-      },
-      id,
-    );
-  }
-  // Two example trips, so a new centre can sell before the manager has built
-  // his own list. He can rename or switch them off in القوائم.
-  for (const t of EXAMPLE_TRIPS) {
-    const id = listId('trip', t.name);
-    await store.put(
-      'list',
-      { id, type: 'trip', name: t.name, price: null, currency: '', slots: ['AM', 'PM'], sites: t.sites, active: true, seeded: true, createdAt: new Date().toISOString() },
-      id,
-    );
-  }
-  for (const [i, b] of BOATS.entries()) {
-    const id = listId('boat', b.name);
-    await store.put(
-      'list',
-      {
-        id,
-        type: 'boat',
-        name: b.name,
-        nameEn: b.nameEn,
-        order: i,
-        active: true,
-        seeded: true,
-        createdAt: new Date().toISOString(),
-      },
-      id,
-    );
-  }
+  await seedHotels();
+  await seedTrips();
+  await seedBoats();
+  await markListsSeeded();
 }
 
 // A printed form is recorded as printed, by whom and for which trip. The
@@ -1408,7 +1397,7 @@ function textField(name, label, value, opts = {}) {
   return `<label class="${opts.span2 ? 'span2' : ''}">
     <span class="lbl-row">${esc(label)}${opts.check ? `<span class="chip" data-chip="${opts.check}"></span>` : ''}</span>
     <span class="input-wrap">
-      <input name="${name}" value="${esc(value || '')}" ${opts.type ? `type="${opts.type}"` : ''} ${opts.required ? 'required' : ''}
+      <input name="${name}" value="${esc(value || '')}" ${opts.type ? `type="${opts.type}"` : ''} ${opts.type === 'time' ? 'dir="ltr"' : ''} ${opts.required ? 'required' : ''}
         ${opts.ltr ? 'dir="ltr" class="ltr"' : ''} ${opts.maxlength ? `maxlength="${opts.maxlength}"` : ''}
         ${opts.step ? `step="${opts.step}"` : ''} ${opts.list ? `list="${opts.list}"` : ''}
         ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''}
@@ -2160,9 +2149,7 @@ async function renderSheets() {
           <tbody>
             ${groups
               .map(
-                (g) => `<tr><td dir="auto">${esc(g.boatName || '—')}${
-                  boatEn(g.boatName) ? `<div class="boat-en" dir="ltr">${esc(boatEn(g.boatName))}</div>` : ''
-                }</td><td dir="auto">${esc(g.tripName || '—')}</td><td dir="auto">${g.rows.length}</td>
+                (g) => `<tr><td dir="auto">${esc(g.boatName || '—')}</td><td dir="auto">${esc(g.tripName || '—')}</td><td dir="auto">${g.rows.length}</td>
                   <td dir="auto">${g.rows.filter((r) => r.boardedAt).length}</td>
                   <td dir="auto">${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</td>
                   <td dir="auto" class="c"><button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
@@ -2931,6 +2918,20 @@ function renderExcel() {
 
 // --- manager: the schedule -------------------------------------------------
 
+const AR_WEEKDAY = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+const AR_MONTH = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+const arDigits = (s) => String(s).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+
+// What day is the manager looking at: the weekday and the date, or "today" when
+// that is the day. It is a label, not a button: the date field does the picking.
+function dayLabel(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const wd = AR_WEEKDAY[new Date(y, m - 1, d).getDay()];
+  if (iso === todayISO()) return `النهارده · ${wd}`;
+  return `${wd} ${arDigits(d)} ${AR_MONTH[m - 1]}`;
+}
+
 function renderSchedule() {
   if (!isManager()) return goHome();
   const date = state.scheduleDate || todayISO();
@@ -2943,12 +2944,12 @@ function renderSchedule() {
       .join('')}`;
   page(
     `<h2 class="section">جدول الرحلات</h2>
-    <div class="filters"><input type="date" id="sc-date" value="${esc(date)}"><button class="chip-btn" id="sc-today" type="button">النهارده</button></div>
+    <div class="filters"><input type="date" id="sc-date" value="${esc(date)}"><div class="day-label" id="sc-day">${esc(dayLabel(date))}</div></div>
     <div class="card form">
       <div class="field-grid">
         <label class="span2">المركب<select id="sc-boat">${opt(boats)}</select></label>
         <label class="span2">الرحلة<select id="sc-trip">${opt(trips)}</select></label>
-        <label>الوقت<input id="sc-time" type="time" value="08:30"></label>
+        <label>الوقت<input id="sc-time" type="time" dir="ltr" value="08:30"></label>
         <label>أقصى عدد<input id="sc-cap" type="number" min="1" step="1" placeholder="اختياري"></label>
       </div>
       <label class="check"><input type="checkbox" id="sc-private"><span>برايفت — المركب كله لرحلة واحدة</span></label>
@@ -2980,10 +2981,7 @@ function renderSchedule() {
     state.scheduleDate = $('#sc-date').value || todayISO();
     renderSchedule();
   };
-  $('#sc-today').onclick = () => {
-    state.scheduleDate = todayISO();
-    renderSchedule();
-  };
+
   $('#sc-add').onclick = async () => {
     const entry = {
       date: $('#sc-date').value || todayISO(),
@@ -3043,10 +3041,7 @@ function renderLists() {
             ${textField(`l-s3-${type}`, 'Site 3', '')}
           </div>`
         : type === 'boat'
-          ? `<div class="field-grid">
-              ${textField(`l-name-${type}`, 'الاسم بالعربي', '', { span2: true })}
-              ${textField(`l-nameen-${type}`, 'الاسم بالإنجليزي', '', { span2: true, ltr: true })}
-            </div>`
+          ? textField(`l-name-${type}`, 'اسم المركب', '', { span2: true })
           : textField(`l-name-${type}`, 'الاسم', '', { span2: true });
 
     return `<h2 class="section">${label}</h2>
@@ -3055,7 +3050,7 @@ function renderLists() {
           .map(
             (i) => `<div class="staff-row">
             <div class="staff-main">
-              <div class="staff-name">${esc(i.name)}${i.nameEn ? `<span class="staff-en" dir="ltr">${esc(i.nameEn)}</span>` : ''}${i.active === false ? ' <span class="chip">موقوف</span>' : ''}${i.fromBooking ? ' <span class="chip">من حجز</span>' : ''}</div>
+              <div class="staff-name">${esc(i.name)}${i.nameEn && type !== 'boat' ? `<span class="staff-en" dir="ltr">${esc(i.nameEn)}</span>` : ''}${i.active === false ? ' <span class="chip">موقوف</span>' : ''}${i.fromBooking ? ' <span class="chip">من حجز</span>' : ''}</div>
               <div class="staff-role">${
                 type === 'trip'
                   ? esc(
@@ -3070,7 +3065,7 @@ function renderLists() {
               i.active === false
                 ? `<button class="chip-btn" data-list-on="${esc(i.id)}">رجّعه</button>`
                 : `<button class="chip-btn danger" data-list-off="${esc(i.id)}">إيقاف</button>`
-            }</div>
+            }${type === 'trip' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
           </div>`,
           )
           .join('') || '<div class="empty">مفيش حاجة لسه</div>'}
@@ -3107,6 +3102,28 @@ function renderLists() {
     renderLists();
   });
 
+  on($('#app'), 'click', '[data-list-del]', async (e, t) => {
+    const item = state.lists.find((l) => l.id === t.dataset.listDel);
+    if (!item) return;
+    // A trip a booking or a schedule entry still points at is not his to
+    // delete: say how many, and where, so he can clear them first.
+    const bookings = state.bookings.filter((b) => b.tripName === item.name);
+    const entries = state.schedule.filter((s) => s.tripName === item.name);
+    if (bookings.length || entries.length) {
+      const bits = [];
+      if (bookings.length) bits.push(`${bookings.length} ${bookings.length === 1 ? 'حجز' : 'حجوزات'}`);
+      if (entries.length) bits.push(`${entries.length} ${entries.length === 1 ? 'موعد في الجدول' : 'مواعيد في الجدول'}`);
+      toast(`مش هينفع تحذف «${item.name}» — عليه ${bits.join(' و ')}. شيلهم الأول.`, 'err');
+      return;
+    }
+    if (!confirm(`تحذف الرحلة «${item.name}»؟ مش هترجع تاني.`)) return;
+    await store.remove(item.id);
+    await reload();
+    syncNow();
+    toast('اتحذفت');
+    renderLists();
+  });
+
   for (const [type] of LIST_TYPES) {
     const btn = document.querySelector(`[data-list-add="${type}"]`);
     if (!btn) continue;
@@ -3114,10 +3131,6 @@ function renderLists() {
       const name = String(document.querySelector(`[name="l-name-${type}"]`).value || '').trim();
       if (!name) return toast('اكتب الاسم', 'err');
       const rec = { id: listId(type, name), type, name, active: true, createdAt: new Date().toISOString() };
-      if (type === 'boat') {
-        const en = String(document.querySelector(`[name="l-nameen-${type}"]`).value || '').trim();
-        if (en) rec.nameEn = en;
-      }
       if (type === 'trip') {
         const price = String(document.querySelector(`[name="l-price-${type}"]`).value || '').trim();
         rec.price = price === '' ? null : Number(price);

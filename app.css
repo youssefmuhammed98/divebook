@@ -375,6 +375,9 @@ body.no-nav .toast { top: 16px; }
   @page { size: A4 portrait; margin: 12mm; }
   html, body { background: #fff !important; color: #000 !important; }
   body.printing #app, body.printing .topbar, body.printing .bottom-nav, body.printing .toast, body.printing #busy { display: none !important; }
+  /* The strip (date, clock, weather) lives outside #app, so it needs its own rule
+     or it prints across the top of every sheet. Paper carries no clock. */
+  .topstrip { display: none !important; }
   #print-area { display: block; color: #000; font-size: 11pt; }
   .a4 { width: 100%; }
   .doc-head { border-bottom: 3px solid #0d2b47; padding-bottom: 8px; margin-bottom: 12px; }

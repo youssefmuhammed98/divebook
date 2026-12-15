@@ -61,6 +61,8 @@ const roleLabel = (r) => (r === 'manager' ? 'مدير' : r === 'assistant' ? 'م
 const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'بائع');
 
 async function reload() {
+  const centreRec = await store.get('centre').catch(() => null);
+  if (centreRec) state.centre = { ...state.centre, ...centreRec };
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -240,6 +242,8 @@ export async function boot() {
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
   await reload();
+  // A handle for support and for the tests: what this phone holds right now.
+  window.__divebook = state;
   if (state.accounts.length === 0) {
     renderJoin();
     return;
@@ -252,6 +256,13 @@ export async function boot() {
     // it cannot authenticate, so the manager's device pushes the verifiers.
     const stuck = r.error === 401 || r.error === 403;
     if ((!r.error && !r.offline) || stuck) flushVerifiers().catch(() => {});
+    // Rows arrived from another phone: the lists a seller picks from, and the
+    // centre's own name, have to be in memory before the next screen draws.
+    if (r && !r.error && !r.offline && !r.skipped) {
+      reload()
+        .then(() => route(location.hash || '#/home'))
+        .catch((e) => console.warn('reload after sync failed', e));
+    }
   });
   route(location.hash || '#/login');
 }
@@ -408,6 +419,7 @@ function renderSetup() {
       });
     }
     await meta.set('centre', state.centre);
+    await store.put('centre', state.centre, 'centre');
     // The manager's own recovery code, separate from the centre code the
     // sellers use to join. It is the only way back if he forgets his PIN.
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));
@@ -646,7 +658,14 @@ function pinSheet(account) {
       location.hash = '#/home';
       // A sign-in is also the moment to catch up: whoever just signed in wants
       // the rows the others added while this phone was closed.
-      syncNow({ force: true }).catch(() => {});
+      syncNow({ force: true })
+        .then(async (r) => {
+          if (r && !r.error && !r.offline && !r.skipped) {
+            await reload();
+            route(location.hash || '#/home');
+          }
+        })
+        .catch((e) => console.warn('reload after sign-in failed', e));
       // And the manager has just proved who he is with his PIN on this device:
       // this is when every account's verifier is made sure of on the server.
       if (fresh.role === 'manager') flushVerifiers().catch(() => {});
@@ -654,6 +673,14 @@ function pinSheet(account) {
     } else if (pin.length < 8) pin += k;
     paint();
   });
+}
+
+// Is the manager's own account still unknown to the server? Until it is, no
+// other phone can offer his name.
+function managerNotOnServer() {
+  if (!isManager()) return false;
+  const me = state.accounts.find((a) => a.role === 'manager');
+  return !!me && !me.verifierPushed;
 }
 
 // One account to the server, with the bulk push as the fallback: the first
@@ -675,7 +702,11 @@ async function flushVerifiers() {
   if (!pending.length) return;
   // One request carries every verifier, so a centre whose accounts were made
   // before the server existed is repaired in a single step rather than luck.
-  const r = await pushAllAccounts(all);
+  let r = await pushAllAccounts(all);
+  for (let i = 0; i < 2 && (!r || !r.ok); i++) {
+    await new Promise((res) => setTimeout(res, 1200 * (i + 1)));
+    r = await pushAllAccounts(all);
+  }
   if (r && r.ok) {
     for (const a of all) await store.put('account', { ...a, verifierPushed: true }, a.id);
     await meta.set('verifierPushError', null);
@@ -797,10 +828,20 @@ function renderHome() {
         <p class="hint">ده تنبيه بس: التطبيق بيفتح واتساب برسالة جاهزة وإنت اللي بتبعت.</p>`;
     })()}
     <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
+    ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
+      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     <div class="sync-row"><span id="sync-chip">${esc(state.syncStatus || '…')}</span><button class="link" id="sync-now">مزامنة دلوقتي</button></div>`,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
 
+  const again = $('#push-again');
+  if (again)
+    again.onclick = async () => {
+      await flushVerifiers();
+      await reload();
+      renderHome();
+      toast(managerNotOnServer() ? 'لسه موصلش — جرّب تاني بعد شوية' : 'حسابك بقى على السيرفر', managerNotOnServer() ? 'err' : 'ok');
+    };
   const syncBtn = $('#sync-now');
   if (syncBtn)
     syncBtn.onclick = async () => {
@@ -2790,6 +2831,7 @@ async function renderSettings() {
       });
     }
     await meta.set('centre', state.centre);
+    await store.put('centre', state.centre, 'centre');
     toast('اتحفظ');
   };
   $('#s-sync-save').onclick = async () => {

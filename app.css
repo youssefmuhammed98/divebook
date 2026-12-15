@@ -491,6 +491,7 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .bl-tags { display: block; font-size: 5.4pt; line-height: 1.1; margin-bottom: .2mm; }
   /* NO PASSPORT stays on one line, and the tags never sit on the name. */
   .grid td .u18 { white-space: nowrap; font-size: 5.2pt; padding: 0 .4mm; }
+  .grid td .npb { white-space: nowrap; font-size: 5pt; letter-spacing: -.1px; }
   .bl-grid td { height: 6.4mm; }
   /* A cell never spills into the one beside it: the text wraps inside it. */
   .grid th, .grid td { overflow: hidden; word-break: normal; overflow-wrap: break-word; hyphens: auto; }
@@ -680,3 +681,8 @@ body { padding-top: 28px; }
   padding: 11px 14px; border-radius: 14px; text-align: center; z-index: 80; cursor: pointer;
   box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
 }
+
+/* A cancelled booking is struck out wherever its money would otherwise read as
+   taken. */
+.row-amount.cancelled { text-decoration: line-through; opacity: .55; }
+.mini tr.cancelled-row td { opacity: .6; text-decoration: line-through; }

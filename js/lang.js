@@ -32,6 +32,8 @@ export const DICT = {
   'كل حاجة': 'Everything else',
   'إلغاء الحجز': 'Cancel booking',
   'طلب إلغاء': 'Ask to cancel',
+  'ملغي': 'Cancelled',
+  'على المركب': 'on the boat',
   'آخر الأخطاء على الجهاز ده': 'Recent errors on this device',
   'مفيش حسابات على الجهاز ده': 'No accounts on this device',
   'رحلات النهاردة': "Today's trips",

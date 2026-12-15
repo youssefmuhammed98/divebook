@@ -1252,12 +1252,15 @@ function renderHome() {
 }
 
 function bookingRow(b, { withSeller = false } = {}) {
-  const amount = showMoney() && (isManager() || canEdit(b)) ? `<span class="row-amount">${esc(money(b.amountPaid, b.currency))}</span>` : '';
+  const amount =
+    showMoney() && (isManager() || canEdit(b))
+      ? `<span class="row-amount${b.cancelled ? ' cancelled' : ''}">${esc(money(b.amountPaid, b.currency))}</span>`
+      : '';
   return `<a class="row" href="#/booking/${esc(b.id)}">
     <span class="row-main">
       <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
-      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}</span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : ''}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
     </span>
     ${amount}
@@ -2370,7 +2373,7 @@ function renderList() {
       (b) => (!date || b.tripDate === date) && (!trip || b.tripName === trip) && (!boat || b.boatName === boat),
     );
     $('#list-body').innerHTML = `
-      <div class="list-total">${rows.length} ${esc(t('حجز'))}${
+      <div class="list-total">${rows.filter((r) => !r.cancelled).length} ${esc(t('حجز'))}${
         showMoney()
           ? ` · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}`
           : ''
@@ -2766,8 +2769,9 @@ function renderReport() {
     const rows = inRange
       .filter((b) => !sellerId || b.sellerId === sellerId)
       .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
+    const liveRows = rows.filter((r) => !r.cancelled);
     $('#r-preview').innerHTML = `
-      <div class="list-total">${rows.length} حجز · الإجمالي ${esc(moneyTotals(rows, 'amountPaid'))}${
+      <div class="list-total">${liveRows.length} ${esc(t('حجز'))} · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
       ${eurBlock(rows)}
@@ -2775,7 +2779,7 @@ function renderReport() {
         ${rows
           .map(
             (r) =>
-              `<tr><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc(r.hotel)}</span></td><td dir="auto" class="nowrap">${esc(r.room)}</td><td dir="auto" class="nowrap">${esc(money(r.amountPaid, r.currency))}</td></tr>`,
+              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc(r.hotel)}</span></td><td dir="auto" class="nowrap">${esc(r.room)}</td><td dir="auto" class="nowrap">${r.cancelled ? esc(t('ملغي')) : esc(money(r.amountPaid, r.currency))}</td></tr>`,
           )
           .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات</td></tr>'}
       </tbody></table></div>`;
@@ -3420,7 +3424,7 @@ function renderSchedule() {
                 <span class="row-main">
                   <span class="row-title">${esc(e.tripName)}${e.isPrivate ? ' <span class="badge">برايفت</span>' : ''}</span>
                   <span class="row-sub">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' Pax' : ''}</span>
-                  <span class="row-sub">${booked ? `${booked} ${booked === 1 ? 'حجز' : 'حجوزات'} على المركب` : 'مفيش حجوزات'}</span>
+                  <span class="row-sub">${booked ? `${booked} ${booked === 1 ? t('حجز') : t('حجوزات')} ${t('على المركب')}` : t('مفيش حجوزات')}</span>
                 </span>
                 <button class="link" data-schedule-del="${esc(e.id)}">حذف</button>
               </div>`;

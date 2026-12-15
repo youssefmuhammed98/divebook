@@ -215,7 +215,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
-      <td dir="auto" class="c ltr">${r ? (r.noPassport ? '<b>NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
+      <td dir="auto" class="c ltr">${r ? (r.noPassport ? '<b class="npb">NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
       <td dir="auto">${r ? esc(r.hotel || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="c">${tick}</td>

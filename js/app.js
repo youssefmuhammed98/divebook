@@ -1,8 +1,8 @@
-// DiveDesk — the dive centre booking app: state, routing and screens.
+// Scubaworld — the dive centre booking app: state, routing and screens.
 //
 // The engine is unchanged: passport MRZ reading (mrz.js), encrypted storage
 // (db.js), sync (sync.js) and the printable documents (print.js). This file is
-// the interface: the DiveDesk skin, three roles, and the screens each reaches.
+// the interface: the Scubaworld skin, three roles, and the screens each reaches.
 //
 // Roles:
 //   seller     — name + PIN. Scans passports, makes tickets, sees only his own.
@@ -26,17 +26,20 @@ import {
   isMinor,
 } from './print.js';
 import { qrSvg, ticketPayload } from './qr.js';
-import { MAKADI_HOTELS } from './seed-hotels.js';
+import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
 import { BOATS, boatPair, boatEn, registerBoats } from './seed-boats.js';
 import { buildXlsx } from './xlsx.js';
+import { setLang, getLang, applyLang, watchLang, t } from './lang.js';
 
-const PRODUCT = 'DiveDesk';
+const PRODUCT = 'Scubaworld';
 
 const state = {
   accounts: [],
   lists: [],
   account: null,
   bookings: [],
+  schedule: [],
+  schedulePick: null,
   captures: [],
   centre: { name: '', phone: '' },
   scan: null,
@@ -60,17 +63,23 @@ const showMoney = () => !isAssistant();
 const currency = () => state.centre.currency || 'EUR';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
-const roleLabel = (r) => (r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
+const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
 const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'بائع');
 
 async function reload() {
+  if (!reload.toppedUp) {
+    reload.toppedUp = true;
+    await topUpLists().catch(() => 0);
+  }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
   state.lists = await store.list('list');
+  state.schedule = (await store.list('schedule')).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
   registerBoats(state.lists.filter((l) => l.type === 'boat'));
+  registerHotels(state.lists.filter((l) => l.type === 'hotel'));
 }
 
 // Money never adds two currencies together: totals come back per currency.
@@ -92,6 +101,28 @@ function moneyTotals(list, field = 'amountPaid') {
 // --- trip setup: the header data the paper forms need ------------------
 
 const tripSetupId = (date, boatName, tripName) => `trip:${date}:${boatName}:${tripName}`;
+
+// --- the schedule -----------------------------------------------------------
+// One entry is a boat out on a trip on a day. The seller opens the boat list,
+// picks the day and sees what is going out; a private entry takes the whole
+// boat, so it is only allowed when that boat has nobody else that day.
+const scheduleId = (date, boatName, tripName, time) => `schedule:${date}:${boatName}:${tripName}:${time || ''}`;
+
+const scheduleOn = (date) => (state.schedule || []).filter((s) => s.date === date);
+
+// Anyone booked on that boat that day, not counting one booking.
+const boatBookingsOn = (date, boatName, exceptId = null) =>
+  state.bookings.filter((b) => b.tripDate === date && b.boatName === boatName && b.id !== exceptId);
+
+function scheduleConflict({ date, boatName, tripName, time, isPrivate }, exceptId = null) {
+  const sameBoat = scheduleOn(date).filter((s) => s.boatName === boatName && s.id !== exceptId);
+  const clash = sameBoat.find((s) => (s.time || '') === (time || ''));
+  if (clash) return 'نفس المركب عنده رحلة تانية في نفس الوقت — غيّر الوقت أو المركب.';
+  if (isPrivate && sameBoat.length) return 'المركب ده عليه رحلة مجدولة في اليوم ده — البرايفت بياخد المركب كله.';
+  const booked = boatBookingsOn(date, boatName);
+  if (isPrivate && booked.length) return `المركب عليه ${booked.length} حجز في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`;
+  return '';
+}
 
 async function tripSetupFor(date, boatName, tripName) {
   if (!date || !boatName || !tripName) return {};
@@ -119,6 +150,12 @@ async function saveTripSetup(date, boatName, tripName, data) {
 const EXAMPLE_TRIPS = [
   { name: 'Giftun - غوص ١ غطسة', sites: ['Orange Bay', 'Giftun', ''] },
   { name: 'Orange Bay - سنوركل', sites: ['Orange Bay', '', ''] },
+  // The four he named on 15/12, Arabic and English in the name itself so the
+  // picker, the filter and the printed paper all read the same.
+  { name: 'برايفت / Private', sites: ['', '', ''] },
+  { name: 'جلاس بوت / Glass Boat', sites: ['', '', ''] },
+  { name: 'أورنج باي / Orange Bay', sites: ['Orange Bay', '', ''] },
+  { name: 'سبيد بوت / Speed Boat', sites: ['', '', ''] },
 ];
 
 const LIST_TYPES = [
@@ -156,13 +193,46 @@ function listSelect(name, label, type, opts = {}) {
   return `<label class="${opts.span2 ? 'span2' : ''}">${esc(label)}
     <select name="${name}">
       <option value="">— اختار —</option>
-      ${items.map((i) => `<option value="${esc(i.name)}">${esc(i.nameEn ? `${i.name} (${i.nameEn})` : i.name)}</option>`).join('')}
+      ${items.map((i) => `<option value="${esc(i.name)}">${esc(i.nameEn ? `${i.name} — ${i.nameEn}` : i.name)}</option>`).join('')}
     </select>
   </label>`;
 }
 
 // A new centre opens with the Makadi hotels already in the list, so the seller
 // picks instead of typing. Boats are not seeded: those names come from him.
+// A centre that already has its lists still gets anything that was added to the
+// seed after it was made: the four trips he named, a boat he had not listed.
+// Nothing is renamed or removed, so his own edits and stops stay as they are.
+async function topUpLists() {
+  const existing = await store.list('list').catch(() => []);
+  if (!existing.length) return 0;
+  const has = (type, name) => existing.some((l) => l.type === type && l.name === name);
+  let added = 0;
+  for (const t of EXAMPLE_TRIPS) {
+    if (has('trip', t.name)) continue;
+    const id = listId('trip', t.name);
+    await store.put(
+      'list',
+      { id, type: 'trip', name: t.name, price: null, currency: '', slots: ['AM', 'PM'], sites: t.sites, active: true, seeded: true, createdAt: new Date().toISOString() },
+      id,
+    );
+    added++;
+  }
+  for (const h of MAKADI_HOTELS) {
+    if (has('hotel', h.name)) continue;
+    const id = listId('hotel', h.name);
+    await store.put('list', { id, type: 'hotel', name: h.name, nameEn: h.nameEn || '', aliases: h.aliases || [], active: true, seeded: true, createdAt: new Date().toISOString() }, id);
+    added++;
+  }
+  for (const [i, b] of BOATS.entries()) {
+    if (has('boat', b.name)) continue;
+    const id = listId('boat', b.name);
+    await store.put('list', { id, type: 'boat', name: b.name, nameEn: b.nameEn, order: i, active: true, seeded: true, createdAt: new Date().toISOString() }, id);
+    added++;
+  }
+  return added;
+}
+
 async function seedLists() {
   const existing = await store.list('list').catch(() => []);
   if (existing.length) return;
@@ -174,10 +244,9 @@ async function seedLists() {
         id,
         type: 'hotel',
         name: h.name,
+        nameEn: h.nameEn || '',
         aliases: h.aliases || [],
-        stars: h.stars || '',
-        area: h.area || '',
-        active: !!h.madinat,
+        active: true,
         seeded: true,
         createdAt: new Date().toISOString(),
       },
@@ -268,6 +337,9 @@ async function recentErrors() {
 export async function boot() {
   await openDb();
   await requestPersistent();
+  // Arabic is the app's first language; English is one tap away in settings.
+  setLang((await meta.get('lang')) || 'ar', { apply: false });
+  watchLang();
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
   window.addEventListener('error', (e) => {
@@ -363,9 +435,9 @@ function route(hash) {
     month: renderMonth,
     manager: renderManager,
     report: renderReport,
-    quality: renderQuality,
     sellers: renderSellers,
     lists: renderLists,
+    schedule: renderSchedule,
     notify: renderNotify,
     scan: renderScan,
     excel: renderExcel,
@@ -432,8 +504,8 @@ function topbar({ back = null, action = null } = {}) {
       : '<span class="round-btn blank"></span>';
   return `<header class="topbar">
     <div class="brand">
-      <div class="brand-name">${PRODUCT}</div>
-      <div class="brand-sub">${esc(centreSub())}</div>
+      <img class="brand-logo" src="./assets/logo-white.png" alt="Scubaworld">
+      <div class="brand-name">Scubaworld</div>
     </div>
     ${side}
   </header>`;
@@ -883,7 +955,7 @@ function renderHome() {
   quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isSeller()) quick.push(['#/month', ' شهري']);
   if (isManager()) {
-    quick.push(['#/manager', ' لوحة المدير'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS'], ['#/quality', ' جودة القراءة']);
+    quick.push(['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
   if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست']);
 
@@ -927,7 +999,7 @@ function renderHome() {
               (b) => `<div class="trip-row">
                 <span class="trip-main">
                   <span class="trip-name">${esc(b.firstName)} ${esc(b.lastName)}</span>
-                  <span class="trip-boat">${esc(boatPair(b.boatName))} · ${esc(b.tripTime || b.slot || '')} · غرفة ${esc(b.room || '')}</span>
+                  <span class="trip-boat">${esc(boatPair(b.boatName))} · ${esc(b.tripName || '')} · ${esc(b.tripTime || b.slot || '')} · غرفة ${esc(b.room || '')}</span>
                 </span>
                 <span class="trip-meta">${
                   waLink(b)
@@ -977,7 +1049,7 @@ function bookingRow(b, { withSeller = false } = {}) {
     <span class="row-main">
       <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
-      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(b.boatName || '—')} · غرفة ${esc(b.room || '—')}</span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · غرفة ${esc(b.room || '—')}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
     </span>
     ${amount}
@@ -1370,9 +1442,9 @@ function renderTrip() {
   page(
     `${stepTabs('trip')}
     <form id="trip-form" class="form" novalidate>
-      <div class="seg" style="grid-template-columns:1fr 1fr">
-        <button type="button" class="seg-item on" id="mode-dive"> غوص</button>
-        <button type="button" class="seg-item" id="mode-snorkel"> سنوركل</button>
+      <div class="seg seg-gold" style="grid-template-columns:1fr 1fr">
+        <button type="button" class="seg-item on" id="mode-dive">غوص</button>
+        <button type="button" class="seg-item" id="mode-snorkel">سنوركل</button>
       </div>
       ${draft.noPassport
         ? `<div class="warn">حجز من غير باسور: اكتب الاسم زي ما السائح قاله. تقدر تضيف الباسور بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على الباسور.</div>
@@ -1386,7 +1458,7 @@ function renderTrip() {
           ${listSelect('tripName', 'الرحلة', 'trip', { span2: true })}
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
           ${listSelect('boatName', 'المركب', 'boat')}
-          ${listSelect('hotel', 'الفندق', 'hotel', { span2: true })}
+          ${textField('hotel', 'الفندق', '', { span2: true, list: 'hotel-list', required: true, hint: 'مش لازم يكون في القايمة — اكتبه وبيتضاف لوحده' })}
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
           ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
@@ -1410,6 +1482,7 @@ function renderTrip() {
         </div>
         <div class="hint">السنوركل بس مش محتاج شهادة، فالحقول دي بتتقفل لو اخترت سنوركل.</div>
       </div>
+      <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
       <label>ملاحظات<input name="notes"></label>
       <button class="primary" type="submit">إنشاء التكت </button>
       <div id="trip-err" class="err"></div>
@@ -1426,6 +1499,16 @@ function renderTrip() {
   const form = $('#trip-form');
   let snorkelOnly = false;
   let saving = false;
+  // A guest added from a scheduled trip arrives with the date, boat and trip
+  // already in the form: the seller only types the guest.
+  if (state.schedulePick) {
+    const p = state.schedulePick;
+    state.schedulePick = null;
+    for (const [name, val] of [['tripDate', p.date], ['boatName', p.boatName], ['tripName', p.tripName], ['tripTime', p.time]]) {
+      const el = form.querySelector(`[name="${name}"]`);
+      if (el && val) el.value = val;
+    }
+  }
 
   // The trip's own price is the default; the seller can still change it here.
   const prefillPrice = async () => {
@@ -1478,6 +1561,10 @@ function renderTrip() {
       if (!String(v.certLevel || '').trim()) problems.push('مستوى الشهادة ناقص');
       if (!String(v.certOrg || '').trim()) problems.push('جهة إصدار الشهادة ناقصة');
     }
+    if (v.isPrivate) {
+      const others = boatBookingsOn(String(v.tripDate || ''), String(v.tripName ? v.boatName : '').trim());
+      if (others.length) problems.push(`المركب عليه ${others.length} حجز في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`);
+    }
     if (problems.length) {
       const noTrips = !state.lists.some((l) => l.type === 'trip' && l.active !== false);
       $('#trip-err').innerHTML =
@@ -1493,6 +1580,7 @@ function renderTrip() {
     btn.textContent = 'بيتحفظ…';
     try {
       const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly });
+      await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.
       const back = await store.get(saved.id);
@@ -1513,6 +1601,26 @@ function renderTrip() {
       saving = false;
     }
   });
+}
+
+// A hotel typed at the counter is remembered, marked as coming from a booking so
+// the manager can tidy the name or fill in the English one later.
+async function ensureHotel(name) {
+  const n = String(name || '').trim();
+  if (!n) return;
+  const known = state.lists.some(
+    (l) => l.type === 'hotel' && (l.name === n || (l.aliases || []).includes(n)),
+  );
+  if (known) return;
+  const id = listId('hotel', n);
+  if (state.lists.some((l) => l.id === id)) return;
+  await store.put(
+    'list',
+    { id, type: 'hotel', name: n, nameEn: '', aliases: [], active: true, fromBooking: true, createdAt: new Date().toISOString() },
+    id,
+  );
+  await reload();
+  syncNow();
 }
 
 async function nextSerial(tripDate) {
@@ -1576,6 +1684,7 @@ async function saveBooking(v) {
     check: (scan && scan.check) || null,
     namesVerified: !!v.namesVerified,
     noPassport: !!v.noPassport,
+    isPrivate: !!v.isPrivate,
     snorkelOnly: !!v.snorkelOnly,
     certLevel: v.snorkelOnly ? '' : String(v.certLevel || '').trim(),
     certOrg: v.snorkelOnly ? '' : String(v.certOrg || '').trim(),
@@ -1632,7 +1741,10 @@ function dayGroups(date) {
 }
 
 function tcell(label, value) {
-  return `<div class="tcell"><span class="tlabel">${esc(label)}</span><span class="tvalue">${esc(value || '—')}</span></div>`;
+  // dir="auto" + unicode-bidi: isolate (app.css) so a value keeps its own
+  // direction: "08:30 AM" cannot be reordered into "AM 08:30" by the Arabic
+  // line around it, while an Arabic name stays Arabic.
+  return `<div class="tcell"><span class="tlabel">${esc(label)}</span><span class="tvalue" dir="auto">${esc(value || '—')}</span></div>`;
 }
 
 function ticketPanel(bk) {
@@ -1650,7 +1762,7 @@ function ticketPanel(bk) {
         ${tcell('المركب', boatPair(bk.boatName))}
         ${tcell('التاريخ', `${fmtDate(bk.tripDate)}${bk.tripTime ? ' · ' + bk.tripTime : ''}`)}
         ${tcell('الغرفة', bk.room)}
-        ${tcell('الفندق', bk.hotel)}
+        ${tcell('الفندق', hotelPair(bk.hotel))}
       </div>
       <div class="ticket-foot">
         <div class="qr-box">${qrSvg(ticketPayload(bk), { size: 104 })}</div>
@@ -1663,7 +1775,7 @@ function ticketPanel(bk) {
         </div>
       </div>
     </div>
-    ${sendable ? '<button class="cyan" id="send-ticket"> إرسال للسائح</button>' : ''}
+    ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال للسائق</button>` : ''}
     ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}
     <p class="hint center">الإرسال بيطلع صورة التكت للواتساب.</p>`;
 }
@@ -1679,10 +1791,10 @@ function dailyPanel(bk) {
         <tbody>
           ${groups
             .map(
-              (g) => `<tr><td>${esc(boatPair(g.boatName) || '—')}</td><td>${esc(g.tripName || '—')}</td><td>${g.rows.length}</td>
-                <td>${esc(moneyTotals(g.rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) })), 'amountPaid'))}</td></tr>`,
+              (g) => `<tr><td dir="auto">${esc(boatPair(g.boatName) || '—')}</td><td dir="auto">${esc(g.tripName || '—')}</td><td dir="auto">${g.rows.length}</td>
+                <td dir="auto">${esc(moneyTotals(g.rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) })), 'amountPaid'))}</td></tr>`,
             )
-            .join('') || '<tr><td colspan="4">مفيش حجوزات</td></tr>'}
+            .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات</td></tr>'}
         </tbody>
       </table>
     </div>
@@ -1700,11 +1812,11 @@ function boatPanel(bk) {
         <tbody>
           ${rows
             .map(
-              (r) => `<tr><td>${esc(r.firstName)} ${esc(r.lastName)}</td><td>${esc(fmtDate(r.dob))}</td>
-                <td>${esc(r.nationality || '—')}</td><td>${r.sex === 'F' ? 'أنثى' : r.sex === 'M' ? 'ذكر' : '—'}</td>
-                <td class="ltr">${esc(r.passportNumber)}</td><td>${esc(r.room || '—')}</td></tr>`,
+              (r) => `<tr><td dir="auto">${esc(r.firstName)} ${esc(r.lastName)}</td><td dir="auto">${esc(fmtDate(r.dob))}</td>
+                <td dir="auto">${esc(r.nationality || '—')}</td><td dir="auto">${r.sex === 'F' ? 'أنثى' : r.sex === 'M' ? 'ذكر' : '—'}</td>
+                <td dir="auto" class="ltr">${esc(r.passportNumber)}</td><td dir="auto">${esc(r.room || '—')}</td></tr>`,
             )
-            .join('') || '<tr><td colspan="6">مفيش ضيوف</td></tr>'}
+            .join('') || '<tr><td dir="auto" colspan="6">مفيش ضيوف</td></tr>'}
         </tbody>
       </table>
     </div>
@@ -1775,7 +1887,9 @@ function renderBooking(id) {
     </div>
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${editable ? '<div class="btn-row" style="margin-top:14px"><button class="ghost" id="del-btn"> حذف الحجز</button></div>' : ''}`,
-    { active: 'list', back: '#/list' },
+    // The ticket is its own screen, not the boat list: nothing in the bar is
+    // the current place here.
+    { active: '', back: '#/list' },
   );
 
   const panels = {
@@ -1847,7 +1961,7 @@ function renderBooking(id) {
 }
 
 function kv(k, v, ltr) {
-  return `<div class="kv-row"><span>${esc(k)}</span><b class="${ltr ? 'ltr' : ''}">${esc(v || '—')}</b></div>`;
+  return `<div class="kv-row"><span>${esc(k)}</span><b class="${ltr ? 'ltr' : ''}" dir="auto">${esc(v || '—')}</b></div>`;
 }
 
 // --- boat list (every role) -------------------------------------------
@@ -1867,8 +1981,16 @@ function renderList() {
       <button class="chip-btn" id="f-all" type="button">كل التواريخ</button>
       <input id="f-q" placeholder="اسم / باسور / سريل">
       <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option ${pre && pre.trip === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
-      <select id="f-boat"><option value="">كل المراكب</option>${boats.map((t) => `<option ${pre && pre.boat === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <select id="f-boat"><option value="">كل المراكب</option>${boats
+        .map((t) => {
+          // A boat on its own does not say what it is out doing that day.
+          const tripsFor = [...new Set(all.filter((b) => b.boatName === t).map((b) => b.tripName).filter(Boolean))];
+          const label = `${boatPair(t)}${tripsFor.length ? ' — ' + tripsFor.join('، ') : ''}`;
+          return `<option value="${esc(t)}" ${pre && pre.boat === t ? 'selected' : ''}>${esc(label)}</option>`;
+        })
+        .join('')}</select>
     </div>
+    <div id="sched-strip"></div>
     <div id="list-body"></div>`,
     { active: 'list', back: '#/home' },
   );
@@ -1876,8 +1998,39 @@ function renderList() {
   // The list opens on today. A booking for another day is never lost, because
   // one tap shows every date, and the empty day says so with the same button.
   let allDates = false;
+  const paintStrip = (day) => {
+    const box = $('#sched-strip');
+    if (!box) return;
+    const entries = scheduleOn(day);
+    if (!entries.length) {
+      box.innerHTML = '';
+      return;
+    }
+    box.innerHTML = `<h2 class="section">رحلات ${esc(fmtDate(day))}</h2>
+      <div class="trip-card">${entries
+        .map(
+          (e) => `<div class="trip-row">
+            <span class="trip-main">
+              <span class="trip-name">${esc(e.tripName)}${e.isPrivate ? ' <span class="badge">برايفت</span>' : ''}</span>
+              <span class="trip-boat">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' Pax' : ''}</span>
+            </span>
+            <span class="trip-meta"><button class="chip-btn" data-sched-add="${esc(e.id)}">＋ ضيف</button></span>
+          </div>`,
+        )
+        .join('')}</div>`;
+    $$('[data-sched-add]').forEach((b) => {
+      b.onclick = () => {
+        const e = state.schedule.find((x) => x.id === b.dataset.schedAdd);
+        if (!e) return;
+        state.schedulePick = { date: e.date, boatName: e.boatName, tripName: e.tripName, time: e.time };
+        location.hash = '#/new';
+      };
+    });
+  };
+
   const paint = () => {
     const date = allDates ? '' : $('#f-date').value;
+    paintStrip(date || todayISO());
     const trip = $('#f-trip').value;
     const boat = $('#f-boat').value;
     const q = $('#f-q').value.toLowerCase().trim();
@@ -2007,15 +2160,15 @@ async function renderSheets() {
           <tbody>
             ${groups
               .map(
-                (g) => `<tr><td>${esc(g.boatName || '—')}${
+                (g) => `<tr><td dir="auto">${esc(g.boatName || '—')}${
                   boatEn(g.boatName) ? `<div class="boat-en" dir="ltr">${esc(boatEn(g.boatName))}</div>` : ''
-                }</td><td>${esc(g.tripName || '—')}</td><td>${g.rows.length}</td>
-                  <td>${g.rows.filter((r) => r.boardedAt).length}</td>
-                  <td>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</td>
-                  <td class="c"><button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
+                }</td><td dir="auto">${esc(g.tripName || '—')}</td><td dir="auto">${g.rows.length}</td>
+                  <td dir="auto">${g.rows.filter((r) => r.boardedAt).length}</td>
+                  <td dir="auto">${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</td>
+                  <td dir="auto" class="c"><button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
                     <button class="chip-btn" data-rf="${esc(g.key)}">الإقرار</button></td></tr>`,
               )
-              .join('') || '<tr><td colspan="6">مفيش حجوزات في اليوم ده</td></tr>'}
+              .join('') || '<tr><td dir="auto" colspan="6">مفيش حجوزات في اليوم ده</td></tr>'}
           </tbody>
         </table>
       </div>
@@ -2148,15 +2301,15 @@ function renderMonth() {
       </div>
       <h2 class="section">الرحلات</h2>
       <table class="mini"><thead><tr><th>الرحلة</th><th>عدد</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byTrip).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}
+        ${Object.entries(byTrip).map(([k, v]) => `<tr><td dir="auto">${esc(k)}</td><td dir="auto">${v.length}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="3">—</td></tr>'}
       </tbody></table>
       <h2 class="section">الفنادق</h2>
       <table class="mini"><thead><tr><th>الفندق</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byHotel).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${sum(v, (r) => r.roomsCount)}</td><td>${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td colspan="4">—</td></tr>'}
+        ${Object.entries(byHotel).map(([k, v]) => `<tr><td dir="auto">${esc(k)}</td><td dir="auto">${v.length}</td><td dir="auto">${sum(v, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
       </tbody></table>
       <h2 class="section">بالتاريخ</h2>
       <table class="mini"><thead><tr><th>اليوم</th><th>حجوزات</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byDay).sort().reverse().map(([k, v]) => `<tr><td>${esc(fmtDate(k))}</td><td>${v.length}</td><td>${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}
+        ${Object.entries(byDay).sort().reverse().map(([k, v]) => `<tr><td dir="auto">${esc(fmtDate(k))}</td><td dir="auto">${v.length}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="3">—</td></tr>'}
       </tbody></table>
       <h2 class="section">أيام فيها شغل</h2>
       <div class="card">${Object.keys(byDay).length} يوم</div>`;
@@ -2203,23 +2356,22 @@ function renderManager() {
       ${Object.values(byTrip)
         .map(
           (t) =>
-            `<tr><td>${esc(t.name)}</td><td>${t.rows.length}</td><td>${sum(t.rows, (r) => r.roomsCount)}</td><td>${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto">${esc(t.name)}</td><td dir="auto">${t.rows.length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
         )
-        .join('') || '<tr><td colspan="4">مفيش حجوزات النهاردة</td></tr>'}
+        .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات النهاردة</td></tr>'}
     </tbody></table>
     <h2 class="section">البائعين — ${esc(monthLabel(m))}</h2>
     <table class="mini"><thead><tr><th>البائع</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
       ${Object.values(bySeller)
         .map(
           (s) =>
-            `<tr><td>${esc(s.name)}</td><td>${s.rows.length}</td><td>${sum(s.rows, (r) => r.roomsCount)}</td><td>${esc(moneyTotals(s.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.length}</td><td dir="auto">${sum(s.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(s.rows, 'amountPaid'))}</td></tr>`,
         )
-        .join('') || '<tr><td colspan="4">—</td></tr>'}
+        .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
     </tbody></table>
     <div class="quick-row" style="margin-top:14px">
       <button class="quick" data-go="#/report"> تقرير مبيعات</button>
       <button class="quick" data-go="#/sellers"> الحسابات</button>
-      <button class="quick" data-go="#/quality"> جودة القراءة</button>
       <button class="quick" data-go="#/sheets"> ورقة الرسابشن</button>
     </div>
     <p class="hint">حساب المدير للقراءة فقط في الحجوزات: مفيش تعديل ولا حذف.</p>`,
@@ -2231,7 +2383,20 @@ function renderManager() {
 
 function renderReport() {
   if (!isManager()) return goHome();
-  const sellers = [...new Map(state.bookings.map((b) => [b.sellerId, b.sellerName])).entries()];
+  // The picker is the staff list, not the bookings: a seller he added this
+  // morning shows up before he has sold anything, and a seller with no sales
+  // still gets his own (empty) report.
+  const sellerAccounts = state.accounts.filter((a) => a.role === 'seller');
+  const sellers = sellerAccounts.map((a) => [a.id, a.name]);
+  const known = new Map(sellers);
+  // A booking can carry a seller whose account is gone: it keeps its own row in
+  // the picker so his old sales are still reachable, marked as removed.
+  for (const b of state.bookings) {
+    if (b.sellerId && !known.has(b.sellerId)) {
+      known.set(b.sellerId, b.sellerName || b.sellerId);
+      sellers.push([b.sellerId, (b.sellerName || b.sellerId) + ' (محذوف)']);
+    }
+  }
   const first = thisMonth() + '-01';
   page(
     `<h2 class="section">تقرير مبيعات</h2>
@@ -2252,18 +2417,24 @@ function renderReport() {
     const sellerId = $('#r-seller').value;
     const from = $('[name=r-from]').value;
     const to = $('[name=r-to]').value;
-    const rows = state.bookings
-      .filter((b) => (!sellerId || b.sellerId === sellerId) && b.tripDate >= from && b.tripDate <= to)
+    const inRange = state.bookings.filter((b) => b.tripDate >= from && b.tripDate <= to);
+    // A row with no seller on it is nobody's sale: it counts in the "all
+    // sellers" total and is named separately, never against one person.
+    const orphans = inRange.filter((b) => !b.sellerId);
+    const rows = inRange
+      .filter((b) => !sellerId || b.sellerId === sellerId)
       .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
     $('#r-preview').innerHTML = `
-      <div class="list-total">${rows.length} حجز · الإجمالي ${esc(moneyTotals(rows, 'amountPaid'))}</div>
-      <table class="mini"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th>المبلغ</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td>${esc(fmtDate(r.tripDate))}</td><td>${esc(r.tripName)}</td><td>${esc(r.room)}</td><td>${esc(r.hotel)}</td><td>${esc(money(r.amountPaid, r.currency))}</td></tr>`).join('') || '<tr><td colspan="5">مفيش حجوزات</td></tr>'}
-      </tbody></table>`;
+      <div class="list-total">${rows.length} حجز · الإجمالي ${esc(moneyTotals(rows, 'amountPaid'))}${
+        !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
+      }</div>
+      <div class="table-wrap"><table class="mini"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th>المبلغ</th></tr></thead><tbody>
+        ${rows.map((r) => `<tr><td dir="auto">${esc(fmtDate(r.tripDate))}</td><td dir="auto">${esc(r.tripName)}</td><td dir="auto">${esc(r.room)}</td><td dir="auto">${esc(hotelPair(r.hotel))}</td><td dir="auto">${esc(money(r.amountPaid, r.currency))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="5">مفيش حجوزات</td></tr>'}
+      </tbody></table></div>`;
     $('#r-print').onclick = () =>
       printSalesReport({
         centre: state.centre,
-        sellerName: sellerId ? (sellers.find(([id]) => id === sellerId) || [])[1] : 'كل البائعين',
+        sellerName: sellerId ? known.get(sellerId) || '' : 'كل البائعين',
         from,
         to,
         rows,
@@ -2275,52 +2446,6 @@ function renderReport() {
     $(s).onchange = paint;
   });
   paint();
-}
-
-// --- passport read quality (manager only) -----------------------------
-
-function renderQuality() {
-  if (!isManager()) return goHome();
-  const caps = state.captures;
-  const total = caps.length;
-  const firstTry = caps.filter((c) => c.firstTry).length;
-  const pct = total ? Math.round((firstTry / total) * 100) : 0;
-  const fieldCount = {};
-  for (const c of caps) for (const f of c.failedFields || []) fieldCount[f] = (fieldCount[f] || 0) + 1;
-  const typed = caps.filter((c) => c.source === 'typed').length;
-  const namesMissing = caps.filter((c) => c.namesMissing).length;
-  const avgMs = total ? Math.round(sum(caps, (c) => c.ms) / total) : 0;
-  page(
-    `<h2 class="section">جودة قراءة الباسورات</h2>
-    <div class="big-stat">
-      <div class="big-num">${pct}%</div>
-      <div class="muted">قراءات عدّت كل أرقام التحقق من أول مرة (${firstTry} من ${total})</div>
-    </div>
-    <table class="mini"><tbody>
-      <tr><td>إجمالي القراءات</td><td>${total}</td></tr>
-      <tr><td>عدّت من أول مرة</td><td>${firstTry}</td></tr>
-      <tr><td>فيها خانة فشلت</td><td>${total - firstTry}</td></tr>
-      <tr><td>اسم مقروءش (السطر الأول)</td><td>${namesMissing}</td></tr>
-      <tr><td>كتبها البائع بنفسه</td><td>${typed}</td></tr>
-      <tr><td>متوسط وقت القراءة</td><td>${avgMs} مللي ثانية</td></tr>
-    </tbody></table>
-    <h2 class="section">أنهي خانة فشلت</h2>
-    <table class="mini"><thead><tr><th>الخانة</th><th>مرات</th></tr></thead><tbody>
-      ${Object.entries(fieldCount).map(([k, v]) => `<tr><td>${esc(fieldLabel(k))}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">مفيش فشل</td></tr>'}
-    </tbody></table>
-    <h2 class="section">آخر القراءات</h2>
-    ${caps
-      .slice(0, 25)
-      .map(
-        (c) => `<div class="row"><span class="row-main">
-        <span class="row-title">${c.firstTry ? 'عدّت' : 'خطأ في: ' + (c.failedFields || []).map(fieldLabel).join('، ')}</span>
-        <span class="row-sub">${esc(new Date(c.at).toLocaleString('ar-EG'))} · ${esc(c.sellerName || '')} · ${c.source === 'typed' ? 'كتابة' : 'كاميرا/صورة'}</span>
-      </span></div>`,
-      )
-      .join('') || '<div class="empty">مفيش قراءات لسه</div>'}
-    <p class="hint">القراءة بتتسجل أول ما البائع يحفظ التكت.</p>`,
-    { active: 'manager', back: '#/manager' },
-  );
 }
 
 // --- staff: sellers and assistant managers (manager only) -------------
@@ -2804,6 +2929,102 @@ function renderExcel() {
   };
 }
 
+// --- manager: the schedule -------------------------------------------------
+
+function renderSchedule() {
+  if (!isManager()) return goHome();
+  const date = state.scheduleDate || todayISO();
+  const entries = scheduleOn(date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  const boats = itemsOf('boat');
+  const trips = itemsOf('trip');
+  const opt = (list, name) =>
+    `<option value="">— اختار —</option>${list
+      .map((i) => `<option value="${esc(i.name)}" ${name === i.name ? 'selected' : ''}>${esc(i.nameEn ? `${i.name} — ${i.nameEn}` : i.name)}</option>`)
+      .join('')}`;
+  page(
+    `<h2 class="section">جدول الرحلات</h2>
+    <div class="filters"><input type="date" id="sc-date" value="${esc(date)}"><button class="chip-btn" id="sc-today" type="button">النهارده</button></div>
+    <div class="card form">
+      <div class="field-grid">
+        <label class="span2">المركب<select id="sc-boat">${opt(boats)}</select></label>
+        <label class="span2">الرحلة<select id="sc-trip">${opt(trips)}</select></label>
+        <label>الوقت<input id="sc-time" type="time" value="08:30"></label>
+        <label>أقصى عدد<input id="sc-cap" type="number" min="1" step="1" placeholder="اختياري"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="sc-private"><span>برايفت — المركب كله لرحلة واحدة</span></label>
+      <button class="primary" id="sc-add">أضف للجدول</button>
+      <div class="err" id="sc-err"></div>
+    </div>
+    <h2 class="section">${esc(fmtDate(date))}</h2>
+    <div id="sc-list">${
+      entries.length
+        ? entries
+            .map((e) => {
+              const booked = boatBookingsOn(e.date, e.boatName).length;
+              return `<div class="row">
+                <span class="row-main">
+                  <span class="row-title">${esc(e.tripName)}${e.isPrivate ? ' <span class="badge">برايفت</span>' : ''}</span>
+                  <span class="row-sub">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' Pax' : ''}</span>
+                  <span class="row-sub">${booked ? `${booked} ${booked === 1 ? 'حجز' : 'حجوزات'} على المركب` : 'مفيش حجوزات'}</span>
+                </span>
+                <button class="link" data-schedule-del="${esc(e.id)}">حذف</button>
+              </div>`;
+            })
+            .join('')
+        : '<div class="empty">مفيش رحلات مجدولة في اليوم ده</div>'
+    }</div>`,
+    { active: 'manager', back: '#/manager' },
+  );
+
+  $('#sc-date').onchange = () => {
+    state.scheduleDate = $('#sc-date').value || todayISO();
+    renderSchedule();
+  };
+  $('#sc-today').onclick = () => {
+    state.scheduleDate = todayISO();
+    renderSchedule();
+  };
+  $('#sc-add').onclick = async () => {
+    const entry = {
+      date: $('#sc-date').value || todayISO(),
+      boatName: $('#sc-boat').value,
+      tripName: $('#sc-trip').value,
+      time: $('#sc-time').value || '',
+      capacity: $('#sc-cap').value ? Number($('#sc-cap').value) : null,
+      isPrivate: $('#sc-private').checked,
+    };
+    const bad = !entry.boatName || !entry.tripName ? 'اختار المركب والرحلة' : scheduleConflict(entry);
+    if (bad) {
+      $('#sc-err').innerHTML = `<div>${esc(bad)}</div>`;
+      toast(bad, 'err');
+      return;
+    }
+    const id = scheduleId(entry.date, entry.boatName, entry.tripName, entry.time);
+    await store.put('schedule', { id, ...entry, by: state.account.id, byName: state.account.name, createdAt: new Date().toISOString() }, id);
+    await reload();
+    syncNow();
+    toast('اتضاف للجدول');
+    renderSchedule();
+  };
+  $$('[data-schedule-del]').forEach((b) => {
+    b.onclick = async () => {
+      const entry = state.schedule.find((x) => x.id === b.dataset.scheduleDel);
+      if (!entry) return;
+      const booked = boatBookingsOn(entry.date, entry.boatName);
+      if (booked.length) {
+        const msg = `على المركب ${booked.length} حجز في اليوم ده — مش هينفع تشيل الرحلة.`;
+        $('#sc-err').innerHTML = `<div>${esc(msg)}</div>`;
+        toast(msg, 'err');
+        return;
+      }
+      await store.remove(entry.id);
+      await reload();
+      syncNow();
+      renderSchedule();
+    };
+  });
+}
+
 // --- manager: the fixed lists -----------------------------------------
 
 function renderLists() {
@@ -2834,7 +3055,7 @@ function renderLists() {
           .map(
             (i) => `<div class="staff-row">
             <div class="staff-main">
-              <div class="staff-name">${esc(i.name)}${i.nameEn ? ` <span class="staff-role" dir="ltr">${esc(i.nameEn)}</span>` : ''}${i.active === false ? ' <span class="chip">موقوف</span>' : ''}</div>
+              <div class="staff-name">${esc(i.name)}${i.nameEn ? `<span class="staff-en" dir="ltr">${esc(i.nameEn)}</span>` : ''}${i.active === false ? ' <span class="chip">موقوف</span>' : ''}${i.fromBooking ? ' <span class="chip">من حجز</span>' : ''}</div>
               <div class="staff-role">${
                 type === 'trip'
                   ? esc(
@@ -2926,6 +3147,12 @@ async function renderSettings() {
     <div class="kv" style="margin-bottom:14px">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
     </div>
+    <div class="card form">
+      <div class="seg s2" id="lang-seg" style="margin:0">
+        <button class="seg-item ${getLang() === 'ar' ? 'on' : ''}" data-lang="ar" type="button">عربي</button>
+        <button class="seg-item ${getLang() === 'en' ? 'on' : ''}" data-lang="en" type="button">English</button>
+      </div>
+    </div>
     ${
       isManager()
         ? `<div class="card form">
@@ -2964,6 +3191,13 @@ async function renderSettings() {
     { active: '', back: '#/home' },
   );
 
+  $$('#lang-seg [data-lang]').forEach((b) => {
+    b.onclick = async () => {
+      await meta.set('lang', b.dataset.lang);
+      setLang(b.dataset.lang);
+      renderSettings();
+    };
+  });
   const saveBtn = $('#s-save');
   if (saveBtn) saveBtn.onclick = async () => {
     state.centre = {

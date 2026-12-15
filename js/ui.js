@@ -19,7 +19,11 @@ const CURRENCY = { EUR: '€', USD: '$', EGP: 'ج.م', GBP: '£' };
 export function money(amount, currency = 'EUR') {
   const n = Number(amount || 0);
   const s = n % 1 === 0 ? String(n) : n.toFixed(2);
-  return `${s} ${CURRENCY[currency] || currency}`;
+  // Symbol first: the same string on the screen, in the QR image and on the
+  // paper, so a price cannot read two ways.
+  // The leading LRM makes the first strong character left-to-right, so the
+  // symbol stays in front even in an Arabic line: "€ 65", never "65 €".
+  return `\u200e${CURRENCY[currency] || currency} ${s}`;
 }
 
 export function todayISO() {
@@ -35,7 +39,10 @@ export function fmtDate(iso) {
 
 export function monthLabel(ym) {
   const [y, m] = ym.split('-');
-  const names = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+  const names =
+    document.documentElement.lang === 'en'
+      ? ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+      : ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
   return `${names[Number(m) - 1]} ${y}`;
 }
 
@@ -54,7 +61,12 @@ export function toast(msg, kind = 'ok', ms = 3200) {
   box.textContent = msg;
   box.className = 'toast show ' + kind;
   clearTimeout(box._t);
-  box._t = setTimeout(() => (box.className = 'toast'), ms);
+  // Out of the document when its time is up, not just faded: a transparent
+  // element left in place still paints a ghost of its text on some screens.
+  box._t = setTimeout(() => {
+    box.className = 'toast';
+    box.remove();
+  }, ms);
 }
 
 export function sheet(html, { onClose } = {}) {

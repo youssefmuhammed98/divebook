@@ -8,7 +8,7 @@
 
 export const BOATS = [
   { name: 'اسكوبا وولد', nameEn: 'Scubaworld' },
-  { name: 'مستر او', nameEn: 'Mr. O' },
+  { name: 'مستر او', nameEn: 'Mister O' },
   { name: 'بلو دايموند', nameEn: 'Blue Diamond' },
   { name: 'اسكوبا وولد دايڤر', nameEn: 'Scubaworld Diver' },
   { name: 'بلاك اي', nameEn: 'Black Eye' },
@@ -38,5 +38,10 @@ export function boatPair(name) {
   const en = boatEn(ar);
   // The Latin name is wrapped in an isolate so an Arabic line does not shuffle
   // its brackets or split it across the line.
-  return en ? `${ar} (\u2066${en}\u2069)` : ar;
+  // Two lines, no brackets: the Arabic name, then the Latin name on its own
+  // line. Brackets around a Latin run inside an Arabic line get split by bidi
+  // (the opening bracket ends up at the start of the next line), and an isolate
+  // did not hold in Chrome; a separate line cannot be split that way and a long
+  // Latin name still wraps between words. Displayed with white-space: pre-line.
+  return en ? `${ar}\n${en}` : ar;
 }

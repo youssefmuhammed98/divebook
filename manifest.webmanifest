@@ -1,6 +1,6 @@
 {
-  "name": "DiveDesk — حجوزات سنتر الغوص",
-  "short_name": "DiveDesk",
+  "name": "Scubaworld — حجوزات سنتر الغوص",
+  "short_name": "Scubaworld",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

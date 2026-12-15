@@ -56,12 +56,14 @@ function fitBoats(root) {
 function boatField(name) {
   const ar = String(name || '');
   const en = boatEn(ar);
-  return `<b class="bfit">${esc(ar)}${en ? `<span class="ben"> (${esc(en)})</span>` : ''}</b>`;
+  // The Latin name goes on its own line instead of in brackets: a bracket pair
+  // around a Latin run inside an Arabic line gets split by bidi.
+  return `<b class="bfit">${esc(ar)}${en ? `<span class="ben">${esc(en)}</span>` : ''}</b>`;
 }
 
 function header(centre, title, sub) {
   return `<header class="doc-head">
-    <div class="doc-brand">DiveDesk</div>
+    <div class="doc-brand">Scubaworld</div>
     <div class="doc-centre">${esc(centre.name || 'Dive Centre')}</div>
     <div class="doc-title">${esc(title)}</div>
     ${sub ? `<div class="doc-sub">${esc(sub)}</div>` : ''}
@@ -102,20 +104,20 @@ export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
       const paid = Number(r.amountPaid || 0);
       const rest = Math.max(price - paid, 0);
       return `<tr>
-        <td class="c"></td>
-        <td class="ltr">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
-        <td class="c">${esc(r.room || '')}</td>
-        <td>${esc(r.hotel || '')}</td>
-        <td class="c">${esc(r.pax || 1)}</td>
-        <td class="c">${esc(r.infants || 0)}</td>
-        <td class="num">${esc(money(rest, r.currency || currency))}</td>
-        <td class="num">${esc(money(paid, r.currency || currency))}</td>
-        <td></td>
+        <td dir="auto" class="c"></td>
+        <td dir="auto" class="ltr">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
+        <td dir="auto" class="c">${esc(r.room || '')}</td>
+        <td dir="auto">${esc(r.hotel || '')}</td>
+        <td dir="auto" class="c">${esc(r.pax || 1)}</td>
+        <td dir="auto" class="c">${esc(r.infants || 0)}</td>
+        <td dir="auto" class="num">${esc(money(rest, r.currency || currency))}</td>
+        <td dir="auto" class="num">${esc(money(paid, r.currency || currency))}</td>
+        <td dir="auto"></td>
       </tr>`;
     });
-    while (filled.length < 8) filled.push('<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    while (filled.length < 8) filled.push('<tr><td dir="auto" class="c"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td></tr>');
     filled.forEach((row, n) => {
-      filled[n] = row.replace('<td class="c">', `<td class="c">${n + 1}`);
+      filled[n] = row.replace('<td dir="auto" class="c">', `<td dir="auto" class="c">${n + 1}`);
     });
     const slot = String(g.slot || '').toUpperCase();
     const am = slot === 'AM' ? ticked : tick;
@@ -159,8 +161,8 @@ export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
         pages.length > 1 ? ` &nbsp;<span class="ds-page-no">Sheet ${pageIndex + 1} of ${pages.length}</span>` : ''
       }</div>
       <table class="ds-meta"><tr>
-        <td class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
-        <td class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € £ $)</td>
+        <td dir="auto" class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
+        <td dir="auto" class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € £ $)</td>
       </tr></table>
       ${boats.map((g, i) => block(g, start + i)).join('')}
       <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
@@ -193,20 +195,20 @@ export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] 
   for (let i = 0; i < 20; i++) {
     const r = rows[i];
     body.push(`<tr>
-      <td class="c">${i + 1}</td>
-      <td>${r ? (isMinor(r) ? minorTag : '') + (r.noPassport ? noPpTag : '') + esc(r.firstName || '') : ''}</td>
-      <td>${r ? esc(r.lastName || '') : ''}</td>
-      <td class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
-      <td class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
-      <td class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
-      <td class="c ltr">${r ? (r.noPassport ? '<b>NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
-      <td>${r ? esc(r.hotel || '') : ''}</td>
-      <td class="c">${r ? esc(r.room || '') : ''}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c ltr">${r ? esc(boardTime(r)) : ''}</td>
-      <td class="c">${tick}</td>
+      <td dir="auto" class="c">${i + 1}</td>
+      <td dir="auto">${r ? (isMinor(r) ? minorTag : '') + (r.noPassport ? noPpTag : '') + esc(r.firstName || '') : ''}</td>
+      <td dir="auto">${r ? esc(r.lastName || '') : ''}</td>
+      <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
+      <td dir="auto" class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
+      <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
+      <td dir="auto" class="c ltr">${r ? (r.noPassport ? '<b>NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
+      <td dir="auto">${r ? esc(r.hotel || '') : ''}</td>
+      <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c ltr">${r ? esc(boardTime(r)) : ''}</td>
+      <td dir="auto" class="c">${tick}</td>
     </tr>`);
   }
   printDoc(
@@ -217,22 +219,22 @@ export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] 
       </div>
       <table class="hdr">
         <tr>
-          <td><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
-          <td><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
-          <td><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
-          <td><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
+          <td dir="auto"><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
+          <td dir="auto"><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
+          <td dir="auto"><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
         </tr>
         <tr>
-          <td><span>Guide 1</span><b>${esc(setup.guide1 || '')}</b></td>
-          <td><span>Guide 2</span><b>${esc(setup.guide2 || '')}</b></td>
-          <td><span>Guide 3</span><b>${esc(setup.guide3 || '')}</b></td>
-          <td><span>Camera Man</span><i>Kameramann</i><b>${esc(setup.cameraMan || '')}</b></td>
+          <td dir="auto"><span>Guide 1</span><b>${esc(setup.guide1 || '')}</b></td>
+          <td dir="auto"><span>Guide 2</span><b>${esc(setup.guide2 || '')}</b></td>
+          <td dir="auto"><span>Guide 3</span><b>${esc(setup.guide3 || '')}</b></td>
+          <td dir="auto"><span>Camera Man</span><i>Kameramann</i><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
-          <td><span>Site 1</span><i>Schnorchelplatz 1</i><b>${esc(setup.site1 || '')}</b></td>
-          <td><span>Site 2</span><i>Schnorchelplatz 2</i><b>${esc(setup.site2 || '')}</b></td>
-          <td><span>Site 3</span><i>Schnorchelplatz 3</i><b>${esc(setup.site3 || '')}</b></td>
-          <td></td>
+          <td dir="auto"><span>Site 1</span><i>Schnorchelplatz 1</i><b>${esc(setup.site1 || '')}</b></td>
+          <td dir="auto"><span>Site 2</span><i>Schnorchelplatz 2</i><b>${esc(setup.site2 || '')}</b></td>
+          <td dir="auto"><span>Site 3</span><i>Schnorchelplatz 3</i><b>${esc(setup.site3 || '')}</b></td>
+          <td dir="auto"></td>
         </tr>
       </table>
       <table class="grid bl-grid">
@@ -273,22 +275,22 @@ export function printRegistrationForm({ date, boatName, tripName, setup = {}, ro
   for (let i = 0; i < 10; i++) {
     const r = rows[i];
     body.push(`<tr>
-      <td class="c">${i + 1}</td>
-      <td>${r ? (isMinor(r) ? minorTag : '') + esc(r.firstName || '') : ''}</td>
-      <td>${r ? esc(r.lastName || '') : ''}</td>
-      <td class="c">${r ? esc(ageAt(r.dob, r.tripDate || date)) : ''}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td class="c">${tick}</td>
-      <td></td>
+      <td dir="auto" class="c">${i + 1}</td>
+      <td dir="auto">${r ? (isMinor(r) ? minorTag : '') + esc(r.firstName || '') : ''}</td>
+      <td dir="auto">${r ? esc(r.lastName || '') : ''}</td>
+      <td dir="auto" class="c">${r ? esc(ageAt(r.dob, r.tripDate || date)) : ''}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto" class="c">${tick}</td>
+      <td dir="auto"></td>
     </tr>`);
   }
   printDoc(
@@ -299,21 +301,21 @@ export function printRegistrationForm({ date, boatName, tripName, setup = {}, ro
       </div>
       <table class="hdr">
         <tr>
-          <td><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
-          <td><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
-          <td><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
-          <td><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
-          <td><span>Guide</span><b>${esc(setup.guide1 || '')}</b></td>
+          <td dir="auto"><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
+          <td dir="auto"><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
+          <td dir="auto"><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
+          <td dir="auto"><span>Guide</span><b>${esc(setup.guide1 || '')}</b></td>
         </tr>
       </table>
       <table class="waiver"><tr>
-        <td class="waiver-col">
+        <td dir="auto" class="waiver-col">
           <div class="wv-h">WAIVER AND RELEASE OF LIABILITY</div>
           <p>Please read carefully before signing. Snorkeling has inherent risks that may result in serious injury or death and can be physically strenuous. You must advise the guide truthfully and fully of your medical history. If you do not understand anything, ask your guide before signing. Minors must also be signed for by a parent or guardian. I confirm that I have completed the medical declaration below and have been advised of the risks of snorkeling. I take part in this trip with Scubaworld at my own risk and release and hold harmless Scubaworld and its employees, officers, agents and assigns from any death, injury or loss suffered or caused by me, or resulting from my own conduct or any condition under my control. This document may be relied upon in any proceedings brought by me or my heirs, executors and assigns. Passengers are required to wear a life jacket during the whole trip. Passengers who do not wear it do so at their own risk and release Scubaworld from all responsibility.</p>
           <div class="wv-h">MEDICAL DECLARATION</div>
           <p>I declare that I am not, and have never been, subject to any condition ticked in the table below. If I tick any box, I must inform the guide and provide a doctor's approval before snorkeling. Tick ✓ = YES, blank = NO. Meds = prescribed medicine or drug with a warning about impaired physical or mental abilities. Smoker 45+ = over 45 and heavy smoker. Back / Surgery = history of back injury or operations. Pregnant = if applicable.</p>
         </td>
-        <td class="waiver-col">
+        <td dir="auto" class="waiver-col">
           <div class="wv-h">HAFTUNGSAUSSCHLUSS UND FREISTELLUNGSERKLÄRUNG</div>
           <p>Bitte vor der Unterschrift sorgfältig lesen. Schnorcheln birgt Risiken, die zu schweren Verletzungen oder zum Tod führen können, und kann körperlich anstrengend sein. Sie müssen den Guide wahrheitsgemäß und vollständig über Ihre Krankengeschichte informieren. Wenn Sie etwas nicht verstehen, fragen Sie Ihren Guide vor der Unterschrift. Für Minderjährige muss zusätzlich ein Elternteil oder Erziehungsberechtigter unterschreiben. Ich bestätige, dass ich die untenstehende Gesundheitserklärung ausgefüllt habe und über die Risiken des Schnorchelns aufgeklärt wurde. Ich nehme auf eigenes Risiko an diesem Ausflug mit Scubaworld teil und stelle Scubaworld sowie deren Mitarbeiter, Führungskräfte, Beauftragte und Rechtsnachfolger von jeder Haftung für Tod, Verletzung oder Verlust frei, die ich erleide oder verursache oder die aus meinem eigenen Verhalten oder aus Umständen unter meiner Kontrolle entstehen. Dieses Dokument kann in Verfahren, die von mir oder meinen Erben, Testamentsvollstreckern und Rechtsnachfolgern angestrengt werden, herangezogen werden. Passagiere sind verpflichtet, während der gesamten Fahrt eine Schwimmweste zu tragen. Wer keine Schwimmweste trägt, handelt auf eigenes Risiko und entbindet Scubaworld von jeglicher Verantwortung.</p>
           <div class="wv-h">GESUNDHEITSERKLÄRUNG</div>
@@ -325,11 +327,11 @@ export function printRegistrationForm({ date, boatName, tripName, setup = {}, ro
         <tbody>${body.join('')}</tbody>
       </table>
       <table class="rf-notes"><tr>
-        <td class="rf-notes-l">
+        <td dir="auto" class="rf-notes-l">
           <b>Guide notes for guests who ticked ✓ &nbsp;|&nbsp; Hinweise des Guides für Gäste mit ✓</b>
           <div class="rf-notes-line">${tick} Doctor's approval / Ärztliche Freigabe &nbsp;&nbsp; ${tick} Life jacket + close supervision / Schwimmweste + enge Betreuung &nbsp;&nbsp; ${tick} Not allowed in the water / Kein Zutritt zum Wasser</div>
         </td>
-        <td class="rf-sign">
+        <td dir="auto" class="rf-sign">
           <span>Boat Master Guide &nbsp;|&nbsp; Bootsmaster</span>
           <div class="rf-sign-line"></div>
         </td>
@@ -352,11 +354,11 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   const body = rows
     .map(
       (r) => `<tr>
-        <td>${fmtDate(r.tripDate)}</td>
-        <td>${esc(r.tripName)}</td>
-        <td>${esc(r.room)}</td>
-        <td>${esc(r.hotel)}</td>
-        <td class="num">${money(r.amountPaid, r.currency || currency)}</td>
+        <td dir="auto">${fmtDate(r.tripDate)}</td>
+        <td dir="auto">${esc(r.tripName)}</td>
+        <td dir="auto">${esc(r.room)}</td>
+        <td dir="auto">${esc(r.hotel)}</td>
+        <td dir="auto" class="num">${money(r.amountPaid, r.currency || currency)}</td>
       </tr>`,
     )
     .join('');
@@ -364,8 +366,8 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     ${header(centre, 'تقرير مبيعات', `${sellerName} — من ${fmtDate(from)} إلى ${fmtDate(to)}`)}
     <table class="doc-table">
       <thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th class="num">المبلغ</th></tr></thead>
-      <tbody>${body || '<tr><td colspan="5" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="4">الإجمالي (${rows.length} حجز)</td><td class="num">${esc(totalText)}</td></tr></tfoot>
+      <tbody>${body || '<tr><td dir="auto" colspan="5" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
+      <tfoot><tr><td dir="auto" colspan="4">الإجمالي (${rows.length} حجز)</td><td dir="auto" class="num">${esc(totalText)}</td></tr></tfoot>
     </table>
     <footer class="doc-foot">
       <div>طُبع في ${new Date().toLocaleString('ar-EG')}</div>
@@ -390,7 +392,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>الاسم</span><b>${esc(b.firstName)} ${esc(b.lastName)}</b></div>
         <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
         <div><span>المركب</span>${boatField(b.boatName)}</div>
-        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))} ${esc(b.slot || '')}</b></div>
+        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}${b.tripTime ? ' · ' + esc(b.tripTime) : ''}${b.slot ? ' ' + esc(b.slot) : ''}</b></div>
         <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
         <div><span>الفندق</span><b>${esc(b.hotel)}</b></div>
         <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
@@ -488,7 +490,7 @@ export async function ticketCanvas(b, centre) {
   x.textAlign = rtl ? 'left' : 'right';
   x.font = '24px system-ui, sans-serif';
   x.fillStyle = '#93b0c6';
-  x.fillText('DiveDesk', rtl ? 60 : W - 60, 60);
+  x.fillText('Scubaworld', rtl ? 60 : W - 60, 60);
   x.fillStyle = '#e9b94a';
   x.font = 'bold 30px system-ui, sans-serif';
   x.fillText(b.snorkelOnly ? T.snorkel : T.dive, rtl ? 60 : W - 60, 100);

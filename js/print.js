@@ -173,10 +173,10 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
       }</div>
       <table class="ds-meta"><tr>
         <td dir="auto" class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
-        <td dir="auto" class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € / ج.م / $)</td>
+        <td dir="auto" class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: \u2066€ / ج.م / $\u2069)</td>
       </tr></table>
       ${boats.map((g, i) => block(g, start + i)).join('')}
-      <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
+      <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`;
   };
   printDoc(pages.map(pageHtml).join(''), { page: 'page-ds' });

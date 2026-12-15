@@ -517,6 +517,7 @@ export async function boot() {
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
   state.lastCurrency = (await meta.get('lastCurrency')) || 'EUR';
+  state.syncEverOk = !!(await meta.get('syncOkOnce'));
   await ensureRates().catch(() => null);
   await reload();
   // A handle for support and for the tests: what this phone holds right now.
@@ -545,6 +546,10 @@ function screenBusy() {
 function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    if (!r.error && !r.offline && !r.skipped) {
+      if (!state.syncEverOk) meta.set('syncOkOnce', '1').catch(() => {});
+      state.syncEverOk = true;
+    }
     // A phone that just joined paints an empty home before the first pull
     // arrives. When rows land, the screen in front of him is drawn again.
     if (!r.error && !r.offline && ((r.pulled || 0) > 0 || (r.pushed || 0) > 0) && !screenBusy()) {
@@ -1125,6 +1130,17 @@ function syncBroken() {
   return state.syncStatus === 'تعذر المزامنة';
 }
 
+// A phone that has never synced has not failed: there is simply nothing there
+// yet. That reads as one calm line. Red is kept for a sync that used to work
+// and has stopped, which is the one he can act on.
+function syncLine() {
+  if (!syncBroken()) return '';
+  const worked = !!state.syncEverOk;
+  return worked
+    ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
+    : `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+}
+
 function renderHome() {
   if (!state.account) return renderLogin();
   const mine = visibleBookings();
@@ -1163,7 +1179,7 @@ function renderHome() {
       <div class="stat"><b>${trips.length}</b><span>${arCount(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
       <div class="stat"><b>${guests}</b><span>${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
       ${showMoney() ? `<div class="stat rev"><b>${esc(money(rev.eur, 'EUR'))}</b><span>الإيرادات</span></div>` : ''}
-      ${isAssistant() ? `<div class="stat rev"><b>${esc(moneyTotals(dueOf(today), 'amountPaid'))}</b><span>متبقي للتحصيل</span></div>` : ''}
+      ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
     </div>
     ${
       showMoney() && rev.per.length > 1
@@ -1229,11 +1245,7 @@ function renderHome() {
     <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
-    ${
-      syncBroken()
-        ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
-        : ''
-    }`,
+    ${syncLine()}`,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
 
@@ -1262,6 +1274,10 @@ function renderHome() {
 }
 
 function bookingRow(b, { withSeller = false } = {}) {
+  const cancelBtns =
+    isManager() && b.cancelAsk && !b.cancelled
+      ? `<span class="row-cancel"><button class="chip-btn" data-cancel-ok="${esc(b.id)}">موافقة</button><button class="chip-btn" data-cancel-no="${esc(b.id)}">رفض</button></span>`
+      : '';
   const amount =
     showMoney() && (isManager() || canEdit(b))
       ? `<span class="row-amount${b.cancelled ? ' cancelled' : ''}">${esc(money(b.amountPaid, b.currency))}</span>`
@@ -1274,7 +1290,44 @@ function bookingRow(b, { withSeller = false } = {}) {
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
     </span>
     ${amount}
+    ${cancelBtns}
   </a>`;
+}
+
+// Approving or refusing a cancellation from the list, without opening the
+// booking first: the queue the manager's home points at.
+function bindCancelQueue(root = $('#app')) {
+  for (const btn of root.querySelectorAll('[data-cancel-ok]')) {
+    btn.onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const bk = state.bookings.find((x) => x.id === btn.dataset.cancelOk);
+      if (!bk || !isManager()) return;
+      if (!confirm(`تلغي حجز ${bk.firstName} ${bk.lastName}؟`)) return;
+      await store.put(
+        'booking',
+        { ...bk, cancelled: { at: stampLocal(), byId: state.account.id, byName: state.account.name }, cancelAsk: null },
+        bk.id,
+      );
+      await reload();
+      syncNow();
+      toast('اتلغى');
+      route(location.hash || '#/list');
+    };
+  }
+  for (const btn of root.querySelectorAll('[data-cancel-no]')) {
+    btn.onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const bk = state.bookings.find((x) => x.id === btn.dataset.cancelNo);
+      if (!bk || !isManager()) return;
+      await store.put('booking', { ...bk, cancelAsk: null }, bk.id);
+      await reload();
+      syncNow();
+      toast('اترفض');
+      route(location.hash || '#/list');
+    };
+  }
 }
 
 // --- new booking, step 1: the passport ---------------------------------
@@ -1889,6 +1942,13 @@ async function ensureHotel(name) {
 const SERIAL_PREFIX = 'HRG';
 
 
+// Local wall-clock stamp: toISOString is UTC, and a cancellation at 00:10 in
+// Cairo would print as yesterday.
+function stampLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 async function nextSerial(tripDate) {
   const day = (tripDate || todayISO()).slice(2).replace(/-/g, '');
   const key = `${SERIAL_PREFIX}-${day}`;
@@ -2276,7 +2336,7 @@ function renderBooking(id) {
   const cancelBooking = async (by, reason) => {
     await store.put(
       'booking',
-      { ...bk, cancelled: { at: new Date().toISOString(), byId: by.id, byName: by.name }, cancelAsk: null },
+      { ...bk, cancelled: { at: stampLocal(), byId: by.id, byName: by.name }, cancelAsk: null },
       bk.id,
     );
     await reload();
@@ -2290,7 +2350,7 @@ function renderBooking(id) {
       const reason = (prompt('سبب الإلغاء؟') || '').trim();
       await store.put(
         'booking',
-        { ...bk, cancelAsk: { at: new Date().toISOString(), byId: state.account.id, byName: state.account.name, reason } },
+        { ...bk, cancelAsk: { at: stampLocal(), byId: state.account.id, byName: state.account.name, reason } },
         bk.id,
       );
       await reload();
@@ -2423,6 +2483,7 @@ function renderList(arg, query) {
         ? ''
         : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
       <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
+    bindCancelQueue($('#list-body'));
     const allBtn = $('#f-all');
     if (allBtn) {
       allBtn.classList.toggle('on', allDates);
@@ -2494,7 +2555,7 @@ const dueOf = (rows) => rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0
 async function renderSheets() {
   if (!(isAssistant() || isManager())) return goHome();
   page(
-    `<h2 class="section">ورقة اليوم والطباعة</h2>
+    `<h2 class="section" id="sheets-title">ورقة اليوم — ${esc(fmtDate(todayISO()))}</h2>
     <div class="filters">
       <span class="date-shell f-date-shell">
         <input type="date" id="s-date" value="${todayISO()}" aria-label="التاريخ">
@@ -2510,6 +2571,8 @@ async function renderSheets() {
 
   const paint = async () => {
     const date = $('#s-date').value || todayISO();
+    const title = $('#sheets-title');
+    if (title) title.textContent = `ورقة اليوم — ${fmtDate(date)}`;
     const dayRows = state.bookings.filter((b) => b.tripDate === date);
     const boats = [...new Set(dayRows.map((b) => b.boatName).filter(Boolean))];
     const boatSel = $('#s-boat');
@@ -2531,7 +2594,7 @@ async function renderSheets() {
 
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.length}</b><span>حجوزات</span></div>
+        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>حجوزات</span></div>
         <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
         <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
       </div>
@@ -2736,7 +2799,7 @@ function renderManager() {
       ${Object.values(byTrip)
         .map(
           (t) =>
-            `<tr><td dir="auto">${esc(t.name)}</td><td dir="auto">${t.rows.length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto">${esc(t.name)}</td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات النهاردة</td></tr>'}
     </tbody></table>
@@ -2745,7 +2808,7 @@ function renderManager() {
       ${Object.values(bySeller)
         .map(
           (s) =>
-            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.length}</td><td dir="auto">${sum(s.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(s.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(s.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(s.rows, 'amountPaid'))}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
     </tbody></table>

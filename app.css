@@ -686,3 +686,12 @@ body { padding-top: 28px; }
    taken. */
 .row-amount.cancelled { text-decoration: line-through; opacity: .55; }
 .mini tr.cancelled-row td { opacity: .6; text-decoration: line-through; }
+
+/* The two answers to a cancellation request, on the row itself. */
+.row-cancel { display: inline-flex; gap: 6px; align-items: center; }
+.row-cancel .chip-btn { pointer-events: auto; }
+
+/* The sync line gets its own room above the nav, never under it. */
+.sync-row { margin: 18px 4px 14px; padding-bottom: 4px; }
+.sync-row.quiet { color: var(--muted-2); }
+.sync-row.quiet .link { color: var(--muted-2); text-decoration: underline; }

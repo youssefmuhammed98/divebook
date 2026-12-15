@@ -21,6 +21,7 @@ export const DICT = {
   'مدير': 'Manager',
   'مساعد المدير': 'Assistant manager',
   'مفيش حجوزات': 'No bookings',
+  'مفيش طلبات إلغاء': 'No cancellation requests',
   'من حجز': 'from a booking',
   'اسم المركب': 'Boat name',
   'بدون سعر': 'no price',

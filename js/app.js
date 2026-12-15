@@ -556,8 +556,11 @@ function onSyncStatus(r) {
       const here = location.hash || '#/home';
       if (['#/home', '#/list', '#/manager', '#/sheets'].includes(here.split('?')[0])) route(here);
     }
+    // The row speaks in its own words: a status word here would overwrite the
+    // sentence the row was drawn with and make a failure sound like an alarm.
     const el = $('#sync-chip');
-    if (el) el.textContent = state.syncStatus;
+    if (el) el.dataset.state = state.syncStatus;
+    paintSync();
     // A 401/403 is exactly the state this repairs: the server has account rows
     // it cannot authenticate, so the manager's device pushes the verifiers.
     const stuck = r.error === 401 || r.error === 403;
@@ -1141,6 +1144,38 @@ function syncLine() {
     : `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
 }
 
+// One sync state, one line. The home draws it in one place and a sync that
+// fails while he is looking at the home rewrites that same line, so the screen
+// can never hold two messages about the same thing.
+function paintSync() {
+  if ((location.hash || '#/home').split('?')[0] !== '#/home') return;
+  const scr = document.querySelector('#app .screen');
+  if (!scr) return;
+  const rows = [...scr.querySelectorAll('.sync-row')];
+  const html = syncLine();
+  if (!html) {
+    rows.forEach((n) => n.remove());
+    return;
+  }
+  if (rows.length) {
+    rows[0].outerHTML = html;
+    rows.slice(1).forEach((n) => n.remove());
+  } else {
+    scr.insertAdjacentHTML('beforeend', html);
+  }
+  const btn = document.querySelector('#sync-now');
+  if (btn)
+    btn.onclick = async () => {
+      const r = await syncNow({ force: true });
+      toast(
+        r.error ? 'المزامنة فشلت' : r.offline ? 'مفيش نت' : `تم (${r.pushed || 0}↑ ${r.pulled || 0}↓)`,
+        r.error ? 'err' : 'ok',
+      );
+      await reload();
+      renderHome();
+    };
+}
+
 function renderHome() {
   if (!state.account) return renderLogin();
   const mine = visibleBookings();
@@ -1244,10 +1279,10 @@ function renderHome() {
     <h2 class="section">كل حاجة</h2>
     <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
-      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
-    ${syncLine()}`,
+      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}`,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
+  paintSync();
 
   const again = $('#push-again');
   if (again)
@@ -1256,14 +1291,6 @@ function renderHome() {
       await reload();
       renderHome();
       toast(managerNotOnServer() ? 'لسه موصلش — جرّب تاني بعد شوية' : 'حسابك بقى على السيرفر', managerNotOnServer() ? 'err' : 'ok');
-    };
-  const syncBtn = $('#sync-now');
-  if (syncBtn)
-    syncBtn.onclick = async () => {
-      const r = await syncNow({ force: true });
-      toast(r.error ? 'المزامنة فشلت' : r.offline ? 'مفيش نت' : `تم (${r.pushed || 0}↑ ${r.pulled || 0}↓)`, r.error ? 'err' : 'ok');
-      await reload();
-      renderHome();
     };
   for (const row of $$('.trip-row')) {
     row.onclick = () => {
@@ -2475,9 +2502,13 @@ function renderList(arg, query) {
       ${
         rows.length
           ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('')
-          : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
-              allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
-            }</div>`
+          : onlyCancels
+            ? // The queue covers every date, so its empty state says nothing about
+              // a day: a day with three live bookings still has no requests.
+              `<div class="empty">${esc(t('مفيش طلبات إلغاء'))}</div>`
+            : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
+                allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
+              }</div>`
       }
       ${isSeller()
         ? ''

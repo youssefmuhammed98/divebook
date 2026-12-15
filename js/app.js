@@ -2143,7 +2143,7 @@ function renderNotify() {
     const sel = $('#n-trip');
     const keep = sel.value;
     sel.innerHTML = `<option value="">اختار الرحلة</option>${groups
-      .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')} — ${esc(g.tripName || '—')}</option>`)
+      .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')}</option>`)
       .join('')}`;
     if (groups.some((g) => g.key === keep)) sel.value = keep;
     const g = groups.find((x) => x.key === sel.value) || null;
@@ -2155,8 +2155,9 @@ function renderNotify() {
     const setup = await tripSetupFor(date, g.boatName, g.tripName);
     const text = notifyText({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: g.rows });
     $('#n-body').innerHTML = `
-      <textarea id="n-text" rows="14" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
-      <button class="primary" id="n-copy"> انسخ النص</button>
+      <p class="hint" id="n-count"></p>
+      <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
+      <button class="primary" id="n-copy">${icon('doc')} انسخ النص</button>
       <p class="hint">${g.rows.length} ضيف — ${g.rows.filter((r) => !r.snorkelOnly).length} غوص و${g.rows.filter((r) => r.snorkelOnly).length} سنوركل.</p>`;
     // The whole text is readable without scrolling inside a short box, and the
     // count tells him how long it is before he files it.

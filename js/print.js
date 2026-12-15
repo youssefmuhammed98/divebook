@@ -62,12 +62,13 @@ function boatField(name) {
 // the app's asset otherwise, sized so it prints inside the A4 margin.
 function brandHead(centre = {}) {
   const src = centre.logo || 'assets/logo-scubaworld.png';
+  // The logo carries the wordmark. When the centre is Scubaworld itself there
+  // is nothing to add; any other centre name prints once, beside the logo.
+  const name = String(centre.name || '').trim();
+  const sameAsWordmark = !name || name.toLowerCase() === 'scubaworld';
   return `<div class="doc-brand-head">
-    <img class="doc-logo" src="${esc(src)}" alt="">
-    <div class="doc-brand-text">
-      <div class="doc-brand-name">Scubaworld</div>
-      <div class="doc-brand-centre">${esc(centre.name || 'Diving & Snorkeling Centre')}</div>
-    </div>
+    <img class="doc-logo" src="${esc(src)}" alt="Scubaworld">
+    ${sameAsWordmark ? '' : `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>`}
   </div>`;
 }
 
@@ -102,7 +103,7 @@ function ageAt(dob, onISO) {
 
 // --- SW-DS-01 Daily Boat Sheet ----------------------------------------
 
-export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
+export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR' }) {
   const block = (g, i) => {
     const rows = [...g.rows].slice(0, 8);
     const filled = rows.map((r) => {
@@ -166,12 +167,13 @@ export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
     while (boats.length < 4) boats.push({ boatName: '', tripName: '', slot: '', rows: [] });
     const start = pageIndex * 4;
     return `<div class="ds-page">
+      ${brandHead(centre)}
       <div class="ds-title"><b>DAILY BOAT SHEET</b> &nbsp; Pick-up / Boats / Payments${
         pages.length > 1 ? ` &nbsp;<span class="ds-page-no">Sheet ${pageIndex + 1} of ${pages.length}</span>` : ''
       }</div>
       <table class="ds-meta"><tr>
         <td dir="auto" class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
-        <td dir="auto" class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € £ $)</td>
+        <td dir="auto" class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € / ج.م / $)</td>
       </tr></table>
       ${boats.map((g, i) => block(g, start + i)).join('')}
       <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>

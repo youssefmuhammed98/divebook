@@ -101,12 +101,45 @@ function totalsByCurrency(list, field = 'amountPaid') {
 // = N of that currency. A currency with no rate is never guessed at — it is
 // left out of the euro total and named on its own line, so a total can never
 // quietly pretend to be something it is not.
-const RATE_CURRENCIES = ['EGP', 'USD'];
+
+function rateSet() {
+  return state.rates || state.centre.rates || {};
+}
 
 function rateOf(cur) {
   if (cur === 'EUR') return 1;
-  const r = Number((state.centre.rates || {})[cur] || 0);
+  const r = Number(rateSet()[cur] || 0);
   return r > 0 ? r : 0;
+}
+
+// Euro-based rates from a free keyless source, fetched once a day and kept. A
+// failed fetch keeps the last good set; with nothing at all, a currency is left
+// out of the euro total rather than guessed at.
+async function ensureRates() {
+  let cache = null;
+  try {
+    cache = JSON.parse(localStorage.getItem('ratesCache') || 'null');
+  } catch (e) {
+    cache = null;
+  }
+  if (cache && cache.EGP && Date.now() - Number(cache.at || 0) < 24 * 60 * 60 * 1000) {
+    state.rates = cache;
+    return cache;
+  }
+  try {
+    const r = await fetch('https://open.er-api.com/v6/latest/EUR');
+    const j = await r.json();
+    const egp = Number(j && j.rates && j.rates.EGP);
+    const usd = Number(j && j.rates && j.rates.USD);
+    if (!egp || !usd) throw new Error('no rates');
+    const fresh = { EGP: egp, USD: usd, at: Date.now() };
+    localStorage.setItem('ratesCache', JSON.stringify(fresh));
+    state.rates = fresh;
+    return fresh;
+  } catch (e) {
+    state.rates = cache || state.centre.rates || null;
+    return state.rates;
+  }
 }
 
 function eurTotal(list, field = 'amountPaid') {
@@ -124,7 +157,9 @@ function eurTotal(list, field = 'amountPaid') {
 // "12 حجز، € 980 · 4 حجوزات، ج.م 41,000" — the same bookings, each currency
 // counted in its own money, never added together.
 function perCurrencyLine(per) {
-  return per.map((p) => `${p.count} ${p.count === 1 ? 'حجز' : 'حجوزات'}، ${money(p.total, p.cur)}`).join(' · ');
+  return per
+    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}، ${money(p.total, p.cur)}`)
+    .join(' · ');
 }
 
 function eurBlock(rows, field = 'amountPaid') {
@@ -134,10 +169,13 @@ function eurBlock(rows, field = 'amountPaid') {
         .map((p) => `${money(p.total, p.cur)} (${p.count} ${p.count === 1 ? 'حجز' : 'حجوزات'}) — مفيش سعر تحويل`)
         .join(' · ')}</div>`
     : '';
+  const rs = rateSet();
+  const when = rs && rs.at ? fmtDate(new Date(Number(rs.at)).toISOString().slice(0, 10)) : '';
   return `<div class="stat-grid">
       <div class="stat rev"><b>${esc(money(t.eur, 'EUR'))}</b><span>الإجمالي باليورو</span></div>
     </div>
-    <div class="hint" id="eur-breakdown">${esc(perCurrencyLine(t.per) || 'مفيش حجوزات')}</div>${missing}`;
+    <div class="hint" id="eur-breakdown">${esc(perCurrencyLine(t.per) || 'مفيش حجوزات')}</div>
+    ${when ? `<div class="hint" id="rate-date">${esc(t('سعر التحويل بتاريخ'))} ${esc(when)}</div>` : ''}${missing}`;
 }
 
 function moneyTotals(list, field = 'amountPaid') {
@@ -477,6 +515,7 @@ export async function boot() {
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
   state.lastCurrency = (await meta.get('lastCurrency')) || 'EUR';
+  await ensureRates().catch(() => null);
   await reload();
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
@@ -1070,14 +1109,21 @@ function groupTrips(list) {
   return [...map.values()];
 }
 
+// Sync says nothing when it is working. A seller does not need a green word on
+// his screen; he needs to know when his bookings are not leaving the phone.
+function syncBroken() {
+  return state.syncStatus === 'تعذر المزامنة';
+}
+
 function renderHome() {
   if (!state.account) return renderLogin();
   const mine = visibleBookings();
   const today = mine.filter((b) => b.tripDate === todayISO());
   const trips = groupTrips(today);
   const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
-  const revCards = totalsByCurrency(today, 'amountPaid');
-  if (showMoney() && !revCards.length) revCards.push({ cur: currency(), total: 0 });
+  // One revenue card, not two: the euro total is the number, and the currencies
+  // it was made of sit under it only when there is more than one.
+  const rev = eurTotal(today, 'amountPaid');
 
   const quick = [];
   quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
@@ -1092,9 +1138,20 @@ function renderHome() {
     <div class="stat-grid">
       <div class="stat"><b>${trips.length}</b><span>${arCount(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
       <div class="stat"><b>${guests}</b><span>${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
-      ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
+      ${showMoney() ? `<div class="stat rev"><b>${esc(money(rev.eur, 'EUR'))}</b><span>الإيرادات</span></div>` : ''}
     </div>
-    ${showMoney() ? eurBlock(today) : ''}
+    ${
+      showMoney() && rev.per.length > 1
+        ? `<div class="hint eur-breakdown" id="eur-breakdown">${esc(perCurrencyLine(rev.per))}</div>`
+        : ''
+    }
+    ${
+      showMoney() && rev.missing.length
+        ? `<div class="hint missing-rate">مش محسوب في اليورو: ${rev.missing
+            .map((p) => `${money(p.total, p.cur)} (${p.count} ${p.count === 1 ? 'حجز' : 'حجوزات'}) — مفيش سعر تحويل`)
+            .join(' · ')}</div>`
+        : ''
+    }
     <div class="trip-card">
       ${trips.length
         ? trips
@@ -1102,7 +1159,7 @@ function renderHome() {
               (t) => `<button class="trip-row" data-trip="${esc(t.tripName)}" data-boat="${esc(t.boatName)}">
                 <span class="trip-main">
                   <span class="trip-name">${esc(t.tripName || '—')}</span>
-                  <span class="trip-boat">مركب ${esc(boatPair(t.boatName) || '—')}</span>
+                  <span class="trip-boat">${esc(t('مركب'))} ${esc(boatPair(t.boatName) || '—')}</span>
                 </span>
                 <span class="trip-meta">
                   ${t.dive ? '<span class="pill dive">غوص</span>' : ''}
@@ -1144,7 +1201,11 @@ function renderHome() {
     <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
-    <div class="sync-row"><span id="sync-chip">${esc(state.syncStatus || '…')}</span><button class="link" id="sync-now">مزامنة دلوقتي</button></div>`,
+    ${
+      syncBroken()
+        ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
+        : ''
+    }`,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
 
@@ -1178,7 +1239,7 @@ function bookingRow(b, { withSeller = false } = {}) {
     <span class="row-main">
       <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
-      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · غرفة ${esc(b.room || '—')}</span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
     </span>
     ${amount}
@@ -1782,16 +1843,28 @@ async function ensureHotel(name) {
   syncNow();
 }
 
+// A serial is never issued twice. The centre keeps a counter per day; the next
+// number is the higher of that counter and the count of serials already out,
+// and it steps forward until the number is unused on every booking this phone
+// holds — including one that came in from another device a moment ago.
+const SERIAL_PREFIX = 'HRG';
+
+
 async function nextSerial(tripDate) {
   const day = (tripDate || todayISO()).slice(2).replace(/-/g, '');
-  const prefix = state.centre.serialPrefix || 'HRG';
-  const sameDay = state.bookings.filter((x) => (x.serial || '').startsWith(`${prefix}-${day}`)).length;
-  let n = sameDay + 1;
-  let serial = `${prefix}-${day}-${String(n).padStart(3, '0')}`;
+  const key = `${SERIAL_PREFIX}-${day}`;
+  const counters = { ...(state.centre.serials || {}) };
+  const sameDay = state.bookings.filter((x) => (x.serial || '').startsWith(`${key}-`)).length;
+  let n = Math.max(Number(counters[key] || 0), sameDay) + 1;
+  let serial = `${key}-${String(n).padStart(3, '0')}`;
   while (state.bookings.some((x) => x.serial === serial)) {
     n++;
-    serial = `${prefix}-${day}-${String(n).padStart(3, '0')}`;
+    serial = `${key}-${String(n).padStart(3, '0')}`;
   }
+  counters[key] = n;
+  state.centre = { ...state.centre, serials: counters };
+  await meta.set('centre', state.centre).catch(() => {});
+  await store.put('centre', state.centre, 'centre').catch(() => {});
   return serial;
 }
 
@@ -2084,7 +2157,7 @@ function renderBooking(id) {
     const pds = $('#print-ds');
     if (pds)
       pds.onclick = () => {
-        printDailyBoatSheet({ date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency() });
+        printDailyBoatSheet({ centre: state.centre, date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency() });
         logFormPrint('SW-DS-01', { date: bk.tripDate, boatName: '', tripName: '', count: visibleBookings().filter((b) => b.tripDate === bk.tripDate).length });
       };
     const pbl = $('#print-bl');
@@ -2137,8 +2210,10 @@ function kv(k, v, ltr) {
 
 function renderList() {
   const all = visibleBookings();
-  const trips = [...new Set(all.map((x) => x.tripName).filter(Boolean))];
-  const boats = [...new Set(all.map((x) => x.boatName).filter(Boolean))];
+  // The filters are the centre's own boats and trips, not the names that happen
+  // to be on today's bookings: a boat with nothing booked still shows.
+  const trips = itemsOf('trip').map((i) => i.name);
+  const boats = itemsOf('boat').map((i) => i.name);
   const pre = state.listPrefilter;
   state.listPrefilter = null;
   const startDate = pre && pre.date ? pre.date : todayISO();
@@ -2146,17 +2221,14 @@ function renderList() {
   page(
     `<h2 class="section">البوت لست</h2>
     <div class="filters">
-      <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
+      <span class="date-shell f-date-shell">
+        <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
+        <span class="date-echo" dir="ltr">${esc(fmtDate(startDate))}</span>
+      </span>
       <button class="chip-btn" id="f-all" type="button">كل التواريخ</button>
-      <input id="f-q" placeholder="اسم / باسور / سريل">
       <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option ${pre && pre.trip === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select id="f-boat"><option value="">كل المراكب</option>${boats
-        .map((t) => {
-          // A boat on its own does not say what it is out doing that day.
-          const tripsFor = [...new Set(all.filter((b) => b.boatName === t).map((b) => b.tripName).filter(Boolean))];
-          const label = `${boatPair(t)}${tripsFor.length ? ' — ' + tripsFor.join('، ') : ''}`;
-          return `<option value="${esc(t)}" ${pre && pre.boat === t ? 'selected' : ''}>${esc(label)}</option>`;
-        })
+        .map((t) => `<option value="${esc(t)}" ${pre && pre.boat === t ? 'selected' : ''}>${esc(boatPair(t))}</option>`)
         .join('')}</select>
     </div>
     <div id="sched-strip"></div>
@@ -2202,16 +2274,8 @@ function renderList() {
     paintStrip(date || todayISO());
     const trip = $('#f-trip').value;
     const boat = $('#f-boat').value;
-    const q = $('#f-q').value.toLowerCase().trim();
     const rows = all.filter(
-      (b) =>
-        (!date || b.tripDate === date) &&
-        (!trip || b.tripName === trip) &&
-        (!boat || b.boatName === boat) &&
-        (!q ||
-          `${b.firstName} ${b.lastName}`.toLowerCase().includes(q) ||
-          (b.passportNumber || '').toLowerCase().includes(q) ||
-          (b.serial || '').toLowerCase().includes(q)),
+      (b) => (!date || b.tripDate === date) && (!trip || b.tripName === trip) && (!boat || b.boatName === boat),
     );
     $('#list-body').innerHTML = `
       <div class="list-total">${rows.length} حجز${showMoney() ? ' · ' + esc(moneyTotals(rows, 'amountPaid')) : ''}</div>
@@ -2257,11 +2321,11 @@ function renderList() {
     if (pds)
       pds.onclick = () => {
         const d = date || todayISO();
-        printDailyBoatSheet({ date: d, groups: groupDayRows(all.filter((b) => b.tripDate === d)), currency: currency() });
+        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(all.filter((b) => b.tripDate === d)), currency: currency() });
         logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: all.filter((b) => b.tripDate === d).length });
       };
   };
-  ['#f-date', '#f-trip', '#f-boat', '#f-q'].forEach((sel) => {
+  ['#f-date', '#f-trip', '#f-boat'].forEach((sel) => {
     const el = $(sel);
     el.oninput = paint;
     el.onchange = paint;
@@ -2289,7 +2353,10 @@ async function renderSheets() {
   page(
     `<h2 class="section">ورقة اليوم والطباعة</h2>
     <div class="filters">
-      <input type="date" id="s-date" value="${todayISO()}" aria-label="التاريخ">
+      <span class="date-shell f-date-shell">
+        <input type="date" id="s-date" value="${todayISO()}" aria-label="التاريخ">
+        <span class="date-echo" dir="ltr">${esc(fmtDate(todayISO()))}</span>
+      </span>
       <select id="s-boat"><option value="">كل المراكب</option></select>
     </div>
     <div id="sheet-body"></div>`,
@@ -2394,7 +2461,7 @@ async function renderSheets() {
     };
     $('#p-ds').onclick = () => {
       const all = groupDayRows(dayRows);
-      printDailyBoatSheet({ date, groups: all, currency: currency() });
+      printDailyBoatSheet({ centre: state.centre, date, groups: all, currency: currency() });
       logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: dayRows.length });
     };
     $('#p-bl').onclick = () => {
@@ -3441,26 +3508,10 @@ async function renderSettings() {
         ? `<div class="card form">
       <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="s-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
-      <label>بادئة السريل<input id="s-prefix" value="${esc(state.centre.serialPrefix || 'HRG')}" dir="ltr"></label>
-      <label>المدينة (للطقس)<input id="s-city" value="${esc(state.centre.city || 'Hurghada')}"></label>
-      <div class="field-grid">
-        <label>خط العرض<input id="s-lat" type="number" step="0.0001" dir="ltr" style="text-align:left" value="${esc(state.centre.lat || 27.2579)}"></label>
-        <label>خط الطول<input id="s-lon" type="number" step="0.0001" dir="ltr" style="text-align:left" value="${esc(state.centre.lon || 33.8116)}"></label>
-      </div>
       <label>لوجو السنتر (صورة — بتظهر على التكت)
         <input type="file" id="s-logo" accept="image/*">
       </label>
       <button class="primary" id="s-save">احفظ</button>
-    </div>
-    <h2 class="section">أسعار التحويل</h2>
-    <div class="card form">
-      <div class="muted">الأساس يورو — الأسعار دي هي اللي بيتحسب بيها الإجمالي باليورو في التقارير.</div>
-      <label>١ يورو = __ جنيه مصري<input id="s-rate-egp" type="number" step="0.01" inputmode="decimal" dir="ltr" style="text-align:left" value="${esc((state.centre.rates || {}).EGP || '')}"></label>
-      <label>١ يورو = __ دولار أمريكي<input id="s-rate-usd" type="number" step="0.01" inputmode="decimal" dir="ltr" style="text-align:left" value="${esc((state.centre.rates || {}).USD || '')}"></label>
-      <button class="primary" id="s-rate-save">احفظ الأسعار</button>
-      <div class="hint" id="s-rate-when">${
-        (state.centre.rates || {}).at ? `آخر تحديث للأسعار: ${esc(fmtDate(String(state.centre.rates.at).slice(0, 10)))}` : 'مفيش أسعار محفوظة لسه — الإجمالي باليورو هيحسب اليورو بس.'
-      }</div>
     </div>
     <div class="card form">
       <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
@@ -3502,10 +3553,6 @@ async function renderSettings() {
       ...state.centre,
       name: $('#s-name').value.trim(),
       phone: $('#s-phone').value.trim(),
-      serialPrefix: ($('#s-prefix').value.trim() || 'HRG').toUpperCase(),
-      city: $('#s-city').value.trim() || 'Hurghada',
-      lat: Number($('#s-lat').value) || 27.2579,
-      lon: Number($('#s-lon').value) || 33.8116,
     };
     const logoInput = $('#s-logo');
     const file = logoInput && logoInput.files && logoInput.files[0];
@@ -3522,25 +3569,6 @@ async function renderSettings() {
     paintWeather();
     toast('اتحفظ');
   };
-  const rateSave = $('#s-rate-save');
-  if (rateSave)
-    rateSave.onclick = async () => {
-      const rates = { ...(state.centre.rates || {}) };
-      for (const cur of RATE_CURRENCIES) {
-        const el = $(`#s-rate-${cur.toLowerCase()}`);
-        const v = Number(String(el.value || '').replace(',', '.'));
-        if (v > 0) rates[cur] = v;
-        else delete rates[cur];
-      }
-      if (!Object.keys(rates).length) return toast('اكتب سعر واحد على الأقل', 'err');
-      rates.at = new Date().toISOString();
-      state.centre = { ...state.centre, rates };
-      await meta.set('centre', state.centre);
-      await store.put('centre', state.centre, 'centre');
-      syncNow();
-      toast('اتحفظت الأسعار');
-      renderSettings();
-    };
   const syncSave = $('#s-sync-save');
   if (syncSave)
     syncSave.onclick = async () => {

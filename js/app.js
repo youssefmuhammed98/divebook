@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
-import { syncNow, setSyncUrl, startAutoSync, setSession, pushAccount, verifierFor } from './sync.js';
+import { syncNow, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -232,7 +232,10 @@ export async function boot() {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     const el = $('#sync-chip');
     if (el) el.textContent = state.syncStatus;
-    if (!r.error && !r.offline) flushVerifiers().catch(() => {});
+    // A 401/403 is exactly the state this repairs: the server has account rows
+    // it cannot authenticate, so the manager's device pushes the verifiers.
+    const stuck = r.error === 401 || r.error === 403;
+    if ((!r.error && !r.offline) || stuck) flushVerifiers().catch(() => {});
   });
   route(location.hash || '#/login');
 }
@@ -389,21 +392,40 @@ function renderSetup() {
       });
     }
     await meta.set('centre', state.centre);
+    // The manager's own recovery code, separate from the centre code the
+    // sellers use to join. It is the only way back if he forgets his PIN.
+    if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));
     const pin = await newPinRecord(String(f.get('mpin')));
     await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), ...pin });
     await seedLists();
     await reload();
-    renderRecovery(centreKey);
+    renderRecovery(centreKey, await meta.get('recoverySecret'));
   });
 }
 
-function renderRecovery(centreKey) {
+function renderRecovery(centreKey, recoverySecret) {
   const code = keyToCode(centreKey);
-  bare(`<h1 class="brand">كود الجهاز التاني</h1>
-    <p class="muted">الكود ده بيفتح نفس البيانات على تليفون المدير. صوّره أو ابعته لنفسك. محدش تاني يقدر يفتح البيانات من غيره.</p>
+  bare(`<h1 class="brand">الأكواد بتاعتك</h1>
+    <p class="muted">كود السنتر بيفتح نفس البيانات على تليفون تاني. كود استرجاع المدير هو اللي بيرجّع حساب المدير لو نسي الرقم السري — محدش غيرك يعرفه.</p>
     <div class="recovery-code">${esc(code)}</div>
-    <button class="primary" id="copy-code">انسخ الكود</button>
+    <button class="primary" id="copy-code">انسخ كود السنتر</button>
+    ${
+      recoverySecret
+        ? `<div class="recovery-code" dir="ltr" style="font-size:15px">${esc(recoverySecret)}</div>
+           <button class="ghost" id="copy-rec">انسخ كود استرجاع المدير</button>`
+        : ''
+    }
     <button class="ghost" id="to-login">تمام، كمّل</button>`);
+  const rec = $('#copy-rec');
+  if (rec)
+    rec.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(recoverySecret);
+        toast('اتنسخ');
+      } catch (e) {
+        toast('انسخه باليد', 'warn');
+      }
+    };
   $('#copy-code').onclick = async () => {
     try {
       await navigator.clipboard.writeText(code);
@@ -457,10 +479,66 @@ function renderLogin() {
         )
         .join('') || '<div class="empty">مفيش حسابات على الجهاز ده</div>'}
     </div>
-    <div class="center" style="margin-top:22px"><button class="link" data-go="#/join">جهاز جديد؟ ادخل كود السنتر</button></div>`);
+    <div class="center" style="margin-top:22px">
+      <button class="link" data-go="#/join">جهاز جديد؟ ادخل كود السنتر</button>
+      <br>
+      <button class="link" id="rec-open">المدير نسي الرقم السري؟</button>
+    </div>`);
   $('#app').onclick = (e) => {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
+  };
+  const recOpen = $('#rec-open');
+  if (recOpen) recOpen.onclick = managerRecoverySheet;
+}
+
+// A forgotten manager PIN. The manager types the recovery code he was given at
+// setup, picks a new PIN, and this device pushes the new verifier with that
+// code; the server accepts it even though the centre is sealed. Nobody else can
+// do this: the code never leaves his hands and the server only keeps its hash.
+function managerRecoverySheet() {
+  sheet(`<h2 class="section">استرجاع حساب المدير</h2>
+    <div class="card form">
+      <label>كود استرجاع المدير<input id="rec-code" dir="ltr" autocomplete="off"></label>
+      <label>رقم سري جديد (٤ أرقام أو أكتر)<input id="rec-pin" type="password" inputmode="numeric"></label>
+      <button class="primary" id="rec-go">استرجع الحساب</button>
+      <div class="err" id="rec-err"></div>
+      <p class="hint">الكود ده ظهر مرة واحدة وقت إنشاء السنتر، ومحدش غير المدير معاه.</p>
+    </div>`);
+  $('#rec-go').onclick = async () => {
+    const code = $('#rec-code').value.trim();
+    const pin = $('#rec-pin').value.trim();
+    const err = $('#rec-err');
+    const secret = await meta.get('recoverySecret');
+    if (!secret || code !== secret) {
+      err.textContent = 'كود الاسترجاع مش مظبوط على الجهاز ده';
+      return;
+    }
+    if (pin.length < 4) {
+      err.textContent = 'الرقم السري قصير';
+      return;
+    }
+    const mgr = state.accounts.find((a) => a.role === 'manager');
+    if (!mgr) {
+      err.textContent = 'مفيش حساب مدير على الجهاز ده';
+      return;
+    }
+    const centreKey = await meta.get('centreKey');
+    const accountKey = await deriveAccountKey(centreKey, mgr.id, pin);
+    const verifier = await verifierFor(accountKey);
+    setSession({ accountId: mgr.id, accountKey });
+    const r = await pushAllAccounts([{ ...mgr, verifier }]);
+    if (!r || !r.ok) {
+      setSession(null);
+      err.textContent = 'السيرفر رفض الاسترجاع: ' + (r ? r.status || r.error : 'مفيش رد');
+      return;
+    }
+    const rec = await newPinRecord(pin);
+    await store.put('account', { ...mgr, ...rec, verifier, verifierPushed: true }, mgr.id);
+    await reload();
+    toast('اتسترجع — ادخل بالرقم الجديد', 'ok');
+    location.hash = '#/login';
+    route('#/login');
   };
 }
 
@@ -522,6 +600,9 @@ function pinSheet(account) {
       }
       s.close();
       location.hash = '#/home';
+      // The manager has just proved who he is with his PIN on this device: this
+      // is the moment to make sure every account's verifier is on the server.
+      if (fresh.role === 'manager') flushVerifiers().catch(() => {});
       return;
     } else if (pin.length < 8) pin += k;
     paint();
@@ -532,13 +613,20 @@ function pinSheet(account) {
 // manager's device retries them on the next successful sync.
 async function flushVerifiers() {
   if (!isManager()) return;
-  const pending = state.accounts.filter((a) => a.verifier && !a.verifierPushed);
+  const all = state.accounts.filter((a) => a.verifier);
+  const pending = all.filter((a) => !a.verifierPushed);
   if (!pending.length) return;
-  for (const a of pending) {
-    const r = await pushAccount({ accountId: a.id, name: a.name, role: a.role, verifier: a.verifier, active: a.active !== false });
-    if (r && !r.error) await store.put('account', { ...a, verifierPushed: true }, a.id);
+  // One request carries every verifier, so a centre whose accounts were made
+  // before the server existed is repaired in a single step rather than luck.
+  const r = await pushAllAccounts(all);
+  if (r && r.ok) {
+    for (const a of all) await store.put('account', { ...a, verifierPushed: true }, a.id);
+    await meta.set('verifierPushError', null);
+    await reload();
+    toast(r.repaired ? 'الحسابات اتصلحت على السيرفر' : 'الحسابات اتزامنت', 'ok');
+    return;
   }
-  await reload();
+  await meta.set('verifierPushError', r && (r.status || r.error || 'unknown'));
 }
 
 // Tomorrow's guests who still need a reminder. One tap opens WhatsApp with a

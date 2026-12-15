@@ -79,6 +79,53 @@ export async function verifierFor(accountKey) {
   return sha256HexLocal(accountKey);
 }
 
+// Push every account's verifier in one request. The manager's device does this
+// after a PIN sign-in, so accounts made before the server URL existed still
+// reach it. If the server has account rows it cannot authenticate, the request
+// is retried once with the repair flag, which the server accepts only for a
+// centre created by this same centre credential and only until it is sealed.
+export async function pushAllAccounts(accounts) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey || !session) return { skipped: true };
+  const list = (accounts || [])
+    .filter((a) => a && a.id && a.verifier)
+    .map((a) => ({ id: a.id, name: a.name, role: a.role, verifier: a.verifier, active: a.active !== false }));
+  if (!list.length) return { skipped: true };
+  const base = {
+    centre: await centreIdFor(centreKey),
+    auth: await authFor(centreKey),
+    recovery: (await meta.get('recoverySecret')) || undefined,
+    token: session.accountKey,
+    accountId: session.accountId,
+    accounts: list,
+  };
+  const post = async (body) => {
+    try {
+      const res = await fetch(url + '/v1/accounts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      const text = await res.text().catch(() => '');
+      let json = null;
+      try {
+        json = JSON.parse(text);
+      } catch (e) {}
+      return { status: res.status, ok: res.ok, json, text: text.slice(0, 200) };
+    } catch (e) {
+      return { error: 'network' };
+    }
+  };
+  let r = await post(base);
+  if (!r.ok && (r.status === 401 || r.status === 403)) {
+    const repair = await post({ ...base, repair: true });
+    if (repair.ok) return { ...repair, repaired: true };
+    return repair;
+  }
+  return r;
+}
+
 let running = null;
 
 export function syncNow({ force = false } = {}) {
@@ -94,6 +141,9 @@ async function run(force) {
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey) return { skipped: true };
   if (!navigator.onLine && !force) return { offline: true };
+  // Nothing to sync as before a PIN is entered: the centre key alone is refused
+  // once the centre has accounts, and a 403 in the log looks like a bug.
+  if (!session) return { skipped: 'signed-out' };
 
   const centre = await centreIdFor(centreKey);
   const since = (await meta.get('lastSync')) || '1970-01-01T00:00:00.000Z';

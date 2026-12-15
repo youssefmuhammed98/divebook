@@ -95,8 +95,12 @@ export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
   const block = (g, i) => {
     const rows = [...g.rows].slice(0, 8);
     const filled = rows.map((r) => {
-      const rest = Number(r.price || 0) - Number(r.amountPaid || 0);
+      // One booking, one answer: rest is what is still owed, paid is what was
+      // taken. Both are printed as numbers, so a row can never read "rest 80"
+      // and "paid 80" side by side.
+      const price = Number(r.price || 0);
       const paid = Number(r.amountPaid || 0);
+      const rest = Math.max(price - paid, 0);
       return `<tr>
         <td class="c"></td>
         <td class="ltr">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
@@ -104,8 +108,8 @@ export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
         <td>${esc(r.hotel || '')}</td>
         <td class="c">${esc(r.pax || 1)}</td>
         <td class="c">${esc(r.infants || 0)}</td>
-        <td class="num">${rest > 0 ? esc(money(rest, r.currency || currency)) : ''}</td>
-        <td class="num">${paid > 0 ? esc(money(paid, r.currency || currency)) : tick}</td>
+        <td class="num">${esc(money(rest, r.currency || currency))}</td>
+        <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td></td>
       </tr>`;
     });
@@ -159,7 +163,7 @@ export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
         <td class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € £ $)</td>
       </tr></table>
       ${boats.map((g, i) => block(g, start + i)).join('')}
-      <div class="form-foot">Scubaworld Aqua Center &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
+      <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`;
   };
   printDoc(pages.map(pageHtml).join(''), { page: 'page-ds' });
@@ -192,10 +196,10 @@ export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] 
       <td class="c">${i + 1}</td>
       <td>${r ? (isMinor(r) ? minorTag : '') + (r.noPassport ? noPpTag : '') + esc(r.firstName || '') : ''}</td>
       <td>${r ? esc(r.lastName || '') : ''}</td>
-      <td class="c">${r ? esc(fmtDate(r.dob)) : ''}</td>
-      <td class="c">${r ? esc(r.nationality || '') : ''}</td>
+      <td class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
+      <td class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
       <td class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
-      <td class="c ltr">${r ? esc(r.passportNumber || '') : ''}</td>
+      <td class="c ltr">${r ? (r.noPassport ? '<b>NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
       <td>${r ? esc(r.hotel || '') : ''}</td>
       <td class="c">${r ? esc(r.room || '') : ''}</td>
       <td class="c">${tick}</td>
@@ -235,8 +239,9 @@ export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] 
         <thead><tr>${BL_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${label}</th>`).join('')}</tr></thead>
         <tbody>${body.join('')}</tbody>
       </table>
-      <div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.</div>
-      <div class="form-foot">Scubaworld Aqua Center &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
+      <div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.<br>
+        <b>NO PASSPORT</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>NO PASSPORT</b> = ohne Reisepass gebucht, nicht geprüft.</div>
+      <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`,
     { page: 'page-bl' },
   );
@@ -329,7 +334,7 @@ export function printRegistrationForm({ date, boatName, tripName, setup = {}, ro
           <div class="rf-sign-line"></div>
         </td>
       </tr></table>
-      <div class="form-foot">Scubaworld Aqua Center &nbsp;|&nbsp; Form / Formular SW-RF-01 &nbsp;|&nbsp; Rev. 01</div>
+      <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form / Formular SW-RF-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`,
     { page: 'page-rf' },
   );

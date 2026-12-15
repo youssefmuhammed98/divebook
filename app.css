@@ -89,7 +89,8 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .nav-item .ic { vertical-align: -0.18em; flex: none; }
 .nav-ic { font-size: 17px; line-height: 1; }
 .nav-item.on { color: var(--cyan); }
-.nav-item.cam { background: var(--amber); color: var(--amber-ink); border-radius: 16px; }
+.nav-item.cam { border-radius: 16px; }
+.nav-item.cam.on { background: var(--amber); color: var(--amber-ink); }
 .nav-item.cam .nav-ic { font-size: 18px; }
 .nav-item.cam .nav-lb { font-weight: 700; }
 

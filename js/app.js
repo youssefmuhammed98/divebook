@@ -409,6 +409,16 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   window.scrollTo(0, 0);
 }
 
+// Arabic counts the noun, not just the numeral: 1 رحلة, 2 رحلتين, 3-10 رحلات,
+// 11+ رحلة. Same for guests.
+function arCount(n, [one, two, few, many]) {
+  const v = Number(n) || 0;
+  if (v === 1) return '1 ' + one;
+  if (v === 2) return '2 ' + two;
+  if (v >= 3 && v <= 10) return `${v} ${few}`;
+  return `${v} ${many}`;
+}
+
 function centreSub() {
   // The centre's own name, nothing else: this is in daily use, not a demo.
   return String(state.centre.name || '').trim() || 'Scubaworld';
@@ -462,7 +472,7 @@ document.addEventListener('click', (e) => {
 function renderSetup() {
   bare(`<h1 class="brand">${PRODUCT}</h1>
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
-    <form id="setup-form" class="card form" style="width:100%;text-align:start">
+    <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
       <label>اسم السنتر<input name="centre" required value="Scubaworld"></label>
       <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="+201212092108"></label>
       <label>لوجو السنتر (اختياري — بيظهر على التكت)
@@ -549,7 +559,7 @@ function renderRecovery(centreKey, recoverySecret) {
 async function renderJoin() {
   bare(`<h1 class="brand">جهاز جديد</h1>
     <p class="muted">اكتب كود السنتر اللي ظهر على تليفون البيع.</p>
-    <form id="join-form" class="card form" style="width:100%;text-align:start">
+    <form id="join-form" class="card form" novalidate style="width:100%;text-align:start">
       <label>كود السنتر<input name="code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX-…"></label>
       <label>عنوان المزامنة<input name="url" dir="ltr" value="${esc(await meta.get('syncUrl', DEFAULT_SYNC_URL))}"></label>
       <button class="primary" type="submit">افتح البيانات</button>
@@ -812,7 +822,9 @@ async function flushVerifiers() {
     for (const a of all) await store.put('account', { ...a, verifierPushed: true }, a.id);
     await meta.set('verifierPushError', null);
     await reload();
-    toast(r.repaired ? 'الحسابات اتصلحت على السيرفر' : 'الحسابات اتزامنت', 'ok');
+    // A routine push is not news; a repair is. This toast used to sit over the
+    // home screen every time the manager signed in.
+    if (r.repaired) toast('الحسابات اتصلحت على السيرفر', 'ok');
     return;
   }
   await meta.set('verifierPushError', r && (r.status || r.error || 'unknown'));
@@ -878,8 +890,8 @@ function renderHome() {
   page(
     `<h2 class="section">رحلات النهارده</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${trips.length}</b><span>رحلات</span></div>
-      <div class="stat"><b>${guests}</b><span>ضيوف</span></div>
+      <div class="stat"><b>${trips.length}</b><span>${arCount(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
+      <div class="stat"><b>${guests}</b><span>${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
       ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
     </div>
     <div class="trip-card">
@@ -1212,7 +1224,7 @@ function renderReview() {
     `${stepTabs('scan')}
     ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسور.</div>' : ''}
     ${!digits ? '<div class="warn">مفيش أرقام تحقق — راجع كل خانة بعينك.</div>' : ''}
-    <form id="review-form" class="form">
+    <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
           ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
@@ -1357,7 +1369,7 @@ function renderTrip() {
 
   page(
     `${stepTabs('trip')}
-    <form id="trip-form" class="form">
+    <form id="trip-form" class="form" novalidate>
       <div class="seg" style="grid-template-columns:1fr 1fr">
         <button type="button" class="seg-item on" id="mode-dive"> غوص</button>
         <button type="button" class="seg-item" id="mode-snorkel"> سنوركل</button>
@@ -2906,9 +2918,17 @@ function renderLists() {
 async function renderSettings() {
   const syncUrl = await meta.get('syncUrl', '');
   const centreCode = keyToCode(await meta.get('centreKey'));
+  // The centre's own record — its name, phone, serial prefix, logo — and the
+  // address the data syncs to belong to the manager. A seller sees his own
+  // account and nothing he could point at another server.
   page(
     `<h2 class="section">الإعدادات</h2>
-    <div class="card form">
+    <div class="kv" style="margin-bottom:14px">
+      ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
+    </div>
+    ${
+      isManager()
+        ? `<div class="card form">
       <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="s-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
       <label>بادئة السريل<input id="s-prefix" value="${esc(state.centre.serialPrefix || 'HRG')}" dir="ltr"></label>
@@ -2916,9 +2936,6 @@ async function renderSettings() {
         <input type="file" id="s-logo" accept="image/*">
       </label>
       <button class="primary" id="s-save">احفظ</button>
-    </div>
-    <div class="kv" style="margin-bottom:14px">
-      ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
     </div>
     <div class="card form">
       <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
@@ -2928,26 +2945,27 @@ async function renderSettings() {
       </div>
       <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
     </div>
-    ${isManager()
-      ? `<div class="card form">
+    <div class="card form">
       <div class="muted">كود فتح البيانات على جهاز تاني</div>
       <div class="recovery-code small-code">${esc(centreCode)}</div>
       <button class="ghost" id="s-copy">انسخ الكود</button>
     </div>
     <button class="ghost" data-go="#/sellers"> إدارة الحسابات</button>
     <button class="ghost" data-go="#/lists">${icon('list')} القوائم (فنادق / مراكب / رحلات)</button>`
-      : ''}
+        : ''
+    }
     <div id="s-errors"></div>
     <h2 class="section">البيانات</h2>
     <div class="btn-row">
-      <button class="ghost" id="s-export">نسخة احتياطية</button>
+      ${isManager() ? '<button class="ghost" id="s-export">نسخة احتياطية</button>' : ''}
       <button class="ghost" id="s-out">خروج</button>
     </div>
     <div class="hint" id="s-storage"></div>`,
     { active: '', back: '#/home' },
   );
 
-  $('#s-save').onclick = async () => {
+  const saveBtn = $('#s-save');
+  if (saveBtn) saveBtn.onclick = async () => {
     state.centre = {
       ...state.centre,
       name: $('#s-name').value.trim(),
@@ -2968,18 +2986,22 @@ async function renderSettings() {
     await store.put('centre', state.centre, 'centre');
     toast('اتحفظ');
   };
-  $('#s-sync-save').onclick = async () => {
-    await setSyncUrl($('#s-sync').value);
-    toast('اتحفظ عنوان المزامنة');
-  };
-  $('#s-sync-test').onclick = async () => {
-    const r = await syncNow({ force: true });
-    $('#s-sync-out').textContent = r.error
-      ? 'فشل: ' + (await meta.get('lastSyncError', ''))
-      : r.offline
-        ? 'مفيش نت'
-        : `تم — ${r.pushed || 0} رفع، ${r.pulled || 0} تنزيل`;
-  };
+  const syncSave = $('#s-sync-save');
+  if (syncSave)
+    syncSave.onclick = async () => {
+      await setSyncUrl($('#s-sync').value);
+      toast('اتحفظ عنوان المزامنة');
+    };
+  const syncTest = $('#s-sync-test');
+  if (syncTest)
+    syncTest.onclick = async () => {
+      const r = await syncNow({ force: true });
+      $('#s-sync-out').textContent = r.error
+        ? 'فشل: ' + (await meta.get('lastSyncError', ''))
+        : r.offline
+          ? 'مفيش نت'
+          : `تم — ${r.pushed || 0} رفع، ${r.pulled || 0} تنزيل`;
+    };
   const copy = $('#s-copy');
   if (copy)
     copy.onclick = async () => {
@@ -2995,7 +3017,8 @@ async function renderSettings() {
     setSession(null);
     location.hash = '#/login';
   };
-  $('#s-export').onclick = exportBackup;
+  const exportBtn = $('#s-export');
+  if (exportBtn) exportBtn.onclick = exportBackup;
   // What went wrong on this phone, in plain words, so a seller can read it out
   // instead of a booking vanishing with nothing to show for it.
   recentErrors().then((list) => {

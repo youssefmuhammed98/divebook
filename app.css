@@ -380,9 +380,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      survived the first print with the weather and the clock on the customer's
      sheet. It and anything else pinned goes. */
   .topstrip, #topstrip, .bottom-nav, nav, .toast { display: none !important; }
+  body::after { display: none !important; }
   body { padding-top: 0 !important; }
-  #print-area { display: block; color: #000; font-size: 11pt; }
-  .a4 { width: 100%; }
+  /* The printable box is A4 minus its 12mm margins, stated in mm so the sheet
+     lays out on paper and on a screen preview the same way. A percentage here
+     follows the screen, not the page, and the mm column widths then overflow. */
+  #print-area { display: block; color: #000; font-size: 11pt; width: 186mm; max-width: 186mm; }
+  .a4, .ds-page, .bl { width: 186mm; max-width: 186mm; }
   .doc-head { border-bottom: 3px solid #0d2b47; padding-bottom: 8px; margin-bottom: 12px; }
   .doc-head .doc-brand { font-size: 9pt; letter-spacing: 2px; color: #e9b94a; text-transform: uppercase; }
   .doc-centre { font-size: 16pt; font-weight: 700; color: #0d2b47; }
@@ -482,8 +486,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ds-table .num { text-align: left; direction: ltr; }
 
   /* SW-BL-01 */
-  .bl-grid th { font-size: 6.3pt; }
+  .bl-grid th { font-size: 5.8pt; line-height: 1.12; padding: .5mm .7mm; }
+  .bl-grid th { overflow-wrap: normal; hyphens: auto; white-space: normal; }
+  .bl-tags { display: block; font-size: 5.4pt; line-height: 1.1; }
   .bl-grid td { height: 6.4mm; }
+  /* A cell never spills into the one beside it: the text wraps inside it. */
+  .grid th, .grid td { overflow: hidden; word-break: normal; overflow-wrap: break-word; hyphens: auto; }
+  .grid td.ltr, .grid th { white-space: normal; }
 
   /* SW-RF-01 */
   .waiver { width: 100%; border-collapse: collapse; margin-bottom: 2mm; table-layout: fixed; }
@@ -658,3 +667,6 @@ body { padding-top: 28px; }
 /* The one sync line that earns its space: it is only there when sync is broken. */
 .sync-row.bad { color: #ff7b72; }
 .sync-row.bad .link { color: #ff7b72; text-decoration: underline; }
+
+/* His own job on the home screen, before everything else. */
+.quick-row.job-row .quick.job { font-weight: 700; }

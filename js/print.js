@@ -142,14 +142,14 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
       <table class="ds-table">
         <thead><tr>
           <th class="c" style="width:6mm">#</th>
-          <th style="width:22mm">Ticket Nr.</th>
+          <th style="width:27mm">Ticket Nr.</th>
           <th class="c" style="width:16mm">Room Nr.</th>
           <th>Hotel</th>
           <th class="c" style="width:10mm">Pax</th>
           <th class="c" style="width:10mm">Inf.</th>
           <th class="num" style="width:22mm">Rest to pay</th>
           <th class="num" style="width:20mm">Paid</th>
-          <th style="width:26mm">Notes</th>
+          <th style="width:21mm">Notes</th>
         </tr></thead>
         <tbody>${filled.join('')}</tbody>
       </table>
@@ -185,20 +185,23 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
 // --- SW-BL-01 Boat List / Bootsliste ----------------------------------
 
 const BL_COLS = [
-  ['# Nr.', 'c', '7mm'],
-  ['First Name<br>Vorname', '', ''],
-  ['Last Name<br>Nachname', '', ''],
-  ['Birth Date<br>Geburtsdatum', 'c', '20mm'],
-  ['Nationality<br>Nationalität', 'c', '18mm'],
-  ['Sex M / F<br>Geschl. M / W', 'c', '14mm'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '21mm'],
-  ['Hotel Name<br>Hotel', '', ''],
-  ['Room<br>Zimmer', 'c', '12mm'],
-  ['S1', 'c', '8mm'],
-  ['S2', 'c', '8mm'],
-  ['S3', 'c', '8mm'],
-  ['Boarded<br>An Bord', 'c', '14mm'],
-  ['Waiver Signed<br>Erkl. unterz.', 'c', '17mm'],
+  // A4 portrait inside a 12mm margin is 186mm of table. Every column has its
+  // width here and the widths add up to exactly that, so nothing has to be
+  // squeezed by the browser and no header can slide under its neighbour.
+  ['# Nr.', 'c', '6mm'],
+  ['First Name<br>Vorname', '', '21mm'],
+  ['Last Name<br>Nachname', '', '21mm'],
+  ['Birth Date<br>Geburtsdatum', 'c', '18mm'],
+  ['Nationality<br>Nationalität', 'c', '16mm'],
+  ['Sex M / F<br>Geschl. M / W', 'c', '10mm'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '19mm'],
+  ['Hotel Name<br>Hotel', '', '27mm'],
+  ['Room<br>Zimmer', 'c', '11mm'],
+  ['S1', 'c', '5mm'],
+  ['S2', 'c', '5mm'],
+  ['S3', 'c', '5mm'],
+  ['Boarded<br>An Bord', 'c', '10mm'],
+  ['Waiver Signed<br>Erkl. unterz.', 'c', '12mm'],
 ];
 
 export function printBoatList({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
@@ -207,7 +210,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
     const r = rows[i];
     body.push(`<tr>
       <td dir="auto" class="c">${i + 1}</td>
-      <td dir="auto">${r ? (isMinor(r) ? minorTag : '') + (r.noPassport ? noPpTag : '') + esc(r.firstName || '') : ''}</td>
+      <td dir="auto">${r ? `<span class="bl-tags">${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>${esc(r.firstName || '')}` : ''}</td>
       <td dir="auto">${r ? esc(r.lastName || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
@@ -397,10 +400,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
   printDoc(`
     <div class="print-ticket-card">
       <div class="print-ticket-head">
-        <div>
-          <img class="print-logo" src="${esc(centre.logo || 'assets/logo-scubaworld.png')}" alt="">
-          <div class="doc-centre">${esc(centre.name || 'Dive Centre')}</div>
-        </div>
+        ${brandHead(centre)}
         <div class="print-ticket-badge">${b.snorkelOnly ? 'سنوركل' : 'غوص'}</div>
       </div>
       <div class="print-ticket-grid">

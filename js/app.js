@@ -163,18 +163,18 @@ function perCurrencyLine(per) {
 }
 
 function eurBlock(rows, field = 'amountPaid') {
-  const t = eurTotal(rows, field);
-  const missing = t.missing.length
-    ? `<div class="hint missing-rate">مش محسوب في اليورو: ${t.missing
+  const tot = eurTotal(rows, field);
+  const missing = tot.missing.length
+    ? `<div class="hint missing-rate">مش محسوب في اليورو: ${tot.missing
         .map((p) => `${money(p.total, p.cur)} (${p.count} ${p.count === 1 ? 'حجز' : 'حجوزات'}) — مفيش سعر تحويل`)
         .join(' · ')}</div>`
     : '';
   const rs = rateSet();
   const when = rs && rs.at ? fmtDate(new Date(Number(rs.at)).toISOString().slice(0, 10)) : '';
   return `<div class="stat-grid">
-      <div class="stat rev"><b>${esc(money(t.eur, 'EUR'))}</b><span>الإجمالي باليورو</span></div>
+      <div class="stat rev"><b>${esc(money(tot.eur, 'EUR'))}</b><span>الإجمالي باليورو</span></div>
     </div>
-    <div class="hint" id="eur-breakdown">${esc(perCurrencyLine(t.per) || 'مفيش حجوزات')}</div>
+    <div class="hint" id="eur-breakdown">${esc(perCurrencyLine(tot.per) || 'مفيش حجوزات')}</div>
     ${when ? `<div class="hint" id="rate-date">${esc(t('سعر التحويل بتاريخ'))} ${esc(when)}</div>` : ''}${missing}`;
 }
 
@@ -659,7 +659,7 @@ function topbar({ back = null, action = null } = {}) {
   return `<header class="topbar">
     <div class="brand">
       <img class="brand-logo" src="./assets/logo-white.png" alt="Scubaworld">
-      <div class="brand-name">Scubaworld</div>
+      <div class="brand-name">${esc((state.centre && state.centre.name) || 'Scubaworld')}</div>
     </div>
     ${side}
   </header>`;
@@ -1125,13 +1125,19 @@ function renderHome() {
   // it was made of sit under it only when there is more than one.
   const rev = eurTotal(today, 'amountPaid');
 
+  // His own job first. Everything he already had is still here, under a second
+  // heading, so nothing has to be hunted for and nothing was taken away.
+  const job = [];
+  if (isSeller()) job.push(['#/new', ' حجز جديد'], ['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/month', ' تقريري الشهري']);
+  if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
+  if (isManager()) job.push(['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/lists', ' القوائم']);
   const quick = [];
   quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isSeller()) quick.push(['#/month', ' شهري']);
   if (isManager()) {
     quick.push(['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
-  if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست']);
+  if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
 
   page(
     `<h2 class="section">رحلات النهارده</h2>
@@ -1139,6 +1145,7 @@ function renderHome() {
       <div class="stat"><b>${trips.length}</b><span>${arCount(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
       <div class="stat"><b>${guests}</b><span>${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
       ${showMoney() ? `<div class="stat rev"><b>${esc(money(rev.eur, 'EUR'))}</b><span>الإيرادات</span></div>` : ''}
+      ${isAssistant() ? `<div class="stat rev"><b>${esc(moneyTotals(dueOf(today), 'amountPaid'))}</b><span>متبقي للتحصيل</span></div>` : ''}
     </div>
     ${
       showMoney() && rev.per.length > 1
@@ -1156,15 +1163,15 @@ function renderHome() {
       ${trips.length
         ? trips
             .map(
-              (t) => `<button class="trip-row" data-trip="${esc(t.tripName)}" data-boat="${esc(t.boatName)}">
+              (tr) => `<button class="trip-row" data-trip="${esc(tr.tripName)}" data-boat="${esc(tr.boatName)}">
                 <span class="trip-main">
-                  <span class="trip-name">${esc(t.tripName || '—')}</span>
-                  <span class="trip-boat">${esc(t('مركب'))} ${esc(boatPair(t.boatName) || '—')}</span>
+                  <span class="trip-name">${esc(tr.tripName || '—')}</span>
+                  <span class="trip-boat">${esc(t('مركب'))} ${esc(boatPair(tr.boatName) || '—')}</span>
                 </span>
                 <span class="trip-meta">
-                  ${t.dive ? '<span class="pill dive">غوص</span>' : ''}
-                  ${t.snorkel ? '<span class="pill snorkel">سنوركل</span>' : ''}
-                  <span class="pill count">${t.count}</span>
+                  ${tr.dive ? '<span class="pill dive">غوص</span>' : ''}
+                  ${tr.snorkel ? '<span class="pill snorkel">سنوركل</span>' : ''}
+                  <span class="pill count">${tr.count}</span>
                 </span>
               </button>`,
             )
@@ -1198,6 +1205,9 @@ function renderHome() {
         </div>
         <p class="hint">ده تنبيه بس: التطبيق بيفتح واتساب برسالة جاهزة وإنت اللي بتبعت.</p>`;
     })()}
+    <h2 class="section">شغلك النهارده</h2>
+    <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}">${label}</button>`).join('')}</div>
+    <h2 class="section">كل حاجة</h2>
     <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
@@ -2128,7 +2138,13 @@ function renderBooking(id) {
       ${kv('بلد الإصدار', bk.issuingCountry)}
     </div>
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
-    ${editable ? '<div class="btn-row" style="margin-top:14px"><button class="ghost" id="del-btn"> حذف الحجز</button></div>' : ''}`,
+    ${
+      isManager()
+        ? '<div class="btn-row" style="margin-top:14px"><button class="ghost" id="del-btn"> حذف الحجز</button></div>'
+        : editable
+          ? '<p class="hint center">إلغاء الحجز أو استرجاع فلوس محتاج موافقة المدير — كلّم المدير وهو بيلغيه من حسابه.</p>'
+          : ''
+    }`,
     // The ticket is its own screen, not the boat list: nothing in the bar is
     // the current place here.
     { active: '', back: '#/list' },
@@ -2194,6 +2210,7 @@ function renderBooking(id) {
   const del = $('#del-btn');
   if (del)
     del.onclick = async () => {
+      if (!isManager()) return toast('الإلغاء محتاج موافقة المدير', 'err');
       if (!confirm('تحذف الحجز؟')) return;
       await store.remove(bk.id);
       await reload();
@@ -2381,14 +2398,16 @@ async function renderSheets() {
     const sel = groups.find((g) => g.key === selTrip) || null;
     const setup = sel ? await tripSetupFor(date, sel.boatName, sel.tripName) : {};
 
-    const paid = sum(rows, (r) => Number(r.amountPaid || 0));
-    const due = sum(dueOf(rows), (r) => Number(r.amountPaid || 0));
+    // Paid and rest are per currency: two bookings in two currencies are never
+    // added into one number under one symbol.
+    const paid = moneyTotals(rows, 'amountPaid');
+    const due = moneyTotals(dueOf(rows), 'amountPaid');
 
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
         <div class="stat"><b>${rows.length}</b><span>حجوزات</span></div>
-        <div class="stat rev"><b>${esc(money(paid, currency()))}</b><span>مدفوع</span></div>
-        <div class="stat rev"><b>${esc(money(due, currency()))}</b><span>متبقي</span></div>
+        <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
+        <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
       </div>
       <div class="card">
         <table class="mini">
@@ -2672,7 +2691,12 @@ function renderReport() {
           )
           .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات</td></tr>'}
       </tbody></table></div>`;
-    $('#r-print').onclick = () =>
+    $('#r-print').onclick = () => {
+      // An empty preview has nothing to print: printing it used to send
+      // whatever document was left in the print area.
+      if (!rows.length) return toast('مفيش حجوزات في المدى ده — التقرير فاضي', 'err');
+      const area = $('#print-area');
+      if (area) area.innerHTML = '';
       printSalesReport({
         centre: state.centre,
         sellerName: sellerId ? known.get(sellerId) || '' : 'كل البائعين',
@@ -2681,6 +2705,7 @@ function renderReport() {
         rows,
         currency: currency(),
       });
+    };
   };
   ['#r-seller', '[name=r-from]', '[name=r-to]'].forEach((s) => {
     $(s).oninput = paint;
@@ -3188,7 +3213,10 @@ const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July'
 function stripDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
-  return `${EN_WEEKDAY[new Date(y, m - 1, d).getDay()]} ${d} ${EN_MONTH[m - 1]}`;
+  const wd = new Date(y, m - 1, d).getDay();
+  return getLang() === 'en'
+    ? `${EN_WEEKDAY[wd]} ${d} ${EN_MONTH[m - 1]}`
+    : `${AR_WEEKDAY[wd]} ${arDigits(d)} ${AR_MONTH[m - 1]}`;
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');

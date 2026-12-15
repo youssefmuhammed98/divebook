@@ -355,7 +355,7 @@ function renderSetup() {
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
     <form id="setup-form" class="card form" style="width:100%;text-align:start">
       <label>اسم السنتر<input name="centre" required value="Scubaworld"></label>
-      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" value="+201212092108"></label>
+      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="+201212092108"></label>
       <label>لوجو السنتر (اختياري — بيظهر على التكت)
         <input type="file" name="logo" accept="image/*">
       </label>
@@ -1157,8 +1157,13 @@ function renderTrip() {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form).entries());
     const problems = [];
-    for (const field of ['tripDate', 'tripName', 'boatName', 'hotel', 'room', 'price']) {
-      if (!String(v[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
+    // A booking with no name is not a booking: it would save a nameless row and
+    // the list would look empty to whoever went looking for the guest. The name
+    // comes from the passport review screen or, without a passport, from this
+    // form, so the check looks at both.
+    const merged = { ...(state.draft || {}), ...v };
+    for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'hotel', 'room', 'price']) {
+      if (!String(merged[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
     }
     if (!snorkelOnly) {
       if (!String(v.certLevel || '').trim()) problems.push('مستوى الشهادة ناقص');
@@ -1176,6 +1181,8 @@ function renderTrip() {
       const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly });
       state.scan = null;
       state.draft = null;
+      // Opening the list later lands on the day this booking belongs to.
+      state.listPrefilter = { date: saved.tripDate };
       location.hash = '#/booking/' + saved.id;
     } catch (err) {
       btn.disabled = false;
@@ -1522,6 +1529,7 @@ function renderList() {
     `<h2 class="section">البوت لست</h2>
     <div class="filters">
       <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
+      <button class="chip-btn" id="f-all" type="button">كل التواريخ</button>
       <input id="f-q" placeholder="اسم / باسور / سريل">
       <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option ${pre && pre.trip === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select id="f-boat"><option value="">كل المراكب</option>${boats.map((t) => `<option ${pre && pre.boat === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
@@ -1530,8 +1538,11 @@ function renderList() {
     { active: 'list', back: '#/home' },
   );
 
+  // The list opens on today. A booking for another day is never lost, because
+  // one tap shows every date, and the empty day says so with the same button.
+  let allDates = false;
   const paint = () => {
-    const date = $('#f-date').value;
+    const date = allDates ? '' : $('#f-date').value;
     const trip = $('#f-trip').value;
     const boat = $('#f-boat').value;
     const q = $('#f-q').value.toLowerCase().trim();
@@ -1547,11 +1558,33 @@ function renderList() {
     );
     $('#list-body').innerHTML = `
       <div class="list-total">${rows.length} حجز${showMoney() ? ' · ' + esc(moneyTotals(rows, 'amountPaid')) : ''}</div>
-      ${rows.length ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('') : '<div class="empty">مفيش نتائج</div>'}
+      ${
+        rows.length
+          ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('')
+          : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
+              allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
+            }</div>`
+      }
       ${isSeller()
         ? ''
         : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
       <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
+    const allBtn = $('#f-all');
+    if (allBtn) {
+      allBtn.classList.toggle('on', allDates);
+      allBtn.onclick = () => {
+        allDates = !allDates;
+        $('#f-date').style.opacity = allDates ? '0.45' : '1';
+        paint();
+      };
+    }
+    const all2 = $('#f-all-2');
+    if (all2)
+      all2.onclick = () => {
+        allDates = true;
+        $('#f-date').style.opacity = '0.45';
+        paint();
+      };
     const pb = $('#print-bl');
     if (pb)
       pb.onclick = async () => {
@@ -2550,7 +2583,7 @@ async function renderSettings() {
     `<h2 class="section">الإعدادات</h2>
     <div class="card form">
       <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
-      <label>التليفون<input id="s-phone" value="${esc(state.centre.phone || '')}"></label>
+      <label>التليفون<input id="s-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
       <label>بادئة السريل<input id="s-prefix" value="${esc(state.centre.serialPrefix || 'HRG')}" dir="ltr"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت)
         <input type="file" id="s-logo" accept="image/*">

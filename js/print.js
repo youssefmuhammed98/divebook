@@ -191,17 +191,17 @@ const BL_COLS = [
   ['# Nr.', 'c', '6mm'],
   ['First Name<br>Vorname', '', '21mm'],
   ['Last Name<br>Nachname', '', '21mm'],
-  ['Birth Date<br>Geburtsdatum', 'c', '18mm'],
+  ['Birth Date<br>Geburtsdat.', 'c', '18mm'],
   ['Nationality<br>Nationalität', 'c', '16mm'],
   ['Sex M / F<br>Geschl. M / W', 'c', '10mm'],
   ['Passport No.<br>Reisepass-Nr.', 'c', '19mm'],
-  ['Hotel Name<br>Hotel', '', '27mm'],
+  ['Hotel Name<br>Hotel', '', '26mm'],
   ['Room<br>Zimmer', 'c', '11mm'],
   ['S1', 'c', '5mm'],
   ['S2', 'c', '5mm'],
   ['S3', 'c', '5mm'],
-  ['Boarded<br>An Bord', 'c', '10mm'],
-  ['Waiver Signed<br>Erkl. unterz.', 'c', '12mm'],
+  ['Boarded<br>An Bord', 'c', '12mm'],
+  ['Waiver Signed<br>Erkl. unterz.', 'c', '11mm'],
 ];
 
 export function printBoatList({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {

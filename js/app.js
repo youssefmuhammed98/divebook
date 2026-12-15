@@ -88,6 +88,8 @@ async function reload() {
 function totalsByCurrency(list, field = 'amountPaid') {
   const map = new Map();
   for (const r of list) {
+    // A cancelled booking keeps its row for the record but its money is gone.
+    if (r.cancelled) continue;
     const cur = r.currency || currency();
     const row = map.get(cur) || { total: 0, count: 0 };
     row.total += Number(r[field] || 0);
@@ -543,6 +545,12 @@ function screenBusy() {
 function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    // A phone that just joined paints an empty home before the first pull
+    // arrives. When rows land, the screen in front of him is drawn again.
+    if (!r.error && !r.offline && ((r.pulled || 0) > 0 || (r.pushed || 0) > 0) && !screenBusy()) {
+      const here = location.hash || '#/home';
+      if (['#/home', '#/list', '#/manager', '#/sheets'].includes(here.split('?')[0])) route(here);
+    }
     const el = $('#sync-chip');
     if (el) el.textContent = state.syncStatus;
     // A 401/403 is exactly the state this repairs: the server has account rows
@@ -1838,8 +1846,11 @@ function renderTrip() {
 async function ensureHotel(name) {
   const n = String(name || '').trim();
   if (!n) return;
+  const norm = (v) => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
   const known = state.lists.some(
-    (l) => l.type === 'hotel' && (l.name === n || (l.aliases || []).includes(n)),
+    (l) =>
+      l.type === 'hotel' &&
+      (norm(l.name) === norm(n) || norm(l.nameEn) === norm(n) || (l.aliases || []).some((a) => norm(a) === norm(n))),
   );
   if (known) return;
   const id = listId('hotel', n);
@@ -1999,7 +2010,9 @@ function ticketPanel(bk) {
   const hasMoney = bk.price != null && bk.price !== '';
   const due = hasMoney ? Number(bk.price || 0) - Number(bk.amountPaid || 0) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, bk.currency));
-  const sendable = canEdit(bk);
+  // Anyone on the team may print or resend a ticket: a lost ticket at reception
+  // is the assistant's problem to fix, not the seller's to be found for.
+  const sendable = isManager() || isAssistant() || canEdit(bk);
   return `<div class="ticket-card">
       <div class="ticket-head">
         <div class="ticket-centre">${esc(state.centre.name || PRODUCT)}</div>
@@ -2139,10 +2152,26 @@ function renderBooking(id) {
     </div>
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
-      isManager()
-        ? '<div class="btn-row" style="margin-top:14px"><button class="ghost" id="del-btn"> حذف الحجز</button></div>'
-        : editable
-          ? '<p class="hint center">إلغاء الحجز أو استرجاع فلوس محتاج موافقة المدير — كلّم المدير وهو بيلغيه من حسابه.</p>'
+      bk.cancelled
+        ? `<div class="warn">الحجز ملغي — ${esc(bk.cancelled.byName || '')} ${esc(String(bk.cancelled.at || '').slice(0, 10))}</div>`
+        : ''
+    }
+    ${
+      isManager() && !bk.cancelled
+        ? `<div class="btn-row" style="margin-top:14px">
+            ${
+              bk.cancelAsk
+                ? `<button class="ghost" id="cancel-ok"> موافقة على الإلغاء</button><button class="ghost" id="cancel-no"> رفض الطلب</button>`
+                : ''
+            }
+            <button class="ghost" id="del-btn"> إلغاء الحجز</button>
+          </div>
+          ${bk.cancelAsk ? `<p class="hint center">طلب إلغاء من ${esc(bk.cancelAsk.byName || '')}${bk.cancelAsk.reason ? ': ' + esc(bk.cancelAsk.reason) : ''}</p>` : ''}`
+        : editable && !bk.cancelled
+          ? bk.cancelAsk
+            ? `<p class="hint center">طلب الإلغاء اتبعت للمدير ومستني موافقته.</p>`
+            : `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="ask-cancel"> طلب إلغاء</button></div>
+               <p class="hint center">الإلغاء أو استرجاع الفلوس محتاج موافقة المدير.</p>`
           : ''
     }`,
     // The ticket is its own screen, not the boat list: nothing in the bar is
@@ -2207,12 +2236,53 @@ function renderBooking(id) {
       state.scan = null;
       location.hash = '#/new';
     };
+  // A cancellation is recorded, never erased: the row stays with who cancelled
+  // it and when, and its money leaves the day's totals.
+  const cancelBooking = async (by, reason) => {
+    await store.put(
+      'booking',
+      { ...bk, cancelled: { at: new Date().toISOString(), byId: by.id, byName: by.name }, cancelAsk: null },
+      bk.id,
+    );
+    await reload();
+    syncNow();
+    toast('اتلغى');
+    renderBooking(bk.id);
+  };
+  const askCancel = $('#ask-cancel');
+  if (askCancel)
+    askCancel.onclick = async () => {
+      const reason = (prompt('سبب الإلغاء؟') || '').trim();
+      await store.put(
+        'booking',
+        { ...bk, cancelAsk: { at: new Date().toISOString(), byId: state.account.id, byName: state.account.name, reason } },
+        bk.id,
+      );
+      await reload();
+      syncNow();
+      toast('الطلب اتبعت للمدير');
+      renderBooking(bk.id);
+    };
+  const cancelOk = $('#cancel-ok');
+  if (cancelOk) cancelOk.onclick = async () => {
+    if (!isManager()) return;
+    await cancelBooking(state.account, (bk.cancelAsk && bk.cancelAsk.reason) || '');
+  };
+  const cancelNo = $('#cancel-no');
+  if (cancelNo)
+    cancelNo.onclick = async () => {
+      await store.put('booking', { ...bk, cancelAsk: null }, bk.id);
+      await reload();
+      syncNow();
+      toast('اترفض');
+      renderBooking(bk.id);
+    };
   const del = $('#del-btn');
   if (del)
     del.onclick = async () => {
       if (!isManager()) return toast('الإلغاء محتاج موافقة المدير', 'err');
-      if (!confirm('تحذف الحجز؟')) return;
-      await store.remove(bk.id);
+      if (!confirm('تلغي الحجز؟')) return;
+      await cancelBooking(state.account, '');
       await reload();
       syncNow();
       location.hash = '#/list';
@@ -2295,7 +2365,11 @@ function renderList() {
       (b) => (!date || b.tripDate === date) && (!trip || b.tripName === trip) && (!boat || b.boatName === boat),
     );
     $('#list-body').innerHTML = `
-      <div class="list-total">${rows.length} حجز${showMoney() ? ' · ' + esc(moneyTotals(rows, 'amountPaid')) : ''}</div>
+      <div class="list-total">${rows.length} ${esc(t('حجز'))}${
+        showMoney()
+          ? ` · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}`
+          : ''
+      }</div>
       ${
         rows.length
           ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('')
@@ -2352,15 +2426,24 @@ function renderList() {
 
 // --- day sheet, forms and trip setup (assistant + manager) ------------
 
+// A departure is a boat, a trip and a time. Two trips on one boat at 08:30 and
+// 14:00 are two departures, and the sheet ticks the box that matches the time.
+function slotOf(b) {
+  const t = String((b && b.tripTime) || '').trim();
+  const h = Number(t.split(':')[0]);
+  if (t && Number.isFinite(h)) return h >= 12 ? 'PM' : 'AM';
+  return String((b && b.slot) || 'AM').toUpperCase() === 'PM' ? 'PM' : 'AM';
+}
+
 function groupDayRows(rows) {
   const map = new Map();
   for (const b of rows) {
-    const k = `${b.boatName} || ${b.tripName}`;
-    const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, slot: b.slot || 'AM', rows: [] };
+    const k = `${b.boatName} || ${b.tripName} || ${String(b.tripTime || '').trim()}`;
+    const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, time: String(b.tripTime || '').trim(), slot: slotOf(b), rows: [] };
     g.rows.push(b);
     map.set(k, g);
   }
-  return [...map.values()];
+  return [...map.values()].sort((a, b) => (a.time || '').localeCompare(b.time || '') || String(a.boatName).localeCompare(String(b.boatName)));
 }
 
 const dueOf = (rows) => rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) }));
@@ -3290,6 +3373,10 @@ function dayLabel(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
   const wd = AR_WEEKDAY[new Date(y, m - 1, d).getDay()];
+  if (getLang() === 'en') {
+    const en = EN_WEEKDAY[new Date(y, m - 1, d).getDay()];
+    return iso === todayISO() ? `Today · ${en}` : `${en} ${d} ${EN_MONTH[m - 1]}`;
+  }
   if (iso === todayISO()) return `النهارده · ${wd}`;
   return `${wd} ${arDigits(d)} ${AR_MONTH[m - 1]}`;
 }
@@ -3635,11 +3722,14 @@ async function renderSettings() {
   recentErrors().then((list) => {
     const el = $('#s-errors');
     if (!el || !list.length) return;
-    el.innerHTML = `<h2 class="section">آخر الأخطاء على الجهاز ده</h2>
-      <div class="card"><div class="hint">${list
+    // Behind a tap: the seller never needs this, and the raw text is English
+    // from the browser. What he sees first is one plain Arabic line.
+    const where = { window: 'خطأ في الصفحة', promise: 'طلب فشل', 'reload after sync': 'تحديث بعد المزامنة' };
+    el.innerHTML = `<details class="card"><summary class="muted">آخر الأخطاء على الجهاز ده (${list.length})</summary>
+      <div class="hint">${list
         .slice(0, 4)
-        .map((e) => `${esc(String(e.at || '').slice(0, 16).replace('T', ' '))} — ${esc(e.where)}: ${esc(e.message)}`)
-        .join('<br>')}</div></div>`;
+        .map((e) => `${esc(String(e.at || '').slice(0, 16).replace('T', ' '))} — ${esc(where[e.where] || e.where)}`)
+        .join('<br>')}</div></details>`;
   });
   storageEstimate().then((est) => {
     if (!est) return;

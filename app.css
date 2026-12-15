@@ -486,9 +486,11 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ds-table .num { text-align: left; direction: ltr; }
 
   /* SW-BL-01 */
-  .bl-grid th { font-size: 5.8pt; line-height: 1.12; padding: .5mm .7mm; }
+  .bl-grid th { font-size: 5.6pt; line-height: 1.12; padding: .5mm .6mm; }
   .bl-grid th { overflow-wrap: normal; hyphens: auto; white-space: normal; }
-  .bl-tags { display: block; font-size: 5.4pt; line-height: 1.1; }
+  .bl-tags { display: block; font-size: 5.4pt; line-height: 1.1; margin-bottom: .2mm; }
+  /* NO PASSPORT stays on one line, and the tags never sit on the name. */
+  .grid td .u18 { white-space: nowrap; font-size: 5.2pt; padding: 0 .4mm; }
   .bl-grid td { height: 6.4mm; }
   /* A cell never spills into the one beside it: the text wraps inside it. */
   .grid th, .grid td { overflow: hidden; word-break: normal; overflow-wrap: break-word; hyphens: auto; }
@@ -575,7 +577,7 @@ input[type="time"] { direction: ltr; text-align: right; }
 }
 /* Nothing sits under the bar: every screen keeps the nav height plus its gap at
    the bottom, even when the content is shorter than the viewport. */
-.screen { padding-bottom: calc(var(--nav-h) + 24px); }
+.screen { padding-bottom: calc(var(--nav-h) + 48px); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 
 /* A currency left out of the euro total is said out loud, not hidden. */

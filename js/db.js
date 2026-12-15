@@ -150,6 +150,22 @@ export async function newPinRecord(pin) {
   return { pinSalt: salt, pinHash: hash, iterations: PBKDF2_ITERATIONS };
 }
 
+// The key a phone presents to the sync server for one account. It is derived
+// here, on the phone, from the centre key plus the account id and the PIN; the
+// PIN itself never leaves the device and the server only ever stores a hash of
+// this value.
+export async function deriveAccountKey(centreKeyB64, accountId, pin) {
+  const raw = b64.dec(centreKeyB64);
+  const salt = new TextEncoder().encode('divebook-account|' + String(accountId));
+  const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    base,
+    256,
+  );
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function verifyPin(account, pin) {
   if (!account || !account.pinHash) return false;
   const h = await hashPin(pin, account.pinSalt, account.iterations || PBKDF2_ITERATIONS);

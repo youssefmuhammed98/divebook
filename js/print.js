@@ -1,21 +1,29 @@
-// Printable documents and the customer ticket image.
+// Printable documents.
 //
-// The ticket and the two A4 sheets (room/payment sheet, boat manifest) are
-// placeholders until Youssef sends the paper forms he uses today. They print
-// the real data so the fields are proven, with a plain layout that will be
-// replaced. The manager's sales report is a finished layout.
+// Three of them are Youssef's own paper forms, reproduced column for column and
+// word for word from the .docx he sent:
+//   SW-DS-01  Daily Boat Sheet — Pick-up / Boats / Payments
+//   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip
+//   SW-RF-01  Registration & Medical Form / Anmeldung und Gesundheitserklärung
+// Plus the manager's sales report and the customer ticket image.
+//
+// Everything prints black on white on A4, one page per form. The waiver text on
+// SW-RF-01 is reproduced verbatim in both languages: do not edit it here.
 
 import { esc, money, fmtDate } from './ui.js';
+import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
+import { boatPair, boatEn } from './seed-boats.js';
 
-function printDoc(inner, { landscape = false } = {}) {
+function printDoc(inner, { landscape = false, page = '' } = {}) {
   let area = document.getElementById('print-area');
   if (area) area.remove();
   area = document.createElement('div');
   area.id = 'print-area';
-  area.className = landscape ? 'a4 landscape' : 'a4';
+  area.className = (landscape ? 'a4 landscape' : 'a4') + (page ? ' ' + page : '');
   area.innerHTML = inner;
   document.body.appendChild(area);
   document.body.classList.add('printing');
+  fitBoats(area);
   const keep = window.__keepPrint === true;
   const cleanup = () => {
     if (keep) return; // inspection hook: leave the print layout in place
@@ -28,20 +36,314 @@ function printDoc(inner, { landscape = false } = {}) {
   setTimeout(cleanup, 1500);
 }
 
-const draftBadge = `<div class="draft-badge">تصميم مبدئي — بانتظار الفورمة الورقية</div>`;
+// A single-line boat field holds the Arabic name and the English in brackets.
+// If both will not fit the field, the bracket goes: the Arabic stays and the
+// type is never shrunk to squeeze it in.
+function fitBoats(root) {
+  const probe = document.createElement('canvas').getContext('2d');
+  root.querySelectorAll('.bfit').forEach((el) => {
+    const en = el.querySelector('.ben');
+    if (!en) return;
+    const cs = getComputedStyle(el);
+    probe.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const avail = el.clientWidth || (el.parentElement && el.parentElement.clientWidth) || 0;
+    if (avail && probe.measureText(el.textContent.trim()).width > avail - 1) en.remove();
+  });
+}
+
+// A boat name for a printed field, with the English bracket marked so fitBoats
+// can drop it when the field is too narrow.
+function boatField(name) {
+  const ar = String(name || '');
+  const en = boatEn(ar);
+  return `<b class="bfit">${esc(ar)}${en ? `<span class="ben"> (${esc(en)})</span>` : ''}</b>`;
+}
 
 function header(centre, title, sub) {
   return `<header class="doc-head">
-    <div class="doc-centre">${esc(centre.name || 'سنتر الغوص')}</div>
+    <div class="doc-brand">DiveDesk</div>
+    <div class="doc-centre">${esc(centre.name || 'Dive Centre')}</div>
     <div class="doc-title">${esc(title)}</div>
     ${sub ? `<div class="doc-sub">${esc(sub)}</div>` : ''}
   </header>`;
 }
 
-// --- manager sales report (finished) ----------------------------------
+// The time a guest was scanned onto the boat, in 24h, or blank.
+function boardTime(b) {
+  if (!b || !b.boardedAt) return '';
+  const d = new Date(b.boardedAt);
+  if (Number.isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+const tick = '☐';
+const ticked = '☑';
+
+function ageAt(dob, onISO) {
+  if (!dob || !onISO) return '';
+  const [y1, m1, d1] = dob.split('-').map(Number);
+  const [y2, m2, d2] = onISO.split('-').map(Number);
+  if (!y1 || !y2) return '';
+  let age = y2 - y1;
+  if (m2 < m1 || (m2 === m1 && d2 < d1)) age -= 1;
+  return age >= 0 && age < 130 ? String(age) : '';
+}
+
+// --- SW-DS-01 Daily Boat Sheet ----------------------------------------
+
+export function printDailyBoatSheet({ date, groups, currency = 'EUR' }) {
+  const block = (g, i) => {
+    const rows = [...g.rows].slice(0, 8);
+    const filled = rows.map((r) => {
+      const rest = Number(r.price || 0) - Number(r.amountPaid || 0);
+      const paid = Number(r.amountPaid || 0);
+      return `<tr>
+        <td class="c"></td>
+        <td class="ltr">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
+        <td class="c">${esc(r.room || '')}</td>
+        <td>${esc(r.hotel || '')}</td>
+        <td class="c">${esc(r.pax || 1)}</td>
+        <td class="c">${esc(r.infants || 0)}</td>
+        <td class="num">${rest > 0 ? esc(money(rest, r.currency || currency)) : ''}</td>
+        <td class="num">${paid > 0 ? esc(money(paid, r.currency || currency)) : tick}</td>
+        <td></td>
+      </tr>`;
+    });
+    while (filled.length < 8) filled.push('<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    filled.forEach((row, n) => {
+      filled[n] = row.replace('<td class="c">', `<td class="c">${n + 1}`);
+    });
+    const slot = String(g.slot || '').toUpperCase();
+    const am = slot === 'AM' ? ticked : tick;
+    const pm = slot === 'PM' ? ticked : tick;
+    return `<section class="ds-boat">
+      <div class="ds-boat-head">
+        <span class="ds-num">${i + 1}</span>
+        <span class="ds-k">Boat</span> ${boatField(g.boatName)}
+        <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b>
+        <span class="ds-slot">${am} AM &nbsp;&nbsp; ${pm} PM</span>
+      </div>
+      <table class="ds-table">
+        <thead><tr>
+          <th class="c" style="width:6mm">#</th>
+          <th style="width:22mm">Ticket Nr.</th>
+          <th class="c" style="width:16mm">Room Nr.</th>
+          <th>Hotel</th>
+          <th class="c" style="width:10mm">Pax</th>
+          <th class="c" style="width:10mm">Inf.</th>
+          <th class="num" style="width:22mm">Rest to pay</th>
+          <th class="num" style="width:20mm">Paid</th>
+          <th style="width:26mm">Notes</th>
+        </tr></thead>
+        <tbody>${filled.join('')}</tbody>
+      </table>
+    </section>`;
+  };
+
+  // The form holds four boats. A day with more prints another sheet, so a
+  // seventh boat is never dropped; the form's own layout is untouched.
+  const all = [...groups];
+  const pages = [];
+  for (let i = 0; i < all.length; i += 4) pages.push(all.slice(i, i + 4));
+  if (!pages.length) pages.push([]);
+  const pageHtml = (pageGroups, pageIndex) => {
+    const boats = [...pageGroups];
+    while (boats.length < 4) boats.push({ boatName: '', tripName: '', slot: '', rows: [] });
+    const start = pageIndex * 4;
+    return `<div class="ds-page">
+      <div class="ds-title"><b>DAILY BOAT SHEET</b> &nbsp; Pick-up / Boats / Payments${
+        pages.length > 1 ? ` &nbsp;<span class="ds-page-no">Sheet ${pageIndex + 1} of ${pages.length}</span>` : ''
+      }</div>
+      <table class="ds-meta"><tr>
+        <td class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
+        <td class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: € £ $)</td>
+      </tr></table>
+      ${boats.map((g, i) => block(g, start + i)).join('')}
+      <div class="form-foot">Scubaworld Aqua Center &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
+    </div>`;
+  };
+  printDoc(pages.map(pageHtml).join(''), { page: 'page-ds' });
+}
+
+// --- SW-BL-01 Boat List / Bootsliste ----------------------------------
+
+const BL_COLS = [
+  ['# Nr.', 'c', '7mm'],
+  ['First Name<br>Vorname', '', ''],
+  ['Last Name<br>Nachname', '', ''],
+  ['Birth Date<br>Geburtsdatum', 'c', '20mm'],
+  ['Nationality<br>Nationalität', 'c', '18mm'],
+  ['Sex M / F<br>Geschl. M / W', 'c', '14mm'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '21mm'],
+  ['Hotel Name<br>Hotel', '', ''],
+  ['Room<br>Zimmer', 'c', '12mm'],
+  ['S1', 'c', '8mm'],
+  ['S2', 'c', '8mm'],
+  ['S3', 'c', '8mm'],
+  ['Boarded<br>An Bord', 'c', '14mm'],
+  ['Waiver Signed<br>Erkl. unterz.', 'c', '17mm'],
+];
+
+export function printBoatList({ date, boatName, tripName, setup = {}, rows = [] }) {
+  const body = [];
+  for (let i = 0; i < 20; i++) {
+    const r = rows[i];
+    body.push(`<tr>
+      <td class="c">${i + 1}</td>
+      <td>${r ? (isMinor(r) ? minorTag : '') + (r.noPassport ? noPpTag : '') + esc(r.firstName || '') : ''}</td>
+      <td>${r ? esc(r.lastName || '') : ''}</td>
+      <td class="c">${r ? esc(fmtDate(r.dob)) : ''}</td>
+      <td class="c">${r ? esc(r.nationality || '') : ''}</td>
+      <td class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
+      <td class="c ltr">${r ? esc(r.passportNumber || '') : ''}</td>
+      <td>${r ? esc(r.hotel || '') : ''}</td>
+      <td class="c">${r ? esc(r.room || '') : ''}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c ltr">${r ? esc(boardTime(r)) : ''}</td>
+      <td class="c">${tick}</td>
+    </tr>`);
+  }
+  printDoc(
+    `<div class="bl">
+      <div class="form-title">
+        <div class="ft-en">BOAT LIST</div><div class="ft-de">BOOTSLISTE</div>
+        <div class="ft-sub">Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug</div>
+      </div>
+      <table class="hdr">
+        <tr>
+          <td><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
+          <td><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
+          <td><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
+          <td><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
+        </tr>
+        <tr>
+          <td><span>Guide 1</span><b>${esc(setup.guide1 || '')}</b></td>
+          <td><span>Guide 2</span><b>${esc(setup.guide2 || '')}</b></td>
+          <td><span>Guide 3</span><b>${esc(setup.guide3 || '')}</b></td>
+          <td><span>Camera Man</span><i>Kameramann</i><b>${esc(setup.cameraMan || '')}</b></td>
+        </tr>
+        <tr>
+          <td><span>Site 1</span><i>Schnorchelplatz 1</i><b>${esc(setup.site1 || '')}</b></td>
+          <td><span>Site 2</span><i>Schnorchelplatz 2</i><b>${esc(setup.site2 || '')}</b></td>
+          <td><span>Site 3</span><i>Schnorchelplatz 3</i><b>${esc(setup.site3 || '')}</b></td>
+          <td></td>
+        </tr>
+      </table>
+      <table class="grid bl-grid">
+        <thead><tr>${BL_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${label}</th>`).join('')}</tr></thead>
+        <tbody>${body.join('')}</tbody>
+      </table>
+      <div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.</div>
+      <div class="form-foot">Scubaworld Aqua Center &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
+    </div>`,
+    { page: 'page-bl' },
+  );
+}
+
+// --- SW-RF-01 Registration & Medical Form -----------------------------
+
+const RF_COLS = [
+  ['# Nr.', 'c', '7mm'],
+  ['First Name<br>Vorname', '', '16mm'],
+  ['Last Name<br>Nachname', '', '16mm'],
+  ['Age<br>Alter', 'c', '8mm'],
+  ['Seizures<br>Krampfanfälle', 'c', '11mm'],
+  ['Dizzy / Fainting<br>Schwindel / Ohnmacht', 'c', '11mm'],
+  ['Heart Condition<br>Herzerkrankung', 'c', '12mm'],
+  ['Asthma', 'c', '8mm'],
+  ['High Blood Pressure<br>Bluthochdruck', 'c', '12mm'],
+  ['Diabetes', 'c', '8mm'],
+  ['Back / Surgery<br>Rücken / OP', 'c', '10mm'],
+  ['Ear / Sinus<br>Ohren / Sinus', 'c', '9mm'],
+  ['Meds<br>Medikamente', 'c', '11mm'],
+  ['Smoker 45+<br>Raucher 45+', 'c', '9mm'],
+  ['Pregnant<br>Schwanger', 'c', '9mm'],
+  ['Signature (guardian if under 18)<br>Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)', 'c', '17mm'],
+];
+
+export function printRegistrationForm({ date, boatName, tripName, setup = {}, rows = [] }) {
+  const body = [];
+  for (let i = 0; i < 10; i++) {
+    const r = rows[i];
+    body.push(`<tr>
+      <td class="c">${i + 1}</td>
+      <td>${r ? (isMinor(r) ? minorTag : '') + esc(r.firstName || '') : ''}</td>
+      <td>${r ? esc(r.lastName || '') : ''}</td>
+      <td class="c">${r ? esc(ageAt(r.dob, r.tripDate || date)) : ''}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td class="c">${tick}</td>
+      <td></td>
+    </tr>`);
+  }
+  printDoc(
+    `<div class="rf">
+      <div class="form-title">
+        <div class="ft-en">REGISTRATION &amp; MEDICAL FORM</div><div class="ft-de">ANMELDUNG UND GESUNDHEITSERKLÄRUNG</div>
+        <div class="ft-sub">Snorkelers and Boat Passengers &nbsp;|&nbsp; Schnorchler und Bootspassagiere</div>
+      </div>
+      <table class="hdr">
+        <tr>
+          <td><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
+          <td><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
+          <td><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
+          <td><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
+          <td><span>Guide</span><b>${esc(setup.guide1 || '')}</b></td>
+        </tr>
+      </table>
+      <table class="waiver"><tr>
+        <td class="waiver-col">
+          <div class="wv-h">WAIVER AND RELEASE OF LIABILITY</div>
+          <p>Please read carefully before signing. Snorkeling has inherent risks that may result in serious injury or death and can be physically strenuous. You must advise the guide truthfully and fully of your medical history. If you do not understand anything, ask your guide before signing. Minors must also be signed for by a parent or guardian. I confirm that I have completed the medical declaration below and have been advised of the risks of snorkeling. I take part in this trip with Scubaworld at my own risk and release and hold harmless Scubaworld and its employees, officers, agents and assigns from any death, injury or loss suffered or caused by me, or resulting from my own conduct or any condition under my control. This document may be relied upon in any proceedings brought by me or my heirs, executors and assigns. Passengers are required to wear a life jacket during the whole trip. Passengers who do not wear it do so at their own risk and release Scubaworld from all responsibility.</p>
+          <div class="wv-h">MEDICAL DECLARATION</div>
+          <p>I declare that I am not, and have never been, subject to any condition ticked in the table below. If I tick any box, I must inform the guide and provide a doctor's approval before snorkeling. Tick ✓ = YES, blank = NO. Meds = prescribed medicine or drug with a warning about impaired physical or mental abilities. Smoker 45+ = over 45 and heavy smoker. Back / Surgery = history of back injury or operations. Pregnant = if applicable.</p>
+        </td>
+        <td class="waiver-col">
+          <div class="wv-h">HAFTUNGSAUSSCHLUSS UND FREISTELLUNGSERKLÄRUNG</div>
+          <p>Bitte vor der Unterschrift sorgfältig lesen. Schnorcheln birgt Risiken, die zu schweren Verletzungen oder zum Tod führen können, und kann körperlich anstrengend sein. Sie müssen den Guide wahrheitsgemäß und vollständig über Ihre Krankengeschichte informieren. Wenn Sie etwas nicht verstehen, fragen Sie Ihren Guide vor der Unterschrift. Für Minderjährige muss zusätzlich ein Elternteil oder Erziehungsberechtigter unterschreiben. Ich bestätige, dass ich die untenstehende Gesundheitserklärung ausgefüllt habe und über die Risiken des Schnorchelns aufgeklärt wurde. Ich nehme auf eigenes Risiko an diesem Ausflug mit Scubaworld teil und stelle Scubaworld sowie deren Mitarbeiter, Führungskräfte, Beauftragte und Rechtsnachfolger von jeder Haftung für Tod, Verletzung oder Verlust frei, die ich erleide oder verursache oder die aus meinem eigenen Verhalten oder aus Umständen unter meiner Kontrolle entstehen. Dieses Dokument kann in Verfahren, die von mir oder meinen Erben, Testamentsvollstreckern und Rechtsnachfolgern angestrengt werden, herangezogen werden. Passagiere sind verpflichtet, während der gesamten Fahrt eine Schwimmweste zu tragen. Wer keine Schwimmweste trägt, handelt auf eigenes Risiko und entbindet Scubaworld von jeglicher Verantwortung.</p>
+          <div class="wv-h">GESUNDHEITSERKLÄRUNG</div>
+          <p>Ich erkläre, dass bei mir keine der in der Tabelle angekreuzten Erkrankungen vorliegt oder jemals vorlag. Wenn ich ein Feld ankreuze, muss ich den Guide informieren und vor dem Schnorcheln eine ärztliche Freigabe vorlegen. Ankreuzen ✓ = JA, leer = NEIN. Medikamente = verschreibungspflichtige Medikamente mit Warnhinweis zur Beeinträchtigung der körperlichen oder geistigen Fähigkeiten. Raucher 45+ = über 45 und starker Raucher. Rücken / OP = frühere Rückenverletzung oder Operationen. Schwanger = falls zutreffend.</p>
+        </td>
+      </tr></table>
+      <table class="grid rf-grid">
+        <thead><tr>${RF_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${label}</th>`).join('')}</tr></thead>
+        <tbody>${body.join('')}</tbody>
+      </table>
+      <table class="rf-notes"><tr>
+        <td class="rf-notes-l">
+          <b>Guide notes for guests who ticked ✓ &nbsp;|&nbsp; Hinweise des Guides für Gäste mit ✓</b>
+          <div class="rf-notes-line">${tick} Doctor's approval / Ärztliche Freigabe &nbsp;&nbsp; ${tick} Life jacket + close supervision / Schwimmweste + enge Betreuung &nbsp;&nbsp; ${tick} Not allowed in the water / Kein Zutritt zum Wasser</div>
+        </td>
+        <td class="rf-sign">
+          <span>Boat Master Guide &nbsp;|&nbsp; Bootsmaster</span>
+          <div class="rf-sign-line"></div>
+        </td>
+      </tr></table>
+      <div class="form-foot">Scubaworld Aqua Center &nbsp;|&nbsp; Form / Formular SW-RF-01 &nbsp;|&nbsp; Rev. 01</div>
+    </div>`,
+    { page: 'page-rf' },
+  );
+}
+
+// --- manager sales report ---------------------------------------------
 
 export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
-  const total = rows.reduce((a, r) => a + Number(r.amountPaid || 0), 0);
+  const totals = new Map();
+  for (const r of rows) {
+    const cur = r.currency || currency;
+    totals.set(cur, (totals.get(cur) || 0) + Number(r.amountPaid || 0));
+  }
+  const totalText = [...totals.entries()].map(([cur, t]) => money(t, cur)).join(' · ') || money(0, currency);
   const body = rows
     .map(
       (r) => `<tr>
@@ -53,151 +355,245 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       </tr>`,
     )
     .join('');
-  const html = `
+  printDoc(`
     ${header(centre, 'تقرير مبيعات', `${sellerName} — من ${fmtDate(from)} إلى ${fmtDate(to)}`)}
     <table class="doc-table">
       <thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th class="num">المبلغ</th></tr></thead>
       <tbody>${body || '<tr><td colspan="5" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
-      <tfoot><tr><td colspan="4">الإجمالي (${rows.length} حجز)</td><td class="num">${money(total, currency)}</td></tr></tfoot>
+      <tfoot><tr><td colspan="4">الإجمالي (${rows.length} حجز)</td><td class="num">${esc(totalText)}</td></tr></tfoot>
     </table>
     <footer class="doc-foot">
       <div>طُبع في ${new Date().toLocaleString('ar-EG')}</div>
       <div>${esc(centre.name || '')}</div>
-    </footer>`;
-  printDoc(html);
+    </footer>`);
 }
 
-// --- placeholders waiting on the paper forms ---------------------------
-
-export function printRoomSheetPlaceholder({ centre, tripDate, tripName, boatName, rows, currency }) {
-  const html = `
-    ${draftBadge}
-    ${header(centre, 'ورقة الغرفة والدفع', `${fmtDate(tripDate)} — ${tripName} — ${boatName}`)}
-    <table class="doc-table">
-      <thead><tr><th>رقم الغرفة</th><th>سريل التكت</th><th>الفندق</th><th>العميل</th><th class="num">عليه كام</th></tr></thead>
-      <tbody>${rows
-        .map(
-          (r) => `<tr><td>${esc(r.room)}</td><td>${esc(r.serial)}</td><td>${esc(r.hotel)}</td>
-          <td>${esc(r.lastName)} ${esc(r.firstName)}</td><td class="num">${money(r.amountPaid, r.currency || currency)}</td></tr>`,
-        )
-        .join('')}</tbody>
-      <tfoot><tr><td colspan="4">الإجمالي</td><td class="num">${money(
-        rows.reduce((a, r) => a + Number(r.amountPaid || 0), 0),
-        currency,
-      )}</td></tr></tfoot>
-    </table>
-    <div class="placeholder-note">هذه البيانات هي المطلوبة للورقة. الشكل النهائي هيتظبط على الفورمة اللي هتبعتها.</div>`;
-  printDoc(html);
-}
-
-export function printManifestPlaceholder({ centre, tripDate, tripName, boatName, rows }) {
-  const html = `
-    ${draftBadge}
-    ${header(centre, 'قائمة المركب', `${fmtDate(tripDate)} — ${tripName} — ${boatName}`)}
-    <table class="doc-table compact">
-      <thead><tr><th>#</th><th>الاسم الأول</th><th>الاسم الأخير</th><th>تاريخ الميلاد</th><th>البلد</th><th>ذكر/أنثى</th><th>رقم الجواز</th><th>الغرفة</th><th>الفندق</th></tr></thead>
-      <tbody>${rows
-        .map(
-          (r, i) => `<tr><td>${i + 1}</td><td>${esc(r.firstName)}</td><td>${esc(r.lastName)}</td>
-          <td>${fmtDate(r.dob)}</td><td>${esc(r.nationality)}</td><td>${r.sex === 'F' ? 'أنثى' : r.sex === 'M' ? 'ذكر' : '—'}</td>
-          <td class="ltr">${esc(r.passportNumber)}</td><td>${esc(r.room)}</td><td>${esc(r.hotel)}</td></tr>`,
-        )
-        .join('')}</tbody>
-    </table>
-    <div class="placeholder-note">البيانات كاملة؛ الشكل النهائي هيتبني على فورمة البوت ليست بتاعتك.</div>`;
-  printDoc(html, { landscape: true });
-}
+// --- the ticket as an A4 sheet ----------------------------------------
 
 export function printTicketPlaceholder({ centre, b, currency }) {
-  const html = `
-    ${draftBadge}
-    ${header(centre, 'تكت حجز', `سريل ${b.serial}`)}
-    <div class="ticket-grid">
-      <div><span>التاريخ</span><b>${fmtDate(b.tripDate)}</b></div>
-      <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
-      <div><span>المركب</span><b>${esc(b.boatName)}</b></div>
-      <div><span>الفندق</span><b>${esc(b.hotel)}</b></div>
-      <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
-      <div><span>البائع</span><b>${esc(b.sellerName)}</b></div>
-      <div><span>العميل</span><b>${esc(b.firstName)} ${esc(b.lastName)}</b></div>
-      <div><span>الجواز</span><b class="ltr">${esc(b.passportNumber)}</b></div>
-      <div><span>السعر</span><b>${money(b.price, b.currency || currency)}</b></div>
-      <div><span>المدفوع</span><b>${money(b.amountPaid, b.currency || currency)}</b></div>
-    </div>
-    <div class="placeholder-note">الشكل النهائي للتكت هيتبني على فورمة التكت اللي بتبعتها.</div>`;
-  printDoc(html);
+  const due = Number(b.price || 0) - Number(b.amountPaid || 0);
+  printDoc(`
+    <div class="print-ticket-card">
+      <div class="print-ticket-head">
+        <div>
+          <img class="print-logo" src="${esc(centre.logo || 'assets/logo-scubaworld.png')}" alt="">
+          <div class="doc-centre">${esc(centre.name || 'Dive Centre')}</div>
+        </div>
+        <div class="print-ticket-badge">${b.snorkelOnly ? 'سنوركل' : 'غوص'}</div>
+      </div>
+      <div class="print-ticket-grid">
+        <div><span>الاسم</span><b>${esc(b.firstName)} ${esc(b.lastName)}</b></div>
+        <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
+        <div><span>المركب</span>${boatField(b.boatName)}</div>
+        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))} ${esc(b.slot || '')}</b></div>
+        <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
+        <div><span>الفندق</span><b>${esc(b.hotel)}</b></div>
+        <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
+        <div><span>البائع</span><b>${esc(b.sellerName || '')}</b></div>
+      </div>
+      <div class="print-ticket-qr">
+        ${qrSvg(ticketPayload(b), { size: 120 })}
+        <div>
+          <div class="print-ticket-price">المتبقي ${esc(money(due, b.currency || currency))}</div>
+          <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
+        </div>
+      </div>
+    </div>`);
 }
 
-// --- ticket image for the customer -------------------------------------
+// --- the guest ticket is bilingual: English and German on every ticket ----
 
-export function ticketCanvas(b, centre) {
+// One ticket for every guest, in English and German together, the way the paper
+// forms are. There is no Arabic ticket.
+const TICKET_TEXT = {
+  name: 'Guest / Gast',
+  trip: 'Trip / Ausflug',
+  boat: 'Boat / Boot',
+  date: 'Date / Datum',
+  room: 'Room / Zimmer',
+  hotel: 'Hotel',
+  pax: 'Pax / Inf',
+  price: 'Price / Preis',
+  paid: 'Paid / Bezahlt',
+  due: 'Balance / Restbetrag',
+  dive: 'DIVING / TAUCHEN',
+  snorkel: 'SNORKEL / SCHNORCHELN',
+};
+
+// Under 18 on the trip date: a parent or guardian must sign. A flag, not a block.
+export function isMinor(b) {
+  const age = ageAt(b && b.dob, (b && b.tripDate) || new Date().toISOString().slice(0, 10));
+  return age !== '' && Number(age) < 18;
+}
+
+const minorTag = '<span class="u18">U18</span> ';
+const noPpTag = '<span class="u18">NO PP</span> ';
+
+// --- the ticket image for the customer --------------------------------
+
+// The centre's logo, loaded once and cached for the canvas.
+let logoPromise = null;
+export function loadLogo(src) {
+  if (!logoPromise) {
+    logoPromise = new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = src || 'assets/logo-scubaworld.png';
+    });
+  }
+  return logoPromise;
+}
+
+export async function ticketCanvas(b, centre) {
+  const logo = await loadLogo(centre.logo || 'assets/logo-scubaworld.png');
+  const T = TICKET_TEXT;
+  const rtl = false;
   const W = 900;
-  const H = 1240;
+  const H = 1320;
   const c = document.createElement('canvas');
   c.width = W;
   c.height = H;
   const x = c.getContext('2d');
-  x.fillStyle = '#ffffff';
+  x.fillStyle = '#0d2b47';
   x.fillRect(0, 0, W, H);
-  x.fillStyle = '#0b4a5a';
-  x.fillRect(0, 0, W, 190);
-  x.fillStyle = '#ffffff';
-  x.direction = 'rtl';
-  x.textAlign = 'right';
-  let nameSize = 44;
-  x.font = `bold ${nameSize}px system-ui, sans-serif`;
-  while (x.measureText(centre.name || '').width > W - 120 && nameSize > 22) {
-    nameSize -= 2;
+
+  // header: centre name on the reading side, brand and trip type opposite
+  if (logo) {
+    // white mark on the navy card, exactly as the paper header has it
+    const maxW = 360;
+    const maxH = 96;
+    const ratio = Math.min(maxW / logo.width, maxH / logo.height);
+    const lw = logo.width * ratio;
+    const lh = logo.height * ratio;
+    x.drawImage(logo, 60, 24 + (maxH - lh) / 2, lw, lh);
+  } else {
+    x.fillStyle = '#ffffff';
+    x.direction = 'ltr';
+    x.textAlign = 'left';
+    let nameSize = 46;
     x.font = `bold ${nameSize}px system-ui, sans-serif`;
+    while (x.measureText(centre.name || '').width > W - 340 && nameSize > 22) {
+      nameSize -= 2;
+      x.font = `bold ${nameSize}px system-ui, sans-serif`;
+    }
+    x.fillText(centre.name || 'Dive Centre', 60, 92);
   }
-  x.fillText(centre.name || 'Dive Centre', W - 60, 88);
-  x.textAlign = 'left';
-  x.direction = 'ltr';
-  x.font = '28px system-ui, sans-serif';
-  x.fillText('Booking ticket', 60, 140);
-  x.textAlign = 'right';
-  x.font = 'bold 34px system-ui, sans-serif';
-  x.fillText(b.serial, W - 60, 140);
+
+  x.textAlign = rtl ? 'left' : 'right';
+  x.font = '24px system-ui, sans-serif';
+  x.fillStyle = '#93b0c6';
+  x.fillText('DiveDesk', rtl ? 60 : W - 60, 60);
+  x.fillStyle = '#e9b94a';
+  x.font = 'bold 30px system-ui, sans-serif';
+  x.fillText(b.snorkelOnly ? T.snorkel : T.dive, rtl ? 60 : W - 60, 100);
+
+  x.strokeStyle = '#2b5476';
+  x.lineWidth = 3;
+  x.setLineDash([10, 8]);
+  x.beginPath();
+  x.moveTo(50, 132);
+  x.lineTo(W - 50, 132);
+  x.stroke();
+  x.setLineDash([]);
 
   const rows = [
-    ['Trip date', fmtDate(b.tripDate)],
-    ['Trip', b.tripName],
-    ['Boat', b.boatName],
-    ['Hotel', b.hotel],
-    ['Room', b.room],
-    ['Guest', `${b.firstName} ${b.lastName}`],
-    ['Passport', b.passportNumber],
-    ['Price', money(b.price, b.currency)],
-    ['Paid', money(b.amountPaid, b.currency)],
-    ['Seller', b.sellerName],
+    [T.name, `${b.firstName} ${b.lastName}`],
+    [T.trip, b.tripName],
+    [T.boat, boatPair(b.boatName)],
+    [T.date, `${fmtDate(b.tripDate)}  ${b.tripTime || b.slot || ''}`],
+    [T.room, b.room],
+    [T.hotel, b.hotel],
+    [T.pax, `${b.pax || 1} / ${b.infants || 0}`],
+    [T.price, money(b.price, b.currency)],
+    [T.paid, money(b.amountPaid, b.currency)],
   ];
-  let y = 280;
-  x.textAlign = 'left';
+  let y = 200;
   for (const [k, v] of rows) {
-    x.fillStyle = '#5b6b74';
-    x.font = '26px system-ui, sans-serif';
-    x.fillText(k, 60, y);
-    x.fillStyle = '#10262e';
-    x.font = 'bold 34px system-ui, sans-serif';
-    x.fillText(String(v || ''), 340, y);
-    x.strokeStyle = '#e3e8ea';
-    x.beginPath();
-    x.moveTo(60, y + 26);
-    x.lineTo(W - 60, y + 26);
-    x.stroke();
-    y += 82;
+    x.textAlign = 'left';
+    x.fillStyle = '#93b0c6';
+    x.font = '22px system-ui, sans-serif';
+    // A doubled label goes on two lines rather than crowding the value.
+    if (x.measureText(k).width > 250 && k.includes(' / ')) {
+      const [a, c] = k.split(' / ');
+      x.fillText(a, 60, y - 13);
+      x.font = '18px system-ui, sans-serif';
+      x.fillText(c, 60, y + 14);
+      x.font = '22px system-ui, sans-serif';
+    } else {
+      x.fillText(k, 60, y);
+    }
+    x.textAlign = rtl ? 'left' : 'right';
+    x.fillStyle = '#eaf4fb';
+    x.font = 'bold 32px system-ui, sans-serif';
+    x.direction = 'ltr';
+    // The boat line carries Arabic and English. If both will not fit beside the
+    // label, the English bracket goes rather than the type shrinking.
+    let val = String(v || '');
+    if (x.measureText(val).width > W - 60 - 320 && val.includes(' (')) val = val.slice(0, val.indexOf(' ('));
+    x.fillText(val, rtl ? 60 : W - 60, y);
+    x.direction = rtl ? 'rtl' : 'ltr';
+    y += 76;
   }
-  x.fillStyle = '#0b4a5a';
-  x.fillRect(0, H - 110, W, 110);
+
+  // QR + balance panel
+  x.fillStyle = '#0a3157';
+  x.fillRect(40, H - 400, W - 80, 300);
+  const qrSize = 220;
+  const qrX = rtl ? W - 90 - qrSize : 80;
+  x.fillStyle = '#ffffff';
+  x.fillRect(qrX - 10, H - 360, qrSize + 20, qrSize + 20);
+  drawMatrix(x, ticketPayload(b), qrX, H - 350, qrSize);
+
+  const due = Number(b.price || 0) - Number(b.amountPaid || 0);
+  const tx = rtl ? 80 : W - 80;
+  x.textAlign = rtl ? 'left' : 'right';
+  x.fillStyle = '#9dbdd4';
+  x.font = '24px system-ui, sans-serif';
+  x.fillText(T.due, tx, H - 300);
+  x.fillStyle = '#e9b94a';
+  x.font = 'bold 54px system-ui, sans-serif';
+  x.direction = 'ltr';
+  x.fillText(money(due, b.currency), tx, H - 240);
+  x.direction = rtl ? 'rtl' : 'ltr';
+  x.fillStyle = '#a8c6da';
+  x.font = '24px system-ui, sans-serif';
+  x.direction = 'ltr';
+  x.fillText(b.serial, tx, H - 180);
+
+  x.fillStyle = '#06182c';
+  x.fillRect(0, H - 90, W, 90);
   x.fillStyle = '#ffffff';
   x.font = '26px system-ui, sans-serif';
   x.textAlign = 'center';
-  x.fillText(centre.phone || '', W / 2, H - 60);
+  x.direction = 'ltr';
+  x.fillText(centre.phone || '', W / 2, H - 38);
   return c;
 }
 
+// Local copy of the module drawing so the canvas does not depend on the SVG.
+function drawMatrix(ctx, text, x0, y0, size) {
+  const rows = qrMatrix(text);
+  const n = rows.length;
+  const margin = 2;
+  const total = n + margin * 2;
+  const cell = size / total;
+  ctx.fillStyle = '#06182c';
+  for (let r = 0; r < n; r++) {
+    for (let c = 0; c < n; c++) {
+      if (rows[r][c] === '1') {
+        const px = Math.round(x0 + (c + margin) * cell);
+        const py = Math.round(y0 + (r + margin) * cell);
+        const pw = Math.round(x0 + (c + margin + 1) * cell) - px;
+        const ph = Math.round(y0 + (r + margin + 1) * cell) - py;
+        ctx.fillRect(px, py, pw, ph);
+      }
+    }
+  }
+}
+
 export async function shareTicket(b, centre) {
-  const canvas = ticketCanvas(b, centre);
+  const canvas = await ticketCanvas(b, centre);
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
   const file = new File([blob], `ticket-${b.serial}.png`, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {

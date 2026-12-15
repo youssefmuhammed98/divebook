@@ -5,6 +5,7 @@
 // there is no account to create on the server and nothing to reset.
 
 import { meta, store } from './db.js';
+import { DEFAULT_SYNC_URL } from './config.js';
 
 async function sha256Hex(input) {
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
@@ -24,12 +25,58 @@ export async function authFor(centreKeyB64) {
   return sha256Hex(raw + '|divebook-auth');
 }
 
-export function syncConfig() {
-  return meta.get('syncUrl', '');
+export async function syncConfig() {
+  const set = await meta.get('syncUrl', '');
+  return set || DEFAULT_SYNC_URL || '';
 }
 
 export async function setSyncUrl(url) {
   return meta.set('syncUrl', String(url || '').trim().replace(/\/$/, ''));
+}
+
+// Who this device is signed in as. Set on a successful PIN entry; without it
+// the client falls back to the legacy centre-key path, which the server only
+// accepts until the centre has its first account.
+let session = null;
+export function setSession(s) {
+  session = s || null;
+}
+export function getSession() {
+  return session;
+}
+
+async function sha256HexLocal(text) {
+  return sha256Hex(text);
+}
+
+// Tell the server about a staff account (create, PIN change, deactivate). Only
+// the manager's session may do this; the server enforces it.
+export async function pushAccount({ accountId, name, role, verifier, active }) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey || !session) return { skipped: true };
+  const body = {
+    centre: await centreIdFor(centreKey),
+    auth: await authFor(centreKey), // only used to set up the first accounts
+    ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
+    accounts: [{ id: accountId, name, role, verifier, active: active !== false }],
+  };
+  try {
+    const res = await fetch(url + '/v1/accounts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) return { error: res.status };
+    return await res.json();
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
+// The verifier the server keeps: SHA-256 of the account key, nothing reversible.
+export async function verifierFor(accountKey) {
+  return sha256HexLocal(accountKey);
 }
 
 let running = null;
@@ -55,6 +102,7 @@ async function run(force) {
   const body = {
     centre,
     auth: await authFor(centreKey),
+    ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
     since,
     changes: dirty.map((r) => ({
       id: r.id,

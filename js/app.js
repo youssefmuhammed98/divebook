@@ -1,33 +1,214 @@
-// Dive centre booking app: state, routing, screens.
-import { openDb, meta, store, local, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, requestPersistent, storageEstimate } from './db.js';
-import { syncNow, setSyncUrl, startAutoSync } from './sync.js';
+// DiveDesk — the dive centre booking app: state, routing and screens.
+//
+// The engine is unchanged: passport MRZ reading (mrz.js), encrypted storage
+// (db.js), sync (sync.js) and the printable documents (print.js). This file is
+// the interface: the DiveDesk skin, three roles, and the screens each reaches.
+//
+// Roles:
+//   seller     — name + PIN. Scans passports, makes tickets, sees only his own.
+//   assistant  — name + PIN. Boat list and reservation sheet for any date,
+//                read-only, no ticket editing, no per-seller figures.
+//   manager    — sees every seller's sales, prints them, manages staff.
+
+import { openDb, meta, store, local, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
+import { syncNow, setSyncUrl, startAutoSync, setSession, pushAccount, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
-import { printSalesReport, printRoomSheetPlaceholder, printManifestPlaceholder, printTicketPlaceholder, shareTicket, ticketCanvas } from './print.js';
+import {
+  printSalesReport,
+  printDailyBoatSheet,
+  printBoatList,
+  printRegistrationForm,
+  printTicketPlaceholder,
+  shareTicket,
+  ticketCanvas,
+  isMinor,
+} from './print.js';
+import { qrSvg, ticketPayload } from './qr.js';
+import { MAKADI_HOTELS } from './seed-hotels.js';
+import { BOATS, boatPair, boatEn, registerBoats } from './seed-boats.js';
+import { buildXlsx } from './xlsx.js';
+
+const PRODUCT = 'DiveDesk';
 
 const state = {
   accounts: [],
+  lists: [],
   account: null,
   bookings: [],
   captures: [],
   centre: { name: '', phone: '' },
   scan: null,
+  draft: null,
+  attachTo: null,
   syncStatus: '',
+  listPrefilter: null,
 };
 
 const scanner = new MrzScanner({ base: './' });
 
-const isManager = () => state.account && state.account.role === 'manager';
-const isSeller = () => state.account && state.account.role === 'seller';
-const canEdit = (b) => isSeller() && b && b.sellerId === state.account.id;
-const visibleBookings = () => (isManager() ? state.bookings : state.bookings.filter((b) => b.sellerId === state.account.id));
+const isManager = () => !!state.account && state.account.role === 'manager';
+const isAssistant = () => !!state.account && state.account.role === 'assistant';
+const isSeller = () => !!state.account && state.account.role === 'seller';
+const canSell = () => isSeller();
+const canEdit = (b) => isSeller() && !!b && b.sellerId === state.account.id;
+const showMoney = () => !isAssistant();
 const currency = () => state.centre.currency || 'EUR';
+const visibleBookings = () =>
+  isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
+const roleLabel = (r) => (r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
+const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'بائع');
 
 async function reload() {
-  state.accounts = (await store.list('account')).sort((a, b) => a.name.localeCompare(b.name));
+  state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
+  state.lists = await store.list('list');
+  registerBoats(state.lists.filter((l) => l.type === 'boat'));
+}
+
+// Money never adds two currencies together: totals come back per currency.
+function totalsByCurrency(list, field = 'amountPaid') {
+  const map = new Map();
+  for (const r of list) {
+    const cur = r.currency || currency();
+    map.set(cur, (map.get(cur) || 0) + Number(r[field] || 0));
+  }
+  return [...map.entries()].map(([cur, total]) => ({ cur, total }));
+}
+
+function moneyTotals(list, field = 'amountPaid') {
+  const t = totalsByCurrency(list, field);
+  if (!t.length) return money(0, currency());
+  return t.map((x) => money(x.total, x.cur)).join(' · ');
+}
+
+// --- trip setup: the header data the paper forms need ------------------
+
+const tripSetupId = (date, boatName, tripName) => `trip:${date}:${boatName}:${tripName}`;
+
+async function tripSetupFor(date, boatName, tripName) {
+  if (!date || !boatName || !tripName) return {};
+  try {
+    return (await store.get(tripSetupId(date, boatName, tripName))) || {};
+  } catch (e) {
+    return {};
+  }
+}
+
+async function saveTripSetup(date, boatName, tripName, data) {
+  await store.put(
+    'trip',
+    { ...data, date, boatName, tripName, updatedAt: new Date().toISOString() },
+    tripSetupId(date, boatName, tripName),
+  );
+  syncNow();
+}
+
+// --- manager-managed lists: hotels, boats, trips -----------------------
+// A seller picks from these; only the manager adds to them. Deactivating an
+// item hides it from the pickers and never touches the tickets that use it.
+
+const LIST_TYPES = [
+  ['hotel', 'الفنادق'],
+  ['boat', 'المراكب'],
+  ['trip', 'الرحلات'],
+];
+
+const listId = (type, name) =>
+  `list:${type}:${String(name).trim().toLowerCase().replace(/\s+/g, '-')}`;
+
+function itemsOf(type) {
+  return state.lists
+    .filter((l) => l.type === type && l.active !== false)
+    .sort((a, b) => {
+      // Boats keep the order he listed them in; everything else sorts by name.
+      if (a.order != null || b.order != null) return (a.order ?? 99) - (b.order ?? 99);
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+}
+
+function allItemsOf(type) {
+  return state.lists.filter((l) => l.type === type).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
+}
+
+function listSelect(name, label, type, opts = {}) {
+  const items = itemsOf(type);
+  if (!items.length) {
+    return textField(name, label, '', {
+      span2: opts.span2,
+      placeholder: 'المدير لسه مضيفش القايمة',
+      hint: 'القايمة دي المدير اللي بيضيفها من شاشة القوائم.',
+    });
+  }
+  return `<label class="${opts.span2 ? 'span2' : ''}">${esc(label)}
+    <select name="${name}">
+      <option value="">— اختار —</option>
+      ${items.map((i) => `<option value="${esc(i.name)}">${esc(i.nameEn ? `${i.name} (${i.nameEn})` : i.name)}</option>`).join('')}
+    </select>
+  </label>`;
+}
+
+// A new centre opens with the Makadi hotels already in the list, so the seller
+// picks instead of typing. Boats are not seeded: those names come from him.
+async function seedLists() {
+  const existing = await store.list('list').catch(() => []);
+  if (existing.length) return;
+  for (const h of MAKADI_HOTELS) {
+    const id = listId('hotel', h.name);
+    await store.put(
+      'list',
+      {
+        id,
+        type: 'hotel',
+        name: h.name,
+        aliases: h.aliases || [],
+        stars: h.stars || '',
+        area: h.area || '',
+        active: !!h.madinat,
+        seeded: true,
+        createdAt: new Date().toISOString(),
+      },
+      id,
+    );
+  }
+  for (const [i, b] of BOATS.entries()) {
+    const id = listId('boat', b.name);
+    await store.put(
+      'list',
+      {
+        id,
+        type: 'boat',
+        name: b.name,
+        nameEn: b.nameEn,
+        order: i,
+        active: true,
+        seeded: true,
+        createdAt: new Date().toISOString(),
+      },
+      id,
+    );
+  }
+}
+
+// A printed form is recorded as printed, by whom and for which trip. The
+// signature and the medical ticks stay on paper, as they must.
+async function logFormPrint(form, { date, boatName, tripName, count }) {
+  try {
+    await store.put('formprint', {
+      id: uid(),
+      at: new Date().toISOString(),
+      form,
+      date,
+      boatName: boatName || '',
+      tripName: tripName || '',
+      guests: count || 0,
+      byId: state.account.id,
+      byName: state.account.name,
+      byRole: state.account.role,
+    });
+  } catch (e) {}
 }
 
 // --- boot --------------------------------------------------------------
@@ -44,7 +225,6 @@ export async function boot() {
   state.centre = (await meta.get('centre')) || state.centre;
   await reload();
   if (state.accounts.length === 0) {
-    // Nothing synced yet on this device.
     renderJoin();
     return;
   }
@@ -52,73 +232,133 @@ export async function boot() {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     const el = $('#sync-chip');
     if (el) el.textContent = state.syncStatus;
+    if (!r.error && !r.offline) flushVerifiers().catch(() => {});
   });
   route(location.hash || '#/login');
 }
 
 function route(hash) {
   const [path, arg] = hash.replace(/^#\/?/, '').split('/');
+  const open = ['', 'login', 'setup', 'join'];
+  if (!open.includes(path) && !state.account) {
+    location.hash = '#/login';
+    return;
+  }
   const routes = {
     '': renderLogin,
     login: renderLogin,
     home: renderHome,
     new: renderNew,
     review: renderReview,
-    booking: (id) => renderBooking(arg),
+    trip: renderTrip,
+    booking: (id) => renderBooking(id),
     list: renderList,
+    sheets: renderSheets,
     month: renderMonth,
     manager: renderManager,
     report: renderReport,
     quality: renderQuality,
+    sellers: renderSellers,
+    lists: renderLists,
+    notify: renderNotify,
+    scan: renderScan,
+    excel: renderExcel,
     settings: renderSettings,
     setup: renderSetup,
     join: renderJoin,
   };
   const fn = routes[path] || renderLogin;
-  if (!['setup', 'join'].includes(path) && !state.account && !['login'].includes(path)) {
-    location.hash = '#/login';
-    return;
-  }
   fn(arg);
 }
 
 window.addEventListener('hashchange', () => route(location.hash));
 
-function app(html) {
+const goHome = () => (location.hash = '#/home');
+
+function wipeSheets() {
   document.querySelectorAll('.sheet-back').forEach((e) => e.remove());
-  const root = $('#app');
-  root.innerHTML = html;
+}
+
+// A raw page, no chrome (used by the boot error and the centred screens).
+function app(html) {
+  wipeSheets();
+  document.body.classList.add('no-nav');
+  $('#app').innerHTML = html;
   window.scrollTo(0, 0);
 }
 
-function topbar(title, { back = null, actions = '' } = {}) {
+// A centred screen without the bar or the nav: setup, join, login, recovery.
+function bare(html) {
+  app(`<div class="screen center">${html}</div>`);
+}
+
+// A normal screen: top bar, content, bottom nav.
+function page(inner, { nav = true, active = '', back = null, action = null } = {}) {
+  wipeSheets();
+  document.body.classList.toggle('no-nav', !nav);
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${inner}</div>${nav ? bottomNav(active) : ''}`;
+  window.scrollTo(0, 0);
+}
+
+function centreSub() {
+  // The centre's own name, nothing else: this is in daily use, not a demo.
+  return String(state.centre.name || '').trim() || 'Scubaworld';
+}
+
+function topbar({ back = null, action = null } = {}) {
+  const side = back
+    ? `<button class="round-btn" data-back="${esc(back)}" aria-label="رجوع">${icon('arrow')}</button>`
+    : action
+      ? `<button class="round-btn" data-go="${esc(action.go)}" aria-label="${esc(action.label || '')}">${action.icon}</button>`
+      : '<span class="round-btn blank"></span>';
   return `<header class="topbar">
-    ${back ? `<button class="icon-btn" data-back="${back}">→</button>` : '<span class="icon-btn ghost"></span>'}
-    <div class="topbar-title">${esc(title)}</div>
-    <div class="topbar-actions">${actions}</div>
+    <div class="brand">
+      <div class="brand-name">${PRODUCT}</div>
+      <div class="brand-sub">${esc(centreSub())}</div>
+    </div>
+    ${side}
   </header>`;
+}
+
+// The bottom bar keeps its three slots; the middle one is the role's main job.
+function bottomNav(active = '') {
+  const primary = isSeller()
+    ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح باصور' }
+    : isAssistant()
+      ? { key: 'sheets', go: '#/sheets', icon: icon('doc'), label: 'ورقة الرسابشن' }
+      : { key: 'manager', go: '#/manager', icon: icon('chart'), label: 'التقارير' };
+  const item = (key, go, icon, label, cls = '') =>
+    `<button class="nav-item ${cls} ${active === key ? 'on' : ''}" data-go="${go}">
+      <span class="nav-ic">${icon}</span><span class="nav-lb">${label}</span>
+    </button>`;
+  return `<nav class="bottom-nav">
+    ${item('home', '#/home', icon('home'), 'الرئيسية')}
+    ${item(primary.key, primary.go, primary.icon, primary.label, 'cam')}
+    ${item('list', '#/list', icon('list'), 'البوت لست')}
+  </nav>`;
 }
 
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-back]');
   if (b) {
     location.hash = b.dataset.back;
+    return;
   }
   const go = e.target.closest('[data-go]');
-  if (go) {
-    location.hash = go.dataset.go;
-  }
+  if (go) location.hash = go.dataset.go;
 });
 
 // --- setup / join / login ---------------------------------------------
 
 function renderSetup() {
-  app(`<div class="screen center">
-    <h1 class="brand">سنتر الغوص</h1>
+  bare(`<h1 class="brand">${PRODUCT}</h1>
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
-    <form id="setup-form" class="card form">
-      <label>اسم السنتر<input name="centre" required placeholder="مثال: سنتر الغوص — الغردقة"></label>
-      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" placeholder="+20..."></label>
+    <form id="setup-form" class="card form" style="width:100%;text-align:start">
+      <label>اسم السنتر<input name="centre" required value="Scubaworld"></label>
+      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" value="+201212092108"></label>
+      <label>لوجو السنتر (اختياري — بيظهر على التكت)
+        <input type="file" name="logo" accept="image/*">
+      </label>
       <label>عملة البيع
         <select name="currency">
           <option value="EUR">EUR €</option>
@@ -131,8 +371,7 @@ function renderSetup() {
       <label>رقم سري للمدير (٤ أرقام أو أكتر)<input name="mpin" type="password" inputmode="numeric" required minlength="4"></label>
       <button class="primary" type="submit">ابدأ</button>
     </form>
-    <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>
-  </div>`);
+    <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -140,9 +379,19 @@ function renderSetup() {
     await meta.set('centreKey', centreKey);
     await setCentreKey(centreKey);
     state.centre = { name: f.get('centre'), phone: f.get('phone'), currency: f.get('currency') };
+    const logoFile = f.get('logo');
+    if (logoFile && logoFile.size) {
+      state.centre.logo = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(logoFile);
+      });
+    }
     await meta.set('centre', state.centre);
     const pin = await newPinRecord(String(f.get('mpin')));
     await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), ...pin });
+    await seedLists();
     await reload();
     renderRecovery(centreKey);
   });
@@ -150,13 +399,11 @@ function renderSetup() {
 
 function renderRecovery(centreKey) {
   const code = keyToCode(centreKey);
-  app(`<div class="screen center">
-    <h1 class="brand">كود الجهاز التاني</h1>
+  bare(`<h1 class="brand">كود الجهاز التاني</h1>
     <p class="muted">الكود ده بيفتح نفس البيانات على تليفون المدير. صوّره أو ابعته لنفسك. محدش تاني يقدر يفتح البيانات من غيره.</p>
     <div class="recovery-code">${esc(code)}</div>
     <button class="primary" id="copy-code">انسخ الكود</button>
-    <button class="ghost" id="to-login">تمام، كمّل</button>
-  </div>`);
+    <button class="ghost" id="to-login">تمام، كمّل</button>`);
   $('#copy-code').onclick = async () => {
     try {
       await navigator.clipboard.writeText(code);
@@ -171,15 +418,13 @@ function renderRecovery(centreKey) {
 }
 
 async function renderJoin() {
-  app(`<div class="screen center">
-    <h1 class="brand">جهاز جديد</h1>
+  bare(`<h1 class="brand">جهاز جديد</h1>
     <p class="muted">اكتب كود السنتر اللي ظهر على تليفون البيع.</p>
-    <form id="join-form" class="card form">
+    <form id="join-form" class="card form" style="width:100%;text-align:start">
       <label>كود السنتر<input name="code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX-…"></label>
       <label>عنوان المزامنة<input name="url" dir="ltr" value="${esc(await meta.get('syncUrl', DEFAULT_SYNC_URL))}"></label>
       <button class="primary" type="submit">افتح البيانات</button>
-    </form>
-  </div>`);
+    </form>`);
   $('#join-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const form = new FormData(e.target);
@@ -197,24 +442,22 @@ async function renderJoin() {
 }
 
 function renderLogin() {
-  if (state.account) return (location.hash = '#/home');
-  app(`<div class="screen">
-    <h1 class="brand center">${esc(state.centre.name || 'سنتر الغوص')}</h1>
-    <p class="muted center">اختار اسمك واكتب الرقم السري</p>
+  if (state.account) return goHome();
+  const staff = state.accounts.filter((a) => a.active !== false);
+  bare(`<h1 class="brand">${esc(state.centre.name || PRODUCT)}</h1>
+    <p class="muted">اختار اسمك واكتب الرقم السري</p>
     <div class="accounts">
-      ${state.accounts
-        .filter((a) => a.active !== false)
+      ${staff
         .map(
-          (a) => `<button class="account" data-account="${a.id}">
-            <span class="avatar">${esc((a.name || '?').slice(0, 1))}</span>
+          (a) => `<button class="account" data-account="${esc(a.id)}">
+            <span class="avatar">${esc(String(a.name || '?').slice(0, 1))}</span>
             <span>${esc(a.name)}</span>
-            <span class="role">${a.role === 'manager' ? 'مدير' : 'بائع'}</span>
+            <span class="role">${roleLabel(a.role)}</span>
           </button>`,
         )
-        .join('')}
+        .join('') || '<div class="empty">مفيش حسابات على الجهاز ده</div>'}
     </div>
-    <div class="center" style="margin-top:24px"><button class="ghost small" data-go="#/join">جهاز جديد؟ ادخل كود السنتر</button></div>
-  </div>`);
+    <div class="center" style="margin-top:22px"><button class="link" data-go="#/join">جهاز جديد؟ ادخل كود السنتر</button></div>`);
   $('#app').onclick = (e) => {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
@@ -223,11 +466,15 @@ function renderLogin() {
 
 function pinSheet(account) {
   if (!account) return;
+  if (account.active === false) {
+    toast('الحساب ده موقوف — كلم المدير', 'err');
+    return;
+  }
   const s = sheet(`<div class="pin-head">${esc(account.name)}</div>
     <div class="pin-dots" id="pin-dots"></div>
     <div class="keypad" id="keypad">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
-      <button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok">✓</button>
+      <button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok">تم</button>
     </div>`);
   let pin = '';
   const dots = $('#pin-dots', s.el);
@@ -238,15 +485,41 @@ function pinSheet(account) {
     if (!k) return;
     if (k === 'del') pin = pin.slice(0, -1);
     else if (k === 'ok') {
-      const ok = await verifyPin(account, pin);
+      const fresh = state.accounts.find((a) => a.id === account.id) || account;
+      if (fresh.active === false) {
+        toast('الحساب ده موقوف — كلم المدير', 'err');
+        s.close();
+        return;
+      }
+      const ok = await verifyPin(fresh, pin);
       if (!ok) {
         pin = '';
         paint();
         toast('الرقم السري غلط', 'err');
         return;
       }
-      state.account = account;
-      await meta.set('lastAccount', account.id);
+      state.account = fresh;
+      await meta.set('lastAccount', fresh.id);
+      // The key the server sees for this person, derived here from the centre
+      // key plus his PIN. The PIN itself is not sent anywhere.
+      try {
+        const centreKey = await meta.get('centreKey');
+        const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
+        setSession({ accountId: fresh.id, accountKey });
+        // The first sign-in is also when an account's key reaches the server:
+        // the manager's own account is created at setup, before any session.
+        if (!fresh.verifier) {
+          (async () => {
+            const verifier = await verifierFor(accountKey);
+            await store.put('account', { ...fresh, verifier }, fresh.id);
+            state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, verifier } : a));
+            const pushed = await pushAccount({ accountId: fresh.id, name: fresh.name, role: fresh.role, verifier, active: fresh.active !== false });
+            if (pushed && !pushed.error) await store.put('account', { ...fresh, verifier, verifierPushed: true }, fresh.id);
+          })().catch(() => {});
+        }
+      } catch (e) {
+        setSession(null);
+      }
       s.close();
       location.hash = '#/home';
       return;
@@ -255,65 +528,207 @@ function pinSheet(account) {
   });
 }
 
-// --- home --------------------------------------------------------------
-
-function renderHome() {
-  const mine = visibleBookings();
-  const today = mine.filter((b) => b.tripDate === todayISO());
-  const month = thisMonth();
-  const monthRows = mine.filter((b) => (b.tripDate || '').startsWith(month));
-  app(`<div class="screen">
-    ${topbar(state.account.name, {
-      actions: `<button class="icon-btn" data-go="#/settings">⚙</button>`,
-    })}
-    <div class="hero">
-      <div class="hero-row"><span>النهاردة</span><b>${today.length} حجز</b></div>
-      <div class="hero-row"><span>تحصيل النهاردة</span><b>${money(sum(today, (b) => b.amountPaid), currency())}</b></div>
-      <div class="hero-row"><span>${monthLabel(month)}</span><b>${monthRows.length} حجز · ${money(sum(monthRows, (b) => b.amountPaid), currency())}</b></div>
-    </div>
-    <div class="grid2">
-      ${isSeller() ? '<button class="tile primary" data-go="#/new"><span>＋</span>بيع جديد</button>' : ''}
-      <button class="tile" data-go="#/list"><span>📋</span>${isManager() ? 'كل الحجوزات' : 'حجوزاتي'}</button>
-      ${isSeller() ? '<button class="tile" data-go="#/month"><span>📈</span>شهري</button>' : ''}
-      ${isManager() ? '<button class="tile" data-go="#/manager"><span>📊</span>لوحة المدير</button>' : ''}
-      ${isManager() ? '<button class="tile" data-go="#/report"><span>🖨</span>تقرير مبيعات</button>' : ''}
-    </div>
-    <h2 class="section">رحلات النهاردة</h2>
-    ${today.length ? today.map(bookingRow).join('') : '<div class="empty">مفيش حجوزات النهاردة</div>'}
-    <div class="sync-row"><span id="sync-chip">${esc(state.syncStatus || '…')}</span><button class="ghost small" id="sync-now">مزامنة دلوقتي</button></div>
-  </div>`);
-  $('#sync-now').onclick = async () => {
-    const r = await syncNow({ force: true });
-    toast(r.error ? 'المزامنة فشلت' : r.offline ? 'مفيش نت' : `تم (${r.pushed || 0}↑ ${r.pulled || 0}↓)`, r.error ? 'err' : 'ok');
-    await reload();
-    renderHome();
-  };
+// Accounts created before a sync URL was set never reached the server. The
+// manager's device retries them on the next successful sync.
+async function flushVerifiers() {
+  if (!isManager()) return;
+  const pending = state.accounts.filter((a) => a.verifier && !a.verifierPushed);
+  if (!pending.length) return;
+  for (const a of pending) {
+    const r = await pushAccount({ accountId: a.id, name: a.name, role: a.role, verifier: a.verifier, active: a.active !== false });
+    if (r && !r.error) await store.put('account', { ...a, verifierPushed: true }, a.id);
+  }
+  await reload();
 }
 
-function bookingRow(b) {
-  return `<a class="row" href="#/booking/${b.id}">
-    <div class="row-main">
-      <div class="row-title">${esc(b.firstName)} ${esc(b.lastName)} <span class="serial">${esc(b.serial)}</span></div>
-      <div class="row-sub">${fmtDate(b.tripDate)} · ${esc(b.tripName)} · ${esc(b.boatName)} · غرفة ${esc(b.room)}</div>
-      <div class="row-sub">${esc(b.hotel)}${isManager() ? ' · ' + esc(b.sellerName) : ''}</div>
+// Tomorrow's guests who still need a reminder. One tap opens WhatsApp with a
+// short message ready in the guest's language; the seller sends it himself.
+const ARAB_NATIONS = ['EGY', 'SAU', 'ARE', 'KWT', 'QAT', 'BHR', 'OMN', 'JOR', 'LBN', 'IRQ', 'MAR', 'DZA', 'TUN', 'LBY', 'SDN', 'YEM', 'SYR', 'PSE'];
+
+function reminderText(b) {
+  const arab = ARAB_NATIONS.includes(String(b.nationality || '').toUpperCase());
+  const when = `${fmtDate(b.tripDate)}${b.tripTime ? ' ' + b.tripTime : ''}`;
+  if (arab) {
+    return `أهلاً ${b.firstName || ''}! فاكرينك بكرة ${when} على مركب ${boatPair(b.boatName)} — رحلة ${b.tripName || ''}. خليك في الفندق ${b.hotel || ''} غرفة ${b.room || ''} قبل الميعاد بنص ساعة، وهات الباسور معاك. ${state.centre.name || ''}`;
+  }
+  return `Hello ${b.firstName || ''}! Reminder for tomorrow ${when} on ${boatPair(b.boatName)} — ${b.tripName || ''}. / Erinnerung für morgen ${when} auf ${boatPair(b.boatName)}. Please be at ${b.hotel || ''} room ${b.room || ''} 30 minutes before, and bring your passport. / Bitte 30 Minuten vorher am Hotel ${b.hotel || ''}, Zimmer ${b.room || ''}, mit Reisepass. ${state.centre.name || ''}`;
+}
+
+function waLink(b) {
+  const phone = String(b.guestPhone || '').replace(/[^0-9]/g, '');
+  if (!phone) return '';
+  return `https://wa.me/${phone}?text=${encodeURIComponent(reminderText(b))}`;
+}
+
+function tomorrowISO() {
+  const d = new Date();
+  d.setDate(d.getDate() + 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// --- home --------------------------------------------------------------
+
+function groupTrips(list) {
+  const map = new Map();
+  for (const b of list) {
+    const key = `${b.tripName} || ${b.boatName}`;
+    const row = map.get(key) || { tripName: b.tripName, boatName: b.boatName, count: 0, dive: false, snorkel: false };
+    row.count += 1;
+    if (b.snorkelOnly) row.snorkel = true;
+    else row.dive = true;
+    map.set(key, row);
+  }
+  return [...map.values()];
+}
+
+function renderHome() {
+  if (!state.account) return renderLogin();
+  const mine = visibleBookings();
+  const today = mine.filter((b) => b.tripDate === todayISO());
+  const trips = groupTrips(today);
+  const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
+  const revCards = totalsByCurrency(today, 'amountPaid');
+  if (showMoney() && !revCards.length) revCards.push({ cur: currency(), total: 0 });
+
+  const quick = [];
+  quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
+  if (isSeller()) quick.push(['#/month', ' شهري']);
+  if (isManager()) {
+    quick.push(['#/manager', ' لوحة المدير'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS'], ['#/quality', ' جودة القراءة']);
+  }
+  if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست']);
+
+  page(
+    `<h2 class="section">رحلات النهارده</h2>
+    <div class="stat-grid">
+      <div class="stat"><b>${trips.length}</b><span>رحلات</span></div>
+      <div class="stat"><b>${guests}</b><span>ضيوف</span></div>
+      ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
     </div>
-    <div class="row-amount">${money(b.amountPaid, b.currency)}</div>
+    <div class="trip-card">
+      ${trips.length
+        ? trips
+            .map(
+              (t) => `<button class="trip-row" data-trip="${esc(t.tripName)}" data-boat="${esc(t.boatName)}">
+                <span class="trip-main">
+                  <span class="trip-name">${esc(t.tripName || '—')}</span>
+                  <span class="trip-boat">مركب ${esc(boatPair(t.boatName) || '—')}</span>
+                </span>
+                <span class="trip-meta">
+                  ${t.dive ? '<span class="pill dive">غوص</span>' : ''}
+                  ${t.snorkel ? '<span class="pill snorkel">سنوركل</span>' : ''}
+                  <span class="pill count">${t.count}</span>
+                </span>
+              </button>`,
+            )
+            .join('')
+        : '<div class="empty">مفيش رحلات متسجلة النهاردة</div>'}
+    </div>
+    ${isSeller() ? '<button class="primary" data-go="#/new"> مسح باصور وحجز جديد</button>' : ''}
+    ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
+    ${isManager() ? '<button class="primary" data-go="#/manager"> تقارير البائعين</button>' : ''}
+    <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
+    ${(() => {
+      const tmr = mine.filter((b) => b.tripDate === tomorrowISO());
+      if (!tmr.length) return '';
+      return `<h2 class="section">تذكير بكرة (${tmr.length})</h2>
+        <div class="trip-card">
+          ${tmr
+            .map(
+              (b) => `<div class="trip-row">
+                <span class="trip-main">
+                  <span class="trip-name">${esc(b.firstName)} ${esc(b.lastName)}</span>
+                  <span class="trip-boat">${esc(boatPair(b.boatName))} · ${esc(b.tripTime || b.slot || '')} · غرفة ${esc(b.room || '')}</span>
+                </span>
+                <span class="trip-meta">${
+                  waLink(b)
+                    ? `<a class="quick" href="${esc(waLink(b))}" target="_blank" rel="noopener">${icon('chat')} واتساب</a>`
+                    : '<span class="pill count">مفيش رقم</span>'
+                }</span>
+              </div>`,
+            )
+            .join('')}
+        </div>
+        <p class="hint">ده تنبيه بس: التطبيق بيفتح واتساب برسالة جاهزة وإنت اللي بتبعت.</p>`;
+    })()}
+    <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
+    <div class="sync-row"><span id="sync-chip">${esc(state.syncStatus || '…')}</span><button class="link" id="sync-now">مزامنة دلوقتي</button></div>`,
+    { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
+  );
+
+  const syncBtn = $('#sync-now');
+  if (syncBtn)
+    syncBtn.onclick = async () => {
+      const r = await syncNow({ force: true });
+      toast(r.error ? 'المزامنة فشلت' : r.offline ? 'مفيش نت' : `تم (${r.pushed || 0}↑ ${r.pulled || 0}↓)`, r.error ? 'err' : 'ok');
+      await reload();
+      renderHome();
+    };
+  for (const row of $$('.trip-row')) {
+    row.onclick = () => {
+      state.listPrefilter = { date: todayISO(), trip: row.dataset.trip, boat: row.dataset.boat };
+      location.hash = '#/list';
+    };
+  }
+}
+
+function bookingRow(b, { withSeller = false } = {}) {
+  const amount = showMoney() && (isManager() || canEdit(b)) ? `<span class="row-amount">${esc(money(b.amountPaid, b.currency))}</span>` : '';
+  return `<a class="row" href="#/booking/${esc(b.id)}">
+    <span class="row-main">
+      <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)} <span class="serial">${esc(b.serial)}</span></span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · غرفة ${esc(b.room || '—')}</span>
+      <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
+    </span>
+    ${amount}
   </a>`;
 }
 
-// --- new booking: capture ---------------------------------------------
+// --- new booking, step 1: the passport ---------------------------------
+
+function stepTabs(step) {
+  const tab = (key, label, icon) =>
+    `<button class="seg-item ${step === key ? 'on' : step === 'ticket' && key !== 'ticket' ? 'done' : ''}">${icon} ${label}</button>`;
+  return `<div class="seg s3">
+    ${tab('scan', 'مسح', '')}
+    ${tab('trip', 'رحلة', '')}
+    ${tab('ticket', 'تكت', '')}
+  </div>`;
+}
+
+function fakeField(label, placeholder = '—') {
+  return `<label>${esc(label)}<div class="fake-input">${esc(placeholder)}</div></label>`;
+}
 
 function renderNew() {
-  app(`<div class="screen">
-    ${topbar('بيع جديد', { back: '#/home' })}
-    <div class="capture-choices">
-      <button class="tile primary big" id="cam-btn"><span>📷</span>صوّر الجواز</button>
-      <button class="tile" id="file-btn"><span>🖼️</span>من صورة في الجهاز</button>
-      <button class="tile" id="type-btn"><span>⌨️</span>اكتب سطور الجواز</button>
+  if (!canSell()) return goHome();
+  state.draft = null;
+  page(
+    `${stepTabs('scan')}
+    <div class="capture-box">
+      <div class="cap-hint"><span class="cap-icon"></span>وجّه الباسور داخل الإطار<br>القراءة من سطرين الـ MRZ</div>
     </div>
-    <p class="hint">القراءة من سطرين الـ MRZ اللي تحت في صفحة الجواز. لو القراءة مش مظبوطة، التطبيق هيقولك أنهي خانة غلط ويخليك تكتبها.</p>
-    <input type="file" id="file-input" accept="image/*" hidden>
-  </div>`);
+    <button class="cyan" id="cam-btn"> تصوير الباسور</button>
+    <div class="btn-row">
+      <button class="ghost" id="file-btn"> من صورة</button>
+      <button class="ghost" id="type-btn">⌨ اكتب السطرين</button>
+    </div>
+    <button class="ghost" id="no-pp-btn"> السائح مش معاه باسور — اكتب الاسم بس</button>
+    <div class="card form" style="margin-top:14px">
+      <div class="field-grid">
+        ${fakeField('الاسم الأول')}
+        ${fakeField('اسم العائلة')}
+        ${fakeField('تاريخ الميلاد', 'YYYY-MM-DD')}
+        ${fakeField('النوع', '—')}
+        ${fakeField('الدولة')}
+        ${fakeField('رقم الباسور')}
+        ${fakeField('ينتهي في', 'YYYY-MM-DD')}
+      </div>
+    </div>
+    <p class="hint">القراءة من سطرين الـ MRZ اللي تحت في صفحة الباسور. لو خانة طلعت غلط، التطبيق بيقولك أنهي واحدة ويخليك تكتبها.</p>
+    <input type="file" id="file-input" accept="image/*" hidden>`,
+    { active: 'new', back: '#/home' },
+  );
 
   $('#cam-btn').onclick = openCamera;
   $('#file-btn').onclick = () => $('#file-input').click();
@@ -325,12 +740,17 @@ function renderNew() {
     await runRead((onProgress) => scanner.readImage(file, onProgress));
   };
   $('#type-btn').onclick = manualMrzSheet;
+  $('#no-pp-btn').onclick = () => {
+    state.scan = null;
+    state.draft = { noPassport: true, namesVerified: false };
+    location.hash = '#/trip';
+  };
 }
 
 function stepText(s) {
   const map = {
-    'loading-engine': 'تحميل قارئ الجواز…',
-    'reading:band': 'قراءة سطر الجواز…',
+    'loading-engine': 'تحميل قارئ الباسور…',
+    'reading:band': 'قراءة سطر الباسور…',
     'reading:lower-half': 'قراءة تانية…',
     'reading:bottom-third': 'قراءة تالتة…',
     'reading:bottom-fifth': 'قراءة رابعة…',
@@ -348,17 +768,24 @@ let readInFlight = false;
 async function runRead(reader) {
   if (readInFlight) return null;
   readInFlight = true;
-  const handle = busy('تحميل قارئ الجواز…');
+  const handle = busy('تحميل قارئ الباسور…');
   try {
     const out = await reader((st) => handle.text(stepText(st)));
     handle.done();
     if (out && out.fields) {
-      state.scan = { ...out, source: out.source || 'ocr', at: new Date().toISOString() };
+      // The passport image never leaves the reader: the canvas is dropped here,
+      // before anything is kept, and only the parsed fields go on.
+      const { image, ...fields } = out;
+      if (image) {
+        image.width = 0;
+        image.height = 0;
+      }
+      state.scan = { ...fields, source: out.source || 'ocr', at: new Date().toISOString() };
       location.hash = '#/review';
       return out;
     }
     sheet(`<div class="pad">
-        <h3>مقدرتش أقرأ الجواز</h3>
+        <h3>مقدرتش أقرأ الباسور</h3>
         <p class="muted">جرّب تاني وإيدك ثابتة، والنور على السطرين اللي تحت. أو اكتب السطرين بنفسك.</p>
         <button class="primary" data-close>تمام</button>
         <button class="ghost" id="type-now">اكتب السطرين</button>
@@ -381,7 +808,7 @@ async function openCamera() {
   const s = sheet(`<div class="cam-wrap" id="cam-wrap">
       <video id="cam" playsinline autoplay muted></video>
       <div class="cam-guide" id="cam-guide"></div>
-      <div class="cam-hint">خلّي السطرين اللي تحت الجواز جوه الإطار</div>
+      <div class="cam-hint">خلّي السطرين اللي تحت الباسور جوه الإطار</div>
       <div class="cam-actions">
         <button class="ghost" data-close>إلغاء</button>
         <button class="primary" id="shoot">التقط</button>
@@ -427,9 +854,9 @@ async function openCamera() {
 }
 
 function manualMrzSheet() {
-  const s = sheet(`<div class="pad">
+  const s = sheet(`<div class="pad form">
     <h3>اكتب سطرين الـ MRZ</h3>
-    <p class="muted">السطرين اللي تحت في صفحة الجواز، 44 حرف كل سطر. التطبيق هيتحقق من الأرقام.</p>
+    <p class="muted">السطرين اللي تحت في صفحة الباسور، 44 حرف كل سطر. التطبيق هيتحقق من الأرقام.</p>
     <textarea id="mrz-text" rows="4" dir="ltr" spellcheck="false" placeholder="P<EGY...&#10;A1234567..."></textarea>
     <button class="primary" id="mrz-go">تحقق</button>
     <div id="mrz-out" class="check-out"></div>
@@ -438,13 +865,13 @@ function manualMrzSheet() {
     const out = interpret($('#mrz-text', s.el).value);
     const box = $('#mrz-out', s.el);
     if (!out || !out.fields) {
-      box.innerHTML = `<div class="err">السطرين مش مفهومين. اتأكد إن كل سطر 44 حرف.</div>`;
+      box.innerHTML = '<div class="err">السطرين مش مفهومين. اتأكد إن كل سطر 44 حرف.</div>';
       return;
     }
     const fails = fieldFailures(out.check);
     box.innerHTML = fails.length
       ? `<div class="err">التحقق فشل في: ${fails.map(fieldLabel).join('، ')}</div>`
-      : `<div class="ok">كل الأرقام مطابقة ✓</div>`;
+      : '<div class="ok">كل الأرقام مطابقة</div>';
     if (!fails.length) {
       state.scan = { ...out, source: 'typed', at: new Date().toISOString() };
       s.close();
@@ -464,80 +891,65 @@ function fieldFailures(check) {
 function fieldLabel(f) {
   return (
     {
-      passportNumber: 'رقم الجواز',
+      passportNumber: 'رقم الباسور',
       dob: 'تاريخ الميلاد',
-      passportExpiry: 'تاريخ انتهاء الجواز',
+      passportExpiry: 'تاريخ انتهاء الباسور',
       personal: 'الرقم الشخصي',
       composite: 'الرقم الشامل',
       mrz: 'السطور',
+      lastName: 'اسم العائلة',
+      firstName: 'الاسم الأول',
+      tripDate: 'التاريخ',
+      tripName: 'الرحلة',
+      boatName: 'المركب',
+      hotel: 'الفندق',
+      room: 'رقم الغرفة',
+      price: 'السعر',
+      certLevel: 'مستوى الشهادة',
+      certOrg: 'جهة إصدار الشهادة',
     }[f] || f
   );
 }
 
-// --- review and save ---------------------------------------------------
+// --- new booking, step 1 continued: review the read --------------------
 
 function renderReview() {
   const scan = state.scan;
   if (!scan) return (location.hash = '#/new');
   const f = scan.fields;
   const digits = scan.digits;
-  const trips = [...new Set(state.bookings.map((x) => x.tripName).filter(Boolean))];
-  const boats = [...new Set(state.bookings.map((x) => x.boatName).filter(Boolean))];
-  const hotels = [...new Set(state.bookings.map((x) => x.hotel).filter(Boolean))];
+  const sourceLabel = scan.source === 'typed' ? 'كتبتها بنفسك' : scan.source === 'camera' ? 'من الكاميرا' : 'من صورة';
 
-  app(`<div class="screen">
-    ${topbar('بيانات الجواز', { back: '#/new' })}
-    ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الجواز.</div>' : ''}
+  page(
+    `${stepTabs('scan')}
+    ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسور.</div>' : ''}
     ${!digits ? '<div class="warn">مفيش أرقام تحقق — راجع كل خانة بعينك.</div>' : ''}
     <form id="review-form" class="form">
-      <div class="field-grid">
-        ${textField('lastName', 'الاسم الأخير (Surname)', f.lastName, { ltr: true, required: true })}
-        ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
-        ${textField('passportNumber', 'رقم الجواز', f.passportNumber, { ltr: true, required: true, check: 'passportNumber', digits })}
-        ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true, check: 'dob', digits })}
-        ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر M'], ['F', 'أنثى F'], ['X', 'غير محدد X']])}
-        ${textField('nationality', 'الجنسية (٣ حروف)', f.nationality, { ltr: true, maxlength: 3 })}
-        ${textField('passportExpiry', 'انتهاء الجواز', f.passportExpiry, { type: 'date', check: 'passportExpiry', digits })}
-        ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
+      <div class="card">
+        <div class="field-grid">
+          ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
+          ${textField('lastName', 'اسم العائلة', f.lastName, { ltr: true, required: true })}
+          ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true, check: 'dob', digits })}
+          ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر M'], ['F', 'أنثى F'], ['X', 'غير محدد X']])}
+          ${textField('nationality', 'الدولة (٣ حروف)', f.nationality, { ltr: true, maxlength: 3 })}
+          ${textField('passportNumber', 'رقم الباسور', f.passportNumber, { ltr: true, required: true, check: 'passportNumber', digits })}
+          ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date', check: 'passportExpiry', digits })}
+          ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
+        </div>
+        <div class="hint">القراءة ${esc(sourceLabel)} — راجع الأرقام قبل ما تكمّل.</div>
       </div>
       <label class="check">
         <input type="checkbox" name="namesVerified" id="names-verified">
-        <span>راجعت الاسم والجنسية والنوع على صورة الجواز (دول مش محميين برقم تحقق)</span>
+        <span>راجعت الاسم والدولة والنوع على صورة الباسور (دول مش محميين برقم تحقق)</span>
       </label>
-
-      <h2 class="section">بيانات الغوص (ملف الضيف — CDWS)</h2>
-      <label class="check">
-        <input type="checkbox" name="snorkelOnly" id="snorkel-only">
-        <span>سنوركل فقط — مش محتاج شهادة غوص</span>
-      </label>
-      <div class="field-grid" id="dive-fields">
-        ${textField('certLevel', 'مستوى الشهادة', '', { list: 'cert-list', required: true, ltr: true })}
-        ${textField('certOrg', 'جهة الإصدار', '', { list: 'org-list', required: true, ltr: true })}
-        ${textField('loggedDives', 'عدد الغطسات المسجلة', '', { type: 'number', step: '1' })}
-        ${textField('lastDiveDate', 'تاريخ آخر غطسة', '', { type: 'date' })}
-      </div>
-      <datalist id="cert-list">${['Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor'].map((t) => `<option value="${t}">`).join('')}</datalist>
-      <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
-
-      <h2 class="section">الرحلة</h2>
-      <div class="field-grid">
-        ${textField('tripDate', 'تاريخ الرحلة', todayISO(), { type: 'date', required: true })}
-        ${textField('tripName', 'الرحلة', '', { required: true, list: 'trip-list' })}
-        ${textField('boatName', 'المركب', '', { required: true, list: 'boat-list' })}
-        ${textField('hotel', 'الفندق', '', { required: true, list: 'hotel-list' })}
-        ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'لو أكتر من غرفة: 112, 114' })}
-        ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
-        ${textField('amountPaid', 'المدفوع', '', { type: 'number', step: '0.01' })}
-        ${selectField('currency', 'العملة', currency(), Object.keys({ EUR: 1, USD: 1, EGP: 1, GBP: 1 }).map((c) => [c, c]))}
-      </div>
-      <datalist id="trip-list">${trips.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
-      <datalist id="boat-list">${boats.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
-      <datalist id="hotel-list">${hotels.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
-      <label>ملاحظات<input name="notes"></label>
-      <button class="primary big" type="submit">احفظ التكت</button>
+      <button class="primary" type="submit">${
+        state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسور على الحجز' : 'التالي: الرحلة'
+      }</button>
       <div id="review-err" class="err"></div>
     </form>
-  </div>`);
+    <div class="btn-row"><button class="ghost" id="rescan">${icon('scan')} صورة تانية</button></div>`,
+    { active: 'new', back: '#/new' },
+  );
 
   const form = $('#review-form');
   const recheck = () => {
@@ -552,44 +964,208 @@ function renderReview() {
         continue;
       }
       chip.className = 'chip ' + (r.ok ? 'ok' : 'bad');
-      chip.textContent = r.ok ? 'مطابق ✓' : 'مش مطابق ✗';
+      chip.textContent = r.ok ? 'مطابق' : 'مش مطابق';
     }
   };
   recheck();
-  const snorkelBox = $('#snorkel-only');
-  const diveFields = $('#dive-fields');
-  const syncSnorkel = () => {
-    const on = snorkelBox.checked;
-    diveFields.style.opacity = on ? '0.45' : '1';
-    for (const el of diveFields.querySelectorAll('input')) {
-      el.disabled = on;
-      if (on) el.value = '';
-    }
-  };
-  snorkelBox.addEventListener('change', syncSnorkel);
   form.addEventListener('input', (e) => {
     if (['passportNumber', 'dob', 'passportExpiry'].includes(e.target.name)) recheck();
   });
+  $('#rescan').onclick = () => {
+    state.scan = null;
+    location.hash = '#/new';
+  };
 
-  form.addEventListener('submit', async (e) => {
+  form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form).entries());
-    const errBox = $('#review-err');
     const problems = [];
-    for (const field of ['lastName', 'firstName', 'passportNumber', 'dob', 'tripDate', 'tripName', 'boatName', 'hotel', 'room', 'price']) {
+    for (const field of ['lastName', 'firstName', 'passportNumber', 'dob']) {
       if (!String(v[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
     }
     for (const field of ['passportNumber', 'dob', 'passportExpiry']) {
       const r = checkField(field, v[field], digits);
-      if (r.checked && !r.ok) problems.push(`${fieldLabel(field)} مش مطابق لرقم التحقق — اكتبه صح من الجواز`);
+      if (r.checked && !r.ok) problems.push(`${fieldLabel(field)} مش مطابق لرقم التحقق — اكتبه صح من الباسور`);
     }
-    if (!v.namesVerified) problems.push('علّم إنك راجعت الاسم والجنسية والنوع');
-    if (!v.snorkelOnly) {
+    if (!v.namesVerified) problems.push('علّم إنك راجعت الاسم والدولة والنوع');
+    if (problems.length) {
+      $('#review-err').innerHTML = problems.map((p) => `<div>• ${esc(p)}</div>`).join('');
+      toast('لسه فيه حاجات ناقصة', 'err');
+      return;
+    }
+    const attach = state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? state.attachTo : null;
+    if (attach) {
+      const bk = state.bookings.find((x) => x.id === attach.id);
+      state.attachTo = null;
+      if (bk) {
+        const scanNow = state.scan || {};
+        const merged = {
+          ...bk,
+          ...v,
+          noPassport: false,
+          mrzRaw: scanNow.raw || bk.mrzRaw || '',
+          mrzDigits: scanNow.digits || bk.mrzDigits || null,
+          check: scanNow.check || bk.check || null,
+          source: scanNow.source || bk.source || 'typed',
+        };
+        delete merged.namesVerified;
+        store.put('booking', merged, bk.id).then(async () => {
+          state.scan = null;
+          await reload();
+          syncNow();
+          toast('الباسور اتضاف على الحجز');
+          location.hash = '#/booking/' + bk.id;
+        });
+        return;
+      }
+    }
+    state.draft = { ...v };
+    location.hash = '#/trip';
+  });
+}
+
+function textField(name, label, value, opts = {}) {
+  return `<label class="${opts.span2 ? 'span2' : ''}">
+    <span class="lbl-row">${esc(label)}${opts.check ? `<span class="chip" data-chip="${opts.check}"></span>` : ''}</span>
+    <span class="input-wrap">
+      <input name="${name}" value="${esc(value || '')}" ${opts.type ? `type="${opts.type}"` : ''} ${opts.required ? 'required' : ''}
+        ${opts.ltr ? 'dir="ltr" class="ltr"' : ''} ${opts.maxlength ? `maxlength="${opts.maxlength}"` : ''}
+        ${opts.step ? `step="${opts.step}"` : ''} ${opts.list ? `list="${opts.list}"` : ''}
+        ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''}
+        ${opts.value != null && opts.readonly ? 'readonly' : ''}
+        ${opts.type === 'number' ? 'inputmode="decimal"' : ''}>
+    </span>
+    ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
+  </label>`;
+}
+
+function selectField(name, label, value, options, opts = {}) {
+  return `<label class="${opts.span2 ? 'span2' : ''}">${esc(label)}
+    <select name="${name}">
+      ${options.map(([val, text]) => `<option value="${esc(val)}" ${String(value) === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}
+    </select>
+  </label>`;
+}
+
+// --- new booking, step 2: the trip and the ticket ----------------------
+
+function renderTrip() {
+  if (!canSell()) return goHome();
+  const draft = state.draft;
+  if (!draft) return (location.hash = '#/new');
+
+  const trips = [...new Set(state.bookings.map((x) => x.tripName).filter(Boolean))];
+  const boats = [...new Set(state.bookings.map((x) => x.boatName).filter(Boolean))];
+  const hotels = [...new Set(state.bookings.map((x) => x.hotel).filter(Boolean))];
+  const CURRENCIES = [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']];
+
+  page(
+    `${stepTabs('trip')}
+    <form id="trip-form" class="form">
+      <div class="seg" style="grid-template-columns:1fr 1fr">
+        <button type="button" class="seg-item on" id="mode-dive"> غوص</button>
+        <button type="button" class="seg-item" id="mode-snorkel"> سنوركل</button>
+      </div>
+      ${draft.noPassport
+        ? `<div class="warn">حجز من غير باسور: اكتب الاسم زي ما السائح قاله. تقدر تضيف الباسور بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على الباسور.</div>
+           <div class="card"><div class="field-grid">
+             ${textField('firstName', 'الاسم الأول', '', { required: true })}
+             ${textField('lastName', 'اسم العائلة', '', { required: true })}
+           </div></div>`
+        : ''}
+      <div class="card">
+        <div class="field-grid">
+          ${listSelect('tripName', 'الرحلة', 'trip', { span2: true })}
+          ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
+          ${listSelect('boatName', 'المركب', 'boat')}
+          ${listSelect('hotel', 'الفندق', 'hotel', { span2: true })}
+          ${selectField('currency', 'العملة', currency(), CURRENCIES)}
+          ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
+          ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
+          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01' })}
+          ${textField('pax', 'Pax (بالغين)', '1', { type: 'number', step: '1' })}
+          ${textField('infants', 'Inf (أطفال رضع)', '0', { type: 'number', step: '1' })}
+          ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
+          ${selectField('slot', 'AM / PM', 'AM', [['AM', 'AM'], ['PM', 'PM']])}
+          ${textField('guestPhone', 'واتساب السائح', '', { ltr: true, placeholder: '+49 …', span2: true })}
+          <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
+        </div>
+      </div>
+
+      <h2 class="section">بيانات الغوص (ملف الضيف — CDWS)</h2>
+      <div class="card">
+        <div class="field-grid" id="dive-fields">
+          ${textField('certLevel', 'مستوى الشهادة', '', { list: 'cert-list', required: true, ltr: true })}
+          ${textField('certOrg', 'جهة الإصدار', '', { list: 'org-list', required: true, ltr: true })}
+          ${textField('loggedDives', 'عدد الغطسات المسجلة', '', { type: 'number', step: '1' })}
+          ${textField('lastDiveDate', 'تاريخ آخر غطسة', '', { type: 'date' })}
+        </div>
+        <div class="hint">السنوركل بس مش محتاج شهادة، فالحقول دي بتتقفل لو اخترت سنوركل.</div>
+      </div>
+      <label>ملاحظات<input name="notes"></label>
+      <button class="primary" type="submit">إنشاء التكت </button>
+      <div id="trip-err" class="err"></div>
+    </form>
+    <datalist id="trip-list">${trips.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+    <datalist id="boat-list">${boats.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+    <datalist id="hotel-list">${hotels.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
+    <datalist id="cert-list">${['Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor'].map((t) => `<option value="${t}">`).join('')}</datalist>
+    <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
+    <div class="btn-row"><button class="ghost" data-back="#/review">رجوع للباسور</button></div>`,
+    { active: 'new', back: '#/review' },
+  );
+
+  const form = $('#trip-form');
+  let snorkelOnly = false;
+
+  // The trip's own price is the default; the seller can still change it here.
+  const prefillPrice = async () => {
+    const tn = form.querySelector('[name="tripName"]').value.trim();
+    const bn = form.querySelector('[name="boatName"]').value.trim();
+    const dt = form.querySelector('[name="tripDate"]').value;
+    const priceEl = form.querySelector('[name="price"]');
+    if (!tn || !bn || !dt || !priceEl || priceEl.value) return;
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+    if (trip && trip.price != null && trip.price !== '') {
+      priceEl.value = String(trip.price);
+      const cur = form.querySelector('[name="currency"]');
+      if (cur && trip.currency) cur.value = trip.currency;
+      return;
+    }
+    const setup = await tripSetupFor(dt, bn, tn);
+    if (setup && setup.price != null && setup.price !== '') priceEl.value = String(setup.price);
+  };
+  for (const name of ['tripName', 'boatName', 'tripDate']) {
+    const el = form.querySelector(`[name="${name}"]`);
+    if (el) el.addEventListener('change', prefillPrice);
+  }
+  const diveFields = $('#dive-fields');
+  const setMode = (snorkel) => {
+    snorkelOnly = snorkel;
+    $('#mode-dive').classList.toggle('on', !snorkel);
+    $('#mode-snorkel').classList.toggle('on', snorkel);
+    diveFields.style.opacity = snorkel ? '0.45' : '1';
+    for (const el of diveFields.querySelectorAll('input')) {
+      el.disabled = snorkel;
+      if (snorkel) el.value = '';
+    }
+  };
+  $('#mode-dive').onclick = () => setMode(false);
+  $('#mode-snorkel').onclick = () => setMode(true);
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(form).entries());
+    const problems = [];
+    for (const field of ['tripDate', 'tripName', 'boatName', 'hotel', 'room', 'price']) {
+      if (!String(v[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
+    }
+    if (!snorkelOnly) {
       if (!String(v.certLevel || '').trim()) problems.push('مستوى الشهادة ناقص');
       if (!String(v.certOrg || '').trim()) problems.push('جهة إصدار الشهادة ناقصة');
     }
     if (problems.length) {
-      errBox.innerHTML = problems.map((p) => `<div>• ${esc(p)}</div>`).join('');
+      $('#trip-err').innerHTML = problems.map((p) => `<div>• ${esc(p)}</div>`).join('');
       toast('لسه فيه حاجات ناقصة', 'err');
       return;
     }
@@ -597,34 +1173,16 @@ function renderReview() {
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
-      const saved = await saveBooking(v);
+      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly });
       state.scan = null;
+      state.draft = null;
       location.hash = '#/booking/' + saved.id;
     } catch (err) {
       btn.disabled = false;
-      btn.textContent = 'احفظ التكت';
+      btn.textContent = 'إنشاء التكت ';
       toast('مقدرتش أحفظ: ' + (err.message || err), 'err');
     }
   });
-}
-
-function textField(name, label, value, opts = {}) {
-  return `<label><span class="lbl-row">${esc(label)}${opts.check ? `<span class="chip" data-chip="${opts.check}"></span>` : ''}</span>
-    <span class="input-wrap">
-      <input name="${name}" value="${esc(value || '')}" ${opts.type ? `type="${opts.type}"` : ''} ${opts.required ? 'required' : ''}
-        ${opts.ltr ? 'dir="ltr" class="ltr"' : ''} ${opts.maxlength ? `maxlength="${opts.maxlength}"` : ''}
-        ${opts.step ? `step="${opts.step}"` : ''} ${opts.list ? `list="${opts.list}"` : ''} ${opts.type === 'number' ? 'inputmode="decimal"' : ''}>
-    </span>
-    ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
-  </label>`;
-}
-
-function selectField(name, label, value, options) {
-  return `<label>${esc(label)}
-    <select name="${name}">
-      ${options.map(([val, text]) => `<option value="${esc(val)}" ${String(value) === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}
-    </select>
-  </label>`;
 }
 
 async function nextSerial(tripDate) {
@@ -648,160 +1206,330 @@ async function saveBooking(v) {
     id,
     serial,
     tripDate: v.tripDate,
-    tripName: v.tripName.trim(),
-    boatName: v.boatName.trim(),
-    hotel: v.hotel.trim(),
-    room: v.room.trim(),
+    tripName: String(v.tripName || '').trim(),
+    boatName: String(v.boatName || '').trim(),
+    hotel: String(v.hotel || '').trim(),
+    room: String(v.room || '').trim(),
     roomsCount: roomCount(v.room),
     price: Number(v.price || 0),
     amountPaid: Number(v.amountPaid || 0) || 0,
-    currency: v.currency,
+    currency: v.currency || currency(),
+    pax: Number(v.pax || 1) || 1,
+    infants: Number(v.infants || 0) || 0,
+    slot: v.slot || 'AM',
+    tripTime: String(v.tripTime || '').trim(),
+    guestPhone: String(v.guestPhone || '').trim(),
     sellerId: state.account.id,
     sellerName: state.account.name,
-    firstName: v.firstName.trim(),
-    lastName: v.lastName.trim(),
+    firstName: String(v.firstName || '').trim(),
+    lastName: String(v.lastName || '').trim(),
     dob: v.dob,
     sex: v.sex,
-    nationality: v.nationality.toUpperCase().trim(),
-    issuingCountry: v.issuingCountry.toUpperCase().trim(),
+    nationality: String(v.nationality || '').toUpperCase().trim(),
+    issuingCountry: String(v.issuingCountry || '').toUpperCase().trim(),
     passportExpiry: v.passportExpiry,
-    passportNumber: v.passportNumber.toUpperCase().trim(),
-    mrzRaw: scan.raw || '',
-    mrzDigits: scan.digits || null,
-    check: scan.check || null,
+    passportNumber: String(v.passportNumber || '').toUpperCase().trim(),
+    mrzRaw: (scan && scan.raw) || '',
+    mrzDigits: (scan && scan.digits) || null,
+    check: (scan && scan.check) || null,
     namesVerified: !!v.namesVerified,
+    noPassport: !!v.noPassport,
     snorkelOnly: !!v.snorkelOnly,
-    certLevel: v.snorkelOnly ? '' : (v.certLevel || '').trim(),
-    certOrg: v.snorkelOnly ? '' : (v.certOrg || '').trim(),
-    loggedDives: v.snorkelOnly ? null : v.loggedDives === '' ? null : Number(v.loggedDives),
+    certLevel: v.snorkelOnly ? '' : String(v.certLevel || '').trim(),
+    certOrg: v.snorkelOnly ? '' : String(v.certOrg || '').trim(),
+    loggedDives: v.snorkelOnly ? null : v.loggedDives === '' || v.loggedDives == null ? null : Number(v.loggedDives),
     lastDiveDate: v.snorkelOnly ? '' : v.lastDiveDate || '',
-    notes: (v.notes || '').trim(),
-    source: scan.source,
+    notes: String(v.notes || '').trim(),
+    source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
   };
   await store.put('booking', record, id);
 
-  const failed = fieldFailures(scan.check);
-  const capture = {
-    id: uid(),
-    at: new Date().toISOString(),
-    sellerId: state.account.id,
-    sellerName: state.account.name,
-    bookingId: id,
-    source: scan.source,
-    attempts: (scan.attempts || []).length,
-    ms: (scan.attempts || []).reduce((a, x) => a + (x.ms || 0), 0),
-    allDigitsPassed: failed.length === 0,
-    failedFields: failed,
-    namesMissing: !!scan.namesMissing,
-    firstTry: failed.length === 0 && !scan.namesMissing,
-  };
-  await store.put('capture', capture);
+  if (scan) {
+    const failed = fieldFailures(scan.check);
+    const capture = {
+      id: uid(),
+      at: new Date().toISOString(),
+      sellerId: state.account.id,
+      sellerName: state.account.name,
+      bookingId: id,
+      source: scan.source,
+      attempts: (scan.attempts || []).length,
+      ms: (scan.attempts || []).reduce((a, x) => a + (x.ms || 0), 0),
+      allDigitsPassed: failed.length === 0,
+      failedFields: failed,
+      namesMissing: !!scan.namesMissing,
+      firstTry: failed.length === 0 && !scan.namesMissing,
+    };
+    await store.put('capture', capture);
+  }
   await reload();
   syncNow();
   return record;
 }
 
-// --- booking detail ----------------------------------------------------
+// --- the booking: ticket, and the three paper documents ----------------
+
+function sameTrip(bk) {
+  return visibleBookings().filter(
+    (x) => x.tripDate === bk.tripDate && x.tripName === bk.tripName && x.boatName === bk.boatName,
+  );
+}
+
+// Every booking on one date, grouped into the boats the day sheet shows.
+function dayGroups(date) {
+  const rows = visibleBookings().filter((b) => b.tripDate === date);
+  const map = new Map();
+  for (const b of rows) {
+    const key = `${b.boatName} || ${b.tripName}`;
+    const g = map.get(key) || { boatName: b.boatName, tripName: b.tripName, slot: b.slot || 'AM', rows: [] };
+    g.rows.push(b);
+    map.set(key, g);
+  }
+  return [...map.values()];
+}
+
+function tcell(label, value) {
+  return `<div class="tcell"><span class="tlabel">${esc(label)}</span><span class="tvalue">${esc(value || '—')}</span></div>`;
+}
+
+function ticketPanel(bk) {
+  const due = Number(bk.price || 0) - Number(bk.amountPaid || 0);
+  const sendable = canEdit(bk);
+  return `<div class="ticket-card">
+      <div class="ticket-head">
+        <div class="ticket-centre">${esc(state.centre.name || PRODUCT)}</div>
+        <span class="pill ${bk.snorkelOnly ? 'snorkel' : 'dive'}">${bk.snorkelOnly ? 'سنوركل' : 'غوص'}</span>
+      </div>
+      <hr class="ticket-dash">
+      <div class="ticket-grid">
+        ${tcell('الاسم', `${bk.firstName} ${bk.lastName}`)}
+        ${tcell('الرحلة', bk.tripName)}
+        ${tcell('المركب', boatPair(bk.boatName))}
+        ${tcell('التاريخ', `${fmtDate(bk.tripDate)}${bk.tripTime ? ' · ' + bk.tripTime : ''}`)}
+        ${tcell('الغرفة', bk.room)}
+        ${tcell('الفندق', bk.hotel)}
+      </div>
+      <div class="ticket-foot">
+        <div class="qr-box">${qrSvg(ticketPayload(bk), { size: 104 })}</div>
+        <div class="ticket-price">
+          <span class="tlabel">المتبقي</span>
+          <b>${esc(money(due, bk.currency))}</b>
+          <div class="ticket-serial"><span dir="ltr">${esc(bk.serial)}</span>${
+            showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
+          }</div>
+        </div>
+      </div>
+    </div>
+    ${sendable ? '<button class="cyan" id="send-ticket"> إرسال للسائح</button>' : ''}
+    ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}
+    <p class="hint center">الإرسال بيطلع صورة التكت للواتساب.</p>`;
+}
+
+function dailyPanel(bk) {
+  const groups = dayGroups(bk.tripDate);
+  const rows = visibleBookings().filter((b) => b.tripDate === bk.tripDate);
+  const canPrint = !isSeller();
+  return `<div class="card">
+      <div class="list-total">${rows.length} حجز في ${esc(fmtDate(bk.tripDate))} · ${groups.length} مركب</div>
+      <table class="mini">
+        <thead><tr><th>المركب</th><th>الرحلة</th><th>حجوزات</th><th>متبقي</th></tr></thead>
+        <tbody>
+          ${groups
+            .map(
+              (g) => `<tr><td>${esc(boatPair(g.boatName) || '—')}</td><td>${esc(g.tripName || '—')}</td><td>${g.rows.length}</td>
+                <td>${esc(moneyTotals(g.rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) })), 'amountPaid'))}</td></tr>`,
+            )
+            .join('') || '<tr><td colspan="4">مفيش حجوزات</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    ${canPrint ? '<button class="primary" id="print-ds"> SW-DS-01 — ورقة اليوم (A4)</button>' : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}
+    <p class="hint center">البيك أب والمراكب والدفع، أربع مراكب في الورقة.</p>`;
+}
+
+function boatPanel(bk) {
+  const rows = sameTrip(bk);
+  const canPrint = !isSeller();
+  return `<div class="card">
+      <div class="list-total">${rows.length} ضيف على ${esc(boatPair(bk.boatName) || '—')} — ${esc(bk.tripName || '')}</div>
+      <table class="mini">
+        <thead><tr><th>الاسم</th><th>الميلاد</th><th>البلد</th><th>نوع</th><th>الباسور</th><th>الغرفة</th></tr></thead>
+        <tbody>
+          ${rows
+            .map(
+              (r) => `<tr><td>${esc(r.firstName)} ${esc(r.lastName)}</td><td>${esc(fmtDate(r.dob))}</td>
+                <td>${esc(r.nationality || '—')}</td><td>${r.sex === 'F' ? 'أنثى' : r.sex === 'M' ? 'ذكر' : '—'}</td>
+                <td class="ltr">${esc(r.passportNumber)}</td><td>${esc(r.room || '—')}</td></tr>`,
+            )
+            .join('') || '<tr><td colspan="6">مفيش ضيوف</td></tr>'}
+        </tbody>
+      </table>
+    </div>
+    ${canPrint ? '<button class="primary" id="print-bl"> SW-BL-01 — قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
+    <p class="hint center">٢٠ سطر، والأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
+}
+
+function medicalPanel(bk) {
+  const rows = sameTrip(bk);
+  const canPrint = !isSeller();
+  return `<div class="card">
+      <div class="kv">
+        ${kv('نوع الرحلة', bk.snorkelOnly ? 'سنوركل فقط (معفي من الشهادة)' : 'غوص')}
+        ${kv('مستوى الشهادة', bk.certLevel)}
+        ${kv('جهة الإصدار', bk.certOrg)}
+        ${kv('عدد الغطسات', bk.loggedDives == null ? '—' : String(bk.loggedDives))}
+        ${kv('تاريخ آخر غطسة', bk.lastDiveDate ? fmtDate(bk.lastDiveDate) : '—')}
+        ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
+        ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
+        ${kv('الباسور', bk.passportNumber, true)}
+      </div>
+    </div>
+    ${canPrint ? '<button class="primary" id="print-rf"> SW-RF-01 — الإقرار الطبي (A4)</button>' : '<p class="hint">الإقرار الطبي بيتطبع من حساب المساعد أو المدير.</p>'}
+    <p class="hint center">${rows.length} ضيف على الرحلة دي. التيكات والتوقيع بيتعلموا بالقلم على الورق، والتطبيق بيسجل بس إن الورقة اتطبعت.</p>`;
+}
 
 function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
-  if (!bk) return app(`<div class="screen">${topbar('الحجز', { back: '#/list' })}<div class="empty">الحجز مش موجود</div></div>`);
+  if (!bk) {
+    return page('<div class="empty">الحجز مش موجود</div>', { active: 'list', back: '#/list' });
+  }
   const editable = canEdit(bk);
-  app(`<div class="screen">
-    ${topbar(bk.serial, { back: '#/list', actions: editable ? `<button class="icon-btn" id="del-btn">🗑</button>` : '' })}
-    <div class="ticket-preview"><canvas id="ticket-canvas"></canvas></div>
-    <div class="btn-row">
-      <button class="primary" id="send-ticket">إرسال التكت للعميل</button>
-      <button class="ghost" id="print-ticket">طباعة</button>
+  page(
+    `<div class="seg s4" id="doc-tabs">
+      <button class="seg-item on" data-tab="ticket">التكت</button>
+      <button class="seg-item" data-tab="daily">اليومية</button>
+      <button class="seg-item" data-tab="boat">البوت لست</button>
+      <button class="seg-item" data-tab="medical">مديكل</button>
     </div>
+    <div id="doc-panel"></div>
+    ${bk.noPassport
+      ? `<div class="warn">الضيف ده محجوز من غير باسور — الاسم مكتوب بالإيد. الباسور مش متشيك.
+          ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسور دلوقتي</button>' : ''}
+        </div>`
+      : ''}
     <h2 class="section">بيانات الحجز</h2>
     <div class="kv">
       ${kv('التاريخ', fmtDate(bk.tripDate))}
       ${kv('الرحلة', bk.tripName)}
-      ${kv('المركب', bk.boatName)}
+      ${kv('المركب', boatPair(bk.boatName))}
       ${kv('الفندق', bk.hotel)}
       ${kv('الغرفة', bk.room)}
-      ${kv('السعر', money(bk.price, bk.currency))}
-      ${kv('المدفوع', money(bk.amountPaid, bk.currency))}
-      ${kv('البائع', bk.sellerName)}
+      ${showMoney() ? kv('السعر', money(bk.price, bk.currency)) : ''}
+      ${showMoney() ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
+      ${showMoney() ? kv('البائع', bk.sellerName) : ''}
+      ${kv('Pax / Inf', `${bk.pax || 1} / ${bk.infants || 0}`)}
+      ${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}
     </div>
-    <h2 class="section">بيانات الجواز</h2>
+    <h2 class="section">بيانات الباسور</h2>
     <div class="kv">
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
       ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
       ${kv('الجنسية', bk.nationality)}
       ${kv('النوع', bk.sex === 'F' ? 'أنثى' : bk.sex === 'M' ? 'ذكر' : '—')}
-      ${kv('رقم الجواز', bk.passportNumber, true)}
-      ${kv('انتهاء الجواز', fmtDate(bk.passportExpiry))}
+      ${kv('رقم الباسور', bk.passportNumber, true)}
+      ${kv('انتهاء الباسور', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
     </div>
-    <h2 class="section">بيانات الغوص (CDWS)</h2>
-    <div class="kv">
-      ${kv('نوع الرحلة', bk.snorkelOnly ? 'سنوركل فقط (معفي من الشهادة)' : 'غوص')}
-      ${kv('مستوى الشهادة', bk.certLevel)}
-      ${kv('جهة الإصدار', bk.certOrg)}
-      ${kv('عدد الغطسات', bk.loggedDives == null ? '—' : String(bk.loggedDives))}
-      ${kv('تاريخ آخر غطسة', bk.lastDiveDate ? fmtDate(bk.lastDiveDate) : '—')}
-    </div>
-    <h2 class="section">الأوراق</h2>
-    <div class="stack">
-      <button class="ghost" id="print-room">ورقة الغرفة والدفع (A4) <span class="badge">مبدئي</span></button>
-      <button class="ghost" id="print-manifest">قائمة المركب (A4) <span class="badge">مبدئي</span></button>
-    </div>
-    ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="pad">${esc(bk.notes)}</div>` : ''}
-  </div>`);
+    ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
+    ${editable ? '<div class="btn-row" style="margin-top:14px"><button class="ghost" id="del-btn"> حذف الحجز</button></div>' : ''}`,
+    { active: 'list', back: '#/list' },
+  );
 
-  const canvas = $('#ticket-canvas');
-  const c = ticketCanvas(bk, state.centre);
-  canvas.width = c.width;
-  canvas.height = c.height;
-  canvas.getContext('2d').drawImage(c, 0, 0);
-
-  $('#send-ticket').onclick = async () => {
-    try {
-      const how = await shareTicket(bk, state.centre);
-      toast(how === 'shared' ? 'التكت جاهز للإرسال' : 'اتنزّل كصورة — ابعته من واتساب', 'ok');
-    } catch (e) {
-      toast('مقدرتش أجهز الصورة', 'err');
-    }
+  const panels = {
+    ticket: () => ticketPanel(bk),
+    daily: () => dailyPanel(bk),
+    boat: () => boatPanel(bk),
+    medical: () => medicalPanel(bk),
   };
-  $('#print-ticket').onclick = () => printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
-  $('#print-room').onclick = () =>
-    printRoomSheetPlaceholder({ centre: state.centre, tripDate: bk.tripDate, tripName: bk.tripName, boatName: bk.boatName, rows: [bk], currency: currency() });
-  $('#print-manifest').onclick = () =>
-    printManifestPlaceholder({ centre: state.centre, tripDate: bk.tripDate, tripName: bk.tripName, boatName: bk.boatName, rows: [bk] });
-  if (editable) {
-    $('#del-btn').onclick = async () => {
+  const paint = (tab) => {
+    $('#doc-panel').innerHTML = panels[tab]();
+    const send = $('#send-ticket');
+    if (send)
+      send.onclick = async () => {
+        try {
+          const how = await shareTicket(bk, state.centre);
+          toast(how === 'shared' ? 'التكت جاهز للإرسال' : 'اتنزّل كصورة — ابعته من واتساب', 'ok');
+        } catch (e) {
+          toast('مقدرتش أجهز الصورة', 'err');
+        }
+      };
+    const pt = $('#print-ticket');
+    if (pt) pt.onclick = () => printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+    const pds = $('#print-ds');
+    if (pds)
+      pds.onclick = () => {
+        printDailyBoatSheet({ date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency() });
+        logFormPrint('SW-DS-01', { date: bk.tripDate, boatName: '', tripName: '', count: visibleBookings().filter((b) => b.tripDate === bk.tripDate).length });
+      };
+    const pbl = $('#print-bl');
+    if (pbl)
+      pbl.onclick = async () => {
+        const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
+        printBoatList({ date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: sameTrip(bk) });
+        logFormPrint('SW-BL-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
+      };
+    const prf = $('#print-rf');
+    if (prf)
+      prf.onclick = async () => {
+        const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
+        printRegistrationForm({ date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: sameTrip(bk) });
+        logFormPrint('SW-RF-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
+      };
+  };
+  paint('ticket');
+
+  $('#doc-tabs').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]');
+    if (!t) return;
+    for (const b of $$('#doc-tabs .seg-item')) b.classList.toggle('on', b === t);
+    paint(t.dataset.tab);
+  });
+
+  const addPp = $('#add-pp');
+  if (addPp)
+    addPp.onclick = () => {
+      state.attachTo = { id: bk.id, at: Date.now() };
+      state.scan = null;
+      location.hash = '#/new';
+    };
+  const del = $('#del-btn');
+  if (del)
+    del.onclick = async () => {
       if (!confirm('تحذف الحجز؟')) return;
       await store.remove(bk.id);
       await reload();
       syncNow();
       location.hash = '#/list';
     };
-  }
 }
 
 function kv(k, v, ltr) {
   return `<div class="kv-row"><span>${esc(k)}</span><b class="${ltr ? 'ltr' : ''}">${esc(v || '—')}</b></div>`;
 }
 
-// --- bookings list -----------------------------------------------------
+// --- boat list (every role) -------------------------------------------
 
 function renderList() {
   const all = visibleBookings();
   const trips = [...new Set(all.map((x) => x.tripName).filter(Boolean))];
   const boats = [...new Set(all.map((x) => x.boatName).filter(Boolean))];
-  app(`<div class="screen">
-    ${topbar(isManager() ? 'كل الحجوزات' : 'حجوزاتي', { back: '#/home' })}
+  const pre = state.listPrefilter;
+  state.listPrefilter = null;
+  const startDate = pre && pre.date ? pre.date : todayISO();
+
+  page(
+    `<h2 class="section">البوت لست</h2>
     <div class="filters">
-      <input type="date" id="f-date" aria-label="التاريخ">
-      <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option>${esc(t)}</option>`).join('')}</select>
-      <select id="f-boat"><option value="">كل المراكب</option>${boats.map((t) => `<option>${esc(t)}</option>`).join('')}</select>
-      <input id="f-q" placeholder="اسم / رقم جواز / سريل">
+      <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
+      <input id="f-q" placeholder="اسم / باسور / سريل">
+      <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option ${pre && pre.trip === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <select id="f-boat"><option value="">كل المراكب</option>${boats.map((t) => `<option ${pre && pre.boat === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
     </div>
-    <div id="list-body"></div>
-  </div>`);
+    <div id="list-body"></div>`,
+    { active: 'list', back: '#/home' },
+  );
+
   const paint = () => {
     const date = $('#f-date').value;
     const trip = $('#f-trip').value;
@@ -817,35 +1545,218 @@ function renderList() {
           (b.passportNumber || '').toLowerCase().includes(q) ||
           (b.serial || '').toLowerCase().includes(q)),
     );
-    const total = sum(rows, (x) => x.amountPaid);
     $('#list-body').innerHTML = `
-      <div class="list-total">${rows.length} حجز · ${money(total, currency())}</div>
-      ${rows.length ? rows.map(bookingRow).join('') : '<div class="empty">مفيش نتائج</div>'}
-      <div class="btn-row"><button class="ghost" id="print-boat">طباعة قائمة المركب للفلتر ده</button></div>`;
-    const pb = $('#print-boat');
+      <div class="list-total">${rows.length} حجز${showMoney() ? ' · ' + esc(moneyTotals(rows, 'amountPaid')) : ''}</div>
+      ${rows.length ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('') : '<div class="empty">مفيش نتائج</div>'}
+      ${isSeller()
+        ? ''
+        : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
+      <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
+    const pb = $('#print-bl');
     if (pb)
-      pb.onclick = () =>
-        printManifestPlaceholder({
-          centre: state.centre,
-          tripDate: date || (rows[0] && rows[0].tripDate) || todayISO(),
-          tripName: trip || (rows[0] && rows[0].tripName) || '—',
-          boatName: boat || (rows[0] && rows[0].boatName) || '—',
-          rows,
-        });
+      pb.onclick = async () => {
+        const first = rows[0];
+        const d = date || (first && first.tripDate) || todayISO();
+        const bn = boat || (first && first.boatName) || '—';
+        const tn = trip || (first && first.tripName) || '—';
+        const setup = await tripSetupFor(d, bn, tn);
+        printBoatList({ date: d, boatName: bn, tripName: tn, setup, rows });
+        logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
+      };
+    const pds = $('#print-ds');
+    if (pds)
+      pds.onclick = () => {
+        const d = date || todayISO();
+        printDailyBoatSheet({ date: d, groups: groupDayRows(all.filter((b) => b.tripDate === d)), currency: currency() });
+        logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: all.filter((b) => b.tripDate === d).length });
+      };
   };
-  ['#f-date', '#f-trip', '#f-boat', '#f-q'].forEach((sel) => ($(sel).oninput = paint));
+  ['#f-date', '#f-trip', '#f-boat', '#f-q'].forEach((sel) => {
+    const el = $(sel);
+    el.oninput = paint;
+    el.onchange = paint;
+  });
   paint();
 }
 
-// --- seller month ------------------------------------------------------
+// --- day sheet, forms and trip setup (assistant + manager) ------------
+
+function groupDayRows(rows) {
+  const map = new Map();
+  for (const b of rows) {
+    const k = `${b.boatName} || ${b.tripName}`;
+    const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, slot: b.slot || 'AM', rows: [] };
+    g.rows.push(b);
+    map.set(k, g);
+  }
+  return [...map.values()];
+}
+
+const dueOf = (rows) => rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) }));
+
+async function renderSheets() {
+  if (!(isAssistant() || isManager())) return goHome();
+  page(
+    `<h2 class="section">ورقة اليوم والطباعة</h2>
+    <div class="filters">
+      <input type="date" id="s-date" value="${todayISO()}" aria-label="التاريخ">
+      <select id="s-boat"><option value="">كل المراكب</option></select>
+    </div>
+    <div id="sheet-body"></div>`,
+    { active: 'sheets', back: '#/home' },
+  );
+
+  let selTrip = '';
+
+  const paint = async () => {
+    const date = $('#s-date').value || todayISO();
+    const dayRows = state.bookings.filter((b) => b.tripDate === date);
+    const boats = [...new Set(dayRows.map((b) => b.boatName).filter(Boolean))];
+    const boatSel = $('#s-boat');
+    const keepBoat = boatSel.value;
+    boatSel.innerHTML = `<option value="">كل المراكب</option>${boats.map((b) => `<option>${esc(b)}</option>`).join('')}`;
+    boatSel.value = boats.includes(keepBoat) ? keepBoat : '';
+
+    const boatFilter = boatSel.value;
+    const rows = dayRows.filter((b) => !boatFilter || b.boatName === boatFilter);
+    const groups = groupDayRows(rows);
+    if (!groups.some((g) => g.key === selTrip)) selTrip = groups[0] ? groups[0].key : '';
+    const sel = groups.find((g) => g.key === selTrip) || null;
+    const setup = sel ? await tripSetupFor(date, sel.boatName, sel.tripName) : {};
+
+    const paid = sum(rows, (r) => Number(r.amountPaid || 0));
+    const due = sum(dueOf(rows), (r) => Number(r.amountPaid || 0));
+
+    $('#sheet-body').innerHTML = `
+      <div class="stat-grid">
+        <div class="stat"><b>${rows.length}</b><span>حجوزات</span></div>
+        <div class="stat rev"><b>${esc(money(paid, currency()))}</b><span>مدفوع</span></div>
+        <div class="stat rev"><b>${esc(money(due, currency()))}</b><span>متبقي</span></div>
+      </div>
+      <div class="card">
+        <table class="mini">
+          <thead><tr><th>المركب</th><th>الرحلة</th><th>ضيوف</th><th>صعدوا</th><th>متبقي</th><th>الأوراق</th></tr></thead>
+          <tbody>
+            ${groups
+              .map(
+                (g) => `<tr><td>${esc(g.boatName || '—')}${
+                  boatEn(g.boatName) ? `<div class="boat-en" dir="ltr">${esc(boatEn(g.boatName))}</div>` : ''
+                }</td><td>${esc(g.tripName || '—')}</td><td>${g.rows.length}</td>
+                  <td>${g.rows.filter((r) => r.boardedAt).length}</td>
+                  <td>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</td>
+                  <td class="c"><button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
+                    <button class="chip-btn" data-rf="${esc(g.key)}">الإقرار</button></td></tr>`,
+              )
+              .join('') || '<tr><td colspan="6">مفيش حجوزات في اليوم ده</td></tr>'}
+          </tbody>
+        </table>
+      </div>
+      <h2 class="section">إعداد الرحلة</h2>
+      ${groups.length
+        ? `<div class="card form">
+        <label>الرحلة
+          <select id="s-trip">${groups.map((g) => `<option value="${esc(g.key)}" ${g.key === selTrip ? 'selected' : ''}>${esc(g.boatName || '—')} — ${esc(g.tripName || '—')}</option>`).join('')}</select>
+        </label>
+        <div class="field-grid">
+          ${textField('t-master', 'Boat Master', setup.boatMaster || '', { span2: true })}
+          ${textField('t-g1', 'Guide 1', setup.guide1 || '')}
+          ${textField('t-g2', 'Guide 2', setup.guide2 || '')}
+          ${textField('t-g3', 'Guide 3', setup.guide3 || '')}
+          ${textField('t-cam', 'Camera Man', setup.cameraMan || '')}
+          ${textField('t-s1', 'Site 1', setup.site1 || '')}
+          ${textField('t-s2', 'Site 2', setup.site2 || '')}
+          ${textField('t-s3', 'Site 3', setup.site3 || '')}
+          ${textField('t-price', 'سعر الرحلة (بيتعبّى في الحجز)', setup.price != null ? String(setup.price) : '', { type: 'number', step: '0.01', span2: true })}
+        </div>
+        <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
+        <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01 و SW-RF-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
+      </div>`
+        : '<div class="card"><div class="empty">اختار يوم فيه حجوزات عشان تظهر بيانات الرحلة</div></div>'}
+      <h2 class="section">الطباعة</h2>
+      <div class="stack">
+        <button class="primary" id="p-ds"> SW-DS-01 — ورقة اليوم</button>
+        <button class="ghost" id="p-bl"> SW-BL-01 — قائمة المركب</button>
+        <button class="ghost" id="p-rf"> SW-RF-01 — الإقرار الطبي</button>
+      </div>
+      <p class="hint center">ورقة اليوم فيها ٤ مراكب في الورقة، ولو أكتر من ٤ بيطلع ورقة تانية.</p>
+      <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
+
+    const tripSel = $('#s-trip');
+    if (tripSel)
+      tripSel.onchange = (e) => {
+        selTrip = e.target.value;
+        paint();
+      };
+    const saveBtn = $('#t-save');
+    if (saveBtn)
+      saveBtn.onclick = async () => {
+      if (!sel) return;
+      await saveTripSetup(date, sel.boatName, sel.tripName, {
+        boatMaster: $('[name="t-master"]').value.trim(),
+        guide1: $('[name="t-g1"]').value.trim(),
+        guide2: $('[name="t-g2"]').value.trim(),
+        guide3: $('[name="t-g3"]').value.trim(),
+        cameraMan: $('[name="t-cam"]').value.trim(),
+        site1: $('[name="t-s1"]').value.trim(),
+        site2: $('[name="t-s2"]').value.trim(),
+        site3: $('[name="t-s3"]').value.trim(),
+        price: $('[name="t-price"]').value === '' ? null : Number($('[name="t-price"]').value),
+      });
+      toast('إعداد الرحلة اتحفظ');
+    };
+    $('#p-ds').onclick = () => {
+      const all = groupDayRows(dayRows);
+      printDailyBoatSheet({ date, groups: all, currency: currency() });
+      logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: dayRows.length });
+    };
+    $('#p-bl').onclick = () => {
+      if (!sel) return toast('مفيش رحلة مختارة', 'err');
+      printBoatList({ date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: sel.rows });
+      logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
+    };
+    $('#p-rf').onclick = () => {
+      if (!sel) return toast('مفيش رحلة مختارة', 'err');
+      printRegistrationForm({ date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: sel.rows });
+      logFormPrint('SW-RF-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
+    };
+    // Any boat in the day's list opens its own papers, for whatever date is
+    // picked, without going back to the trip dropdown.
+    document.querySelectorAll('[data-bl]').forEach((btn) => {
+      btn.onclick = async () => {
+        const g = groups.find((x) => x.key === btn.dataset.bl);
+        if (!g) return;
+        const st = await tripSetupFor(date, g.boatName, g.tripName);
+        printBoatList({ date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: g.rows });
+        logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
+      };
+    });
+    document.querySelectorAll('[data-rf]').forEach((btn) => {
+      btn.onclick = async () => {
+        const g = groups.find((x) => x.key === btn.dataset.rf);
+        if (!g) return;
+        const st = await tripSetupFor(date, g.boatName, g.tripName);
+        printRegistrationForm({ date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: g.rows });
+        logFormPrint('SW-RF-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
+      };
+    });
+  };
+
+  $('#s-date').onchange = paint;
+  $('#s-boat').onchange = paint;
+  await paint();
+}
+
+// --- seller month (seller only) ---------------------------------------
 
 function renderMonth() {
+  if (!isSeller()) return goHome();
   const month = thisMonth();
-  app(`<div class="screen">
-    ${topbar('شهري', { back: '#/home' })}
+  page(
+    `<h2 class="section">شهري</h2>
     <div class="filters"><input type="month" id="m-month" value="${month}"></div>
-    <div id="month-body"></div>
-  </div>`);
+    <div id="month-body"></div>`,
+    { active: 'home', back: '#/home' },
+  );
   const paint = () => {
     const m = $('#m-month').value || thisMonth();
     const rows = visibleBookings().filter((b) => (b.tripDate || '').startsWith(m));
@@ -853,95 +1764,109 @@ function renderMonth() {
     const byTrip = {};
     const byHotel = {};
     for (const r of rows) {
-      byDay[r.tripDate] = byDay[r.tripDate] || { count: 0, amount: 0 };
-      byDay[r.tripDate].count++;
-      byDay[r.tripDate].amount += Number(r.amountPaid || 0);
-      byTrip[r.tripName] = byTrip[r.tripName] || { count: 0, amount: 0 };
-      byTrip[r.tripName].count++;
-      byTrip[r.tripName].amount += Number(r.amountPaid || 0);
-      byHotel[r.hotel] = byHotel[r.hotel] || { count: 0, rooms: 0, amount: 0 };
-      byHotel[r.hotel].count++;
-      byHotel[r.hotel].rooms += Number(r.roomsCount || 0);
-      byHotel[r.hotel].amount += Number(r.amountPaid || 0);
+      byDay[r.tripDate] = byDay[r.tripDate] || [];
+      byDay[r.tripDate].push(r);
+      byTrip[r.tripName] = byTrip[r.tripName] || [];
+      byTrip[r.tripName].push(r);
+      byHotel[r.hotel] = byHotel[r.hotel] || [];
+      byHotel[r.hotel].push(r);
     }
     const rooms = sum(rows, (r) => r.roomsCount);
     $('#month-body').innerHTML = `
-      <div class="hero">
-        <div class="hero-row"><span>${monthLabel(m)}</span><b>${rows.length} حجز</b></div>
-        <div class="hero-row"><span>التحصيل</span><b>${money(sum(rows, (r) => r.amountPaid), currency())}</b></div>
-        <div class="hero-row"><span>عدد الغرف</span><b>${rooms}</b></div>
-        <div class="hero-row"><span>أيام فيها شغل</span><b>${Object.keys(byDay).length}</b></div>
+      <div class="stat-grid">
+        <div class="stat"><b>${rows.length}</b><span>حجز</span></div>
+        <div class="stat"><b>${rooms}</b><span>غرف</span></div>
+        <div class="stat rev"><b>${esc(moneyTotals(rows, 'amountPaid'))}</b><span>تحصيل</span></div>
       </div>
       <h2 class="section">الرحلات</h2>
       <table class="mini"><thead><tr><th>الرحلة</th><th>عدد</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byTrip).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.count}</td><td>${money(v.amount, currency())}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}
+        ${Object.entries(byTrip).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}
       </tbody></table>
       <h2 class="section">الفنادق</h2>
       <table class="mini"><thead><tr><th>الفندق</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byHotel).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.count}</td><td>${v.rooms}</td><td>${money(v.amount, currency())}</td></tr>`).join('') || '<tr><td colspan="4">—</td></tr>'}
+        ${Object.entries(byHotel).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${sum(v, (r) => r.roomsCount)}</td><td>${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td colspan="4">—</td></tr>'}
       </tbody></table>
       <h2 class="section">بالتاريخ</h2>
       <table class="mini"><thead><tr><th>اليوم</th><th>حجوزات</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byDay).sort().reverse().map(([k, v]) => `<tr><td>${fmtDate(k)}</td><td>${v.count}</td><td>${money(v.amount, currency())}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}
-      </tbody></table>`;
+        ${Object.entries(byDay).sort().reverse().map(([k, v]) => `<tr><td>${esc(fmtDate(k))}</td><td>${v.length}</td><td>${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td colspan="3">—</td></tr>'}
+      </tbody></table>
+      <h2 class="section">أيام فيها شغل</h2>
+      <div class="card">${Object.keys(byDay).length} يوم</div>`;
   };
   $('#m-month').oninput = paint;
+  $('#m-month').onchange = paint;
   paint();
 }
 
-// --- manager dashboard -------------------------------------------------
+// --- manager dashboard (manager only) ---------------------------------
 
 function renderManager() {
-  if (!isManager()) return (location.hash = '#/home');
+  if (!isManager()) return goHome();
   const all = state.bookings;
   const today = all.filter((b) => b.tripDate === todayISO());
   const m = thisMonth();
   const monthRows = all.filter((b) => (b.tripDate || '').startsWith(m));
+  const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
+  const revCards = totalsByCurrency(today, 'amountPaid');
+  if (!revCards.length) revCards.push({ cur: currency(), total: 0 });
+
   const bySeller = {};
   for (const b of monthRows) {
-    bySeller[b.sellerId] = bySeller[b.sellerId] || { name: b.sellerName, count: 0, amount: 0, rooms: 0 };
-    bySeller[b.sellerId].count++;
-    bySeller[b.sellerId].amount += Number(b.amountPaid || 0);
-    bySeller[b.sellerId].rooms += Number(b.roomsCount || 0);
+    const k = b.sellerId || 'unknown';
+    bySeller[k] = bySeller[k] || { name: b.sellerName || '—', rows: [] };
+    bySeller[k].rows.push(b);
   }
   const byTrip = {};
   for (const b of today) {
-    const k = `${b.tripName} · ${b.boatName}`;
-    byTrip[k] = byTrip[k] || { count: 0, amount: 0, rooms: 0 };
-    byTrip[k].count++;
-    byTrip[k].amount += Number(b.amountPaid || 0);
-    byTrip[k].rooms += Number(b.roomsCount || 0);
+    const k = `${b.tripName} || ${b.boatName}`;
+    byTrip[k] = byTrip[k] || { name: `${b.tripName} · ${b.boatName}`, rows: [] };
+    byTrip[k].rows.push(b);
   }
-  app(`<div class="screen">
-    ${topbar('لوحة المدير', { back: '#/home' })}
-    <div class="hero">
-      <div class="hero-row"><span>رحلات النهاردة</span><b>${today.length} حجز · ${money(sum(today, (b) => b.amountPaid), currency())}</b></div>
-      <div class="hero-row"><span>${monthLabel(m)}</span><b>${monthRows.length} حجز · ${money(sum(monthRows, (b) => b.amountPaid), currency())}</b></div>
+
+  page(
+    `<h2 class="section">لوحة المدير</h2>
+    <div class="stat-grid">
+      <div class="stat"><b>${groupTrips(today).length}</b><span>رحلات النهاردة</span></div>
+      <div class="stat"><b>${guests}</b><span>ضيوف النهاردة</span></div>
+      ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
     </div>
     <h2 class="section">الرحلات النهاردة</h2>
     <table class="mini"><thead><tr><th>الرحلة / المركب</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
-      ${Object.entries(byTrip).map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.count}</td><td>${v.rooms}</td><td>${money(v.amount, currency())}</td></tr>`).join('') || '<tr><td colspan="4">مفيش حجوزات النهاردة</td></tr>'}
+      ${Object.values(byTrip)
+        .map(
+          (t) =>
+            `<tr><td>${esc(t.name)}</td><td>${t.rows.length}</td><td>${sum(t.rows, (r) => r.roomsCount)}</td><td>${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
+        )
+        .join('') || '<tr><td colspan="4">مفيش حجوزات النهاردة</td></tr>'}
     </tbody></table>
-    <h2 class="section">البائعين — ${monthLabel(m)}</h2>
+    <h2 class="section">البائعين — ${esc(monthLabel(m))}</h2>
     <table class="mini"><thead><tr><th>البائع</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
-      ${Object.entries(bySeller).map(([id, v]) => `<tr><td>${esc(v.name)}</td><td>${v.count}</td><td>${v.rooms}</td><td>${money(v.amount, currency())}</td></tr>`).join('') || '<tr><td colspan="4">—</td></tr>'}
+      ${Object.values(bySeller)
+        .map(
+          (s) =>
+            `<tr><td>${esc(s.name)}</td><td>${s.rows.length}</td><td>${sum(s.rows, (r) => r.roomsCount)}</td><td>${esc(moneyTotals(s.rows, 'amountPaid'))}</td></tr>`,
+        )
+        .join('') || '<tr><td colspan="4">—</td></tr>'}
     </tbody></table>
-    <div class="btn-row">
-      <button class="primary" data-go="#/report">تقرير مبيعات لـ A4</button>
-      <button class="ghost" data-go="#/quality">جودة قراءة الجوازات</button>
+    <div class="quick-row" style="margin-top:14px">
+      <button class="quick" data-go="#/report"> تقرير مبيعات</button>
+      <button class="quick" data-go="#/sellers"> الحسابات</button>
+      <button class="quick" data-go="#/quality"> جودة القراءة</button>
+      <button class="quick" data-go="#/sheets"> ورقة الرسابشن</button>
     </div>
-    <p class="hint">حساب المدير للقراءة فقط: مفيش تعديل ولا حذف في أي حجز.</p>
-  </div>`);
+    <p class="hint">حساب المدير للقراءة فقط في الحجوزات: مفيش تعديل ولا حذف.</p>`,
+    { active: 'manager', back: '#/home' },
+  );
 }
 
-// --- sales report ------------------------------------------------------
+// --- sales report (manager only) --------------------------------------
 
 function renderReport() {
-  if (!isManager()) return (location.hash = '#/home');
+  if (!isManager()) return goHome();
   const sellers = [...new Map(state.bookings.map((b) => [b.sellerId, b.sellerName])).entries()];
   const first = thisMonth() + '-01';
-  app(`<div class="screen">
-    ${topbar('تقرير مبيعات', { back: '#/manager' })}
+  page(
+    `<h2 class="section">تقرير مبيعات</h2>
     <div class="card form">
       <label>البائع
         <select id="r-seller"><option value="">كل البائعين</option>${sellers.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select>
@@ -950,10 +1875,11 @@ function renderReport() {
         ${textField('r-from', 'من', first, { type: 'date' })}
         ${textField('r-to', 'إلى', todayISO(), { type: 'date' })}
       </div>
-      <button class="primary" id="r-print">طباعة التقرير (A4)</button>
+      <button class="primary" id="r-print"> طباعة التقرير (A4)</button>
     </div>
-    <div id="r-preview"></div>
-  </div>`);
+    <div id="r-preview"></div>`,
+    { active: 'manager', back: '#/manager' },
+  );
   const paint = () => {
     const sellerId = $('#r-seller').value;
     const from = $('[name=r-from]').value;
@@ -961,11 +1887,10 @@ function renderReport() {
     const rows = state.bookings
       .filter((b) => (!sellerId || b.sellerId === sellerId) && b.tripDate >= from && b.tripDate <= to)
       .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
-    const total = sum(rows, (r) => r.amountPaid);
     $('#r-preview').innerHTML = `
-      <div class="list-total">${rows.length} حجز · الإجمالي ${money(total, currency())}</div>
+      <div class="list-total">${rows.length} حجز · الإجمالي ${esc(moneyTotals(rows, 'amountPaid'))}</div>
       <table class="mini"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th>المبلغ</th></tr></thead><tbody>
-        ${rows.map((r) => `<tr><td>${fmtDate(r.tripDate)}</td><td>${esc(r.tripName)}</td><td>${esc(r.room)}</td><td>${esc(r.hotel)}</td><td>${money(r.amountPaid, r.currency)}</td></tr>`).join('') || '<tr><td colspan="5">مفيش حجوزات</td></tr>'}
+        ${rows.map((r) => `<tr><td>${esc(fmtDate(r.tripDate))}</td><td>${esc(r.tripName)}</td><td>${esc(r.room)}</td><td>${esc(r.hotel)}</td><td>${esc(money(r.amountPaid, r.currency))}</td></tr>`).join('') || '<tr><td colspan="5">مفيش حجوزات</td></tr>'}
       </tbody></table>`;
     $('#r-print').onclick = () =>
       printSalesReport({
@@ -977,14 +1902,17 @@ function renderReport() {
         currency: currency(),
       });
   };
-  ['#r-seller', '[name=r-from]', '[name=r-to]'].forEach((s) => ($(s).oninput = paint));
+  ['#r-seller', '[name=r-from]', '[name=r-to]'].forEach((s) => {
+    $(s).oninput = paint;
+    $(s).onchange = paint;
+  });
   paint();
 }
 
-// --- capture quality ---------------------------------------------------
+// --- passport read quality (manager only) -----------------------------
 
 function renderQuality() {
-  if (!isManager()) return (location.hash = '#/home');
+  if (!isManager()) return goHome();
   const caps = state.captures;
   const total = caps.length;
   const firstTry = caps.filter((c) => c.firstTry).length;
@@ -994,8 +1922,8 @@ function renderQuality() {
   const typed = caps.filter((c) => c.source === 'typed').length;
   const namesMissing = caps.filter((c) => c.namesMissing).length;
   const avgMs = total ? Math.round(sum(caps, (c) => c.ms) / total) : 0;
-  app(`<div class="screen">
-    ${topbar('جودة قراءة الجوازات', { back: '#/manager' })}
+  page(
+    `<h2 class="section">جودة قراءة الباسورات</h2>
     <div class="big-stat">
       <div class="big-num">${pct}%</div>
       <div class="muted">قراءات عدّت كل أرقام التحقق من أول مرة (${firstTry} من ${total})</div>
@@ -1013,12 +1941,603 @@ function renderQuality() {
       ${Object.entries(fieldCount).map(([k, v]) => `<tr><td>${esc(fieldLabel(k))}</td><td>${v}</td></tr>`).join('') || '<tr><td colspan="2">مفيش فشل</td></tr>'}
     </tbody></table>
     <h2 class="section">آخر القراءات</h2>
-    ${caps.slice(0, 25).map((c) => `<div class="row"><div class="row-main">
-      <div class="row-title">${c.firstTry ? '✓ عدّت' : '✗ ' + (c.failedFields || []).map(fieldLabel).join('، ')}</div>
-      <div class="row-sub">${new Date(c.at).toLocaleString('ar-EG')} · ${esc(c.sellerName || '')} · ${c.source === 'typed' ? 'كتابة' : 'كاميرا/صورة'}</div>
-    </div></div>`).join('') || '<div class="empty">مفيش قراءات لسه</div>'}
-    <p class="hint">القراءة بتتسجل أول ما البائع يحفظ التكت. الرقم ده هو اللي بيقولنا إذا كان القارئ المجاني كافي ولا لازم SDK مدفوع.</p>
+    ${caps
+      .slice(0, 25)
+      .map(
+        (c) => `<div class="row"><span class="row-main">
+        <span class="row-title">${c.firstTry ? 'عدّت' : 'خطأ في: ' + (c.failedFields || []).map(fieldLabel).join('، ')}</span>
+        <span class="row-sub">${esc(new Date(c.at).toLocaleString('ar-EG'))} · ${esc(c.sellerName || '')} · ${c.source === 'typed' ? 'كتابة' : 'كاميرا/صورة'}</span>
+      </span></div>`,
+      )
+      .join('') || '<div class="empty">مفيش قراءات لسه</div>'}
+    <p class="hint">القراءة بتتسجل أول ما البائع يحفظ التكت.</p>`,
+    { active: 'manager', back: '#/manager' },
+  );
+}
+
+// --- staff: sellers and assistant managers (manager only) -------------
+
+function renderSellers() {
+  if (!isManager()) return goHome();
+  const active = state.accounts.filter((a) => a.active !== false);
+  const inactive = state.accounts.filter((a) => a.active === false);
+
+  page(
+    `<h2 class="section">الحسابات</h2>
+    <div class="card">
+      ${active
+        .map(
+          (a) => `<div class="staff-row">
+          <div class="staff-main">
+            <div class="staff-name">${esc(a.name)}${a.id === state.account.id ? ' <span class="chip ok">حسابك</span>' : ''}</div>
+            <div class="staff-role">${roleLabel(a.role)}</div>
+          </div>
+          <div class="staff-actions">
+            <button class="chip-btn" data-pin="${esc(a.id)}">رقم سري جديد</button>
+            ${
+              a.id === state.account.id || a.role === 'manager'
+                ? ''
+                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>`
+            }
+          </div>
+        </div>`,
+        )
+        .join('')}
+    </div>
+    ${inactive.length
+      ? `<h2 class="section">موقوفين</h2>
+        <div class="card">
+          ${inactive
+            .map(
+              (a) => `<div class="staff-row">
+              <div class="staff-main">
+                <div class="staff-name">${esc(a.name)}</div>
+                <div class="staff-role">${roleLabel(a.role)} · موقوف — مش بيدخل، وحجوزاته محفوظة</div>
+              </div>
+              <div class="staff-actions"><button class="chip-btn" data-on="${esc(a.id)}">رجّعه</button></div>
+            </div>`,
+            )
+            .join('')}
+        </div>`
+      : ''}
+    <h2 class="section">موظف جديد</h2>
+    <div class="card form">
+      <div class="field-grid">
+        ${textField('n-name', 'الاسم', '', { span2: true })}
+        ${selectField('n-role', 'الدور', 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
+        ${textField('n-pin', 'الرقم السري (٤ أرقام أو أكتر)', '', { span2: true })}
+      </div>
+      <button class="primary" id="n-add">＋ أضف الموظف</button>
+    </div>
+    <p class="hint">الرقم السري بيتحفظ مشفّر ومش بيظهر تاني. لو نسيه، اعمله رقم جديد من فوق.</p>
+    <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>`,
+    { active: 'manager', back: '#/manager' },
+  );
+
+  on($('#app'), 'click', '[data-pin]', (e, t) => resetPinSheet(state.accounts.find((a) => a.id === t.dataset.pin)));
+  on($('#app'), 'click', '[data-off]', async (e, t) => {
+    const acc = state.accounts.find((a) => a.id === t.dataset.off);
+    if (!acc) return;
+    if (!confirm(`توقف ${acc.name}؟ مش هيقدر يدخل تاني، وحجوزاته بتفضل زي ما هي.`)) return;
+    await store.put('account', { ...acc, active: false, deactivatedAt: new Date().toISOString() }, acc.id);
+    if (acc.verifier) await pushAccount({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false });
+    await reload();
+    syncNow();
+    toast('اتوقف');
+    renderSellers();
+  });
+  on($('#app'), 'click', '[data-on]', async (e, t) => {
+    const acc = state.accounts.find((a) => a.id === t.dataset.on);
+    if (!acc) return;
+    await store.put('account', { ...acc, active: true }, acc.id);
+    if (acc.verifier) await pushAccount({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: true });
+    await reload();
+    syncNow();
+    toast('رجع يشتغل');
+    renderSellers();
+  });
+
+  $('#n-add').onclick = async () => {
+    const name = $('[name="n-name"]').value.trim();
+    const role = $('[name="n-role"]').value;
+    const pin = $('[name="n-pin"]').value;
+    if (!name) return toast('اكتب الاسم', 'err');
+    if (String(pin).length < 4) return toast('الرقم السري ٤ أرقام على الأقل', 'err');
+    const rec = await newPinRecord(String(pin));
+    const id = uid();
+    const centreKey = await meta.get('centreKey');
+    const verifier = await verifierFor(await deriveAccountKey(centreKey, id, String(pin)));
+    await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier }, id);
+    const pushed = await pushAccount({ accountId: id, name, role, verifier, active: true });
+    if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, verifierPushed: true }, id);
+    await reload();
+    syncNow();
+    toast(pushed && pushed.error ? 'اتضاف على الجهاز — السيرفر مش متاح دلوقتي' : 'اتضاف');
+    renderSellers();
+  };
+}
+
+function resetPinSheet(account) {
+  if (!account) return;
+  const s = sheet(`<div class="pad form">
+    <h3>رقم سري جديد — ${esc(account.name)}</h3>
+    <p class="muted">الرقم القديم مش بيتعرض. اكتب رقم جديد واديهوله.</p>
+    <label>الرقم الجديد<input id="r-pin" type="password" inputmode="numeric" minlength="4"></label>
+    <button class="primary" id="r-save">احفظ</button>
   </div>`);
+  $('#r-save', s.el).onclick = async () => {
+    const pin = $('#r-pin', s.el).value;
+    if (String(pin).length < 4) return toast('٤ أرقام على الأقل', 'err');
+    const rec = await newPinRecord(String(pin));
+    const centreKey = await meta.get('centreKey');
+    const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
+    await store.put('account', { ...account, ...rec, verifier }, account.id);
+    await pushAccount({ accountId: account.id, name: account.name, role: account.role, verifier, active: account.active !== false });
+    await reload();
+    syncNow();
+    s.close();
+    toast('اتغير');
+    renderSellers();
+  };
+}
+
+// --- CDWS daily trip notification: text to copy, never sent by the app ---
+
+function notifyText({ date, boatName, tripName, setup, rows }) {
+  const divers = rows.filter((r) => !r.snorkelOnly);
+  const snorkelers = rows.filter((r) => r.snorkelOnly);
+  const sites = [setup.site1, setup.site2, setup.site3].filter(Boolean).join(' / ') || '—';
+  const guides = [setup.guide1, setup.guide2, setup.guide3].filter(Boolean).join(' / ') || '—';
+  const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '—';
+  const lines = [];
+  lines.push('CDWS DAILY TRIP NOTIFICATION');
+  lines.push(`Centre: ${state.centre.name || '—'}`);
+  lines.push(`Date: ${fmtDate(date)}`);
+  lines.push(`Boat: ${boatPair(boatName) || '—'}`);
+  lines.push(`Trip: ${tripName || '—'}   Time: ${time}`);
+  lines.push(`Sites: ${sites}`);
+  lines.push(`Boat Master: ${setup.boatMaster || '—'}`);
+  lines.push(`Guides: ${guides}`);
+  lines.push(`Divers: ${divers.length}   Snorkelers: ${snorkelers.length}   Total: ${rows.length}`);
+  lines.push('');
+  lines.push('No. | Name | Nationality | Passport | Hotel | Room | Dive/Snorkel | Cert level | Cert org | Logged dives | Last dive');
+  rows.forEach((r, i) => {
+    const name = `${r.firstName || ''} ${r.lastName || ''}`.trim();
+    lines.push(
+      [
+        i + 1,
+        name || '—',
+        r.nationality || '—',
+        r.passportNumber || (r.noPassport ? 'NO PP' : '—'),
+        r.hotel || '—',
+        r.room || '—',
+        r.snorkelOnly ? 'Snorkel' : 'Dive',
+        r.snorkelOnly ? '—' : r.certLevel || '—',
+        r.snorkelOnly ? '—' : r.certOrg || '—',
+        r.snorkelOnly ? '—' : r.loggedDives == null ? '—' : r.loggedDives,
+        r.snorkelOnly ? '—' : r.lastDiveDate ? fmtDate(r.lastDiveDate) : '—',
+      ].join(' | '),
+    );
+  });
+  return lines.join('\n');
+}
+
+function renderNotify() {
+  if (!(isManager() || isAssistant())) return goHome();
+  page(
+    `<h2 class="section">إشعار الرحلة اليومي (CDWS)</h2>
+    <div class="filters">
+      <input type="date" id="n-date" value="${todayISO()}" aria-label="التاريخ">
+      <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">اختار الرحلة</option></select>
+    </div>
+    <div id="n-body"></div>
+    <p class="hint">إنت اللي بتبعت الإشعار وتختمه. التطبيق بيكتب النص بس ومش بيبعت حاجة ولا بيسجل إنه اتبعت.</p>`,
+    { active: '', back: '#/home' },
+  );
+
+  let current = null;
+  const paint = async () => {
+    const date = $('#n-date').value || todayISO();
+    const rows = state.bookings.filter((b) => b.tripDate === date);
+    const groups = groupDayRows(rows);
+    const sel = $('#n-trip');
+    const keep = sel.value;
+    sel.innerHTML = `<option value="">اختار الرحلة</option>${groups
+      .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')} — ${esc(g.tripName || '—')}</option>`)
+      .join('')}`;
+    if (groups.some((g) => g.key === keep)) sel.value = keep;
+    const g = groups.find((x) => x.key === sel.value) || null;
+    current = g;
+    if (!g) {
+      $('#n-body').innerHTML = '<div class="card"><div class="empty">اختار رحلة عشان يظهر النص</div></div>';
+      return;
+    }
+    const setup = await tripSetupFor(date, g.boatName, g.tripName);
+    const text = notifyText({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: g.rows });
+    $('#n-body').innerHTML = `
+      <textarea id="n-text" rows="14" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
+      <button class="primary" id="n-copy"> انسخ النص</button>
+      <p class="hint">${g.rows.length} ضيف — ${g.rows.filter((r) => !r.snorkelOnly).length} غوص و${g.rows.filter((r) => r.snorkelOnly).length} سنوركل.</p>`;
+    // The whole text is readable without scrolling inside a short box, and the
+    // count tells him how long it is before he files it.
+    const box = $('#n-text');
+    const count = $('#n-count');
+    const fitBox = () => {
+      box.style.height = 'auto';
+      box.style.height = Math.min(box.scrollHeight + 8, Math.round(window.innerHeight * 0.6)) + 'px';
+      if (count) count.textContent = `${box.value.length} حرف · ${box.value.split('\n').length} سطر`;
+    };
+    fitBox();
+    box.oninput = fitBox;
+
+    $('#n-copy').onclick = async () => {
+      const box = $('#n-text');
+      try {
+        await navigator.clipboard.writeText(box.value);
+        toast('اتنسخ');
+      } catch (e) {
+        box.select();
+        toast('اضغط نسخ من الكيبورد', 'warn');
+      }
+    };
+  };
+  $('#n-date').onchange = paint;
+  $('#n-trip').onchange = paint;
+  paint();
+}
+
+// --- boarding: scan the guest's QR ------------------------------------
+
+// The payload is the serial and the booking id. The lookup is local: every
+// booking this device holds is checked, so a scan works with no signal.
+function findByPayload(text) {
+  const lines = String(text || '').trim().split(/\s*\n\s*/).filter(Boolean);
+  const id = lines.find((l) => /^[0-9a-f-]{20,}$/i.test(l)) || '';
+  const serial = lines.find((l) => l !== id) || '';
+  let b = id ? state.bookings.find((x) => x.id === id) : null;
+  if (!b && serial) b = state.bookings.find((x) => x.serial === serial);
+  return { b, serial };
+}
+
+function scanResult(b, serial) {
+  if (!b) {
+    return `<div class="card"><div class="empty">التكت ده مش على الجهاز ده.<br><span class="hint" dir="ltr">${esc(serial || '—')}</span></div></div>`;
+  }
+  const today = todayISO();
+  const mineOk = isManager() || isAssistant() || b.sellerId === state.account.id;
+  const onToday = b.tripDate === today;
+  const boarded = b.boardedAt ? new Date(b.boardedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+  const due = Number(b.price || 0) - Number(b.amountPaid || 0);
+  const ok = onToday && mineOk;
+  return `<div class="card ${ok ? 'ok-card' : 'warn'}">
+    <div class="scan-verdict">${ok ? ' على رحلة النهاردة' : onToday ? ' الحجز ده مش بتاعك' : ' مش على رحلة النهاردة'}</div>
+    <div class="kv">
+      ${kv('الاسم', `${b.firstName} ${b.lastName}`)}
+      ${kv('الرحلة', b.tripName || '—')}
+      ${kv('المركب', boatPair(b.boatName) || '—')}
+      ${kv('التاريخ', fmtDate(b.tripDate))}
+      ${kv('الفندق / الغرفة', `${b.hotel || '—'} · ${b.room || '—'}`)}
+      ${kv('Pax', `${b.pax || 1} / ${b.infants || 0}`)}
+      ${kv('المتبقي', money(due, b.currency))}
+      ${kv('السريل', b.serial || '—')}
+    </div>
+    ${ok ? `<button class="primary" id="board-now">${boarded ? `اتسجل ${boarded} — سجّله تاني` : 'سجّل الصعود'}</button>` : ''}
+    ${b.boardedAt ? `<p class="hint">اتسجل قبل كده الساعة ${esc(boarded)}.</p>` : ''}
+  </div>`;
+}
+
+function renderScan() {
+  page(
+    `<h2 class="section">مسح QR عند الصعود</h2>
+    <div class="card">
+      <video id="scan-video" playsinline muted style="width:100%;border-radius:14px;background:#000"></video>
+      <div class="btn-row">
+        <button class="primary" id="scan-start">افتح الكاميرا</button>
+        <button class="ghost" id="scan-stop">اقفل</button>
+      </div>
+      <p class="hint">وجّه الكاميرا على الـ QR اللي على تكت الضيف. البحث على الجهاز نفسه، فمش محتاج نت.</p>
+    </div>
+    <div id="scan-out"></div>`,
+    { active: 'scan', back: '#/home' },
+  );
+
+  let stream = null;
+  let raf = null;
+  let last = 0;
+  let seen = '';
+  const out = $('#scan-out');
+  const video = $('#scan-video');
+
+  const stop = () => {
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = null;
+  };
+  window.addEventListener('hashchange', stop, { once: true });
+
+  const tick = (ts) => {
+    raf = requestAnimationFrame(tick);
+    if (!video.videoWidth || ts - last < 250) return;
+    last = ts;
+    const c = document.createElement('canvas');
+    c.width = video.videoWidth;
+    c.height = video.videoHeight;
+    const x = c.getContext('2d');
+    x.drawImage(video, 0, 0);
+    const img = x.getImageData(0, 0, c.width, c.height);
+    const code = window.jsQR ? window.jsQR(img.data, c.width, c.height) : null;
+    if (!code || !code.data || code.data === seen) return;
+    seen = code.data;
+    const { b, serial } = findByPayload(code.data);
+    out.innerHTML = scanResult(b, serial);
+    const btn = $('#board-now');
+    if (btn && b) {
+      btn.onclick = async () => {
+        await store.put('booking', { ...b, boardedAt: new Date().toISOString() }, b.id);
+        await reload();
+        syncNow();
+        out.innerHTML = scanResult(state.bookings.find((x) => x.id === b.id), serial);
+        toast('اتسجل الصعود');
+      };
+    }
+  };
+
+  $('#scan-start').onclick = async () => {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      return toast('الكاميرا مش متاحة على الجهاز ده', 'err');
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+      video.srcObject = stream;
+      await video.play();
+      raf = requestAnimationFrame(tick);
+      toast('الكاميرا فتحت');
+    } catch (e) {
+      toast('مش قادر أفتح الكاميرا', 'err');
+    }
+  };
+  $('#scan-stop').onclick = stop;
+}
+
+// --- Excel export ------------------------------------------------------
+
+// One currency per row, never a single total across currencies: the sheet has a
+// currency column and the totals are printed per currency, each on its own line.
+const EXCEL_COLS = [
+  'التاريخ',
+  'السريل',
+  'الاسم',
+  'الجنسية',
+  'الفندق',
+  'الغرفة',
+  'الرحلة',
+  'المركب',
+  'Boat (EN)',
+  'البائع',
+  'Pax',
+  'Inf',
+  'العملة',
+  'السعر',
+  'المدفوع',
+  'المتبقي',
+  'نوع',
+  'ملاحظات',
+];
+
+function excelRow(b) {
+  return [
+    b.tripDate || '',
+    b.serial || '',
+    `${b.firstName || ''} ${b.lastName || ''}`.trim(),
+    b.nationality || '',
+    b.hotel || '',
+    b.room || '',
+    b.tripName || '',
+    b.boatName || '',
+    boatEn(b.boatName),
+    b.sellerName || '',
+    Number(b.pax || 1),
+    Number(b.infants || 0),
+    b.currency || currency(),
+    Number(b.price || 0),
+    Number(b.amountPaid || 0),
+    Number(b.price || 0) - Number(b.amountPaid || 0),
+    b.snorkelOnly ? 'سنوركل' : 'غوص',
+    b.notes || '',
+  ];
+}
+
+function totalsRows(rows) {
+  const by = new Map();
+  for (const b of rows) {
+    const cur = b.currency || currency();
+    const t = by.get(cur) || { price: 0, paid: 0, due: 0, count: 0 };
+    t.price += Number(b.price || 0);
+    t.paid += Number(b.amountPaid || 0);
+    t.due += Number(b.price || 0) - Number(b.amountPaid || 0);
+    t.count += 1;
+    by.set(cur, t);
+  }
+  const out = [['الإجمالي', '', '', '', '', '', '', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'المتبقي', 'عدد', '']];
+  for (const [cur, t] of by) out.push(['', '', '', '', '', '', '', '', '', '', '', '', cur, t.price, t.paid, t.due, t.count, '']);
+  return out;
+}
+
+function monthStartISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+
+function monthEndISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()).padStart(2, '0')}`;
+}
+
+async function exportExcel({ from, to, perSeller }) {
+  const rows = visibleBookings()
+    .filter((b) => b.tripDate >= from && b.tripDate <= to)
+    .sort((a, b) => String(a.tripDate).localeCompare(String(b.tripDate)) || String(a.serial).localeCompare(String(b.serial)));
+  if (!rows.length) return toast('مفيش حجوزات في الفترة دي', 'warn');
+
+  const sheets = [{ name: 'الحجوزات', rows: [EXCEL_COLS, ...rows.map(excelRow), [], ...totalsRows(rows)] }];
+  if (perSeller && isManager()) {
+    const sellers = [...new Set(rows.map((b) => b.sellerName || '—'))].sort();
+    for (const name of sellers) {
+      const mine = rows.filter((b) => (b.sellerName || '—') === name);
+      sheets.push({
+        name: String(name).slice(0, 31),
+        rows: [EXCEL_COLS, ...mine.map(excelRow), [], ...totalsRows(mine)],
+      });
+    }
+  }
+  const blob = buildXlsx(sheets);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `divebook-${from}-${to}${perSeller && isManager() ? '-per-seller' : ''}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`${rows.length} حجز في الملف`);
+}
+
+function renderExcel() {
+  // The assistant reads and prints; the seller exports his own month and the
+  // manager exports everything. Nobody else gets a file of all the bookings.
+  if (!(isManager() || isSeller())) return goHome();
+  const canAll = isManager();
+  page(
+    `<h2 class="section">تصدير Excel</h2>
+    <div class="card form">
+      <div class="field-grid">
+        <label>من<input type="date" id="x-from" value="${monthStartISO()}"></label>
+        <label>إلى<input type="date" id="x-to" value="${monthEndISO()}"></label>
+      </div>
+      ${
+        canAll
+          ? `<label class="row-check"><input type="checkbox" id="x-per" checked> ورقة لكل بائع زيادة عن ورقة الحجوزات</label>`
+          : ''
+      }
+      <button class="primary" id="x-go">نزّل الملف</button>
+      <p class="hint">كل عملة لوحدها: عمود للعملة، والإجمالي بيتحسب لكل عملة على سطر. مفيش جمع بين العملات في أي خانة.</p>
+      ${canAll ? '' : '<p class="hint">الملف فيه حجوزاتك إنت بس.</p>'}
+    </div>`,
+    { active: '', back: '#/home' },
+  );
+  $('#x-go').onclick = async () => {
+    const from = $('#x-from').value || monthStartISO();
+    const to = $('#x-to').value || monthEndISO();
+    const per = canAll && $('#x-per') ? $('#x-per').checked : false;
+    await exportExcel({ from, to, perSeller: per });
+  };
+}
+
+// --- manager: the fixed lists -----------------------------------------
+
+function renderLists() {
+  if (!isManager()) return goHome();
+
+  const section = ([type, label]) => {
+    const items = allItemsOf(type);
+    const addForm =
+      type === 'trip'
+        ? `<div class="field-grid">
+            ${textField(`l-name-${type}`, 'اسم الرحلة', '', { span2: true })}
+            ${textField(`l-price-${type}`, 'السعر الافتراضي', '', { type: 'number', step: '0.01' })}
+            ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
+            ${textField(`l-s1-${type}`, 'Site 1', '')}
+            ${textField(`l-s2-${type}`, 'Site 2', '')}
+            ${textField(`l-s3-${type}`, 'Site 3', '')}
+          </div>`
+        : type === 'boat'
+          ? `<div class="field-grid">
+              ${textField(`l-name-${type}`, 'الاسم بالعربي', '', { span2: true })}
+              ${textField(`l-nameen-${type}`, 'الاسم بالإنجليزي', '', { span2: true, ltr: true })}
+            </div>`
+          : textField(`l-name-${type}`, 'الاسم', '', { span2: true });
+
+    return `<h2 class="section">${label}</h2>
+      <div class="card">
+        ${items
+          .map(
+            (i) => `<div class="staff-row">
+            <div class="staff-main">
+              <div class="staff-name">${esc(i.name)}${i.nameEn ? ` <span class="staff-role" dir="ltr">${esc(i.nameEn)}</span>` : ''}${i.active === false ? ' <span class="chip">موقوف</span>' : ''}</div>
+              <div class="staff-role">${
+                type === 'trip'
+                  ? esc(
+                      `${i.price != null && i.price !== '' ? money(i.price, i.currency || currency()) : 'بدون سعر'} · ${
+                        (i.sites || []).filter(Boolean).join(' · ') || 'بدون مواقع'
+                      }`,
+                    )
+                  : ''
+              }</div>
+            </div>
+            <div class="staff-actions">${
+              i.active === false
+                ? `<button class="chip-btn" data-list-on="${esc(i.id)}">رجّعه</button>`
+                : `<button class="chip-btn danger" data-list-off="${esc(i.id)}">إيقاف</button>`
+            }</div>
+          </div>`,
+          )
+          .join('') || '<div class="empty">مفيش حاجة لسه</div>'}
+      </div>
+      <div class="card form">
+        ${addForm}
+        <button class="primary" data-list-add="${type}">＋ أضف</button>
+      </div>`;
+  };
+
+  page(
+    `<h2 class="section">القوائم</h2>
+    ${LIST_TYPES.map(section).join('')}
+    <p class="hint">البائع بيختار من القوايم دي بس ومش بيضيف فيها. لو وقفت حاجة، بتختفي من الاختيار وكل التكتات القديمة بتفضل زي ما هي.</p>`,
+    { active: '', back: '#/home' },
+  );
+
+  on($('#app'), 'click', '[data-list-off]', async (e, t) => {
+    const item = state.lists.find((l) => l.id === t.dataset.listOff);
+    if (!item) return;
+    await store.put('list', { ...item, active: false }, item.id);
+    await reload();
+    syncNow();
+    toast('اتوقف');
+    renderLists();
+  });
+  on($('#app'), 'click', '[data-list-on]', async (e, t) => {
+    const item = state.lists.find((l) => l.id === t.dataset.listOn);
+    if (!item) return;
+    await store.put('list', { ...item, active: true }, item.id);
+    await reload();
+    syncNow();
+    toast('رجع');
+    renderLists();
+  });
+
+  for (const [type] of LIST_TYPES) {
+    const btn = document.querySelector(`[data-list-add="${type}"]`);
+    if (!btn) continue;
+    btn.onclick = async () => {
+      const name = String(document.querySelector(`[name="l-name-${type}"]`).value || '').trim();
+      if (!name) return toast('اكتب الاسم', 'err');
+      const rec = { id: listId(type, name), type, name, active: true, createdAt: new Date().toISOString() };
+      if (type === 'boat') {
+        const en = String(document.querySelector(`[name="l-nameen-${type}"]`).value || '').trim();
+        if (en) rec.nameEn = en;
+      }
+      if (type === 'trip') {
+        const price = String(document.querySelector(`[name="l-price-${type}"]`).value || '').trim();
+        rec.price = price === '' ? null : Number(price);
+        rec.currency = document.querySelector(`[name="l-cur-${type}"]`).value;
+        rec.slots = ['AM', 'PM'];
+        rec.sites = ['1', '2', '3'].map((n) => String(document.querySelector(`[name="l-s${n}-${type}"]`).value || '').trim());
+      }
+      await store.put('list', rec, rec.id);
+      await reload();
+      syncNow();
+      toast('اتضاف');
+      renderLists();
+    };
+  }
 }
 
 // --- settings ----------------------------------------------------------
@@ -1026,13 +2545,19 @@ function renderQuality() {
 async function renderSettings() {
   const syncUrl = await meta.get('syncUrl', '');
   const centreCode = keyToCode(await meta.get('centreKey'));
-  app(`<div class="screen">
-    ${topbar('الإعدادات', { back: '#/home' })}
+  page(
+    `<h2 class="section">الإعدادات</h2>
     <div class="card form">
       <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="s-phone" value="${esc(state.centre.phone || '')}"></label>
       <label>بادئة السريل<input id="s-prefix" value="${esc(state.centre.serialPrefix || 'HRG')}" dir="ltr"></label>
+      <label>لوجو السنتر (صورة — بتظهر على التكت)
+        <input type="file" id="s-logo" accept="image/*">
+      </label>
       <button class="primary" id="s-save">احفظ</button>
+    </div>
+    <div class="kv" style="margin-bottom:14px">
+      ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
     </div>
     <div class="card form">
       <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
@@ -1042,21 +2567,23 @@ async function renderSettings() {
       </div>
       <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
     </div>
-    ${isManager() ? `<div class="card form">
+    ${isManager()
+      ? `<div class="card form">
       <div class="muted">كود فتح البيانات على جهاز تاني</div>
       <div class="recovery-code small-code">${esc(centreCode)}</div>
       <button class="ghost" id="s-copy">انسخ الكود</button>
-    </div>` : ''}
-    <h2 class="section">الحسابات</h2>
-    <div id="acc-list"></div>
-    ${isManager() ? '<button class="ghost" id="acc-add">＋ بائع جديد</button>' : ''}
+    </div>
+    <button class="ghost" data-go="#/sellers"> إدارة الحسابات</button>
+    <button class="ghost" data-go="#/lists">${icon('list')} القوائم (فنادق / مراكب / رحلات)</button>`
+      : ''}
     <h2 class="section">البيانات</h2>
     <div class="btn-row">
       <button class="ghost" id="s-export">نسخة احتياطية</button>
       <button class="ghost" id="s-out">خروج</button>
     </div>
-    <div class="hint" id="s-storage"></div>
-  </div>`);
+    <div class="hint" id="s-storage"></div>`,
+    { active: '', back: '#/home' },
+  );
 
   $('#s-save').onclick = async () => {
     state.centre = {
@@ -1065,6 +2592,16 @@ async function renderSettings() {
       phone: $('#s-phone').value.trim(),
       serialPrefix: ($('#s-prefix').value.trim() || 'HRG').toUpperCase(),
     };
+    const logoInput = $('#s-logo');
+    const file = logoInput && logoInput.files && logoInput.files[0];
+    if (file && file.size) {
+      state.centre.logo = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      });
+    }
     await meta.set('centre', state.centre);
     toast('اتحفظ');
   };
@@ -1092,75 +2629,18 @@ async function renderSettings() {
     };
   $('#s-out').onclick = () => {
     state.account = null;
+    setSession(null);
     location.hash = '#/login';
   };
   $('#s-export').onclick = exportBackup;
-  paintAccounts();
   storageEstimate().then((est) => {
     if (!est) return;
-    $('#s-storage').textContent = `مستخدم ${(est.usage / 1048576).toFixed(1)} ميجا من ${(est.quota / 1048576).toFixed(0)} ميجا`;
+    const el = $('#s-storage');
+    if (el) el.textContent = `مستخدم ${(est.usage / 1048576).toFixed(1)} ميجا من ${(est.quota / 1048576).toFixed(0)} ميجا`;
   });
 }
 
-function paintAccounts() {
-  const box = $('#acc-list');
-  if (!box) return;
-  box.innerHTML = state.accounts
-    .map(
-      (a) => `<div class="row"><div class="row-main">
-        <div class="row-title">${esc(a.name)} <span class="badge">${a.role === 'manager' ? 'مدير' : 'بائع'}</span></div>
-        <div class="row-sub">${a.active === false ? 'موقوف' : 'شغال'}</div>
-      </div>
-      ${isManager() ? `<button class="ghost small" data-reset="${a.id}">رقم سري جديد</button>` : ''}</div>`,
-    )
-    .join('');
-  on(box, 'click', '[data-reset]', (e, t) => resetPinSheet(state.accounts.find((a) => a.id === t.dataset.reset)));
-  const add = $('#acc-add');
-  if (add) add.onclick = addAccountSheet;
-}
-
-function addAccountSheet() {
-  const s = sheet(`<div class="pad form">
-    <h3>بائع جديد</h3>
-    <label>الاسم<input id="a-name" required></label>
-    <label>الرقم السري<input id="a-pin" type="password" inputmode="numeric" minlength="4"></label>
-    <button class="primary" id="a-save">احفظ</button>
-  </div>`);
-  $('#a-save', s.el).onclick = async () => {
-    const name = $('#a-name', s.el).value.trim();
-    const pin = $('#a-pin', s.el).value;
-    if (!name || pin.length < 4) return toast('اسم ورقم سري ٤ أرقام على الأقل', 'err');
-    const rec = await newPinRecord(pin);
-    await store.put('account', { name, role: 'seller', active: true, createdAt: new Date().toISOString(), ...rec });
-    await reload();
-    syncNow();
-    s.close();
-    paintAccounts();
-    toast('اتضاف');
-  };
-}
-
-function resetPinSheet(account) {
-  if (!account) return;
-  const s = sheet(`<div class="pad form">
-    <h3>رقم سري جديد — ${esc(account.name)}</h3>
-    <label>الرقم الجديد<input id="r-pin" type="password" inputmode="numeric" minlength="4"></label>
-    <button class="primary" id="r-save">احفظ</button>
-  </div>`);
-  $('#r-save', s.el).onclick = async () => {
-    const pin = $('#r-pin', s.el).value;
-    if (pin.length < 4) return toast('٤ أرقام على الأقل', 'err');
-    const rec = await newPinRecord(pin);
-    await store.put('account', { ...account, ...rec }, account.id);
-    await reload();
-    syncNow();
-    s.close();
-    toast('اتغير');
-  };
-}
-
 async function exportBackup() {
-  const records = await store.dirty().catch(() => []);
   const all = await new Promise((resolve) => {
     openDb().then((db) => {
       const t = db.transaction('records', 'readonly');

@@ -81,12 +81,20 @@ export function busy(text = 'جارٍ…') {
   }
   b.innerHTML = `<div class="busy-card"><div class="spinner"></div><div>${esc(text)}</div></div>`;
   b.classList.add('show');
+  let closed = false;
   return {
     text: (t) => {
+      if (closed) return;
       const n = b.querySelector('div div:last-child');
       if (n) n.textContent = t;
     },
-    done: () => b.classList.remove('show'),
+    // Safe to call from several exit paths: only the first call does anything.
+    done: () => {
+      if (closed) return;
+      closed = true;
+      b.classList.remove('show');
+      b.innerHTML = '';
+    },
   };
 }
 

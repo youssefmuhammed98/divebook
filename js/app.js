@@ -319,7 +319,10 @@ function renderNew() {
   $('#file-btn').onclick = () => $('#file-input').click();
   $('#file-input').onchange = async (e) => {
     const file = e.target.files[0];
-    if (file) await runRead(() => scanner.readImage(file, (st) => busyHandle && busyHandle.text(stepText(st))));
+    e.target.value = '';
+    if (!file) return;
+    if (readInFlight) return; // a second tap while a read is running changes nothing
+    await runRead((onProgress) => scanner.readImage(file, onProgress));
   };
   $('#type-btn').onclick = manualMrzSheet;
 }
@@ -337,33 +340,40 @@ function stepText(s) {
   return map[s] || 'جارٍ القراءة…';
 }
 
-let busyHandle = null;
+// One read at a time. A second tap on the camera or the file picker while a
+// read is running is ignored instead of starting a second read over the top of
+// the first, and the busy overlay is cleared on every exit path.
+let readInFlight = false;
 
 async function runRead(reader) {
-  busyHandle = busy('تحميل قارئ الجواز…');
+  if (readInFlight) return null;
+  readInFlight = true;
+  const handle = busy('تحميل قارئ الجواز…');
   try {
-    const out = await reader();
-    busyHandle.done();
-    busyHandle = null;
+    const out = await reader((st) => handle.text(stepText(st)));
+    handle.done();
     if (out && out.fields) {
       state.scan = { ...out, source: out.source || 'ocr', at: new Date().toISOString() };
       location.hash = '#/review';
-    } else {
-      sheet(`<div class="pad">
+      return out;
+    }
+    sheet(`<div class="pad">
         <h3>مقدرتش أقرأ الجواز</h3>
         <p class="muted">جرّب تاني وإيدك ثابتة، والنور على السطرين اللي تحت. أو اكتب السطرين بنفسك.</p>
         <button class="primary" data-close>تمام</button>
         <button class="ghost" id="type-now">اكتب السطرين</button>
       </div>`);
-      setTimeout(() => {
-        const t = document.getElementById('type-now');
-        if (t) t.onclick = manualMrzSheet;
-      }, 0);
-    }
+    setTimeout(() => {
+      const t = document.getElementById('type-now');
+      if (t) t.onclick = manualMrzSheet;
+    }, 0);
+    return null;
   } catch (e) {
-    if (busyHandle) busyHandle.done();
-    busyHandle = null;
     toast('حصل خطأ في القراءة: ' + (e.message || e), 'err');
+    return null;
+  } finally {
+    handle.done();
+    readInFlight = false;
   }
 }
 
@@ -403,14 +413,16 @@ async function openCamera() {
   s.el.addEventListener('click', (e) => {
     if (e.target.closest('[data-close]') || e.target === s.el) stop();
   });
-  $('#shoot', s.el).onclick = async () => {
-    const out = await runRead(async () => {
+  const shoot = $('#shoot', s.el);
+  shoot.onclick = async () => {
+    if (readInFlight || shoot.disabled) return;
+    shoot.disabled = true;
+    await runRead(async () => {
       const r = await scanner.readFrame(video, guide);
       return { ...r, source: 'camera' };
     });
     stop();
     s.close();
-    return out;
   };
 }
 
@@ -493,6 +505,20 @@ function renderReview() {
         <span>راجعت الاسم والجنسية والنوع على صورة الجواز (دول مش محميين برقم تحقق)</span>
       </label>
 
+      <h2 class="section">بيانات الغوص (ملف الضيف — CDWS)</h2>
+      <label class="check">
+        <input type="checkbox" name="snorkelOnly" id="snorkel-only">
+        <span>سنوركل فقط — مش محتاج شهادة غوص</span>
+      </label>
+      <div class="field-grid" id="dive-fields">
+        ${textField('certLevel', 'مستوى الشهادة', '', { list: 'cert-list', required: true, ltr: true })}
+        ${textField('certOrg', 'جهة الإصدار', '', { list: 'org-list', required: true, ltr: true })}
+        ${textField('loggedDives', 'عدد الغطسات المسجلة', '', { type: 'number', step: '1' })}
+        ${textField('lastDiveDate', 'تاريخ آخر غطسة', '', { type: 'date' })}
+      </div>
+      <datalist id="cert-list">${['Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor'].map((t) => `<option value="${t}">`).join('')}</datalist>
+      <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
+
       <h2 class="section">الرحلة</h2>
       <div class="field-grid">
         ${textField('tripDate', 'تاريخ الرحلة', todayISO(), { type: 'date', required: true })}
@@ -530,6 +556,17 @@ function renderReview() {
     }
   };
   recheck();
+  const snorkelBox = $('#snorkel-only');
+  const diveFields = $('#dive-fields');
+  const syncSnorkel = () => {
+    const on = snorkelBox.checked;
+    diveFields.style.opacity = on ? '0.45' : '1';
+    for (const el of diveFields.querySelectorAll('input')) {
+      el.disabled = on;
+      if (on) el.value = '';
+    }
+  };
+  snorkelBox.addEventListener('change', syncSnorkel);
   form.addEventListener('input', (e) => {
     if (['passportNumber', 'dob', 'passportExpiry'].includes(e.target.name)) recheck();
   });
@@ -547,6 +584,10 @@ function renderReview() {
       if (r.checked && !r.ok) problems.push(`${fieldLabel(field)} مش مطابق لرقم التحقق — اكتبه صح من الجواز`);
     }
     if (!v.namesVerified) problems.push('علّم إنك راجعت الاسم والجنسية والنوع');
+    if (!v.snorkelOnly) {
+      if (!String(v.certLevel || '').trim()) problems.push('مستوى الشهادة ناقص');
+      if (!String(v.certOrg || '').trim()) problems.push('جهة إصدار الشهادة ناقصة');
+    }
     if (problems.length) {
       errBox.innerHTML = problems.map((p) => `<div>• ${esc(p)}</div>`).join('');
       toast('لسه فيه حاجات ناقصة', 'err');
@@ -629,6 +670,11 @@ async function saveBooking(v) {
     mrzDigits: scan.digits || null,
     check: scan.check || null,
     namesVerified: !!v.namesVerified,
+    snorkelOnly: !!v.snorkelOnly,
+    certLevel: v.snorkelOnly ? '' : (v.certLevel || '').trim(),
+    certOrg: v.snorkelOnly ? '' : (v.certOrg || '').trim(),
+    loggedDives: v.snorkelOnly ? null : v.loggedDives === '' ? null : Number(v.loggedDives),
+    lastDiveDate: v.snorkelOnly ? '' : v.lastDiveDate || '',
     notes: (v.notes || '').trim(),
     source: scan.source,
     createdAt: new Date().toISOString(),
@@ -689,6 +735,14 @@ function renderBooking(id) {
       ${kv('رقم الجواز', bk.passportNumber, true)}
       ${kv('انتهاء الجواز', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
+    </div>
+    <h2 class="section">بيانات الغوص (CDWS)</h2>
+    <div class="kv">
+      ${kv('نوع الرحلة', bk.snorkelOnly ? 'سنوركل فقط (معفي من الشهادة)' : 'غوص')}
+      ${kv('مستوى الشهادة', bk.certLevel)}
+      ${kv('جهة الإصدار', bk.certOrg)}
+      ${kv('عدد الغطسات', bk.loggedDives == null ? '—' : String(bk.loggedDives))}
+      ${kv('تاريخ آخر غطسة', bk.lastDiveDate ? fmtDate(bk.lastDiveDate) : '—')}
     </div>
     <h2 class="section">الأوراق</h2>
     <div class="stack">

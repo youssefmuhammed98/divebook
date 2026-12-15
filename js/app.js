@@ -577,7 +577,9 @@ function onSyncStatus(r) {
 }
 
 function route(hash) {
-  const [path, arg] = hash.replace(/^#\/?/, '').split('/');
+  const [rawPath, ...rest] = hash.replace(/^#\/?/, '').split('/');
+  const [path, query] = rawPath.split('?');
+  const arg = rest.length ? rest.join('/') : '';
   const open = ['', 'login', 'setup', 'join'];
   if (!open.includes(path) && !state.account) {
     location.hash = '#/login';
@@ -607,7 +609,7 @@ function route(hash) {
     join: renderJoin,
   };
   const fn = routes[path] || renderLogin;
-  fn(arg);
+  fn(arg, query || '');
 }
 
 window.addEventListener('hashchange', () => route(location.hash));
@@ -1136,9 +1138,17 @@ function renderHome() {
   // His own job first. Everything he already had is still here, under a second
   // heading, so nothing has to be hunted for and nothing was taken away.
   const job = [];
+  // What today actually needs, not a second copy of the tool list.
+  const cancelAsks = state.bookings.filter((b) => b.cancelAsk && !b.cancelled);
+  const owedToday = moneyTotals(dueOf(today), 'amountPaid');
   if (isSeller()) job.push(['#/new', ' حجز جديد'], ['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/month', ' تقريري الشهري']);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
-  if (isManager()) job.push(['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/lists', ' القوائم']);
+  if (isManager()) {
+    if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
+    if (today.length) job.push(['#/list', ` متبقي للتحصيل ${owedToday}`]);
+    if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
+    if (!job.length) job.push(['#/manager', ' لوحة المدير']);
+  }
   const quick = [];
   quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isSeller()) quick.push(['#/month', ' شهري']);
@@ -1260,7 +1270,7 @@ function bookingRow(b, { withSeller = false } = {}) {
     <span class="row-main">
       <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
-      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : ''}</span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : b.cancelAsk ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
     </span>
     ${amount}
@@ -1988,13 +1998,15 @@ async function saveBooking(v) {
 
 function sameTrip(bk) {
   return visibleBookings().filter(
-    (x) => x.tripDate === bk.tripDate && x.tripName === bk.tripName && x.boatName === bk.boatName,
+    (x) => !x.cancelled && x.tripDate === bk.tripDate && x.tripName === bk.tripName && x.boatName === bk.boatName,
   );
 }
 
 // Every booking on one date, grouped into the boats the day sheet shows.
 function dayGroups(date) {
-  const rows = visibleBookings().filter((b) => b.tripDate === date);
+  // A cancelled guest is not on the boat, so he is not on the sheet that goes to
+  // the boat master.
+  const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === date);
   const map = new Map();
   for (const b of rows) {
     const key = `${b.boatName} || ${b.tripName}`;
@@ -2020,7 +2032,26 @@ function ticketPanel(bk) {
   const cash = (v) => (v == null || v === '' ? '—' : money(v, bk.currency));
   // Anyone on the team may print or resend a ticket: a lost ticket at reception
   // is the assistant's problem to fix, not the seller's to be found for.
-  const sendable = isManager() || isAssistant() || canEdit(bk);
+  const sendable = !bk.cancelled && (isManager() || isAssistant() || canEdit(bk));
+  if (bk.cancelled) {
+    // Nothing to collect and nothing to hand out: the guest is not going.
+    return `<div class="ticket-card cancelled">
+      <div class="ticket-head">
+        <div class="ticket-centre">${esc(state.centre.name || PRODUCT)}</div>
+        <span class="pill">${esc(t('ملغي'))}</span>
+      </div>
+      <hr class="ticket-dash">
+      <div class="ticket-grid">
+        ${tcell('الاسم', `${bk.firstName} ${bk.lastName}`)}
+        ${tcell('الرحلة', bk.tripName)}
+        ${tcell('المركب', boatPair(bk.boatName))}
+        ${tcell('التاريخ', fmtDate(bk.tripDate))}
+        ${tcell('الغرفة', bk.room)}
+        ${tcell('الفندق', hotelPair(bk.hotel))}
+      </div>
+      <p class="hint center">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. مفيش مبلغ ولا تكت.</p>
+    </div>`;
+  }
   return `<div class="ticket-card">
       <div class="ticket-head">
         <div class="ticket-centre">${esc(state.centre.name || PRODUCT)}</div>
@@ -2123,7 +2154,8 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `<div class="seg s4" id="doc-tabs">
+    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب، والفلوس مش في حساب اليوم.</div>` : ''}
+    <div class="seg s4" id="doc-tabs">
       <button class="seg-item on" data-tab="ticket">التكت</button>
       <button class="seg-item" data-tab="daily">اليومية</button>
       <button class="seg-item" data-tab="boat">البوت لست</button>
@@ -2142,8 +2174,8 @@ function renderBooking(id) {
       ${kv('المركب', boatPair(bk.boatName))}
       ${kv('الفندق', bk.hotel)}
       ${kv('الغرفة', bk.room)}
-      ${showMoney() ? kv('السعر', money(bk.price, bk.currency)) : ''}
-      ${showMoney() ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
+      ${showMoney() && !bk.cancelled ? kv('السعر', money(bk.price, bk.currency)) : ''}
+      ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
       ${kv('Pax / Inf', `${bk.pax || 1} / ${bk.infants || 0}`)}
       ${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}
@@ -2159,11 +2191,6 @@ function renderBooking(id) {
       ${kv('بلد الإصدار', bk.issuingCountry)}
     </div>
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
-    ${
-      bk.cancelled
-        ? `<div class="warn">الحجز ملغي — ${esc(bk.cancelled.byName || '')} ${esc(String(bk.cancelled.at || '').slice(0, 10))}</div>`
-        : ''
-    }
     ${
       isManager() && !bk.cancelled
         ? `<div class="btn-row" style="margin-top:14px">
@@ -2303,8 +2330,11 @@ function kv(k, v, ltr) {
 
 // --- boat list (every role) -------------------------------------------
 
-function renderList() {
+function renderList(arg, query) {
   const all = visibleBookings();
+  // A cancellation request needs somewhere to land: the manager's home links
+  // here with ?cancels=1 and sees only what is waiting for him.
+  const onlyCancels = /cancels=1/.test(String(query || ''));
   // The filters are the centre's own boats and trips, not the names that happen
   // to be on today's bookings: a boat with nothing booked still shows.
   const trips = itemsOf('trip').map((i) => i.name);
@@ -2370,7 +2400,11 @@ function renderList() {
     const trip = $('#f-trip').value;
     const boat = $('#f-boat').value;
     const rows = all.filter(
-      (b) => (!date || b.tripDate === date) && (!trip || b.tripName === trip) && (!boat || b.boatName === boat),
+      (b) =>
+        (!onlyCancels || (b.cancelAsk && !b.cancelled)) &&
+        (onlyCancels || !date || b.tripDate === date) &&
+        (!trip || b.tripName === trip) &&
+        (!boat || b.boatName === boat),
     );
     $('#list-body').innerHTML = `
       <div class="list-total">${rows.filter((r) => !r.cancelled).length} ${esc(t('حجز'))}${
@@ -2413,7 +2447,7 @@ function renderList() {
         const bn = boat || (first && first.boatName) || '—';
         const tn = trip || (first && first.tripName) || '—';
         const setup = await tripSetupFor(d, bn, tn);
-        printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows });
+        printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: rows.filter((r) => !r.cancelled) });
         logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
       };
     const pds = $('#print-ds');
@@ -2446,6 +2480,7 @@ function slotOf(b) {
 function groupDayRows(rows) {
   const map = new Map();
   for (const b of rows) {
+    if (b.cancelled) continue;
     const k = `${b.boatName} || ${b.tripName} || ${String(b.tripTime || '').trim()}`;
     const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, time: String(b.tripTime || '').trim(), slot: slotOf(b), rows: [] };
     g.rows.push(b);
@@ -2576,7 +2611,7 @@ async function renderSheets() {
     };
     $('#p-bl').onclick = () => {
       if (!sel) return toast('مفيش رحلة مختارة', 'err');
-      printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: sel.rows });
+      printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: sel.rows.filter((r) => !r.cancelled) });
       logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
     $('#p-rf').onclick = () => {
@@ -2591,7 +2626,7 @@ async function renderSheets() {
         const g = groups.find((x) => x.key === btn.dataset.bl);
         if (!g) return;
         const st = await tripSetupFor(date, g.boatName, g.tripName);
-        printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: g.rows });
+        printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: g.rows.filter((r) => !r.cancelled) });
         logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
       };
     });

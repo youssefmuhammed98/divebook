@@ -248,7 +248,14 @@ export async function boot() {
     renderJoin();
     return;
   }
-  startAutoSync((r) => {
+  startAutoSync(onSyncStatus);
+  route(location.hash || '#/login');
+}
+
+// What every finished sync does: the status line, the verifier retry, and a
+// refresh of the current screen when rows arrived.
+function onSyncStatus(r) {
+  {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     const el = $('#sync-chip');
     if (el) el.textContent = state.syncStatus;
@@ -263,8 +270,7 @@ export async function boot() {
         .then(() => route(location.hash || '#/home'))
         .catch((e) => console.warn('reload after sync failed', e));
     }
-  });
-  route(location.hash || '#/login');
+  }
 }
 
 function route(hash) {
@@ -658,6 +664,7 @@ function pinSheet(account) {
       location.hash = '#/home';
       // A sign-in is also the moment to catch up: whoever just signed in wants
       // the rows the others added while this phone was closed.
+      startAutoSync(onSyncStatus);
       syncNow({ force: true })
         .then(async (r) => {
           if (r && !r.error && !r.offline && !r.skipped) {
@@ -668,19 +675,37 @@ function pinSheet(account) {
         .catch((e) => console.warn('reload after sign-in failed', e));
       // And the manager has just proved who he is with his PIN on this device:
       // this is when every account's verifier is made sure of on the server.
-      if (fresh.role === 'manager') flushVerifiers().catch(() => {});
+      if (fresh.role === 'manager') {
+        flushVerifiers()
+          .then(() => checkManagerOnServer())
+          .catch(() => {});
+      }
       return;
     } else if (pin.length < 8) pin += k;
     paint();
   });
 }
 
-// Is the manager's own account still unknown to the server? Until it is, no
-// other phone can offer his name.
+// Is the manager's own account really missing from the server? The join list is
+// the server's own answer, so this asks it rather than trusting a flag: a
+// warning that shows on a healthy centre is worse than none.
 function managerNotOnServer() {
-  if (!isManager()) return false;
+  return isManager() && state.managerOnServer === false;
+}
+
+async function checkManagerOnServer() {
+  if (!isManager()) return;
+  const centreKey = await meta.get('centreKey');
   const me = state.accounts.find((a) => a.role === 'manager');
-  return !!me && !me.verifierPushed;
+  if (!centreKey || !me) return;
+  const r = await fetchAccounts(centreKey).catch(() => null);
+  if (!r || r.error) return; // say nothing when the answer is unknown
+  state.managerOnServer = (r.accounts || []).some((a) => a.id === me.id);
+  if (state.managerOnServer && !me.verifierPushed) {
+    await store.put('account', { ...me, verifierPushed: true }, me.id);
+    await reload();
+  }
+  if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
 }
 
 // One account to the server, with the bulk push as the fallback: the first

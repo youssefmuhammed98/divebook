@@ -7,6 +7,20 @@
 import { meta, store } from './db.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 
+// A request that cannot hang. Without this, one stalled fetch leaves the
+// module's "running" flag set and every later sync returns the same dead
+// promise: the phone looks connected and silently stops catching up.
+const REQUEST_TIMEOUT_MS = 12000;
+async function fetchT(url, opts = {}, ms = REQUEST_TIMEOUT_MS) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, { ...opts, signal: ctrl.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function sha256Hex(input) {
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input) : input;
   const digest = await crypto.subtle.digest('SHA-256', bytes);
@@ -62,7 +76,7 @@ export async function pushAccount({ accountId, name, role, verifier, active }) {
     accounts: [{ id: accountId, name, role, verifier, active: active !== false }],
   };
   try {
-    const res = await fetch(url + '/v1/accounts', {
+    const res = await fetchT(url + '/v1/accounts', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -102,7 +116,7 @@ export async function pushAllAccounts(accounts) {
   };
   const post = async (body) => {
     try {
-      const res = await fetch(url + '/v1/accounts', {
+      const res = await fetchT(url + '/v1/accounts', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -132,7 +146,7 @@ export async function fetchAccounts(centreKeyB64) {
   const url = await syncConfig();
   if (!url || !centreKeyB64) return { error: 'no-url' };
   try {
-    const res = await fetch(url + '/v1/join', {
+    const res = await fetchT(url + '/v1/join', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ centre: await centreIdFor(centreKeyB64), auth: await authFor(centreKeyB64) }),
@@ -147,11 +161,19 @@ export async function fetchAccounts(centreKeyB64) {
 }
 
 let running = null;
+let runningSince = 0;
 
 export function syncNow({ force = false } = {}) {
+  // A sync that has been "in flight" for longer than the request timeout is
+  // not in flight: drop it rather than let it wedge the phone forever.
+  if (running && Date.now() - runningSince > REQUEST_TIMEOUT_MS + 8000) {
+    running = null;
+  }
   if (running) return running;
+  runningSince = Date.now();
   running = run(force).finally(() => {
     running = null;
+    runningSince = 0;
   });
   return running;
 }
@@ -166,7 +188,13 @@ async function run(force) {
   if (!session) return { skipped: 'signed-out' };
 
   const centre = await centreIdFor(centreKey);
-  const since = (await meta.get('lastSync')) || '1970-01-01T00:00:00.000Z';
+  // The cursor is the server's clock, but the rows carry each phone's clock.
+  // A phone whose clock is behind would otherwise write rows that sit behind
+  // the cursor and never come back. So every pull re-reads the last few
+  // minutes; applyRemote keeps the newer copy of anything seen twice.
+  const lastSync = (await meta.get('lastSync')) || '1970-01-01T00:00:00.000Z';
+  const overlap = 5 * 60 * 1000;
+  const since = new Date(new Date(lastSync).getTime() - overlap).toISOString();
   const dirty = await store.dirty();
 
   const body = {
@@ -186,7 +214,7 @@ async function run(force) {
 
   let res;
   try {
-    res = await fetch(url + '/v1/sync', {
+    res = await fetchT(url + '/v1/sync', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
@@ -209,16 +237,24 @@ async function run(force) {
   return { pushed: dirty.length, pulled: (json.changes || []).length, changed };
 }
 
+let started = false;
 export function startAutoSync(onStatus) {
+  // One ticker per page. Called again after a sign-in so a device that started
+  // empty (setup or join) gets its ticker too.
+  if (started) return () => {};
+  started = true;
   const tick = async () => {
     const r = await syncNow();
     onStatus && onStatus(r);
   };
   window.addEventListener('online', tick);
+  window.addEventListener('focus', tick);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) tick();
   });
-  const timer = setInterval(tick, 60000);
+  // Short enough that a sale on one phone shows on the manager's within a few
+  // seconds, and cheap: one small request per phone per tick.
+  const timer = setInterval(tick, 15000);
   setTimeout(tick, 1500);
   return () => clearInterval(timer);
 }

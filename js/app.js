@@ -527,7 +527,19 @@ export async function boot() {
     return;
   }
   startAutoSync(onSyncStatus);
-  route(location.hash || '#/login');
+  // Signing in is not a per-visit chore: the session saved on this device is
+  // picked up here, and only an explicit sign-out clears it.
+  const savedSession = await meta.get('session', null);
+  if (savedSession && savedSession.accountId && savedSession.accountKey) {
+    const acc = state.accounts.find((a) => a.id === savedSession.accountId && a.active !== false);
+    if (acc) {
+      state.account = acc;
+      setSession({ accountId: acc.id, accountKey: savedSession.accountKey });
+    }
+  }
+  const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
+  route(start);
+  installLock();
 }
 
 // Is somebody in the middle of something on this screen? A sync that redraws
@@ -1005,6 +1017,9 @@ function pinSheet(account) {
       // A sign-in is also the moment to catch up: whoever just signed in wants
       // the rows the others added while this phone was closed.
       startAutoSync(onSyncStatus);
+      // A sign-in on this device starts the idle clock: five quiet minutes and
+      // the app locks, with the PIN set on the first lock.
+      installLock();
       // syncNowFresh, not syncNow: a tick that fired a moment before this
       // sign-in started before there was a session, and its answer is
       // "signed-out" for a person who has just typed the right PIN.
@@ -1279,11 +1294,20 @@ function renderHome() {
     <h2 class="section">كل حاجة</h2>
     <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
-      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}`,
+      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
+    <div class="btn-row"><button class="ghost" id="home-out">تسجيل الخروج من ${esc(state.account.name)}</button></div>`,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
   paintSync();
 
+  const outBtn = $('#home-out');
+  if (outBtn)
+    outBtn.onclick = async () => {
+      await meta.set('session', null);
+      state.account = null;
+      setSession(null);
+      location.hash = '#/login';
+    };
   const again = $('#push-again');
   if (again)
     again.onclick = async () => {
@@ -1815,6 +1839,267 @@ function hotelPicker() {
     <input type="hidden" name="hotel" id="hotel-value" value="">
     <span class="hint">من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة</span>
   </div>`;
+}
+
+// --- the lock ---------------------------------------------------------
+// He signs in once and stays signed in, and the app locks itself after five
+// minutes of no interaction. Idle means idle: any touch, key, screen change or
+// the app coming back to the front restarts the five minutes, so a seller
+// filling a ticket is never locked out mid-entry. Unlocking is a four-digit PIN
+// he sets once on this device, with the phone's own fingerprint as one tap
+// where the phone offers it. The account password is only for signing out.
+const IDLE_LOCK_MS = 5 * 60 * 1000;
+let idleTimer = null;
+let locked = false;
+
+function lockPinSet() {
+  return meta.get('devicePin', null);
+}
+
+async function hashPin(pin, saltHex) {
+  const data = new TextEncoder().encode(saltHex + '|' + String(pin));
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// The phone's own fingerprint, where the phone offers one: a credential is
+// registered when the PIN is set and asserted at unlock. It is an alternative
+// to the PIN and never a replacement: if anything about it fails — no sensor,
+// no credential, a cancelled prompt — the PIN is still there.
+async function bioAvailable() {
+  try {
+    if (!window.PublicKeyCredential || !navigator.credentials) return false;
+    return await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable();
+  } catch (e) {
+    return false;
+  }
+}
+
+async function bioRegister() {
+  try {
+    const cred = await navigator.credentials.create({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        rp: { name: state.centre.name || 'Scubaworld' },
+        user: {
+          id: crypto.getRandomValues(new Uint8Array(16)),
+          name: (state.account && state.account.name) || 'staff',
+          displayName: (state.account && state.account.name) || 'staff',
+        },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'preferred' },
+        timeout: 60000,
+      },
+    });
+    if (cred && cred.rawId) {
+      await meta.set('deviceBio', btoa(String.fromCharCode(...new Uint8Array(cred.rawId))));
+      return true;
+    }
+  } catch (e) {
+    /* no fingerprint on this phone, or he said no: the PIN carries on alone */
+  }
+  return false;
+}
+
+async function bioUnlock() {
+  try {
+    const raw = await meta.get('deviceBio', null);
+    if (!raw) return false;
+    const id = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+    const res = await navigator.credentials.get({
+      publicKey: {
+        challenge: crypto.getRandomValues(new Uint8Array(32)),
+        allowCredentials: [{ type: 'public-key', id }],
+        userVerification: 'required',
+        timeout: 60000,
+      },
+    });
+    return !!res;
+  } catch (e) {
+    return false;
+  }
+}
+
+function lockScreen() {
+  if (locked) return;
+  locked = true;
+  const wrap = document.createElement('div');
+  wrap.id = 'lock-screen';
+  wrap.className = 'lock-screen';
+  wrap.innerHTML = `<div class="lock-card">
+      <img class="lock-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="">
+      <div class="lock-title">التطبيق مقفول</div>
+      <div class="lock-who">${esc((state.account && state.account.name) || '')}</div>
+      <div class="lock-dots" id="lock-dots">••••</div>
+      <div class="keypad" id="lock-pad">
+        ${['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => `<button type="button" data-k="${d}">${d}</button>`).join('')}
+        <button type="button" data-k="ok" class="ok">فتح</button>
+        <button type="button" data-k="0">0</button>
+        <button type="button" data-k="del">⌫</button>
+      </div>
+      <button class="ghost bio-btn" id="lock-bio" type="button" hidden>افتح بالبصمة</button>
+      <button class="link lock-forgot" id="lock-forgot" type="button">نسيت الرقم؟</button>
+      <div class="lock-err" id="lock-err"></div>
+      <div class="hint">الباسورد بتاع الحساب مش مطلوب هنا — الرقم ده بيفتح الجهاز بس.</div>
+    </div>`;
+  document.body.appendChild(wrap);
+  document.body.classList.add('is-locked');
+  let entry = '';
+  const dots = wrap.querySelector('#lock-dots');
+  const err = wrap.querySelector('#lock-err');
+  const paint = () => {
+    dots.textContent = '•'.repeat(entry.length) + '·'.repeat(Math.max(0, 4 - entry.length));
+  };
+  paint();
+  const bio = wrap.querySelector('#lock-bio');
+  bioAvailable().then(async (ok) => {
+    if (!ok || !(await meta.get('deviceBio', null))) return;
+    bio.hidden = false;
+    bio.onclick = async () => {
+      if (await bioUnlock()) unlockScreen();
+      else err.textContent = 'البصمة مفتحتش — استخدم الرقم';
+    };
+  });
+  // The way out. A forgotten PIN, a fingerprint that will not read and a PIN
+  // he cannot remember all end here: the session closes, the device PIN goes,
+  // and he signs in again with his account's own password. The draft is not
+  // touched — it belongs to the account, not to the lock.
+  const forgot = wrap.querySelector('#lock-forgot');
+  forgot.onclick = () => {
+    // A card of its own, not a system dialog: he is standing at a boat, and the
+    // question has to say what he loses and what stays.
+    wrap.querySelector('.lock-card').innerHTML = `<div class="lock-title">تنسى الرقم؟</div>
+      <div class="hint">هنقفل الجلسة، وتدخل تاني بالباسورد بتاع الحساب، والرقم هيتشال من الجهاز.
+      الحجز اللي لسه مخلصتوش محفوظ زي ما هو.</div>
+      <button class="primary" id="forgot-yes" type="button">أيوة، اقفل وخليني أدخل</button>
+      <button class="ghost" id="forgot-no" type="button">لأ، هفتكر الرقم</button>`;
+    wrap.querySelector('#forgot-no').onclick = () => {
+      wrap.remove();
+      document.body.classList.remove('is-locked');
+      locked = false;
+      lockScreen();
+    };
+    wrap.querySelector('#forgot-yes').onclick = async () => {
+      await meta.set('devicePin', null);
+      await meta.set('deviceBio', null);
+      await meta.set('session', null);
+      unlockScreen();
+      state.account = null;
+      setSession(null);
+      location.hash = '#/login';
+      renderLogin();
+      toast('دخل بالباسورد بتاع الحساب');
+    };
+  };
+  wrap.querySelectorAll('[data-k]').forEach((btn) => {
+    btn.onclick = async () => {
+      const k = btn.dataset.k;
+      if (k === 'del') {
+        entry = entry.slice(0, -1);
+        paint();
+        return;
+      }
+      if (k === 'ok') {
+        const rec = await lockPinSet();
+        if (!rec) return;
+        const h = await hashPin(entry, rec.salt);
+        if (h === rec.hash) {
+          unlockScreen();
+        } else {
+          entry = '';
+          paint();
+          err.textContent = 'الرقم مش مظبوط';
+        }
+        return;
+      }
+      if (entry.length < 4) {
+        entry += k;
+        paint();
+      }
+      if (entry.length === 4) {
+        const rec = await lockPinSet();
+        const h = await hashPin(entry, rec.salt);
+        if (h === rec.hash) unlockScreen();
+        else {
+          entry = '';
+          paint();
+          err.textContent = 'الرقم مش مظبوط';
+        }
+      }
+    };
+  });
+  armIdle();
+}
+
+function unlockScreen() {
+  const el = document.getElementById('lock-screen');
+  if (el) el.remove();
+  document.body.classList.remove('is-locked');
+  locked = false;
+  armIdle();
+}
+
+function armIdle() {
+  clearTimeout(idleTimer);
+  idleTimer = setTimeout(async () => {
+    if (!state.account || locked) return;
+    if (!(await lockPinSet())) return askDevicePin();
+    lockScreen();
+  }, IDLE_LOCK_MS);
+}
+
+// The PIN is set once on this device, the first time the app is about to lock.
+function askDevicePin() {
+  if (locked) return;
+  locked = true;
+  const wrap = document.createElement('div');
+  wrap.id = 'lock-screen';
+  wrap.className = 'lock-screen';
+  wrap.innerHTML = `<div class="lock-card">
+      <div class="lock-title">اختار رقم سري للجهاز</div>
+      <div class="hint">٤ أرقام بيفتحوا التطبيق على الجهاز ده. الباسورد بتاع الحساب لسه بتاع الخروج بس.</div>
+      <input id="set-pin" class="pick-search" inputmode="numeric" maxlength="4" placeholder="٤ أرقام">
+      <input id="set-pin2" class="pick-search" inputmode="numeric" maxlength="4" placeholder="نفس الأربعة تاني">
+      <button class="primary" id="set-pin-go" type="button">احفظ الرقم</button>
+      <div class="lock-err" id="set-pin-err"></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const go = wrap.querySelector('#set-pin-go');
+  go.onclick = async () => {
+    const a = wrap.querySelector('#set-pin').value.trim();
+    const b2 = wrap.querySelector('#set-pin2').value.trim();
+    const err = wrap.querySelector('#set-pin-err');
+    if (!/^\d{4}$/.test(a)) return (err.textContent = '٤ أرقام بالظبط');
+    if (a !== b2) return (err.textContent = 'الرقمين مش زي بعض');
+    const salt = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('');
+    await meta.set('devicePin', { salt, hash: await hashPin(a, salt) });
+    if (await bioAvailable()) await bioRegister();
+    wrap.remove();
+    locked = false;
+    armIdle();
+    toast('الرقم اتحفظ');
+  };
+  wrap.querySelector('#set-pin').focus();
+}
+
+let lockInstalled = false;
+function installLock() {
+  if (lockInstalled) return;
+  lockInstalled = true;
+  for (const ev of ['pointerdown', 'keydown', 'input', 'touchstart']) {
+    document.addEventListener(ev, () => armIdle(), { passive: true });
+  }
+  window.addEventListener('hashchange', () => armIdle());
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) armIdle();
+  });
+  armIdle();
+  // A handle for support and for the tests: lock now, and what the idle
+  // window is set to.
+  window.__divebookLock = { lock: lockScreen, unlock: unlockScreen, setPin: askDevicePin, idleMs: IDLE_LOCK_MS, isLocked: () => locked };
 }
 
 // A half-typed ticket belongs to the seller who was typing it. It is kept on
@@ -3655,13 +3940,17 @@ const arDigits = (s) => String(s).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩
 const EN_WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+// The top bar's date is English, always: short weekday, day, short month, Latin
+// digits — "Wed 16 Dec". It is one narrow cell he reads at a glance, and it is
+// the same in both app languages. The year stays out because the cell is small.
+const EN_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const EN_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
 function stripDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
   const wd = new Date(y, m - 1, d).getDay();
-  return getLang() === 'en'
-    ? `${EN_WEEKDAY[wd]} ${d} ${EN_MONTH[m - 1]}`
-    : `${AR_WEEKDAY[wd]} ${arDigits(d)} ${AR_MONTH[m - 1]}`;
+  return `${EN_WEEKDAY_SHORT[wd]} ${d} ${EN_MONTH_SHORT[m - 1]}`;
 }
 
 const pad2 = (n) => String(n).padStart(2, '0');

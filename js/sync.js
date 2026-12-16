@@ -54,6 +54,10 @@ export async function setSyncUrl(url) {
 let session = null;
 export function setSession(s) {
   session = s || null;
+  // The session outlives the page and the phone: he signs in once and stays
+  // signed in until he signs out himself. It is stored beside the data it
+  // unlocks, on this device only, and it is the only thing that ends it.
+  meta.set('session', session ? { accountId: session.accountId, accountKey: session.accountKey } : null).catch(() => {});
 }
 export function getSession() {
   return session;

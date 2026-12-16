@@ -410,7 +410,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}</b></div>
         <div><span>الوقت</span><b>${esc(b.tripTime ? `${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : '—')}</b></div>
         <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
-        <div><span>الفندق</span><b>${esc(b.hotel)}</b></div>
+        <div><span>الفندق</span><b>${esc(b.hotel || '—')}</b></div>
         <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
         <div><span>البائع</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
@@ -528,7 +528,7 @@ export async function ticketCanvas(b, centre) {
     [T.boat, boatPair(b.boatName)],
     [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : ''}`],
     [T.room, b.room],
-    [T.hotel, b.hotel],
+    [T.hotel, b.hotel || '—'],
     [T.pax, `${b.pax || 1} / ${b.infants || 0}`],
     [T.price, money(b.price, b.currency)],
     [T.paid, money(b.amountPaid, b.currency)],

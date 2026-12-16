@@ -324,6 +324,18 @@ table.mini tr:last-child td { border-bottom: none; }
 .hotel-row.add { color: var(--cyan); font-weight: 600; }
 .clear-pick { display: block; margin: 12px auto 0; color: var(--muted-2); }
 .draft-note { margin-top: 14px; font-size: 13.5px; }
+/* The lock covers everything, including any sheet that was open. */
+.lock-screen { position: fixed; inset: 0; background: var(--bg); z-index: 120; display: flex; align-items: center; justify-content: center; padding: 18px; }
+.lock-card { width: 100%; max-width: 360px; text-align: center; }
+.lock-logo { width: 120px; opacity: .9; margin-bottom: 10px; }
+.lock-title { font-size: 18px; font-weight: 800; }
+.lock-who { color: var(--muted-2); font-size: 13px; margin-top: 4px; }
+.lock-dots { letter-spacing: 10px; font-size: 24px; color: var(--cyan); margin: 14px 0 6px; }
+.lock-err { color: #ff7b72; font-size: 13px; min-height: 18px; margin-top: 8px; }
+.bio-btn { display: block; width: 100%; margin-top: 12px; }
+.lock-forgot { display: block; margin: 14px auto 0; color: var(--muted-2); }
+body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { filter: blur(2px); }
+
 .draft-note .btn-row { margin-top: 10px; }
 
 /* The trip select holds one line and cannot wrap: smaller type is what keeps a
@@ -360,7 +372,9 @@ table.mini tr:last-child td { border-bottom: none; }
 }
 .account .role { margin-inline-start: auto; color: var(--muted); font-size: 12.5px; }
 
-.sheet-back { position: fixed; inset: 0; background: rgba(3, 12, 22, .72); display: flex; align-items: flex-end; z-index: 40; }
+/* A sheet sits above the page's own messages: a form's status bar belongs to
+   the form, not to the picker that was opened over it. */
+.sheet-back { position: fixed; inset: 0; background: rgba(3, 12, 22, .72); display: flex; align-items: flex-end; z-index: 90; }
 .sheet { background: var(--card); color: var(--text); width: 100%; max-height: 92vh; overflow: auto; border-radius: 22px 22px 0 0; padding: 18px; }
 .pad { padding: 4px; }
 .pin-head { text-align: center; font-weight: 800; font-size: 18px; margin-bottom: 6px; }
@@ -393,7 +407,7 @@ table.mini tr:last-child td { border-bottom: none; }
 
 /* --- busy + toast ----------------------------------------------------- */
 
-#busy { position: fixed; inset: 0; background: rgba(3, 12, 22, .66); display: none; place-items: center; z-index: 60; }
+#busy { position: fixed; inset: 0; background: rgba(3, 12, 22, .66); display: none; place-items: center; z-index: 95; }
 #busy.show { display: grid; }
 .busy-card {
   background: var(--card); color: var(--text); border-radius: 18px; padding: 22px 26px;
@@ -725,7 +739,7 @@ body { padding-top: 28px; }
 .sw-bar {
   position: fixed; inset-inline: 16px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 12px);
   background: #e9b94a; color: #10233b; font-weight: 700; font-size: 13.5px;
-  padding: 11px 14px; border-radius: 14px; text-align: center; z-index: 80; cursor: pointer;
+  padding: 11px 14px; border-radius: 14px; text-align: center; z-index: 100; cursor: pointer;
   box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
 }
 

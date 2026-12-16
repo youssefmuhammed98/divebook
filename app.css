@@ -439,8 +439,11 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   body.printing #app, body.printing .topbar, body.printing .bottom-nav, body.printing .toast, body.printing #busy { display: none !important; }
   /* Nothing fixed or sticky reaches the paper: the strip is outside #app and
      survived the first print with the weather and the clock on the customer's
-     sheet. It and anything else pinned goes. */
-  .topstrip, #topstrip, .bottom-nav, nav, .toast { display: none !important; }
+     sheet. It and anything else pinned goes — the update bar, a sheet, the lock
+     and its PIN card, the resume-draft card, the status bar. A ticket is the
+     ticket and nothing else. */
+  .topstrip, #topstrip, .bottom-nav, nav, .toast, #toast, .sw-bar, #sw-bar,
+  .sheet-back, .lock-screen, .draft-note, .sync-row, #busy { display: none !important; }
   body::after { display: none !important; }
   body { padding-top: 0 !important; }
   /* The printable box is A4 minus its 12mm margins, stated in mm so the sheet
@@ -739,7 +742,7 @@ body { padding-top: 28px; }
 .sw-bar {
   position: fixed; inset-inline: 16px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 12px);
   background: #e9b94a; color: #10233b; font-weight: 700; font-size: 13.5px;
-  padding: 11px 14px; border-radius: 14px; text-align: center; z-index: 100; cursor: pointer;
+  padding: 11px 14px; border-radius: 14px; text-align: center; z-index: 80; cursor: pointer;
   box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
 }
 

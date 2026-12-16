@@ -1806,10 +1806,7 @@ function bindDates(root = document) {
 function countryControl({ name = '', dataF = '', value = '' } = {}) {
   const code = String(value || '').trim().toUpperCase();
   return `<div class="country-ctl">
-    <button type="button" class="pick-field country-btn" data-cpick aria-haspopup="dialog">
-      <span class="country-shown${code ? '' : ' empty'}">${code ? esc(countryLabel(code)) : 'اختار الدولة'}</span>
-      <span class="pick-caret">▾</span>
-    </button>
+    <button type="button" class="pick-field country-btn${code ? '' : ' empty'}" data-cpick aria-haspopup="dialog" style="display:block;width:100%;height:48px;box-sizing:border-box;overflow:hidden;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:0 40px 0 14px;color:var(--text);font-size:14.5px;line-height:46px;text-align:right;position:relative;white-space:nowrap;text-overflow:ellipsis"><span class="country-shown">${code ? esc(countryLabel(code)) : 'اختار الدولة'}</span><span class="pick-caret">▾</span></button>
     <input type="hidden"${name ? ` name="${name}"` : ''}${dataF ? ` data-f="${dataF}"` : ''} value="${esc(code)}">
   </div>`;
 }
@@ -1817,7 +1814,9 @@ function countryControl({ name = '', dataF = '', value = '' } = {}) {
 function openCountryPicker(current, onPick) {
   const sh = sheet(`<h2 class="section">الجنسية</h2>
     <div class="card form">
-      <input id="c-search" dir="auto" autocomplete="off" placeholder="Germany / ألمانيا / DE / DEU">
+      <div class="c-search-wrap">
+        <input id="c-search" dir="auto" autocomplete="off" placeholder="Germany / ألمانيا / DE / DEU">
+      </div>
       <div id="c-list" class="c-list"></div>
       <button type="button" class="ghost" id="c-clear">مسح الدولة — بدون</button>
     </div>`);
@@ -1845,12 +1844,11 @@ function openCountryPicker(current, onPick) {
         ).sort((a, b) => rank(a) - rank(b));
     list.innerHTML =
       hits
-        .slice(0, 80)
         .map(
           (c) => `<button type="button" class="c-row${c.a3 === current ? ' on' : ''}" data-a3="${c.a3}">
         <b>${c.a3}</b><span>${esc(c.en)}</span><em dir="rtl">${esc(c.ar)}</em></button>`,
         )
-        .join('') || '<p class="hint">مفيش دولة بالاسم ده.</p>';
+        .join('') || `<div class="c-empty">مفيش دولة بالاسم ده — جرّب الاسم بالإنجليزي أو بكود الدولة.</div>`;
   };
   input.addEventListener('input', paint);
   list.addEventListener('click', (e) => {
@@ -1943,10 +1941,7 @@ function hotelEntries() {
 function hotelPicker() {
   return `<div class="span2 field-block">
     <span class="lbl-row">الفندق</span>
-    <button type="button" class="pick-field" id="hotel-pick" aria-haspopup="dialog">
-      <span class="pick-value empty" id="hotel-shown">اختار الفندق</span>
-      <span class="pick-caret">▾</span>
-    </button>
+    <button type="button" class="pick-field empty" id="hotel-pick" aria-haspopup="dialog" style="display:block;width:100%;height:48px;box-sizing:border-box;overflow:hidden;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:0 40px 0 14px;color:var(--text);font-size:14.5px;line-height:46px;text-align:right;position:relative;white-space:nowrap;text-overflow:ellipsis"><span id="hotel-shown">اختار الفندق</span><span class="pick-caret">▾</span></button>
     <input type="hidden" name="hotel" id="hotel-value" value="">
     <span class="hint">من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة</span>
   </div>`;
@@ -2398,7 +2393,15 @@ function renderTrip() {
             <input type="hidden" name="pax" id="pax-input" value="1">
             <span class="hint">من ١ لـ ٢٠ — قائمة المركب ٢٠ سطر.</span>
           </div>
-          ${textField('infants', 'Inf (أطفال رضع)', '0', { type: 'number', step: '1' })}
+          <div class="field-block"><span class="lbl-row">أطفال رضع (Inf)</span>
+            <div class="counter">
+              <button type="button" class="cnt-btn" id="inf-minus" aria-label="رضيع أقل">−</button>
+              <b id="inf-value">0</b>
+              <button type="button" class="cnt-btn" id="inf-plus" aria-label="رضيع أكتر">+</button>
+            </div>
+            <input type="hidden" name="infants" id="inf-input" value="0">
+            <span class="hint">الرضّع ليهم سطور على قائمة المركب، ومش بيغيّروا السعر.</span>
+          </div>
           ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
           <div class="span2 field-block">
             <span class="lbl-row">واتساب السائح</span>
@@ -2422,6 +2425,7 @@ function renderTrip() {
       <h2 class="section">الضيوف على التكت</h2>
       <div class="card">
         <div id="party-list"></div>
+        <div id="infant-list"></div>
         <p class="hint">التكت الواحد بياخد العيلة: سعر ومدفوع ومتبقي للعائلة مرة واحدة، وكل ضيف بيطلع في سطر لوحده على قائمة المركب.</p>
         <input type="hidden" name="party" id="party-json" value="">
       </div>
@@ -2447,7 +2451,13 @@ function renderTrip() {
   // guest on the same ticket is a row here. Pax follows the party, so the boat
   // sheet counts the family and the money is charged once.
   let party = [];
+  let infantParty = [];
   const partyBox = $('#party-list');
+  const infantBox = $('#infant-list');
+  // Twenty rows is the page, not the limit on people: a bigger party prints a
+  // continuation sheet. The counter keeps a sanity bound far above a boat.
+  const ROWS_MAX = 60;
+  const peopleCount = () => 1 + party.length + infantParty.length;
   const partyJson = $('#party-json');
   const syncParty = () => {
     partyJson.value = JSON.stringify(party);
@@ -2457,12 +2467,36 @@ function renderTrip() {
     // with the blocks below it.
     const shown = $('#pax-value');
     if (shown) shown.textContent = String(party.length + 1);
+    const infShown = $('#inf-value');
+    if (infShown) infShown.textContent = String(infantParty.length);
+    const infInput = $('#inf-input');
+    if (infInput) infInput.value = String(infantParty.length);
     const minus = $('#pax-minus');
     const plus = $('#pax-plus');
     if (minus) minus.disabled = party.length === 0;
-    if (plus) plus.disabled = party.length + 1 >= 20;
+    if (plus) plus.disabled = peopleCount() >= ROWS_MAX;
+    const iMinus = $('#inf-minus');
+    const iPlus = $('#inf-plus');
+    if (iMinus) iMinus.disabled = infantParty.length === 0;
+    if (iPlus) iPlus.disabled = peopleCount() >= ROWS_MAX;
     // A hidden input fires no event of its own, so the draft write is nudged.
     partyJson.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const blockHtml = (g, i, kind) => {
+    const drop = kind === 'infant' ? `data-drop-inf="${i}"` : `data-drop="${i}"`;
+    const head = kind === 'infant' ? `رضيع ${i + 1}` : `ضيف ${i + 2}`;
+    return `<div class="party-row${kind === 'infant' ? ' infant-row' : ''}" data-${kind === 'infant' ? 'irow' : 'row'}="${i}">
+        <div class="party-head"><span class="party-n">${head}${kind === 'infant' ? ' <span class="chip">INF</span>' : ''}</span><button type="button" class="chip-btn" ${drop}>امسح</button></div>
+        <div class="field-grid">
+          <label>الاسم الأول<input data-f="firstName" dir="auto" value="${esc(g.firstName || '')}"></label>
+          <label>اسم العائلة<input data-f="lastName" dir="auto" value="${esc(g.lastName || '')}"></label>
+          <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
+          <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
+          <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
+          <label>رقم الباسور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+          <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
+        </div>
+      </div>`;
   };
   const paintParty = () => {
     if (!partyBox) return;
@@ -2493,6 +2527,32 @@ function renderTrip() {
         });
       }
     }
+    if (infantBox) {
+      infantBox.innerHTML = infantParty.length
+        ? infantParty.map((g, i) => blockHtml(g, i, 'infant')).join('')
+        : '';
+      for (const row of infantBox.querySelectorAll('[data-irow]')) {
+        const i = Number(row.dataset.irow);
+        for (const el of row.querySelectorAll('[data-f]')) {
+          el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+            infantParty[i][el.dataset.f] = el.value;
+            syncParty();
+          });
+        }
+      }
+      for (const btn of infantBox.querySelectorAll('[data-drop-inf]')) {
+        btn.onclick = () => {
+          const i = Number(btn.dataset.dropInf);
+          const g = infantParty[i] || {};
+          const filled = Object.values(g).some((v) => String(v == null ? '' : v).trim());
+          if (filled && !confirm(`الرضيع ${i + 1} فيه بيانات مكتوبة — أمسحه؟`)) return;
+          infantParty.splice(i, 1);
+          paintParty();
+          syncParty();
+        };
+      }
+      bindCountryControls(infantBox);
+    }
     bindCountryControls(partyBox);
     for (const btn of partyBox.querySelectorAll('[data-drop]')) {
       btn.onclick = () => {
@@ -2514,8 +2574,31 @@ function renderTrip() {
   const plusBtn = $('#pax-plus');
   if (plusBtn)
     plusBtn.onclick = () => {
-      if (party.length + 1 >= 20) return;
+      if (peopleCount() >= ROWS_MAX) {
+        toast('العدد ده أكبر من أي مركب — كلم المدير لو محتاج أكتر.', 'err');
+        return;
+      }
       party.push({});
+      paintParty();
+    };
+  const infPlus = $('#inf-plus');
+  const infMinus = $('#inf-minus');
+  if (infPlus)
+    infPlus.onclick = () => {
+      if (peopleCount() >= ROWS_MAX) {
+        toast('العدد ده أكبر من أي مركب — كلم المدير لو محتاج أكتر.', 'err');
+        return;
+      }
+      infantParty.push({});
+      paintParty();
+    };
+  if (infMinus)
+    infMinus.onclick = () => {
+      if (!infantParty.length) return;
+      const last = infantParty[infantParty.length - 1] || {};
+      const filled = Object.values(last).some((v) => String(v == null ? '' : v).trim());
+      if (filled && !confirm(`الرضيع ${infantParty.length} فيه بيانات مكتوبة — أمسحه؟`)) return;
+      infantParty.pop();
       paintParty();
     };
   if (minusBtn)
@@ -2649,7 +2732,7 @@ function renderTrip() {
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
-      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party });
+      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty });
       await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.
@@ -2776,7 +2859,22 @@ async function saveBooking(v) {
       notes: String(g.notes || '').trim(),
       boardedAt: g.boardedAt || null,
     })),
-    infants: Number(v.infants || 0) || 0,
+    // Infants are people on the boat list with their own row and their own data;
+    // the count stays on the record because the money and the day sheet read it.
+    infantGuests: (Array.isArray(v.infantGuests) ? v.infantGuests : []).map((g) => ({
+      firstName: String(g.firstName || '').trim(),
+      lastName: String(g.lastName || '').trim(),
+      dob: g.dob || '',
+      sex: g.sex || '',
+      nationality: iso3(g.nationality),
+      passportNumber: String(g.passportNumber || '').toUpperCase().trim(),
+      noPassport: g.noPassport === true || !String(g.passportNumber || '').trim(),
+      notes: String(g.notes || '').trim(),
+      infant: true,
+      boardedAt: g.boardedAt || null,
+    })),
+    infants:
+      (Array.isArray(v.infantGuests) ? v.infantGuests.length : 0) || Number(v.infants || 0) || 0,
     // The meridiem is part of the time control now, not a second box.
     slot: String(v.tripTime || '').slice(0, 2) >= '12' ? 'PM' : 'AM',
     tripTime: String(v.tripTime || '').trim(),
@@ -2885,7 +2983,10 @@ function guestList(b) {
   const extra = (Array.isArray(b && b.guests) ? b.guests : [])
     .filter((g) => g && (g.firstName || g.lastName || g.passportNumber))
     .map((g) => ({ ...guestOfBooking({}), ...g }));
-  return [own, ...extra];
+  const infants = (Array.isArray(b && b.infantGuests) ? b.infantGuests : [])
+    .filter((g) => g && (g.firstName || g.lastName || g.passportNumber))
+    .map((g) => ({ ...guestOfBooking({}), ...g, infant: true }));
+  return [own, ...extra, ...infants];
 }
 
 function partySize(b) {
@@ -3213,7 +3314,7 @@ function renderBooking(id) {
           )
           .join('')}
       </div>
-        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب والإقرار الطبي بيطلعوا سطر لكل ضيف.</p></div>`;
+        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p></div>`;
     })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${

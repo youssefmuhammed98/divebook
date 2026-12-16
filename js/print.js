@@ -1,14 +1,14 @@
 // Printable documents.
 //
-// Three of them are Youssef's own paper forms, reproduced column for column and
+// Two of them are Youssef's own paper forms, reproduced column for column and
 // word for word from the .docx he sent:
-//   SW-DS-01  Daily Boat Sheet — Pick-up / Boats / Payments
-//   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip
-//   SW-RF-01  Registration & Medical Form / Anmeldung und Gesundheitserklärung
+//   SW-DS-01  Daily Boat Sheet — Pick-up / Boats / Payments  (A4 portrait)
+//   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip        (A4 landscape)
 // Plus the manager's sales report and the customer ticket image.
 //
-// Everything prints black on white on A4, one page per form. The waiver text on
-// SW-RF-01 is reproduced verbatim in both languages: do not edit it here.
+// Everything prints black on white on A4. The medical declaration is not printed
+// from here at all: the guests sign the centre's own paper, and the app keeps
+// only what the seller typed in the guest's notes.
 
 import { esc, money, fmtDate } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
@@ -294,16 +294,19 @@ const BL_COLS = [
 ];
 
 export function printBoatList({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
-  const body = [];
-  for (let i = 0; i < 20; i++) {
-    const r = rows[i];
-    body.push(`<tr>
-      <td dir="auto" class="c">${i + 1}</td>
+  // Twenty rows to a landscape sheet. A bigger boat does not lose anybody: the
+  // names carry on to a second sheet with the same columns, the same header and
+  // the trip and date repeated, marked as a continuation. The first sheet is
+  // filled before the second starts.
+  const PER_SHEET = 20;
+  const total = Math.max(1, Math.ceil(rows.length / PER_SHEET));
+  const rowHtml = (r, number) => `<tr>
+      <td dir="auto" class="c">${number}</td>
       <td dir="auto">${
         r
           ? `<span class="bl-name">${
-              isMinor(r) || r.noPassport
-                ? `<span class="bl-tags">${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>`
+              r.infant || isMinor(r) || r.noPassport
+                ? `<span class="bl-tags">${r.infant ? '<span class="u18">INF</span> ' : ''}${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>`
                 : ''
             }<span class="bl-first">${esc(r.firstName || '')}</span></span>`
           : ''
@@ -320,14 +323,14 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c ltr">${r ? esc(boardTime(r)) : ''}</td>
       <td dir="auto" class="c">${tick}</td>
-    </tr>`);
-  }
-  printDoc(
-    `<div class="bl">
+    </tr>`;
+  const headHtml = (pageNo) => `
       ${brandHead(centre)}
       <div class="form-title">
         <div class="ft-en">BOAT LIST</div><div class="ft-de">BOOTSLISTE</div>
-        <div class="ft-sub">Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug</div>
+        <div class="ft-sub">Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug${
+          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total} — continued / Fortsetzung</b>` : ''
+        }</div>
       </div>
       <table class="hdr">
         <tr>
@@ -348,17 +351,25 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
           <td dir="auto"><span>Site 3</span><i>Schnorchelplatz 3</i><b>${esc(setup.site3 || '')}</b></td>
           <td dir="auto"></td>
         </tr>
-      </table>
+      </table>`;
+  const tailHtml = `<div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.<br>
+        <b>NO PASSPORT</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>NO PASSPORT</b> = ohne Reisepass gebucht, nicht geprüft. &nbsp;|&nbsp; <b>INF</b> = infant / Kleinkind.</div>
+      <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>`;
+  const sheets = [];
+  for (let p = 0; p < total; p++) {
+    const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
+    const body = [];
+    for (let i = 0; i < PER_SHEET; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
+    sheets.push(`<div class="bl bl-sheet">
+      ${headHtml(p + 1)}
       <table class="grid bl-grid">
         <thead><tr>${BL_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${label}</th>`).join('')}</tr></thead>
         <tbody>${body.join('')}</tbody>
       </table>
-      <div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.<br>
-        <b>NO PASSPORT</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>NO PASSPORT</b> = ohne Reisepass gebucht, nicht geprüft.</div>
-      <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
-    </div>`,
-    { page: 'page-bl', paper: 'landscape' },
-  );
+      ${tailHtml}
+    </div>`);
+  }
+  printDoc(sheets.join(''), { page: 'page-bl', paper: 'landscape' });
 }
 
 // --- manager sales report ---------------------------------------------

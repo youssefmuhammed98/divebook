@@ -335,12 +335,26 @@ table.mini tr:last-child td { border-bottom: none; }
 .phone-row .cc { text-align: center; }
 .phone-row label { margin: 0; }
 .field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); }
+/* Every picker field is exactly one field tall. One line of text on a fixed
+   line-height inside a fixed-height box, caret pinned by position: nothing in
+   this shape can grow, which is how the hotel field came out four times the
+   height of its neighbours and how the country placeholder ended up drawn
+   above its own box. */
 .pick-field {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
-  background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px;
-  color: var(--text); font: inherit; font-size: 14.5px; text-align: right;
+  display: block; width: 100%; height: 48px; box-sizing: border-box; overflow: hidden;
+  background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 0 40px 0 14px;
+  color: var(--text); font: inherit; font-size: 14.5px; line-height: 46px; text-align: right;
+  position: relative; white-space: nowrap; text-overflow: ellipsis;
 }
-.pick-field:active { background: var(--card-2); }
+.pick-field.empty { color: var(--muted-2); }
+.pick-field > span:first-child {
+  display: inline; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  line-height: 46px; vertical-align: middle;
+}
+.pick-field .pick-caret {
+  position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
+  font-size: 11px; line-height: 1;
+}
 .pick-value.empty { color: var(--muted-2); }
 .pick-caret { color: var(--muted-2); font-size: 11px; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-size: 16px; }
@@ -624,6 +638,8 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .grid td .u18 { display: inline-block; white-space: nowrap; font-size: 5pt; line-height: 1.35; padding: 0 .4mm; }
   .grid td .npb { white-space: nowrap; font-size: 5pt; letter-spacing: -.1px; }
   .bl-grid td { height: 6mm; }
+  /* A boat bigger than one sheet runs on: same columns, same header, marked. */
+  .bl-sheet + .bl-sheet { break-before: page; page-break-before: always; }
   /* Landscape: the extra width is spent on bigger type and wider columns, and
      the height is budgeted so a full boat of twenty rows still fits one sheet.
      The row is shorter than the portrait one because the type is wider, not
@@ -843,11 +859,14 @@ body { padding-top: 28px; }
    picker button is not allowed to stretch to the grid row. */
 /* Exactly the height of the name and date fields beside it, whatever the grid
    row does: this is the field he looks at on the screen he uses most. */
-.country-btn { text-align: start; align-self: start; height: 48px; padding: 0 14px; }
+.country-btn { text-align: start; align-self: start; }
 .country-shown { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .country-shown.empty { color: var(--muted-2); }
 .country-cell { display: block; }
-.c-list { max-height: 52vh; overflow-y: auto; margin: 10px 0; display: flex; flex-direction: column; gap: 5px; }
+/* The search stays at the top of the sheet while the list scrolls under it. */
+.c-search-wrap { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 2px 0 8px; }
+.c-list { max-height: 52vh; overflow-y: auto; margin: 0 0 10px; display: flex; flex-direction: column; gap: 5px; }
+.c-empty { padding: 18px 4px; color: var(--muted); text-align: center; font-size: 14px; }
 .c-row {
   display: grid; grid-template-columns: 46px 1fr auto; gap: 10px; align-items: center;
   text-align: start; background: var(--field); border: 1px solid var(--line); border-radius: 12px;
@@ -871,3 +890,5 @@ body { padding-top: 28px; }
   line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
 }
 .form textarea { min-height: 56px; resize: vertical; line-height: 1.4; }
+/* An infant's block is marked, so a seller never mistakes it for a guest. */
+.infant-row { border-inline-start: 3px solid var(--cyan); padding-inline-start: 10px; }

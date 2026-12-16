@@ -16,11 +16,11 @@ import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
+import { COUNTRIES, countryLabel } from './countries.js';
 import {
   printSalesReport,
   printDailyBoatSheet,
   printBoatList,
-  printRegistrationForm,
   printTicketPlaceholder,
   clearPrintArea,
   shareTicket,
@@ -1798,6 +1798,92 @@ function bindDates(root = document) {
   }
 }
 
+// The nationality field: a picker, not a text box. A seller reads the code off
+// the passport and can search it by the name he was told in either language, so
+// "ger", "ألمان" and "DE" all land on Germany. What the record stores is the
+// three-letter code, which is what the paper prints and what the dialling code
+// is looked up by.
+function countryControl({ name = '', dataF = '', value = '' } = {}) {
+  const code = String(value || '').trim().toUpperCase();
+  return `<div class="country-ctl">
+    <button type="button" class="pick-field country-btn" data-cpick aria-haspopup="dialog">
+      <span class="country-shown${code ? '' : ' empty'}">${code ? esc(countryLabel(code)) : 'اختار الدولة'}</span>
+      <span class="pick-caret">▾</span>
+    </button>
+    <input type="hidden"${name ? ` name="${name}"` : ''}${dataF ? ` data-f="${dataF}"` : ''} value="${esc(code)}">
+  </div>`;
+}
+
+function openCountryPicker(current, onPick) {
+  const sh = sheet(`<h2 class="section">الجنسية</h2>
+    <div class="card form">
+      <input id="c-search" dir="auto" autocomplete="off" placeholder="Germany / ألمانيا / DE / DEU">
+      <div id="c-list" class="c-list"></div>
+      <button type="button" class="ghost" id="c-clear">مسح الدولة — بدون</button>
+    </div>`);
+  const input = $('#c-search');
+  const list = $('#c-list');
+  const paint = () => {
+    const q = String(input.value || '').trim().toLowerCase();
+    // A code typed exactly comes first, then the country whose English name
+    // starts with what he typed, then anything that contains it in either
+    // language: "ger" puts Germany above Algeria and Niger.
+    const rank = (c) => {
+      if (c.a3.toLowerCase() === q || c.a2.toLowerCase() === q) return 0;
+      if (c.en.toLowerCase().startsWith(q)) return 1;
+      if (c.ar.startsWith(q)) return 2;
+      return 3;
+    };
+    const hits = !q
+      ? COUNTRIES
+      : COUNTRIES.filter((c) =>
+          c.a2.toLowerCase() === q ||
+          c.a3.toLowerCase() === q ||
+          c.en.toLowerCase().startsWith(q) ||
+          c.en.toLowerCase().includes(q) ||
+          c.ar.includes(q),
+        ).sort((a, b) => rank(a) - rank(b));
+    list.innerHTML =
+      hits
+        .slice(0, 80)
+        .map(
+          (c) => `<button type="button" class="c-row${c.a3 === current ? ' on' : ''}" data-a3="${c.a3}">
+        <b>${c.a3}</b><span>${esc(c.en)}</span><em dir="rtl">${esc(c.ar)}</em></button>`,
+        )
+        .join('') || '<p class="hint">مفيش دولة بالاسم ده.</p>';
+  };
+  input.addEventListener('input', paint);
+  list.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-a3]');
+    if (!b) return;
+    onPick(b.dataset.a3);
+    sh.close();
+  });
+  $('#c-clear').onclick = () => {
+    onPick('');
+    sh.close();
+  };
+  paint();
+  setTimeout(() => input.focus(), 80);
+}
+
+function bindCountryControls(root) {
+  for (const btn of root.querySelectorAll('[data-cpick]')) {
+    btn.onclick = () => {
+      const ctl = btn.closest('.country-ctl');
+      const hidden = ctl.querySelector('input');
+      openCountryPicker(hidden.value, (code) => {
+        hidden.value = code;
+        const shown = ctl.querySelector('.country-shown');
+        shown.textContent = code ? countryLabel(code) : 'اختار الدولة';
+        shown.classList.toggle('empty', !code);
+        hidden.dispatchEvent(new Event('input', { bubbles: true }));
+        hidden.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+    };
+  }
+}
+
 function textField(name, label, value, opts = {}) {
   if (opts.type === 'date') return dateField(name, label, value, opts);
   return `<label class="${opts.span2 ? 'span2' : ''}">
@@ -2288,7 +2374,7 @@ function renderTrip() {
              ${textField('firstName', 'الاسم الأول', '', { required: true })}
              ${textField('lastName', 'اسم العائلة', '', { required: true })}
              ${textField('dob', 'تاريخ الميلاد', '', { type: 'date' })}
-             ${textField('nationality', 'الجنسية (كود الدولة)', '', { list: 'country-list', ltr: true, placeholder: 'DE / DEU' })}
+             <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
              ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'M'], ['F', 'F']])}
            </div>
            <p class="hint">الحقول دي هي نفسها اللي الباسور بيملاها، وبتتطبع في قائمة المركب. مش إجبارية — سيبها فاضية لو الضيف مش عارف، والورق هيطلع فاضي في الخانة.</p></div>`
@@ -2303,7 +2389,15 @@ function renderTrip() {
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
           ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
-          ${textField('pax', 'Pax (بالغين)', '1', { type: 'number', step: '1' })}
+          <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
+            <div class="counter">
+              <button type="button" class="cnt-btn" id="pax-minus" aria-label="ضيف أقل">−</button>
+              <b id="pax-value">1</b>
+              <button type="button" class="cnt-btn" id="pax-plus" aria-label="ضيف أكتر">+</button>
+            </div>
+            <input type="hidden" name="pax" id="pax-input" value="1">
+            <span class="hint">من ١ لـ ٢٠ — قائمة المركب ٢٠ سطر.</span>
+          </div>
           ${textField('infants', 'Inf (أطفال رضع)', '0', { type: 'number', step: '1' })}
           ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
           <div class="span2 field-block">
@@ -2318,25 +2412,20 @@ function renderTrip() {
         </div>
       </div>
 
-      <h2 class="section">بيانات الغوص (ملف الضيف — CDWS)</h2>
+      <h2 class="section">ملاحظات الضيف</h2>
       <div class="card">
-        <div class="field-grid" id="dive-fields">
-          ${textField('certLevel', 'مستوى الشهادة', '', { list: 'cert-list', required: true, ltr: true })}
-          ${textField('certOrg', 'جهة الإصدار', '', { list: 'org-list', required: true, ltr: true })}
-          ${textField('loggedDives', 'عدد الغطسات المسجلة', '', { type: 'number', step: '1' })}
-          ${textField('lastDiveDate', 'تاريخ آخر غطسة', '', { type: 'date' })}
-        </div>
-        <div class="hint">السنوركل بس مش محتاج شهادة، فالحقول دي بتتقفل لو اخترت سنوركل.</div>
+        <label class="span2">ملاحظات (اختياري)
+          <textarea name="notes" rows="2" dir="auto" placeholder="أي حاجة الضيف قالها — عربي أو إنجليزي"></textarea>
+        </label>
+        <div class="hint">بتروح مع الحجز وبتظهر على كارت الضيف. مش بتتطبع على قائمة المركب.</div>
       </div>
       <h2 class="section">الضيوف على التكت</h2>
       <div class="card">
         <div id="party-list"></div>
-        <button type="button" class="ghost small" id="party-add">+ ضيف على نفس التكت</button>
         <p class="hint">التكت الواحد بياخد العيلة: سعر ومدفوع ومتبقي للعائلة مرة واحدة، وكل ضيف بيطلع في سطر لوحده على قائمة المركب.</p>
         <input type="hidden" name="party" id="party-json" value="">
       </div>
       <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
-      <label>ملاحظات<input name="notes"></label>
       <button class="primary" type="submit">إنشاء التكت </button>
       <button class="link" type="button" id="draft-drop">امسح المسودة وأبدأ من جديد</button>
       <div id="trip-err" class="err"></div>
@@ -2364,6 +2453,14 @@ function renderTrip() {
     partyJson.value = JSON.stringify(party);
     const paxEl = form.querySelector('[name="pax"]');
     if (paxEl) paxEl.value = String(party.length + 1);
+    // The counter is the number: it is never typed, and it can never disagree
+    // with the blocks below it.
+    const shown = $('#pax-value');
+    if (shown) shown.textContent = String(party.length + 1);
+    const minus = $('#pax-minus');
+    const plus = $('#pax-plus');
+    if (minus) minus.disabled = party.length === 0;
+    if (plus) plus.disabled = party.length + 1 >= 20;
     // A hidden input fires no event of its own, so the draft write is nudged.
     partyJson.dispatchEvent(new Event('input', { bubbles: true }));
   };
@@ -2379,8 +2476,9 @@ function renderTrip() {
           <label>اسم العائلة<input data-f="lastName" dir="auto" value="${esc(g.lastName || '')}"></label>
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
           <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
-          <label>الجنسية<input data-f="nationality" dir="ltr" placeholder="DE / DEU" value="${esc(g.nationality || '')}"></label>
+          <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
           <label>رقم الباسور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+          <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`,
           )
@@ -2395,21 +2493,41 @@ function renderTrip() {
         });
       }
     }
+    bindCountryControls(partyBox);
     for (const btn of partyBox.querySelectorAll('[data-drop]')) {
       btn.onclick = () => {
-        party.splice(Number(btn.dataset.drop), 1);
+        const i = Number(btn.dataset.drop);
+        const g = party[i] || {};
+        const filled = Object.values(g).some((v) => String(v == null ? '' : v).trim());
+        if (filled && !confirm(`الضيف ${i + 2} فيه بيانات مكتوبة — أمسحه؟`)) return;
+        party.splice(i, 1);
         paintParty();
         syncParty();
       };
     }
     syncParty();
   };
-  const addGuest = $('#party-add');
-  if (addGuest)
-    addGuest.onclick = () => {
+  // − and + are the only way the count moves. Raising it adds a block, lowering
+  // it takes the last one away, and a block that already has something typed in
+  // it asks first: losing a name off a family ticket is not an undo away.
+  const minusBtn = $('#pax-minus');
+  const plusBtn = $('#pax-plus');
+  if (plusBtn)
+    plusBtn.onclick = () => {
+      if (party.length + 1 >= 20) return;
       party.push({});
       paintParty();
     };
+  if (minusBtn)
+    minusBtn.onclick = () => {
+      if (!party.length) return;
+      const last = party[party.length - 1] || {};
+      const filled = Object.values(last).some((v) => String(v == null ? '' : v).trim());
+      if (filled && !confirm(`الضيف ${party.length + 1} فيه بيانات مكتوبة — أمسحه؟`)) return;
+      party.pop();
+      paintParty();
+    };
+  bindCountryControls(form);
   paintParty();
 
   // The draft this seller left behind comes back exactly as he left it, and
@@ -2479,16 +2597,10 @@ function renderTrip() {
     const el = form.querySelector(`[name="${name}"]`);
     if (el) el.addEventListener('change', prefillPrice);
   }
-  const diveFields = $('#dive-fields');
   const setMode = (snorkel) => {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
     $('#mode-snorkel').classList.toggle('on', snorkel);
-    diveFields.style.opacity = snorkel ? '0.45' : '1';
-    for (const el of diveFields.querySelectorAll('input')) {
-      el.disabled = snorkel;
-      if (snorkel) el.value = '';
-    }
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
@@ -2510,10 +2622,6 @@ function renderTrip() {
     // still gets a ticket, and the ticket simply prints no hotel.
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'room', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
-    }
-    if (!snorkelOnly) {
-      if (!String(v.certLevel || '').trim()) problems.push('مستوى الشهادة ناقص');
-      if (!String(v.certOrg || '').trim()) problems.push('جهة إصدار الشهادة ناقصة');
     }
     if (v.isPrivate) {
       const others = boatBookingsOn(String(v.tripDate || ''), String(v.tripName ? v.boatName : '').trim());
@@ -2665,6 +2773,7 @@ async function saveBooking(v) {
       // A guest with no passport number on the ticket is a guest who was not
       // checked, and the paper has to say so, exactly as it does for guest 1.
       noPassport: g.noPassport === true || !String(g.passportNumber || '').trim(),
+      notes: String(g.notes || '').trim(),
       boardedAt: g.boardedAt || null,
     })),
     infants: Number(v.infants || 0) || 0,
@@ -2764,6 +2873,7 @@ function guestOfBooking(b) {
     certOrg: x.certOrg || '',
     loggedDives: x.loggedDives == null ? null : x.loggedDives,
     lastDiveDate: x.lastDiveDate || '',
+    notes: x.notes || '',
     boardedAt: x.boardedAt || null,
   };
 }
@@ -2891,6 +3001,21 @@ function ticketPanel(bk) {
         </div>
       </div>
     </div>
+    ${(() => {
+      const cust = waDigits(bk.guestPhone);
+      const mgr = waDigits(state.centre.managerPhone);
+      const step = waStep(bk.id);
+      const next = step === 'manager' ? 'manager' : 'customer';
+      const blocked = next === 'manager' ? !mgr : !cust;
+      const label = next === 'manager' ? 'ابعت نسخة للمدير' : 'ابعت التكت';
+      const what = next === 'manager' ? 'اللي جاي: نسخة المدير بالعربي' : 'اللي جاي: رسالة العميل بالإنجليزي';
+      const why = next === 'manager'
+        ? 'رقم واتساب المدير مش متسجل — ضيفه من الإعدادات.'
+        : 'مفيش رقم واتساب للعميل على الحجز ده — زوّده من بيانات الحجز عشان الزر يشتغل.';
+      return `<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ${label}</button>
+        <div class="hint center" id="wa-next">${esc(what)}</div>
+        ${blocked ? `<div class="hint center">${esc(why)}</div>` : ''}`;
+    })()}
     ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال للسائق</button>` : ''}
     ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}
     <p class="hint center">الإرسال بيطلع صورة التكت للواتساب.</p>`;
@@ -2940,7 +3065,75 @@ function guestBlock(g, i, extra = '') {
       <span class="bg-i"><i>الغرفة</i><b dir="auto">${esc(g.room || '—')}</b></span>
       <span class="bg-i"><i>الفندق</i><b dir="auto">${esc(g.hotel || '—')}</b></span>
     </div>
+    ${g.notes ? `<div class="bg-note" dir="auto">${esc(g.notes)}</div>` : ''}
   </div>`;
+}
+
+// WhatsApp, the way he actually works: the app prepares the message and opens
+// the compose screen, and he reads it and taps send himself. Nothing is sent
+// from here, and the number is only ever the one already on the record.
+function waDigits(raw) {
+  const d = String(raw == null ? '' : raw).replace(/[^\d]/g, '');
+  return d.length >= 8 ? d : '';
+}
+
+function bookingGuests(b) {
+  const list = guestList(b);
+  return list.map((g) => `${g.firstName || ''} ${g.lastName || ''}`.trim()).filter(Boolean);
+}
+
+// Customer message: English, because his guests are German and other European.
+// Only what the record holds: no times, no meeting points, nothing invented.
+function customerMessage(b) {
+  const names = bookingGuests(b);
+  const total = money(b.price, b.currency);
+  const paid = money(b.amountPaid, b.currency);
+  const left = money(Number(b.price || 0) - Number(b.amountPaid || 0), b.currency);
+  return [
+    `${state.centre.name || 'Scubaworld'} — ${b.tripName || ''}`,
+    `Boat: ${b.boatName || ''}`,
+    `Date: ${fmtDate(b.tripDate)}`,
+    `Guests (${names.length}): ${names.join(', ')}`,
+    `Total: ${total}   Paid: ${paid}   Balance: ${left}`,
+  ].join('\n');
+}
+
+// Manager message: Arabic, the language the office reads in.
+function managerMessage(b) {
+  const names = bookingGuests(b);
+  const total = money(b.price, b.currency);
+  const paid = money(b.amountPaid, b.currency);
+  const left = money(Number(b.price || 0) - Number(b.amountPaid || 0), b.currency);
+  return [
+    `حجز — ${state.centre.name || 'Scubaworld'}`,
+    `الرحلة: ${b.tripName || ''} | المركب: ${b.boatName || ''}`,
+    `التاريخ: ${fmtDate(b.tripDate)}`,
+    `الضيوف (${names.length}): ${names.join('، ')}`,
+    `الإجمالي: ${total} | المدفوع: ${paid} | المتبقي: ${left}`,
+  ].join('\n');
+}
+
+// Which of the two messages this booking is due next. WhatsApp opens one chat
+// per link, so the same button sends the customer's message and then the
+// manager's copy, and it remembers where it got to even after a reload.
+function waStep(id) {
+  try {
+    return localStorage.getItem(`wa-step-${id}`) === 'manager' ? 'manager' : 'customer';
+  } catch (e) {
+    return 'customer';
+  }
+}
+function waSetStep(id, step) {
+  try {
+    if (step === 'manager') localStorage.setItem(`wa-step-${id}`, 'manager');
+    else localStorage.removeItem(`wa-step-${id}`);
+  } catch (e) {
+    /* a browser with no storage still sends, it just forgets the turn */
+  }
+}
+
+function waComposeLink(digits, text) {
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
 
 function boatPanel(bk) {
@@ -2955,24 +3148,6 @@ function boatPanel(bk) {
     <p class="hint center">٢٠ سطر، والأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
 }
 
-function medicalPanel(bk) {
-  const rows = sameTrip(bk);
-  const canPrint = !isSeller();
-  return `<div class="card">
-      <div class="kv">
-        ${kv('نوع الرحلة', bk.snorkelOnly ? 'سنوركل فقط (معفي من الشهادة)' : 'غوص')}
-        ${kv('مستوى الشهادة', bk.certLevel)}
-        ${kv('جهة الإصدار', bk.certOrg)}
-        ${kv('عدد الغطسات', bk.loggedDives == null ? '—' : String(bk.loggedDives))}
-        ${kv('تاريخ آخر غطسة', bk.lastDiveDate ? fmtDate(bk.lastDiveDate) : '—')}
-        ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
-        ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
-        ${kv('الباسور', bk.passportNumber, true)}
-      </div>
-    </div>
-    ${canPrint ? '<button class="primary" id="print-rf"> SW-RF-01 — الإقرار الطبي (A4)</button>' : '<p class="hint">الإقرار الطبي بيتطبع من حساب المساعد أو المدير.</p>'}
-    <p class="hint center">${rows.length} ضيف على الرحلة دي. التيكات والتوقيع بيتعلموا بالقلم على الورق، والتطبيق بيسجل بس إن الورقة اتطبعت.</p>`;
-}
 
 function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
@@ -2986,7 +3161,6 @@ function renderBooking(id) {
       <button class="seg-item on" data-tab="ticket">التكت</button>
       <button class="seg-item" data-tab="daily">اليومية</button>
       <button class="seg-item" data-tab="boat">البوت لست</button>
-      <button class="seg-item" data-tab="medical">مديكل</button>
     </div>
     <div id="doc-panel"></div>
     ${bk.noPassport
@@ -3069,10 +3243,26 @@ function renderBooking(id) {
     ticket: () => ticketPanel(bk),
     daily: () => dailyPanel(bk),
     boat: () => boatPanel(bk),
-    medical: () => medicalPanel(bk),
   };
   const paint = (tab) => {
     $('#doc-panel').innerHTML = panels[tab]();
+    const waBtn = $('#wa-send');
+    if (waBtn)
+      waBtn.onclick = () => {
+        const step = waStep(bk.id);
+        if (step === 'manager') {
+          const digits = waDigits(state.centre.managerPhone);
+          if (!digits) return toast('مفيش رقم واتساب للمدير', 'err');
+          window.open(waComposeLink(digits, managerMessage(bk)), '_blank');
+          waSetStep(bk.id, 'customer');
+        } else {
+          const digits = waDigits(bk.guestPhone);
+          if (!digits) return toast('مفيش رقم للعميل', 'err');
+          window.open(waComposeLink(digits, customerMessage(bk)), '_blank');
+          waSetStep(bk.id, 'manager');
+        }
+        paint(step === 'manager' ? 'ticket' : 'ticket');
+      };
     const send = $('#send-ticket');
     if (send)
       send.onclick = async () => {
@@ -3097,13 +3287,6 @@ function renderBooking(id) {
         const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
         printBoatList({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: boatRows(sameTrip(bk)) });
         logFormPrint('SW-BL-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
-      };
-    const prf = $('#print-rf');
-    if (prf)
-      prf.onclick = async () => {
-        const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
-        printRegistrationForm({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: boatRows(sameTrip(bk)) });
-        logFormPrint('SW-RF-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
       };
   };
   paint('ticket');
@@ -3481,7 +3664,6 @@ async function renderSheets() {
             </div>
             <div class="sr-acts">
               <button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
-              <button class="chip-btn" data-rf="${esc(g.key)}">الإقرار</button>
             </div>
           </div>`,
             )
@@ -3518,7 +3700,7 @@ async function renderSheets() {
           ${textField('t-price', 'سعر الرحلة (بيتعبّى في الحجز)', setup.price != null ? String(setup.price) : '', { type: 'number', step: '0.01', span2: true })}
         </div>
         <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
-        <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01 و SW-RF-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
+        <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
       </div>`
         : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
             اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
@@ -3526,10 +3708,9 @@ async function renderSheets() {
       <div class="stack">
         <button class="primary" id="p-ds"> SW-DS-01 — ورقة اليوم</button>
         <button class="ghost" id="p-bl"> SW-BL-01 — قائمة المركب · A4 عرضي</button>
-        <button class="ghost" id="p-rf"> SW-RF-01 — الإقرار الطبي</button>
       </div>
-      <p class="hint center">ورقة اليوم فيها ٤ مراكب في الورقة، ولو أكتر من ٤ بيطلع ورقة تانية.<br>
-        قائمة المركب بتطلع A4 عرضي (٢٠ سطر في ورقة واحدة)، والإقرار الطبي وورقة اليوم A4 طولي.</p>
+      <p class="hint center">ورقة اليوم بتطلع A4 طولي، وفيها ٤ مراكب في الورقة ولو أكتر من ٤ بيطلع ورقة تانية.<br>
+        قائمة المركب بتطلع A4 عرضي، ٢٠ سطر في ورقة واحدة.</p>
       <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
 
     const tripSel = $('#s-trip');
@@ -3560,7 +3741,7 @@ async function renderSheets() {
     // thing the browser printed: a guide could walk off with yesterday's list.
     const liveRows = rows.filter((r) => !r.cancelled);
     const nothingToPrint = liveRows.length === 0;
-    for (const id of ['#p-ds', '#p-bl', '#p-rf']) {
+    for (const id of ['#p-ds', '#p-bl']) {
       const btn = $(id);
       if (!btn) continue;
       btn.disabled = nothingToPrint;
@@ -3583,12 +3764,6 @@ async function renderSheets() {
       printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
       logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
-    $('#p-rf').onclick = () => {
-      if (nothingToPrint) return noGuests();
-      if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
-      printRegistrationForm({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows) });
-      logFormPrint('SW-RF-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
-    };
     // Any boat in the day's list opens its own papers, for whatever date is
     // picked, without going back to the trip dropdown.
     document.querySelectorAll('[data-bl]').forEach((btn) => {
@@ -3598,15 +3773,6 @@ async function renderSheets() {
         const st = await tripSetupFor(date, g.boatName, g.tripName);
         printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: boatRows(g.rows.filter((r) => !r.cancelled)) });
         logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
-      };
-    });
-    document.querySelectorAll('[data-rf]').forEach((btn) => {
-      btn.onclick = async () => {
-        const g = groups.find((x) => x.key === btn.dataset.rf);
-        if (!g) return;
-        const st = await tripSetupFor(date, g.boatName, g.tripName);
-        printRegistrationForm({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: boatRows(g.rows) });
-        logFormPrint('SW-RF-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
       };
     });
   };
@@ -4683,6 +4849,7 @@ async function renderSettings() {
         ? `<div class="card form">
       <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="s-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
+      <label>رقم واتساب المدير<input id="s-mphone" dir="ltr" inputmode="tel" placeholder="+20 100 000 0000" value="${esc(state.centre.managerPhone || '')}"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت)
         <input type="file" id="s-logo" accept="image/*">
       </label>
@@ -4728,6 +4895,7 @@ async function renderSettings() {
       ...state.centre,
       name: $('#s-name').value.trim(),
       phone: $('#s-phone').value.trim(),
+      managerPhone: $('#s-mphone') ? $('#s-mphone').value.trim() : state.centre.managerPhone || '',
     };
     const logoInput = $('#s-logo');
     const file = logoInput && logoInput.files && logoInput.files[0];

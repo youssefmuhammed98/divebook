@@ -73,6 +73,7 @@ async function reload() {
     reload.toppedUp = true;
     await migrateLists().catch(() => 0);
     await migrateCurrency().catch(() => 0);
+    await migrateManagerPhone().catch(() => 0);
     await migrateNames().catch(() => 0);
   }
   const centreRec = await store.get('centre').catch(() => null);
@@ -432,6 +433,20 @@ async function migrateCurrency() {
     }
   }
   return fixed;
+}
+
+// The manager's own WhatsApp number is not part of the app any more: a ticket
+// goes to the guest, from the WhatsApp already on this phone. A centre saved
+// before that still carries the key, so it is dropped once, quietly, instead of
+// sitting in the saved settings doing nothing.
+async function migrateManagerPhone() {
+  const centreRec = await store.get('centre').catch(() => null);
+  if (!centreRec || !('managerPhone' in centreRec)) return 0;
+  const { managerPhone, ...rest } = centreRec;
+  await store.put('centre', rest, 'centre');
+  await meta.set('centre', rest);
+  delete state.centre.managerPhone;
+  return 1;
 }
 
 async function migrateLists() {
@@ -954,6 +969,18 @@ function renderLogin() {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
   };
+  // The language pair on the sign-in screen. It was drawn but never wired, so
+  // tapping English did nothing. It now switches the screen and writes the
+  // choice to the device, so the app opens in that language after sign-in.
+  const langPill = $('#login-lang');
+  if (langPill)
+    langPill.onclick = async (e) => {
+      const b = e.target.closest('[data-lang]');
+      if (!b || b.dataset.lang === getLang()) return;
+      await meta.set('lang', b.dataset.lang);
+      setLang(b.dataset.lang);
+      renderLogin();
+    };
   const recOpen = $('#rec-open');
   if (recOpen) recOpen.onclick = managerRecoverySheet;
 }
@@ -1479,7 +1506,7 @@ function renderNew() {
         ${fakeField('ينتهي في', 'YYYY-MM-DD')}
       </div>
     </div>
-    <p class="hint">القراءة من سطرين الـ MRZ اللي تحت في صفحة الباسبور. لو خانة طلعت غلط، التطبيق بيقولك أنهي واحدة ويخليك تكتبها.</p>
+    <p class="hint">السطرين اللي تحت في صفحة الباسبور — ٤٤ حرف كل سطر.</p>
     <input type="file" id="file-input" accept="image/*" hidden>`,
     { active: 'new', back: '#/home' },
   );
@@ -1657,15 +1684,11 @@ function manualMrzSheet() {
       box.innerHTML = '<div class="err">السطرين مش مفهومين. اتأكد إن كل سطر 44 حرف.</div>';
       return;
     }
-    const fails = fieldFailures(out.check);
-    box.innerHTML = fails.length
-      ? `<div class="err">التحقق فشل في: ${fails.map(fieldLabel).join(listSep())}</div>`
-      : '<div class="ok">كل الأرقام مطابقة</div>';
-    if (!fails.length) {
-      state.scan = { ...out, source: 'typed', at: new Date().toISOString() };
-      s.close();
-      location.hash = '#/review';
-    }
+    // A check digit that does not add up is not a wall: the fields go through
+    // and the seller reads them on the next screen, where he can fix any of them.
+    state.scan = { ...out, source: 'typed', at: new Date().toISOString() };
+    s.close();
+    location.hash = '#/review';
   };
 }
 
@@ -1706,60 +1729,45 @@ function renderReview() {
   const scan = state.scan;
   if (!scan) return (location.hash = '#/new');
   const f = scan.fields;
-  const digits = scan.digits;
   const sourceLabel = scan.source === 'typed' ? 'كتبتها بنفسك' : scan.source === 'camera' ? 'من الكاميرا' : 'من صورة';
+  // A field the read left empty is the only thing worth pointing at. No check
+  // digits, no red, nothing to tick: the seller's eyes on the photo are the
+  // check, and the ticket simply cannot be made without a name and a number.
+  const unread = [
+    ['firstName', 'الاسم الأول', f.firstName],
+    ['lastName', 'اسم العائلة', f.lastName],
+    ['passportNumber', 'رقم الباسبور', f.passportNumber],
+    ['dob', 'تاريخ الميلاد', f.dob],
+  ].filter(([, , v]) => !String(v || '').trim()).map(([, label]) => label);
 
   page(
     `${stepTabs('scan')}
     ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسبور.</div>' : ''}
-    ${!digits ? '<div class="warn">مفيش أرقام تحقق — راجع كل خانة بعينك.</div>' : ''}
     <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
           ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
           ${textField('lastName', 'اسم العائلة', f.lastName, { ltr: true, required: true })}
-          ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true, check: 'dob', digits })}
+          ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر M'], ['F', 'أنثى F'], ['X', 'غير محدد X']])}
           ${textField('nationality', 'الدولة (٣ حروف)', f.nationality, { ltr: true, maxlength: 3 })}
-          ${textField('passportNumber', 'رقم الباسبور', f.passportNumber, { ltr: true, required: true, check: 'passportNumber', digits })}
-          ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date', check: 'passportExpiry', digits })}
+          ${textField('passportNumber', 'رقم الباسبور', f.passportNumber, { ltr: true, required: true })}
+          ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date' })}
           ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
         </div>
-        <div class="hint">القراءة ${esc(sourceLabel)} — راجع الأرقام قبل ما تكمّل.</div>
+        <div class="hint">القراءة ${esc(t(sourceLabel))} — راجع الخانات قبل ما تكمّل.</div>
+        ${unread.length ? `<div class="hint">مقروءش من الصورة: ${unread.map((x) => esc(t(x))).join('، ')} — اكتبها من الباسبور.</div>` : ''}
       </div>
-      <label class="check">
-        <input type="checkbox" name="namesVerified" id="names-verified">
-        <span>راجعت الاسم والدولة والنوع على صورة الباسبور (دول مش محميين برقم تحقق)</span>
-      </label>
       <button class="primary" type="submit">${
         state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسبور على الحجز' : 'التالي: الرحلة'
       }</button>
-      <div id="review-err" class="err"></div>
+      <div id="review-err" class="hint"></div>
     </form>
     <div class="btn-row"><button class="ghost" id="rescan">${icon('scan')} صورة تانية</button></div>`,
     { active: 'new', back: '#/new' },
   );
 
   const form = $('#review-form');
-  const recheck = () => {
-    for (const field of ['passportNumber', 'dob', 'passportExpiry']) {
-      const input = form.querySelector(`[name="${field}"]`);
-      const chip = form.querySelector(`[data-chip="${field}"]`);
-      if (!chip) continue;
-      const r = checkField(field, input.value, digits);
-      if (!r.checked) {
-        chip.className = 'chip';
-        chip.textContent = 'مش محمي';
-        continue;
-      }
-      chip.className = 'chip ' + (r.ok ? 'ok' : 'bad');
-      chip.textContent = r.ok ? 'مطابق' : 'مش مطابق';
-    }
-  };
-  recheck();
-  form.addEventListener('input', (e) => {
-    if (['passportNumber', 'dob', 'passportExpiry'].includes(e.target.name)) recheck();
-  });
   $('#rescan').onclick = () => {
     state.scan = null;
     location.hash = '#/new';
@@ -1768,18 +1776,17 @@ function renderReview() {
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const v = Object.fromEntries(new FormData(form).entries());
-    const problems = [];
-    for (const field of ['lastName', 'firstName', 'passportNumber', 'dob']) {
-      if (!String(v[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
-    }
-    for (const field of ['passportNumber', 'dob', 'passportExpiry']) {
-      const r = checkField(field, v[field], digits);
-      if (r.checked && !r.ok) problems.push(`${fieldLabel(field)} مش مطابق لرقم التحقق — اكتبه صح من الباسبور`);
-    }
-    if (!v.namesVerified) problems.push('علّم إنك راجعت الاسم والدولة والنوع');
-    if (problems.length) {
-      $('#review-err').innerHTML = problems.map((p) => `<div>• ${esc(p)}</div>`).join('');
-      toast('لسه فيه حاجات ناقصة', 'err');
+    // Only a missing name or number stops him: the check digits never do.
+    const missing = [
+      ['lastName', 'اسم العائلة'],
+      ['firstName', 'الاسم الأول'],
+      ['passportNumber', 'رقم الباسبور'],
+      ['dob', 'تاريخ الميلاد'],
+    ].filter(([k]) => !String(v[k] || '').trim()).map(([, label]) => label);
+    if (missing.length) {
+      const need = missing.map((x) => t(x)).join(' و ');
+      $('#review-err').innerHTML = `محتاج ${esc(need)} قبل ما تكمّل`;
+      toast(`محتاج ${need}`);
       return;
     }
     const attach = state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? state.attachTo : null;
@@ -1851,6 +1858,21 @@ function bindDates(root = document) {
   }
 }
 
+// Search in this app does not care which alef, yaa or taa marbuta he typed.
+// ا أ إ آ ٱ are one letter, ى and ي are one, ة and ه are one, the diacritics and
+// the tatweel are dropped, and Latin is matched in lower case. Every picker's
+// search runs its text through this, so no one field is stricter than another.
+function normSearch(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
+    .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
+    .replace(/\u0649/g, '\u064A')
+    .replace(/\u0629/g, '\u0647')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 // The nationality field: a picker, not a text box. A seller reads the code off
 // the passport and can search it by the name he was told in either language, so
 // "ger", "ألمان" and "DE" all land on Germany. What the record stores is the
@@ -1876,14 +1898,15 @@ function openCountryPicker(current, onPick) {
   const input = $('#c-search');
   const list = $('#c-list');
   const paint = () => {
-    const q = String(input.value || '').trim().toLowerCase();
+    const q = normSearch(input.value);
     // A code typed exactly comes first, then the country whose English name
     // starts with what he typed, then anything that contains it in either
-    // language: "ger" puts Germany above Algeria and Niger.
+    // language: "ger" puts Germany above Algeria and Niger. Typing ا alone
+    // brings every country whose Arabic name carries any alef.
     const rank = (c) => {
       if (c.a3.toLowerCase() === q || c.a2.toLowerCase() === q) return 0;
-      if (c.en.toLowerCase().startsWith(q)) return 1;
-      if (c.ar.startsWith(q)) return 2;
+      if (normSearch(c.en).startsWith(q)) return 1;
+      if (normSearch(c.ar).startsWith(q)) return 2;
       return 3;
     };
     const hits = !q
@@ -1891,9 +1914,8 @@ function openCountryPicker(current, onPick) {
       : COUNTRIES.filter((c) =>
           c.a2.toLowerCase() === q ||
           c.a3.toLowerCase() === q ||
-          c.en.toLowerCase().startsWith(q) ||
-          c.en.toLowerCase().includes(q) ||
-          c.ar.includes(q),
+          normSearch(c.en).includes(q) ||
+          normSearch(c.ar).includes(q),
         ).sort((a, b) => rank(a) - rank(b));
     list.innerHTML =
       hits
@@ -1973,13 +1995,16 @@ const DIAL_BY_NATIONALITY = {
 function hotelEntries() {
   const seen = new Set();
   const out = [];
+  // A deleted hotel is not offered again from an old ticket's name.
+  const gone = new Set(state.lists.filter((l) => l.type === 'hotel' && l.deleted).map((l) => String(l.name || '').trim().toLowerCase()));
   const push = (name, extra = []) => {
     const n = String(name || '').trim();
     if (!n) return;
     const k = n.toLowerCase();
+    if (gone.has(k)) return;
     if (seen.has(k)) return;
     seen.add(k);
-    out.push({ name: n, en: String(extra[0] || '').trim(), keys: [n, ...extra].filter(Boolean).join(' ').toLowerCase() });
+    out.push({ name: n, en: String(extra[0] || '').trim(), keys: normSearch([n, ...extra].filter(Boolean).join(' ')) });
   };
   for (const i of itemsOf('hotel')) push(i.name, [i.nameEn, ...(i.aliases || [])]);
   for (const b of state.bookings) push(b.hotel);
@@ -2359,9 +2384,9 @@ function bindHotelPicker() {
     const rows = s.el.querySelector('#hotel-rows');
     const paint = () => {
       const typed = search.value.trim();
-      const q = typed.toLowerCase();
+      const q = normSearch(typed);
       const matches = q ? list.filter((h) => h.keys.includes(q)) : list;
-      const exact = q && list.some((h) => h.name.toLowerCase() === q);
+      const exact = q && list.some((h) => normSearch(h.name) === q);
       rows.innerHTML =
         (q && !exact ? `<button class="hotel-row add" type="button" data-pick="${esc(typed)}">＋ ضيف «${esc(typed)}»</button>` : '') +
         matches
@@ -2424,7 +2449,7 @@ function renderTrip() {
              <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
              ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'M'], ['F', 'F']])}
            </div>
-           <p class="hint">الحقول دي هي نفسها اللي الباسبور بيملاها، وبتتطبع في قائمة المركب. مش إجبارية — سيبها فاضية لو الضيف مش عارف، والورق هيطلع فاضي في الخانة.</p></div>`
+           <p class="hint">مش إجبارية — سيبها فاضية لو الضيف مش عارف.</p></div>`
         : ''}
       <div class="card">
         <div class="field-grid">
@@ -2443,7 +2468,6 @@ function renderTrip() {
               <button type="button" class="cnt-btn" id="pax-plus" aria-label="ضيف أكتر">+</button>
             </div>
             <input type="hidden" name="pax" id="pax-input" value="1">
-            <span class="hint">قائمة المركب ٢٠ سطر في الصفحة — لو الضيوف أكتر بتكمّل في صفحة تانية.</span>
           </div>
           <div class="field-block"><span class="lbl-row">أطفال رضع (Inf)</span>
             <div class="counter">
@@ -2452,7 +2476,6 @@ function renderTrip() {
               <button type="button" class="cnt-btn" id="inf-plus" aria-label="رضيع أكتر">+</button>
             </div>
             <input type="hidden" name="infants" id="inf-input" value="0">
-            <span class="hint">الرضّع ليهم سطور على قائمة المركب، ومش بيغيّروا السعر.</span>
           </div>
           ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
           <div class="span2 field-block">
@@ -2461,7 +2484,6 @@ function renderTrip() {
               <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+49" aria-label="كود الدولة">
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
-            <span class="hint">كود الدولة بيتحط لوحده من جنسية الباسبور — وتقدر تغيّره. الرقم نفسه هو اللي بيتحفظ.</span>
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
@@ -2472,13 +2494,11 @@ function renderTrip() {
         <label class="span2">ملاحظات (اختياري)
           <textarea name="notes" rows="2" dir="auto" placeholder="أي حاجة الضيف قالها — عربي أو إنجليزي"></textarea>
         </label>
-        <div class="hint">بتروح مع الحجز وبتظهر على كارت الضيف. مش بتتطبع على قائمة المركب.</div>
       </div>
       <h2 class="section">الضيوف على التكت</h2>
       <div class="card">
         <div id="party-list"></div>
         <div id="infant-list"></div>
-        <p class="hint">التكت الواحد بياخد العيلة: سعر ومدفوع ومتبقي للعائلة مرة واحدة، وكل ضيف بيطلع في سطر لوحده على قائمة المركب.</p>
         <input type="hidden" name="party" id="party-json" value="">
       </div>
       <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
@@ -2569,7 +2589,7 @@ function renderTrip() {
       </div>`,
           )
           .join('')
-      : '<p class="hint">ضيف واحد على التكت. زوّد ضيف لو العيلة بتحجز مع بعض.</p>';
+      : '';
     for (const row of partyBox.querySelectorAll('[data-row]')) {
       const i = Number(row.dataset.row);
       for (const el of row.querySelectorAll('[data-f]')) {
@@ -2793,6 +2813,16 @@ function renderTrip() {
       state.scan = null;
       state.draft = null;
       await dropDraft();
+      // The ticket goes to the guest's WhatsApp as soon as it exists. A phone
+      // browser blocks a window opened after an await, so the open is attempted
+      // here and, if it is refused, the ticket screen carries the button that
+      // does the same thing — the send never fails silently.
+      const cust = waDigits(back.guestPhone);
+      state.waBlocked = null;
+      if (cust) {
+        const win = window.open(waComposeLink(cust, customerMessage(back)), '_blank');
+        if (!win) state.waBlocked = saved.id;
+      }
       // Opening the list later lands on the day this booking belongs to.
       state.listPrefilter = { date: saved.tripDate };
       location.hash = '#/booking/' + saved.id;
@@ -3156,17 +3186,16 @@ function ticketPanel(bk) {
     </div>
     ${(() => {
       const cust = waDigits(bk.guestPhone);
-      const mgr = waDigits(state.centre.managerPhone);
-      const step = waStep(bk.id);
-      const next = step === 'manager' ? 'manager' : 'customer';
-      const blocked = next === 'manager' ? !mgr : !cust;
-      const label = next === 'manager' ? 'ابعت نسخة للمدير' : 'ابعت التكت';
-      const what = next === 'manager' ? 'اللي جاي: نسخة المدير بالعربي' : 'اللي جاي: رسالة العميل بالإنجليزي';
-      const why = next === 'manager'
-        ? 'رقم واتساب المدير مش متسجل — ضيفه من الإعدادات.'
-        : 'مفيش رقم واتساب للعميل على الحجز ده — زوّده من بيانات الحجز عشان الزر يشتغل.';
-      return `<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ${label}</button>
-        <div class="hint center" id="wa-next">${esc(what)}</div>
+      // One send, to the guest. The ticket leaves from whatever WhatsApp is on
+      // this phone; the app only builds the message and the number.
+      const blocked = !cust;
+      const why = 'مفيش رقم واتساب للعميل على الحجز ده — زوّده من بيانات الحجز عشان الزر يشتغل.';
+      const nudge =
+        state.waBlocked === bk.id
+          ? `<div class="warn">المتصفح منع فتح واتساب لوحده — اضغط الزر ده عشان يفتح.</div>`
+          : '';
+      return `${nudge}<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ابعت التكت على واتساب العميل</button>
+        <div class="hint center" id="wa-next">${esc('اللي جاي: رسالة العميل كاملة، جاهزة للإرسال')}</div>
         ${blocked ? `<div class="hint center">${esc(why)}</div>` : ''}`;
     })()}
     ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال للسائق</button>` : ''}
@@ -3201,7 +3230,7 @@ function dailyPanel(bk) {
 // table broke "Anna Mueller" into "Ann a Mue ller" and the date into "02/0
 // 4/19 90", and this is the copy he reads on the boat.
 function guestBlock(g, i, extra = '') {
-  const sex = g.sex === 'F' ? 'أنثى' : g.sex === 'M' ? 'ذكر' : '—';
+  const sex = g.sex === 'F' ? t('أنثى') : g.sex === 'M' ? t('ذكر') : '—';
   return `<div class="bg-row">
     <div class="bg-name">
       <span class="bg-n">${i + 1}</span>
@@ -3251,40 +3280,8 @@ function customerMessage(b) {
   ].join('\n');
 }
 
-// Manager message: Arabic, the language the office reads in.
-function managerMessage(b) {
-  const names = bookingGuests(b);
-  const total = money(b.price, b.currency);
-  const paid = money(b.amountPaid, b.currency);
-  const left = money(Number(b.price || 0) - Number(b.amountPaid || 0), b.currency);
-  return [
-    `حجز — ${state.centre.name || 'Scubaworld'}`,
-    `الرحلة: ${b.tripName || ''} | المركب: ${b.boatName || ''}`,
-    `التاريخ: ${fmtDate(b.tripDate)}`,
-    `الضيوف (${names.length}): ${names.join(listSep())}`,
-    `الإجمالي: ${total} | المدفوع: ${paid} | المتبقي: ${left}`,
-  ].join('\n');
-}
-
-// Which of the two messages this booking is due next. WhatsApp opens one chat
-// per link, so the same button sends the customer's message and then the
-// manager's copy, and it remembers where it got to even after a reload.
-function waStep(id) {
-  try {
-    return localStorage.getItem(`wa-step-${id}`) === 'manager' ? 'manager' : 'customer';
-  } catch (e) {
-    return 'customer';
-  }
-}
-function waSetStep(id, step) {
-  try {
-    if (step === 'manager') localStorage.setItem(`wa-step-${id}`, 'manager');
-    else localStorage.removeItem(`wa-step-${id}`);
-  } catch (e) {
-    /* a browser with no storage still sends, it just forgets the turn */
-  }
-}
-
+// The link WhatsApp takes: the guest's number in international form, no plus,
+// and the message already written out.
 function waComposeLink(digits, text) {
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
@@ -3340,7 +3337,7 @@ function renderBooking(id) {
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
       ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
       ${kv('الجنسية', bk.nationality)}
-      ${kv('النوع', bk.sex === 'F' ? 'أنثى' : bk.sex === 'M' ? 'ذكر' : '—')}
+      ${kv('النوع', bk.sex === 'F' ? t('أنثى') : bk.sex === 'M' ? t('ذكر') : '—')}
       ${kv('رقم الباسبور', bk.passportNumber, true)}
       ${kv('انتهاء الباسبور', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
@@ -3403,19 +3400,11 @@ function renderBooking(id) {
     const waBtn = $('#wa-send');
     if (waBtn)
       waBtn.onclick = () => {
-        const step = waStep(bk.id);
-        if (step === 'manager') {
-          const digits = waDigits(state.centre.managerPhone);
-          if (!digits) return toast('مفيش رقم واتساب للمدير', 'err');
-          window.open(waComposeLink(digits, managerMessage(bk)), '_blank');
-          waSetStep(bk.id, 'customer');
-        } else {
-          const digits = waDigits(bk.guestPhone);
-          if (!digits) return toast('مفيش رقم للعميل', 'err');
-          window.open(waComposeLink(digits, customerMessage(bk)), '_blank');
-          waSetStep(bk.id, 'manager');
-        }
-        paint(step === 'manager' ? 'ticket' : 'ticket');
+        const digits = waDigits(bk.guestPhone);
+        if (!digits) return toast('مفيش رقم للعميل', 'err');
+        state.waBlocked = null;
+        window.open(waComposeLink(digits, customerMessage(bk)), '_blank');
+        paint('ticket');
       };
     const send = $('#send-ticket');
     if (send)
@@ -4707,14 +4696,14 @@ const arDigits = (s) => String(s).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩
 // that is the day. It is a label, not a button: the date field does the picking.
 // The strip's own day: the weekday and the date, never "today", because the
 // strip is the same on every screen and is not a filter.
-// The strip reads English in both interface languages, with Latin digits, so it
-// is the same line whichever pill is selected.
+// The strip follows the interface language like every other line: Arabic
+// weekday and month with Arabic digits, or "Wed 16 Dec" in English.
 const EN_WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
-// The top bar's date is English, always: short weekday, day, short month, Latin
-// digits — "Wed 16 Dec". It is one narrow cell he reads at a glance, and it is
-// the same in both app languages. The year stays out because the cell is small.
+// The top bar's date is one narrow cell he reads at a glance: short weekday,
+// day, short month — "Wed 16 Dec" in English, "الأربعاء ١٦ ديسمبر" in Arabic.
+// The year stays out because the cell is small.
 const EN_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const EN_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -4722,6 +4711,8 @@ function stripDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
   const wd = new Date(y, m - 1, d).getDay();
+  // The strip follows the interface language like every other line on screen.
+  if (getLang() === 'ar') return `${AR_WEEKDAY[wd]} ${arDigits(d)} ${AR_MONTH[m - 1]}`;
   return `${EN_WEEKDAY_SHORT[wd]} ${d} ${EN_MONTH_SHORT[m - 1]}`;
 }
 
@@ -4791,6 +4782,12 @@ function startStrip() {
     }, 15 * 60 * 1000);
   }
 }
+
+// The strip sits outside #app, so a language switch repaints it here.
+document.addEventListener('langchange', () => {
+  const el = $('#ts-date');
+  if (el) el.textContent = stripDay(todayISO());
+});
 
 function dayLabel(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
@@ -4901,7 +4898,7 @@ function renderLists() {
   if (!isManager()) return goHome();
 
   const section = ([type, label]) => {
-    const items = allItemsOf(type);
+    const items = allItemsOf(type).filter((i) => !i.deleted);
     const addForm =
       type === 'trip'
         ? `<div class="field-grid">
@@ -4937,7 +4934,7 @@ function renderLists() {
               i.active === false
                 ? `<button class="chip-btn" data-list-on="${esc(i.id)}">رجّعه</button>`
                 : `<button class="chip-btn danger" data-list-off="${esc(i.id)}">إيقاف</button>`
-            }${type === 'trip' || type === 'boat' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
+            }${type === 'trip' || type === 'boat' || type === 'hotel' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
           </div>`,
           )
           .join('') || '<div class="empty">مفيش حاجة لسه</div>'}
@@ -4977,6 +4974,25 @@ function renderLists() {
   on($('#app'), 'click', '[data-list-del]', async (e, t) => {
     const item = state.lists.find((l) => l.id === t.dataset.listDel);
     if (!item) return;
+    // A hotel is only a name written on a ticket, never a link to this record,
+    // so deleting it cannot break an old ticket, the day sheet, the boat list
+    // or a report: those keep the name they were given. It leaves the list and
+    // the picker, and the record stays behind as a tombstone so an old ticket
+    // cannot quietly put it back. A new ticket may still be typed with the same
+    // name, and that ticket keeps it; the picker stays clean.
+    if (item.type === 'hotel') {
+      const used = state.bookings.filter((b) => String(b.hotel || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase()).length;
+      const tail = used
+        ? `${used} ${used === 1 ? 'تكت مكتوب عليه' : 'تكتات مكتوب عليها'} «${item.name}» هتفضل زي ما هي وبتظهر في التقارير.`
+        : 'مفيش تكتات عليها.';
+      if (!confirm(`تحذف الفندق «${item.name}» من القايمة؟ ${tail}`)) return;
+      await store.put('list', { ...item, active: false, deleted: true, deletedAt: new Date().toISOString() }, item.id);
+      await reload();
+      syncNow();
+      toast('الفندق اتشال من القايمة');
+      renderLists();
+      return;
+    }
     // A trip a booking or a schedule entry still points at is not his to
     // delete: say how many, and where, so he can clear them first.
     // A trip is referenced by its name, a boat by its name too, and the paper
@@ -5047,7 +5063,6 @@ async function renderSettings() {
         ? `<div class="card form">
       <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="s-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
-      <label>رقم واتساب المدير<input id="s-mphone" dir="ltr" inputmode="tel" placeholder="+20 100 000 0000" value="${esc(state.centre.managerPhone || '')}"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت)
         <input type="file" id="s-logo" accept="image/*">
       </label>
@@ -5093,7 +5108,6 @@ async function renderSettings() {
       ...state.centre,
       name: $('#s-name').value.trim(),
       phone: $('#s-phone').value.trim(),
-      managerPhone: $('#s-mphone') ? $('#s-mphone').value.trim() : state.centre.managerPhone || '',
     };
     const logoInput = $('#s-logo');
     const file = logoInput && logoInput.files && logoInput.files[0];

@@ -269,6 +269,9 @@ export const DICT = {
   'الضيف ده محجوز من غير باسبور — الاسم مكتوب بالإيد. الباسبور مش متشيك.': 'This guest is booked without a passport; the name was typed. The passport was not checked.',
   'القراءة بتتسجل أول ما البائع يحفظ التكت.': 'The read is recorded the moment the seller saves the ticket.',
   'القراءة كتبتها بنفسك — راجع الأرقام قبل ما تكمّل.': 'You typed this yourself — check the numbers before going on.',
+  'كتبتها بنفسك': 'typed by you',
+  'من الكاميرا': 'the camera',
+  'من صورة': 'a photo',
   'القراءة من سطرين الـ MRZ': 'Reading the two MRZ lines',
   'القراءة من سطرين الـ MRZ اللي تحت في صفحة الباسبور. لو خانة طلعت غلط، التطبيق بيقولك أنهي واحدة ويخليك تكتبها.': 'The two MRZ lines at the bottom of the passport page. If a field is wrong the app tells you which one and lets you type it.',
   'السطرين اللي تحت في صفحة الباسبور، 44 حرف كل سطر. التطبيق هيتحقق من الأرقام.': 'The two lines at the bottom of the passport page, 44 characters each. The app checks the digits.',
@@ -334,6 +337,12 @@ export const DICT = {
   "أو صورة من الجهاز": "or a photo from the device",
   "⌨ اكتب البيانات بالإيد": "⌨ Type the details by hand",
   "ابعت التكت": "Send the ticket",
+  "ابعت التكت على واتساب العميل": "Send the ticket to the guest on WhatsApp",
+  "أنثى": "Female",
+  "ذكر": "Male",
+  "الفندق اتشال من القايمة": "The hotel is off the list",
+  "اللي جاي: رسالة العميل كاملة، جاهزة للإرسال": "Next: the full guest message, ready to send",
+  "المتصفح منع فتح واتساب لوحده — اضغط الزر ده عشان يفتح.": "The browser blocked WhatsApp — tap this button to open it.",
   "اللي جاي: رسالة العميل بالإنجليزي": "Next: the customer message in English",
   "مفيش رقم واتساب للعميل على الحجز ده — زوّده من بيانات الحجز عشان الزر يشتغل.": "No WhatsApp number for this guest on the booking — add it in the booking details to enable the button.",
   "ضيوف / رضع": "Guests / Infants",
@@ -452,6 +461,9 @@ export const RULES = [
   [new RegExp("^متبقي للتحصيل (.+)$"), "Left to collect $1"],
   [new RegExp("^رحلات النهارده \\((\\d+)\\)$"), "Today's trips ($1)"],
   [new RegExp("^الإيرادات — (.+)$"), 'Revenue — $1'],
+  [new RegExp("^القراءة (.+) — راجع الخانات قبل ما تكمّل\\.$"), "Read from $1 — check the fields before you go on."],
+  [new RegExp("^مقروءش من الصورة: (.+) — اكتبها من الباسبور\\.$"), "Not read from the photo: $1 — type it from the passport."],
+  [new RegExp("^محتاج (.+) قبل ما تكمّل$"), "Need $1 before you go on"],
 ];
 
 let lang = 'ar';
@@ -465,6 +477,7 @@ export function setLang(l, { apply = true } = {}) {
   document.documentElement.lang = lang;
   document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   if (apply) applyLang();
+  document.dispatchEvent(new CustomEvent('langchange', { detail: lang }));
 }
 
 export function t(ar) {

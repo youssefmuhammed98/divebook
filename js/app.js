@@ -2910,23 +2910,38 @@ function dailyPanel(bk) {
     <p class="hint center">البيك أب والمراكب والدفع، أربع مراكب في الورقة.</p>`;
 }
 
+// One guest, one block: the name on its own line and the fields as labelled
+// chips that wrap between values, never inside one. Six columns in a 390px
+// table broke "Anna Mueller" into "Ann a Mue ller" and the date into "02/0
+// 4/19 90", and this is the copy he reads on the boat.
+function guestBlock(g, i, extra = '') {
+  const sex = g.sex === 'F' ? 'أنثى' : g.sex === 'M' ? 'ذكر' : '—';
+  return `<div class="bg-row">
+    <div class="bg-name">
+      <span class="bg-n">${i + 1}</span>
+      <span class="bg-who" dir="auto">${esc(guestName(g) || '—')}</span>
+      ${isMinor(g) ? '<span class="bg-tag">U18</span>' : ''}
+      ${g.noPassport ? '<span class="bg-tag">NO PP</span>' : ''}
+      ${extra}
+    </div>
+    <div class="bg-meta">
+      <span class="bg-i"><i>الميلاد</i><b dir="ltr">${esc(fmtDate(g.dob) || '—')}</b></span>
+      <span class="bg-i"><i>البلد</i><b dir="auto">${esc(g.nationality || '—')}</b></span>
+      <span class="bg-i"><i>نوع</i><b>${sex}</b></span>
+      <span class="bg-i"><i>الباسور</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'NO PASSPORT' : g.passportNumber || '—')}</b></span>
+      <span class="bg-i"><i>الغرفة</i><b dir="auto">${esc(g.room || '—')}</b></span>
+      <span class="bg-i"><i>الفندق</i><b dir="auto">${esc(g.hotel || '—')}</b></span>
+    </div>
+  </div>`;
+}
+
 function boatPanel(bk) {
   const rows = sameTrip(bk);
   const canPrint = !isSeller();
+  const guests = boatRows(rows);
   return `<div class="card">
-      <div class="list-total">${rows.length} ضيف على ${esc(boatPair(bk.boatName) || '—')} — ${esc(bk.tripName || '')}</div>
-      <table class="mini">
-        <thead><tr><th>الاسم</th><th>الميلاد</th><th>البلد</th><th>نوع</th><th>الباسور</th><th>الغرفة</th></tr></thead>
-        <tbody>
-          ${rows
-            .map(
-              (r) => `<tr><td dir="auto">${esc(r.firstName)} ${esc(r.lastName)}</td><td dir="auto">${esc(fmtDate(r.dob))}</td>
-                <td dir="auto">${esc(r.nationality || '—')}</td><td dir="auto">${r.sex === 'F' ? 'أنثى' : r.sex === 'M' ? 'ذكر' : '—'}</td>
-                <td dir="auto" class="ltr">${esc(r.passportNumber)}</td><td dir="auto">${esc(r.room || '—')}</td></tr>`,
-            )
-            .join('') || '<tr><td dir="auto" colspan="6">مفيش ضيوف</td></tr>'}
-        </tbody>
-      </table>
+      <div class="list-total">${guests.length} ضيف على ${esc(boatPair(bk.boatName) || '—')} — ${esc(bk.tripName || '')}</div>
+      <div class="boat-guests">${guests.map((g, i) => guestBlock(g, i)).join('') || '<p class="hint">مفيش ضيوف</p>'}</div>
     </div>
     ${canPrint ? '<button class="primary" id="print-bl"> SW-BL-01 — قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
     <p class="hint center">٢٠ سطر، والأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
@@ -2999,23 +3014,24 @@ function renderBooking(id) {
       if (gs.length < 2) return '';
       const boarded = gs.filter((g) => g.boardedAt).length;
       const at = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '—');
+      // A guest added by mistake can be taken off again; the party's price and
+      // what was paid stay exactly as they are, and pax follows the party.
+      const canDrop = !bk.cancelled && gs.length > 1 && (editable || isManager());
       return `<h2 class="section">الضيوف (${gs.length}) — صعد ${boarded} من ${gs.length}</h2>
-      <div class="card"><table class="mini">
-        <thead><tr><th>#</th><th>الاسم</th><th>الميلاد</th><th>البلد</th><th>نوع</th><th>الباسور</th><th>صعد</th></tr></thead>
-        <tbody>${gs
-          .map(
-            (g, i) => `<tr>
-          <td class="c" dir="ltr">${i + 1}</td>
-          <td dir="auto">${esc(guestName(g) || '—')}</td>
-          <td dir="auto">${esc(fmtDate(g.dob) || '—')}</td>
-          <td dir="auto">${esc(g.nationality || '—')}</td>
-          <td dir="auto">${g.sex === 'F' ? 'أنثى' : g.sex === 'M' ? 'ذكر' : '—'}</td>
-          <td dir="auto" class="ltr">${esc(g.noPassport ? 'NO PASSPORT' : g.passportNumber || '—')}</td>
-          <td dir="auto">${esc(at(g.boardedAt))}</td>
-        </tr>`,
+      <div class="card"><div class="boat-guests">
+        ${gs
+          .map((g, i) =>
+            guestBlock(
+              { ...g, room: bk.room, hotel: bk.hotel },
+              i,
+              `${g.boardedAt ? `<span class="bg-board">صعد ${esc(at(g.boardedAt))}</span>` : ''}${
+                canDrop ? `<button class="chip-btn danger bg-drop" data-drop-guest="${i}">امسح</button>` : ''
+              }`,
+            ),
           )
-          .join('')}</tbody></table>
-        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. قائمة المركب والإقرار الطبي بيطلعوا سطر لكل ضيف.</p></div>`;
+          .join('')}
+      </div>
+        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب والإقرار الطبي بيطلعوا سطر لكل ضيف.</p></div>`;
     })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
@@ -3091,6 +3107,46 @@ function renderBooking(id) {
     paint(t.dataset.tab);
   });
 
+  for (const btn of document.querySelectorAll('[data-drop-guest]')) {
+    btn.onclick = async () => {
+      const i = Number(btn.dataset.dropGuest);
+      const list = guestList(bk);
+      if (list.length < 2 || !list[i]) return;
+      const who = guestName(list[i]) || '—';
+      if (!confirm(`تشيل ${who} من التكت؟ السعر والمدفوع مش هيتغيروا.`)) return;
+      const rest = list.filter((_, n) => n !== i);
+      // Whoever is left first takes over the booking's own name fields, so the
+      // ticket, the list and the boat sheet all still read the same person.
+      const first = rest[0];
+      await store.put(
+        'booking',
+        {
+          ...bk,
+          firstName: first.firstName || '',
+          lastName: first.lastName || '',
+          dob: first.dob || '',
+          sex: first.sex || '',
+          nationality: first.nationality || '',
+          passportNumber: first.passportNumber || '',
+          issuingCountry: first.issuingCountry || '',
+          passportExpiry: first.passportExpiry || '',
+          noPassport: !!first.noPassport,
+          mrzRaw: first.mrzRaw || '',
+          mrzDigits: first.mrzDigits == null ? null : first.mrzDigits,
+          check: first.check || null,
+          namesVerified: !!first.namesVerified,
+          boardedAt: first.boardedAt || null,
+          guests: rest.slice(1),
+          pax: rest.length,
+        },
+        bk.id,
+      );
+      await reload();
+      syncNow();
+      toast(`${who} اتشال من التكت`);
+      renderBooking(bk.id);
+    };
+  }
   const addPp = $('#add-pp');
   if (addPp)
     addPp.onclick = () => {

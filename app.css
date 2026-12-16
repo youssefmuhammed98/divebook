@@ -190,6 +190,24 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* Grid children default to min-width:auto, so a date input or a long value can
    push the whole page wider than the phone. */
+/* A guest on the phone: the name gets its own line and every field is a chip
+   that wraps as a whole value. Six columns in a 390px table broke "Anna
+   Mueller" into "Ann a Mue ller" and the date into "02/0 4/19 90". */
+.boat-guests { display: flex; flex-direction: column; }
+.bg-row { padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.bg-row:last-child { border-bottom: 0; padding-bottom: 0; }
+.bg-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-weight: 700; font-size: 15px; word-break: normal; overflow-wrap: normal; }
+.bg-who { min-width: 0; }
+.bg-n { font-size: 12px; opacity: 0.6; font-variant-numeric: tabular-nums; }
+.bg-tag { font-size: 10px; font-weight: 800; border: 1px solid currentColor; border-radius: 4px; padding: 0 4px; opacity: 0.85; }
+.bg-board { font-size: 12px; font-weight: 600; opacity: 0.8; }
+.bg-drop { margin-inline-start: auto; }
+.bg-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 6px; }
+.bg-i { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.bg-i i { font-style: normal; font-size: 11px; opacity: 0.6; }
+.bg-i b { font-weight: 600; font-size: 13px; }
+.bg-i b.np { color: #ffb3aa; }
+
 /* The party on one ticket: a row per extra guest, numbered like the boat list
    so the paper and the phone read in the same order. */
 .party-row { border: 1px solid var(--line, #2b4a66); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }

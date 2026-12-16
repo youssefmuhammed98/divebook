@@ -1730,6 +1730,11 @@ function renderReview() {
   if (!scan) return (location.hash = '#/new');
   const f = scan.fields;
   const sourceLabel = scan.source === 'typed' ? 'كتبتها بنفسك' : scan.source === 'camera' ? 'من الكاميرا' : 'من صورة';
+  const sourceEn = scan.source === 'typed' ? 'typed by hand' : scan.source === 'camera' ? 'the camera' : 'a photo';
+  const readLine = () =>
+    getLang() === 'en'
+      ? `Read from ${sourceEn}. Check the fields, then go on.`
+      : `القراءة ${sourceLabel} — راجع الخانات قبل ما تكمّل.`;
   // A field the read left empty is the only thing worth pointing at. No check
   // digits, no red, nothing to tick: the seller's eyes on the photo are the
   // check, and the ticket simply cannot be made without a name and a number.
@@ -1739,6 +1744,10 @@ function renderReview() {
     ['passportNumber', 'رقم الباسبور', f.passportNumber],
     ['dob', 'تاريخ الميلاد', f.dob],
   ].filter(([, , v]) => !String(v || '').trim()).map(([, label]) => label);
+  const unreadLine = () =>
+    getLang() === 'en'
+      ? `Not read from the photo: ${unread.map((x) => t(x)).join(', ')}. Type it from the passport.`
+      : `مقروءش من الصورة: ${unread.join('، ')} — اكتبها من الباسبور.`;
 
   page(
     `${stepTabs('scan')}
@@ -1755,8 +1764,8 @@ function renderReview() {
           ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date' })}
           ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
         </div>
-        <div class="hint">القراءة ${esc(t(sourceLabel))} — راجع الخانات قبل ما تكمّل.</div>
-        ${unread.length ? `<div class="hint">مقروءش من الصورة: ${unread.map((x) => esc(t(x))).join('، ')} — اكتبها من الباسبور.</div>` : ''}
+        <div class="hint">${esc(readLine())}</div>
+        ${unread.length ? `<div class="hint">${esc(unreadLine())}</div>` : ''}
       </div>
       <button class="primary" type="submit">${
         state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسبور على الحجز' : 'التالي: الرحلة'
@@ -1784,9 +1793,12 @@ function renderReview() {
       ['dob', 'تاريخ الميلاد'],
     ].filter(([k]) => !String(v[k] || '').trim()).map(([, label]) => label);
     if (missing.length) {
-      const need = missing.map((x) => t(x)).join(' و ');
-      $('#review-err').innerHTML = `محتاج ${esc(need)} قبل ما تكمّل`;
-      toast(`محتاج ${need}`);
+      const need =
+        getLang() === 'en'
+          ? `Add ${missing.map((x) => t(x)).join(', ')} before you go on.`
+          : `محتاج ${missing.join(' و ')} قبل ما تكمّل`;
+      $('#review-err').textContent = need;
+      toast(need);
       return;
     }
     const attach = state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? state.attachTo : null;
@@ -3225,12 +3237,19 @@ function dailyPanel(bk) {
     <p class="hint center">البيك أب والمراكب والدفع، أربع مراكب في الورقة.</p>`;
 }
 
+// The stored value is M / F / X and never changes; the word on screen comes
+// from here, so the ticket, the guest line and every paper say the same thing
+// in the language the app is in.
+function sexWord(v) {
+  return v === 'F' ? t('أنثى') : v === 'M' ? t('ذكر') : v === 'X' ? t('غير محدد') : '—';
+}
+
 // One guest, one block: the name on its own line and the fields as labelled
 // chips that wrap between values, never inside one. Six columns in a 390px
 // table broke "Anna Mueller" into "Ann a Mue ller" and the date into "02/0
 // 4/19 90", and this is the copy he reads on the boat.
 function guestBlock(g, i, extra = '') {
-  const sex = g.sex === 'F' ? t('أنثى') : g.sex === 'M' ? t('ذكر') : '—';
+  const sex = sexWord(g.sex);
   return `<div class="bg-row">
     <div class="bg-name">
       <span class="bg-n">${i + 1}</span>
@@ -3337,7 +3356,7 @@ function renderBooking(id) {
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
       ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
       ${kv('الجنسية', bk.nationality)}
-      ${kv('النوع', bk.sex === 'F' ? t('أنثى') : bk.sex === 'M' ? t('ذكر') : '—')}
+      ${kv('النوع', sexWord(bk.sex))}
       ${kv('رقم الباسبور', bk.passportNumber, true)}
       ${kv('انتهاء الباسبور', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}

@@ -462,7 +462,7 @@ export const RULES = [
   [new RegExp("^متبقي للتحصيل (.+)$"), "Left to collect $1"],
   [new RegExp("^رحلات النهارده \\((\\d+)\\)$"), "Today's trips ($1)"],
   [new RegExp("^الإيرادات — (.+)$"), 'Revenue — $1'],
-  [new RegExp("^القراءة (.+) — راجع الخانات قبل ما تكمّل\\.$"), "Read from $1 — check the fields before you go on."],
+  [new RegExp("^القراءة (.+) — راجع الخانات قبل ما تكمّل\\.$"), "Check the fields, then go on."],
   [new RegExp("^مقروءش من الصورة: (.+) — اكتبها من الباسبور\\.$"), "Not read from the photo: $1 — type it from the passport."],
   [new RegExp("^محتاج (.+) قبل ما تكمّل$"), "Need $1 before you go on"],
 ];

@@ -408,32 +408,35 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
 // --- the ticket as an A4 sheet ----------------------------------------
 
 export function printTicketPlaceholder({ centre, b, currency }) {
+  // The paper ticket is English whatever the app language is: it is the guest's
+  // copy, and the guest is not reading the seller's screen.
   const hasMoney = b.price != null && b.price !== '';
   const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency || currency));
+  const party = partyOf(b);
   printDoc(`
     <div class="print-ticket-card">
       <div class="print-ticket-head">
         ${brandHead(centre)}
-        <div class="print-ticket-badge">${b.snorkelOnly ? 'سنوركل' : 'غوص'}</div>
+        <div class="print-ticket-badge">${b.snorkelOnly ? 'SNORKEL' : 'DIVE'}</div>
       </div>
       <div class="print-ticket-grid">
-        <div><span>${partyOf(b).length > 1 ? `الضيوف (${partyOf(b).length})` : 'الاسم'}</span><b>${esc(partyOf(b).map(fullName).filter(Boolean).join(' · '))}</b></div>
-        <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
-        <div><span>المركب</span>${boatField(b.boatName)}</div>
-        <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}</b></div>
-        <div><span>الوقت</span><b>${esc(b.tripTime ? `${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : '—')}</b></div>
-        <div><span>الغرفة</span><b>${esc(b.room)}</b></div>
-        <div><span>الفندق</span><b>${esc(b.hotel || '—')}</b></div>
+        <div><span>${party.length > 1 ? `Guests (${party.length})` : 'Name'}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}</b></div>
+        <div><span>Trip</span><b>${esc(b.tripName)}</b></div>
+        <div><span>Boat</span>${boatField(b.boatName)}</div>
+        <div><span>Date</span><b>${esc(fmtDate(b.tripDate))}</b></div>
+        <div><span>Time</span><b>${esc(b.tripTime ? `${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : '—')}</b></div>
+        <div><span>Room</span><b>${esc(b.room)}</b></div>
+        <div><span>Hotel</span><b>${esc(b.hotel || '—')}</b></div>
         <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
-        <div><span>البائع</span><b>${esc(b.sellerName || '')}</b></div>
+        <div><span>Seller</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
       <div class="print-ticket-qr">
         ${qrSvg(ticketPayload(b), { size: 120 })}
         <div class="print-ticket-money">
-          <div class="ptm-row"><span>السعر</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
-          <div class="ptm-row"><span>المدفوع</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
-          <div class="ptm-row due"><span>المتبقي</span><b>${esc(cash(due))}</b></div>
+          <div class="ptm-row"><span>Price</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
+          <div class="ptm-row"><span>Paid</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
+          <div class="ptm-row due"><span>Balance</span><b>${esc(cash(due))}</b></div>
           <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
         </div>
       </div>

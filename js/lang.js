@@ -179,7 +179,7 @@ export const DICT = {
   'أضف الباسبور دلوقتي': 'Add the passport now',
   'التالي: الرحلة': 'Next: the trip',
   'إنشاء التكت': 'Create ticket',
-  'إرسال للسائق': 'Send ticket',
+  'إرسال صورة التكت': 'Send the ticket image',
   'الإرسال بيطلع صورة التكت للواتساب.': 'Sending makes the ticket image for WhatsApp.',
   'طباعة التكت (A4)': 'Print ticket (A4)',
   'حذف الحجز': 'Delete booking',
@@ -537,6 +537,46 @@ export function applyLang(root) {
 // The screens redraw themselves constantly; this keeps the English in place
 // without every screen having to remember to ask.
 let watching = false;
+// The ticket is English whatever the app language is, so the ticket card runs
+// through this instead of applyLang: same table, no language check. Guest data
+// is untouched because only strings the table knows are replaced.
+export function applyEnglish(root) {
+  const area = root || document.body;
+  let n = 0;
+  const walk = document.createTreeWalker(area, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walk.nextNode()) nodes.push(walk.currentNode);
+  for (const node of nodes) {
+    const el = node.parentElement;
+    if (!el || el.tagName === 'SCRIPT' || el.tagName === 'STYLE') continue;
+    const raw = node.nodeValue;
+    const key = raw.trim();
+    if (!key) continue;
+    let out = DICT[key];
+    if (out == null) {
+      for (const [re, rep] of RULES) {
+        if (re.test(key)) {
+          out = key.replace(re, rep);
+          break;
+        }
+      }
+    }
+    if (out != null && out !== key) {
+      node.nodeValue = raw.replace(key, out);
+      n++;
+    }
+  }
+  for (const el of area.querySelectorAll('[title],[aria-label]')) {
+    for (const attr of ['title', 'aria-label']) {
+      const v = el.getAttribute(attr);
+      if (!v) continue;
+      const out = DICT[v.trim()];
+      if (out && out !== v.trim()) el.setAttribute(attr, out);
+    }
+  }
+  return n;
+}
+
 export function watchLang() {
   if (watching || typeof MutationObserver === 'undefined') return;
   watching = true;

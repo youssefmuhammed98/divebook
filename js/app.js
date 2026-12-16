@@ -31,7 +31,7 @@ import { qrSvg, ticketPayload } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
 import { BOATS, boatPair, boatEn, registerBoats } from './seed-boats.js';
 import { buildXlsx } from './xlsx.js';
-import { setLang, getLang, applyLang, watchLang, t } from './lang.js';
+import { setLang, getLang, applyLang, applyEnglish, watchLang, t } from './lang.js';
 
 const PRODUCT = 'Scubaworld';
 
@@ -3207,12 +3207,10 @@ function ticketPanel(bk) {
           ? `<div class="warn">المتصفح منع فتح واتساب لوحده — اضغط الزر ده عشان يفتح.</div>`
           : '';
       return `${nudge}<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ابعت التكت على واتساب العميل</button>
-        <div class="hint center" id="wa-next">${esc('اللي جاي: رسالة العميل كاملة، جاهزة للإرسال')}</div>
         ${blocked ? `<div class="hint center">${esc(why)}</div>` : ''}`;
     })()}
-    ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال للسائق</button>` : ''}
-    ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}
-    <p class="hint center">الإرسال بيطلع صورة التكت للواتساب.</p>`;
+    ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال صورة التكت</button>` : ''}
+    ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
 }
 
 function dailyPanel(bk) {
@@ -3383,7 +3381,7 @@ function renderBooking(id) {
           )
           .join('')}
       </div>
-        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p></div>`;
+      </div>`;
     })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
@@ -3416,6 +3414,18 @@ function renderBooking(id) {
   };
   const paint = (tab) => {
     $('#doc-panel').innerHTML = panels[tab]();
+    // The ticket is English in both interface languages: the guest reads it, not
+    // the seller. Only the card is forced, so the buttons and the app around it
+    // stay in the language he picked.
+    if (tab === 'ticket') {
+      const card = document.querySelector('#doc-panel .ticket-card');
+      if (card) {
+        applyEnglish(card);
+        // English reads left to right, so the card does too even when the app
+        // around it is Arabic.
+        card.setAttribute('dir', 'ltr');
+      }
+    }
     const waBtn = $('#wa-send');
     if (waBtn)
       waBtn.onclick = () => {

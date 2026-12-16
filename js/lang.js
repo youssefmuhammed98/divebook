@@ -390,13 +390,15 @@ export const DICT = {
   "بدون مواقع": "no sites",
   "مفيش حجوزات في اليوم ده": "No bookings on this day",
   "ضيف": "Guest",
-  "ضيفين": "2 guests",
-  "رحلتين": "2 trips",
+  "ضيفين": "guests",
+  "رحلتين": "trips",
   "ضيف لسه عليه فلوس": "guest still owes money",
   "حجز جديد": "New booking",
   "تقريري الشهري": "My monthly report",
   "لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا": "Not synced on this device yet — the data is saved here",
   "جرّب تاني": "Try again",
+  "حجزين": "bookings",
+  "البيانات مش بتتزامن": "The data is not syncing",
 };
 
 // Lines built with numbers or names inside them.
@@ -439,6 +441,10 @@ export const RULES = [
   [new RegExp("· بدون مواقع$"), "· no sites"],
   [new RegExp("· (\\d+) ضيف$"), "· $1 pax"],
   [new RegExp("^تسجيل الخروج من (.+)$"), "Sign out $1"],
+  [new RegExp("^(رحلتين|رحلات|رحلة) النهارده$"), "trips today"],
+  [new RegExp("^(ضيفين|ضيوف|ضيف) النهارده$"), "guests today"],
+  [new RegExp("^متبقي للتحصيل (.+)$"), "Left to collect $1"],
+  [new RegExp("^رحلات النهارده \\((\\d+)\\)$"), "Today's trips ($1)"],
 ];
 
 let lang = 'ar';

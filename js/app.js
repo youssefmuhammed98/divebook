@@ -2224,7 +2224,11 @@ function renderTrip() {
            <div class="card"><div class="field-grid">
              ${textField('firstName', 'الاسم الأول', '', { required: true })}
              ${textField('lastName', 'اسم العائلة', '', { required: true })}
-           </div></div>`
+             ${textField('dob', 'تاريخ الميلاد', '', { type: 'date' })}
+             ${textField('nationality', 'الجنسية (كود الدولة)', '', { list: 'country-list', ltr: true, placeholder: 'DE / DEU' })}
+             ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'M'], ['F', 'F']])}
+           </div>
+           <p class="hint">الحقول دي هي نفسها اللي الباسور بيملاها، وبتتطبع في قائمة المركب. مش إجبارية — سيبها فاضية لو الضيف مش عارف، والورق هيطلع فاضي في الخانة.</p></div>`
         : ''}
       <div class="card">
         <div class="field-grid">
@@ -2263,6 +2267,8 @@ function renderTrip() {
     <datalist id="trip-list">${trips.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
     <datalist id="boat-list">${boats.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
     <datalist id="cert-list">${['Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor'].map((t) => `<option value="${t}">`).join('')}</datalist>
+    <datalist id="country-list">${['EGY','DEU','GBR','RUS','UKR','POL','CZE','AUT','CHE','ITA','FRA','NLD','BEL','SAU','ARE','KWT','QAT','BHR','OMN','JOR','LBN','ISR','USA','CAN','AUS','ESP','PRT','SWE','NOR','DNK','FIN','IRL','ROU','BGR','HUN','GRC','TUR','BRA','ARG','MEX','ZAF','IND','CHN','JPN','KOR','KAZ','BLR','LTU','LVA','EST','SVK','SVN','HRV','SRB']
+      .map((c) => `<option value="${c}">`).join('')}</datalist>
     <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
     <div class="btn-row"><button class="ghost" data-back="#/review">رجوع للباسور</button></div>`,
     { active: 'new', back: '#/review' },

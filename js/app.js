@@ -1749,7 +1749,7 @@ function renderReview() {
           ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
           ${textField('lastName', 'اسم العائلة', f.lastName, { ltr: true, required: true })}
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
-          ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر M'], ['F', 'أنثى F'], ['X', 'غير محدد X']])}
+          ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر'], ['F', 'أنثى'], ['X', 'غير محدد']])}
           ${textField('nationality', 'الدولة (٣ حروف)', f.nationality, { ltr: true, maxlength: 3 })}
           ${textField('passportNumber', 'رقم الباسبور', f.passportNumber, { ltr: true, required: true })}
           ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date' })}
@@ -2447,7 +2447,7 @@ function renderTrip() {
              ${textField('lastName', 'اسم العائلة', '', { required: true })}
              ${textField('dob', 'تاريخ الميلاد', '', { type: 'date' })}
              <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
-             ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'M'], ['F', 'F']])}
+             ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']])}
            </div>
            <p class="hint">مش إجبارية — سيبها فاضية لو الضيف مش عارف.</p></div>`
         : ''}

@@ -339,6 +339,7 @@ export const DICT = {
   "ابعت التكت": "Send the ticket",
   "ابعت التكت على واتساب العميل": "Send the ticket to the guest on WhatsApp",
   "أنثى": "Female",
+  "غير محدد": "Unspecified",
   "ذكر": "Male",
   "الفندق اتشال من القايمة": "The hotel is off the list",
   "اللي جاي: رسالة العميل كاملة، جاهزة للإرسال": "Next: the full guest message, ready to send",

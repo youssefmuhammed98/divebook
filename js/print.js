@@ -22,11 +22,14 @@ export function clearPrintArea() {
   document.body.classList.remove('printing');
 }
 
-function printDoc(inner, { landscape = false, page = '', paper = 'portrait' } = {}) {
+function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '' } = {}) {
   clearPrintArea();
   const area = document.createElement('div');
   area.id = 'print-area';
   area.className = (landscape ? 'a4 landscape' : 'a4') + (page ? ' ' + page : '');
+  // A sheet that is written in English is laid out left to right even when the
+  // app around it is Arabic: the guest holding the paper reads it, not the app.
+  if (dir) area.setAttribute('dir', dir);
   // Which way the paper goes is a property of the sheet, not of the app: the
   // boat list prints landscape and the medical form prints portrait.
   area.dataset.paper = paper;
@@ -440,7 +443,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
           <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
         </div>
       </div>
-    </div>`);
+    </div>`, { dir: 'ltr' });
 }
 
 // --- the guest ticket is bilingual: English and German on every ticket ----

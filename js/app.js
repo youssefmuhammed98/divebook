@@ -162,7 +162,7 @@ function eurTotal(list, field = 'amountPaid') {
 // counted in its own money, never added together.
 function perCurrencyLine(per) {
   return per
-    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}${'، '}${money(p.total, p.cur)}`)
+    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}${listSep()}${money(p.total, p.cur)}`)
     .join(' · ');
 }
 
@@ -685,6 +685,12 @@ function arCount(n, [one, two, few, many]) {
 
 // The count word on its own, for a label that already prints the number beside
 // it: arCount carries the number, and a stat card must not say it twice.
+// The comma between two Arabic words is Arabic; between two English words it is
+// not. Every list built in the interface asks this instead of hard-coding one.
+function listSep() {
+  return getLang() === 'en' ? ', ' : '، ';
+}
+
 function countWord(n, forms) {
   return arCount(n, forms).replace(/^\d+\s*/, '');
 }
@@ -1607,7 +1613,7 @@ function manualMrzSheet() {
     }
     const fails = fieldFailures(out.check);
     box.innerHTML = fails.length
-      ? `<div class="err">التحقق فشل في: ${fails.map(fieldLabel).join('، ')}</div>`
+      ? `<div class="err">التحقق فشل في: ${fails.map(fieldLabel).join(listSep())}</div>`
       : '<div class="ok">كل الأرقام مطابقة</div>';
     if (!fails.length) {
       state.scan = { ...out, source: 'typed', at: new Date().toISOString() };
@@ -3209,7 +3215,7 @@ function managerMessage(b) {
     `حجز — ${state.centre.name || 'Scubaworld'}`,
     `الرحلة: ${b.tripName || ''} | المركب: ${b.boatName || ''}`,
     `التاريخ: ${fmtDate(b.tripDate)}`,
-    `الضيوف (${names.length}): ${names.join('، ')}`,
+    `الضيوف (${names.length}): ${names.join(listSep())}`,
     `الإجمالي: ${total} | المدفوع: ${paid} | المتبقي: ${left}`,
   ].join('\n');
 }
@@ -3749,7 +3755,7 @@ async function renderSheets() {
 
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countWord(rows.filter((r) => !r.cancelled).length, ['حجز', 'حجزين', 'حجوزات', 'حجز'])}</span></div>
+        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${(countWord(rows.filter((r) => !r.cancelled).length, ['حجز', 'حجزين', 'حجوزات', 'حجز']))}</span></div>
         <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
         <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
       </div>
@@ -3957,7 +3963,7 @@ function renderManager() {
   const byTrip = {};
   for (const b of today) {
     const k = `${b.tripName} || ${b.boatName}`;
-    byTrip[k] = byTrip[k] || { name: `${b.tripName} · ${b.boatName}`, rows: [] };
+    byTrip[k] = byTrip[k] || { trip: b.tripName, boat: b.boatName, rows: [] };
     byTrip[k].rows.push(b);
   }
 
@@ -3974,7 +3980,7 @@ function renderManager() {
       ${Object.values(byTrip)
         .map(
           (t) =>
-            `<tr><td dir="auto">${esc(t.name)}</td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto"><b class="cell-trip">${esc(t.trip)}</b><span class="cell-boat">${esc(t.boat)}</span></td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات النهاردة</td></tr>'}
     </tbody></table>
@@ -5029,7 +5035,7 @@ async function renderSettings() {
         ? 'فشل: ' + (await meta.get('lastSyncError', ''))
         : r.offline
           ? 'مفيش نت'
-          : `تم — ${r.pushed || 0} رفع، ${r.pulled || 0} تنزيل`;
+          : `تم — ${r.pushed || 0} ${t('رفع')}${listSep()}${r.pulled || 0} ${t('تنزيل')}`;
     };
   const copy = $('#s-copy');
   if (copy)

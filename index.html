@@ -35,6 +35,11 @@
         }
         el.textContent = text;
         el.onclick = onTap;
+        // Reserve the bar's own height, so nothing underneath it is covered.
+        document.body.classList.add('has-sw-bar');
+        requestAnimationFrame(() => {
+          document.body.style.setProperty('--sw-bar-h', el.offsetHeight + 'px');
+        });
       };
       window.addEventListener('load', () => {
         navigator.serviceWorker

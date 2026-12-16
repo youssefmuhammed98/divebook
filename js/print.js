@@ -24,6 +24,7 @@ function printDoc(inner, { landscape = false, page = '' } = {}) {
   document.body.appendChild(area);
   document.body.classList.add('printing');
   fitBoats(area);
+  fitCells(area);
   const keep = window.__keepPrint === true;
   const cleanup = () => {
     if (keep) return; // inspection hook: leave the print layout in place
@@ -34,6 +35,21 @@ function printDoc(inner, { landscape = false, page = '' } = {}) {
   window.addEventListener('afterprint', cleanup);
   window.print();
   setTimeout(cleanup, 1500);
+}
+
+// A value that is one long word shrinks its own cell's type rather than being
+// cut in half: a guest reading "Ann" over "a" on the boat list is the thing he
+// called unprofessional. Words still wrap between words, never inside one.
+function fitCells(root) {
+  root.querySelectorAll('.bl-grid tbody td, .rf-grid tbody td').forEach((td) => {
+    let size = parseFloat(getComputedStyle(td).fontSize);
+    let guard = 0;
+    while (td.scrollWidth > td.clientWidth + 1 && size > 4.4 && guard < 16) {
+      size = Math.round((size - 0.15) * 100) / 100;
+      td.style.fontSize = size + 'px';
+      guard++;
+    }
+  });
 }
 
 // A single-line boat field holds the Arabic name and the English in brackets.
@@ -188,18 +204,23 @@ const BL_COLS = [
   // A4 portrait inside a 12mm margin is 186mm of table. Every column has its
   // width here and the widths add up to exactly that, so nothing has to be
   // squeezed by the browser and no header can slide under its neighbour.
+  //
+  // The two name columns are the widest of the text columns on purpose: "Anna"
+  // broke into "Ann" and "a" at 21mm, which is the sort of thing a guest reads
+  // as a broken paper. The passport and hotel columns give up a little to pay
+  // for it, and anything that still cannot fit shrinks its own cell's type.
   ['# Nr.', 'c', '6mm'],
-  ['First Name<br>Vorname', '', '21mm'],
-  ['Last Name<br>Nachname', '', '21mm'],
-  ['Birth Date<br>Geburtsdat.', 'c', '18mm'],
-  ['Nationality<br>Nationalität', 'c', '16mm'],
-  ['Sex M / F<br>Geschl. M / W', 'c', '10mm'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '19mm'],
+  ['First Name<br>Vorname', '', '25mm'],
+  ['Last Name<br>Nachname', '', '25mm'],
+  ['Birth Date<br>Geburtsdat.', 'c', '17mm'],
+  ['Nationality<br>Nationalität', 'c', '12.5mm'],
+  ['Sex M / F<br>Geschl. M / W', 'c', '8mm'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '20mm'],
   ['Hotel Name<br>Hotel', '', '26mm'],
-  ['Room<br>Zimmer', 'c', '11mm'],
-  ['S1', 'c', '5mm'],
-  ['S2', 'c', '5mm'],
-  ['S3', 'c', '5mm'],
+  ['Room<br>Zimmer', 'c', '10mm'],
+  ['S1', 'c', '4.5mm'],
+  ['S2', 'c', '4.5mm'],
+  ['S3', 'c', '4.5mm'],
   ['Boarded<br>An Bord', 'c', '12mm'],
   ['Waiver Signed<br>Erkl. unterz.', 'c', '11mm'],
 ];

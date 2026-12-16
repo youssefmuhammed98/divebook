@@ -450,7 +450,11 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      lays out on paper and on a screen preview the same way. A percentage here
      follows the screen, not the page, and the mm column widths then overflow. */
   #print-area { display: block; color: #000; font-size: 11pt; width: 186mm; max-width: 186mm; }
-  .a4, .ds-page, .bl { width: 186mm; max-width: 186mm; }
+  /* 186mm is A4 minus the 12mm margins above. max-width:100% is the safety net
+     for a printer that cannot honour them: the sheet then fits the printable
+     box it is actually given instead of hanging off one edge. In RTL the
+     overflow would go left, which is a ticket with its left border missing. */
+  .a4, .ds-page, .bl { width: 186mm; max-width: 100%; }
   .doc-head { border-bottom: 3px solid #0d2b47; padding-bottom: 8px; margin-bottom: 12px; }
   .doc-head .doc-brand { font-size: 9pt; letter-spacing: 2px; color: #e9b94a; text-transform: uppercase; }
   .doc-centre { font-size: 16pt; font-weight: 700; color: #0d2b47; }
@@ -557,8 +561,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .grid td .u18 { white-space: nowrap; font-size: 5.2pt; padding: 0 .4mm; }
   .grid td .npb { white-space: nowrap; font-size: 5pt; letter-spacing: -.1px; }
   .bl-grid td { height: 6.4mm; }
-  /* A cell never spills into the one beside it: the text wraps inside it. */
-  .grid th, .grid td { overflow: hidden; word-break: normal; overflow-wrap: break-word; hyphens: auto; }
+  /* A cell never spills into the one beside it, and a word is never cut in
+     half to make it fit: the text wraps between words, and a single long word
+     shrinks its own cell's type instead (fitCells in print.js). */
+  .grid th, .grid td { overflow: hidden; word-break: normal; overflow-wrap: normal; hyphens: auto; }
   .grid td.ltr, .grid th { white-space: normal; }
 
   /* SW-RF-01 */

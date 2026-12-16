@@ -346,9 +346,13 @@ table.mini tr:last-child td { border-bottom: none; }
   height: 48px; box-sizing: border-box;
 }
 .pick-field {
-  display: block; width: 100%; overflow: hidden;
-  background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 0 40px 0 14px;
-  color: var(--text); font: inherit; font-size: 14.5px; line-height: 46px; text-align: right;
+  display: block; width: 100%; min-width: 0; overflow: hidden;
+  background: var(--field); border: 1px solid var(--line); border-radius: 14px;
+  padding-block: 0; padding-inline: 40px 14px;
+  color: var(--text); font: inherit; font-size: 14.5px; line-height: 46px;
+  /* start, not right: in English the label begins at the left and the caret
+     sits beside it on the left, instead of the label running off the card. */
+  text-align: start;
   position: relative; white-space: nowrap; text-overflow: ellipsis;
 }
 .pick-field.pick-unset { color: var(--muted-2); }
@@ -855,7 +859,7 @@ body { padding-top: 28px; }
 
 /* The nationality picker: a field that opens a searchable list of countries,
    never a box a seller types a code into. */
-.country-ctl { display: block; align-self: start; }
+.country-ctl { display: block; align-self: start; min-width: 0; width: 100%; }
 /* The field is exactly as tall as the name and date fields beside it: the
    picker button is not allowed to stretch to the grid row. */
 /* Exactly the height of the name and date fields beside it, whatever the grid

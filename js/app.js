@@ -162,7 +162,7 @@ function eurTotal(list, field = 'amountPaid') {
 // counted in its own money, never added together.
 function perCurrencyLine(per) {
   return per
-    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}${getLang() === 'en' ? ', ' : '، '}${money(p.total, p.cur)}`)
+    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}${'، '}${money(p.total, p.cur)}`)
     .join(' · ');
 }
 
@@ -490,7 +490,9 @@ async function recentErrors() {
 export async function boot() {
   await openDb();
   await requestPersistent();
-  // Arabic is the app's first language; English is one tap away in settings.
+  // Arabic unless he chose English on this device. The phone's own language is
+  // never consulted: a phone set to English, German or anything else opens the
+  // app in Arabic the first time.
   setLang((await meta.get('lang')) || 'ar', { apply: false });
   watchLang();
   // The strip belongs to every screen, including the login and setup ones.
@@ -890,14 +892,6 @@ function renderLogin() {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
   };
-  $$('#login-lang [data-lang]').forEach((b) => {
-    b.onclick = async (e) => {
-      e.stopPropagation();
-      await meta.set('lang', b.dataset.lang);
-      setLang(b.dataset.lang);
-      renderLogin();
-    };
-  });
   const recOpen = $('#rec-open');
   if (recOpen) recOpen.onclick = managerRecoverySheet;
 }
@@ -2397,7 +2391,7 @@ function renderTrip() {
               <button type="button" class="cnt-btn" id="pax-plus" aria-label="ضيف أكتر">+</button>
             </div>
             <input type="hidden" name="pax" id="pax-input" value="1">
-            <span class="hint">من ١ لـ ٢٠ — قائمة المركب ٢٠ سطر.</span>
+            <span class="hint">قائمة المركب ٢٠ سطر في الصفحة — لو الضيوف أكتر بتكمّل في صفحة تانية.</span>
           </div>
           <div class="field-block"><span class="lbl-row">أطفال رضع (Inf)</span>
             <div class="counter">
@@ -3160,15 +3154,15 @@ function guestBlock(g, i, extra = '') {
     <div class="bg-name">
       <span class="bg-n">${i + 1}</span>
       <span class="bg-who" dir="auto">${esc(guestName(g) || '—')}</span>
-      ${isMinor(g) ? '<span class="bg-tag">U18</span>' : ''}
-      ${g.noPassport ? '<span class="bg-tag">NO PP</span>' : ''}
+      ${isMinor(g) ? '<span class="bg-tag">تحت ١٨</span>' : ''}
+      ${g.noPassport ? '<span class="bg-tag">بدون باسبور</span>' : ''}
       ${extra}
     </div>
     <div class="bg-meta">
       <span class="bg-i"><i>الميلاد</i><b dir="ltr">${esc(fmtDate(g.dob) || '—')}</b></span>
       <span class="bg-i"><i>البلد</i><b dir="auto">${esc(g.nationality || '—')}</b></span>
       <span class="bg-i"><i>نوع</i><b>${sex}</b></span>
-      <span class="bg-i"><i>الباسبور</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'NO PASSPORT' : g.passportNumber || '—')}</b></span>
+      <span class="bg-i"><i>الباسبور</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'مفيش باسبور' : g.passportNumber || '—')}</b></span>
       <span class="bg-i"><i>الغرفة</i><b dir="auto">${esc(g.room || '—')}</b></span>
       <span class="bg-i"><i>الفندق</i><b dir="auto">${esc(g.hotel || '—')}</b></span>
     </div>
@@ -3252,7 +3246,8 @@ function boatPanel(bk) {
       <div class="boat-guests">${guests.map((g, i) => guestBlock(g, i)).join('') || '<p class="hint">مفيش ضيوف</p>'}</div>
     </div>
     ${canPrint ? '<button class="primary" id="print-bl"> SW-BL-01 — قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
-    <p class="hint center">٢٠ سطر، والأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
+    <p class="hint center">٢٠ سطر في الصفحة، ولو الضيوف أكتر بتكمّل في صفحة تانية.<br>
+      الأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
 }
 
 
@@ -3285,7 +3280,7 @@ function renderBooking(id) {
       ${showMoney() && !bk.cancelled ? kv('السعر', money(bk.price, bk.currency)) : ''}
       ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
-      ${kv('Pax / Inf', `${bk.pax || 1} / ${bk.infants || 0}`)}
+      ${kv('ضيوف / رضع', `${bk.pax || 1} / ${bk.infants || 0}`)}
       ${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}
     </div>
     <h2 class="section">بيانات الباسبور</h2>
@@ -3559,7 +3554,7 @@ function renderList(arg, query) {
           (e) => `<div class="trip-row">
             <span class="trip-main">
               <span class="trip-name">${esc(e.tripName)}${e.isPrivate ? ' <span class="badge">برايفت</span>' : ''}</span>
-              <span class="trip-boat">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' Pax' : ''}</span>
+              <span class="trip-boat">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' ضيف' : ''}</span>
             </span>
             <span class="trip-meta"><button class="chip-btn" data-sched-add="${esc(e.id)}">＋ ضيف</button></span>
           </div>`,
@@ -3796,14 +3791,14 @@ async function renderSheets() {
             .join('')}</select>
         </label>
         <div class="field-grid">
-          ${textField('t-master', 'Boat Master', setup.boatMaster || '', { span2: true })}
-          ${textField('t-g1', 'Guide 1', setup.guide1 || '')}
-          ${textField('t-g2', 'Guide 2', setup.guide2 || '')}
-          ${textField('t-g3', 'Guide 3', setup.guide3 || '')}
-          ${textField('t-cam', 'Camera Man', setup.cameraMan || '')}
-          ${textField('t-s1', 'Site 1', setup.site1 || '')}
-          ${textField('t-s2', 'Site 2', setup.site2 || '')}
-          ${textField('t-s3', 'Site 3', setup.site3 || '')}
+          ${textField('t-master', 'قبطان المركب', setup.boatMaster || '', { span2: true })}
+          ${textField('t-g1', 'مرشد ١', setup.guide1 || '')}
+          ${textField('t-g2', 'مرشد ٢', setup.guide2 || '')}
+          ${textField('t-g3', 'مرشد ٣', setup.guide3 || '')}
+          ${textField('t-cam', 'المصوّر', setup.cameraMan || '')}
+          ${textField('t-s1', 'موقع ١', setup.site1 || '')}
+          ${textField('t-s2', 'موقع ٢', setup.site2 || '')}
+          ${textField('t-s3', 'موقع ٣', setup.site3 || '')}
           ${textField('t-price', 'سعر الرحلة (بيتعبّى في الحجز)', setup.price != null ? String(setup.price) : '', { type: 'number', step: '0.01', span2: true })}
         </div>
         <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
@@ -3817,7 +3812,7 @@ async function renderSheets() {
         <button class="ghost" id="p-bl"> SW-BL-01 — قائمة المركب · A4 عرضي</button>
       </div>
       <p class="hint center">ورقة اليوم بتطلع A4 طولي، وفيها ٤ مراكب في الورقة ولو أكتر من ٤ بيطلع ورقة تانية.<br>
-        قائمة المركب بتطلع A4 عرضي، ٢٠ سطر في ورقة واحدة.</p>
+        قائمة المركب بتطلع A4 عرضي، ٢٠ سطر في الصفحة، ولو الضيوف أكتر بتكمّل في صفحة تانية.</p>
       <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
 
     const tripSel = $('#s-trip');
@@ -4371,7 +4366,7 @@ function scanResult(b, serial) {
       ${kv('المركب', boatPair(b.boatName) || '—')}
       ${kv('التاريخ', fmtDate(b.tripDate))}
       ${kv('الفندق / الغرفة', `${b.hotel || '—'} · ${b.room || '—'}`)}
-      ${kv('Pax', `${b.pax || 1} / ${b.infants || 0}`)}
+      ${kv('ضيوف / رضع', `${b.pax || 1} / ${b.infants || 0}`)}
       ${kv('المتبقي', money(due, b.currency))}
       ${kv('السريل', b.serial || '—')}
     </div>
@@ -4747,7 +4742,7 @@ function renderSchedule() {
               return `<div class="row">
                 <span class="row-main">
                   <span class="row-title">${esc(e.tripName)}${e.isPrivate ? ' <span class="badge">برايفت</span>' : ''}</span>
-                  <span class="row-sub">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' Pax' : ''}</span>
+                  <span class="row-sub">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' ضيف' : ''}</span>
                   <span class="row-sub">${booked ? `${booked} ${booked === 1 ? t('حجز') : t('حجوزات')} ${t('على المركب')}` : t('مفيش حجوزات')}</span>
                 </span>
                 <button class="link" data-schedule-del="${esc(e.id)}">حذف</button>
@@ -4818,9 +4813,9 @@ function renderLists() {
             ${textField(`l-name-${type}`, 'اسم الرحلة', '', { span2: true })}
             ${textField(`l-price-${type}`, 'السعر الافتراضي', '', { type: 'number', step: '0.01' })}
             ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
-            ${textField(`l-s1-${type}`, 'Site 1', '')}
-            ${textField(`l-s2-${type}`, 'Site 2', '')}
-            ${textField(`l-s3-${type}`, 'Site 3', '')}
+            ${textField(`l-s1-${type}`, 'موقع ١', '')}
+            ${textField(`l-s2-${type}`, 'موقع ٢', '')}
+            ${textField(`l-s3-${type}`, 'موقع ٣', '')}
           </div>`
         : type === 'boat'
           ? textField(`l-name-${type}`, 'اسم المركب', '', { span2: true })
@@ -4946,7 +4941,8 @@ async function renderSettings() {
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
     </div>
     <div class="card form">
-      <div class="seg s2" id="lang-seg" style="margin:0">
+      <div class="lbl-row">لغة التطبيق</div>
+      <div class="seg s2" id="lang-seg" style="margin:6px 0 0">
         <button class="seg-item ${getLang() === 'ar' ? 'on' : ''}" data-lang="ar" type="button">عربي</button>
         <button class="seg-item ${getLang() === 'en' ? 'on' : ''}" data-lang="en" type="button">English</button>
       </div>

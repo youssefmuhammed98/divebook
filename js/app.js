@@ -3525,10 +3525,11 @@ async function renderSheets() {
       <h2 class="section">الطباعة</h2>
       <div class="stack">
         <button class="primary" id="p-ds"> SW-DS-01 — ورقة اليوم</button>
-        <button class="ghost" id="p-bl"> SW-BL-01 — قائمة المركب</button>
+        <button class="ghost" id="p-bl"> SW-BL-01 — قائمة المركب · A4 عرضي</button>
         <button class="ghost" id="p-rf"> SW-RF-01 — الإقرار الطبي</button>
       </div>
-      <p class="hint center">ورقة اليوم فيها ٤ مراكب في الورقة، ولو أكتر من ٤ بيطلع ورقة تانية.</p>
+      <p class="hint center">ورقة اليوم فيها ٤ مراكب في الورقة، ولو أكتر من ٤ بيطلع ورقة تانية.<br>
+        قائمة المركب بتطلع A4 عرضي (٢٠ سطر في ورقة واحدة)، والإقرار الطبي وورقة اليوم A4 طولي.</p>
       <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
 
     const tripSel = $('#s-trip');

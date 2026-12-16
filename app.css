@@ -470,9 +470,16 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 /* Laid out offscreen at the width it prints at, only long enough to measure a
    cell before the print starts. Never seen, never on the paper. */
 #print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 154mm; max-width: 154mm; visibility: hidden; }
+/* The boat list is measured in the width it will print at, 28mm margins off
+   either side of a landscape sheet: 241mm. */
+#print-area.probe[data-paper="landscape"] { width: 241mm; max-width: 241mm; }
 
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
+  /* A named page for the one sheet that goes the other way. The medical form
+     and the day sheet stay on the unnamed portrait page above. */
+  @page bl-land { size: A4 landscape; margin: 12mm; }
+  #print-area.page-bl { page: bl-land; }
   html, body { background: #fff !important; color: #000 !important; }
   body.printing #app, body.printing .topbar, body.printing .bottom-nav, body.printing .toast, body.printing #busy { display: none !important; }
   /* Nothing fixed or sticky reaches the paper: the strip is outside #app and
@@ -617,6 +624,29 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .grid td .u18 { display: inline-block; white-space: nowrap; font-size: 5pt; line-height: 1.35; padding: 0 .4mm; }
   .grid td .npb { white-space: nowrap; font-size: 5pt; letter-spacing: -.1px; }
   .bl-grid td { height: 6mm; }
+  /* Landscape: the extra width is spent on bigger type and wider columns, and
+     the height is budgeted so a full boat of twenty rows still fits one sheet.
+     The row is shorter than the portrait one because the type is wider, not
+     taller. */
+  #print-area[data-paper="landscape"] { width: 273mm; max-width: 100%; }
+  #print-area[data-paper="landscape"] .bl-grid td { height: 5mm; font-size: 10.4px; }
+  #print-area[data-paper="landscape"] .bl-grid th { font-size: 6.4pt; padding: .45mm .5mm; }
+  #print-area[data-paper="landscape"] .doc-brand-head { margin-bottom: 4px; }
+  #print-area[data-paper="landscape"] .doc-brand-head .doc-logo { height: 24px; }
+  /* The two titles sit on one line in landscape: the sheet is wide, and the
+     height they give back is a row of guests. */
+  #print-area[data-paper="landscape"] .form-title {
+    display: flex; align-items: baseline; justify-content: center; gap: 6mm;
+    margin-bottom: 1.2mm; padding-bottom: .6mm;
+  }
+  #print-area[data-paper="landscape"] .form-title .ft-sub { margin: 0; }
+  #print-area[data-paper="landscape"] .hdr td { padding: .35mm 1.2mm; }
+  #print-area[data-paper="landscape"] .hdr b { min-height: 3mm; font-size: 8.6pt; }
+  #print-area[data-paper="landscape"] .hdr span { font-size: 6pt; }
+  #print-area[data-paper="landscape"] .hdr i { font-size: 5.6pt; }
+  #print-area[data-paper="landscape"] .hdr td { padding: .6mm 1.2mm; }
+  #print-area[data-paper="landscape"] .hdr b { min-height: 3.4mm; }
+  #print-area[data-paper="landscape"] .form-note { margin-top: 1mm; font-size: 6.2pt; }
   /* A cell never spills into the one beside it, and a word is never cut in
      half to make it fit: the text wraps between words, and a single long word
      shrinks its own cell's type instead (fitCells in print.js). */

@@ -22,11 +22,14 @@ export function clearPrintArea() {
   document.body.classList.remove('printing');
 }
 
-function printDoc(inner, { landscape = false, page = '' } = {}) {
+function printDoc(inner, { landscape = false, page = '', paper = 'portrait' } = {}) {
   clearPrintArea();
   const area = document.createElement('div');
   area.id = 'print-area';
   area.className = (landscape ? 'a4 landscape' : 'a4') + (page ? ' ' + page : '');
+  // Which way the paper goes is a property of the sheet, not of the app: the
+  // boat list prints landscape and the medical form prints portrait.
+  area.dataset.paper = paper;
   area.innerHTML = inner;
   document.body.appendChild(area);
   document.body.classList.add('printing');
@@ -35,15 +38,19 @@ function printDoc(inner, { landscape = false, page = '' } = {}) {
   // offscreen at the width it will print at, measured, and put back: without
   // this the fitter measured nothing and every word stayed at full size.
   const hidden = !area.clientWidth;
-  // Measured at the narrowest page box the app offers (28mm margins, 154mm of
-  // table), so a name or a heading is whole at every margin the app prints at.
+  // Measured at the narrowest page box the sheet has to survive (28mm margins:
+  // 154mm of table in portrait, 241mm in landscape), so a name or a heading is
+  // whole at every margin the sheet prints at.
   if (hidden) {
     area.classList.add('probe');
+    area.dataset.paper = paper;
     // Offscreen the sheet would otherwise be measured at screen sizes: the
     // paper's own type goes on the cells first, so what is measured is what the
     // printer will draw.
+    const land = paper === 'landscape';
     area.querySelectorAll('.bl-grid td, .bl-grid th, .rf-grid td, .rf-grid th').forEach((el) => {
-      el.style.fontSize = (el.tagName === 'TH' ? (el.closest('.bl-grid') ? 7.5 : 6.4) : 8.8) + 'px';
+      el.style.fontSize =
+        (el.tagName === 'TH' ? (el.closest('.bl-grid') ? (land ? 8.5 : 7.5) : 6.4) : land ? 10.4 : 8.8) + 'px';
     });
   }
   fitBoats(area);
@@ -350,7 +357,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
         <b>NO PASSPORT</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>NO PASSPORT</b> = ohne Reisepass gebucht, nicht geprüft.</div>
       <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`,
-    { page: 'page-bl' },
+    { page: 'page-bl', paper: 'landscape' },
   );
 }
 

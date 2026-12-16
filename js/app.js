@@ -15,6 +15,7 @@ import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccou
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
+import { iso3 } from './iso.js';
 import {
   printSalesReport,
   printDailyBoatSheet,
@@ -1237,8 +1238,8 @@ function renderHome() {
   page(
     `<h2 class="section">رحلات النهارده</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${trips.length}</b><span>${arCount(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
-      <div class="stat"><b>${guests}</b><span>${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
+      <div class="stat"><b>${trips.length}</b><span>${countWord(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
+      <div class="stat"><b>${guests}</b><span>${countWord(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
       ${showMoney() ? `<div class="stat rev"><b>${esc(money(rev.eur, 'EUR'))}</b><span>الإيرادات</span></div>` : ''}
       ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
     </div>
@@ -2165,7 +2166,7 @@ function bindGuestPhone(form) {
   const codeOf = () => String(cc.value || '').replace(/[^\d+]/g, '');
   const digitsOf = (v) => String(v || '').replace(/[^\d]/g, '');
   const nat = String((state.draft && state.draft.nationality) || '').trim().toUpperCase();
-  if (nat && DIAL_BY_NATIONALITY[nat]) cc.value = DIAL_BY_NATIONALITY[nat];
+  if (nat && DIAL_BY_NATIONALITY[iso3(nat)]) cc.value = DIAL_BY_NATIONALITY[iso3(nat)];
   // The code is written into the number, never the other way round: the field
   // the rest of the app reads always holds "+49 1511234567" and nothing else.
   let lastCode = codeOf();
@@ -2186,7 +2187,7 @@ function bindGuestPhone(form) {
   const natEl = form.querySelector('[name="nationality"]');
   if (natEl) {
     natEl.addEventListener('change', () => {
-      const code = DIAL_BY_NATIONALITY[String(natEl.value || '').trim().toUpperCase()] || '';
+      const code = DIAL_BY_NATIONALITY[iso3(natEl.value)] || '';
       if (!code) return;
       if (!codeOf() || codeOf() === autoCode) { cc.value = code; autoCode = code; normalize(); }
     });
@@ -2657,9 +2658,9 @@ async function saveBooking(v) {
       lastName: String(g.lastName || '').trim(),
       dob: g.dob || '',
       sex: g.sex || '',
-      nationality: String(g.nationality || '').toUpperCase().trim(),
+      nationality: iso3(g.nationality),
       passportNumber: String(g.passportNumber || '').toUpperCase().trim(),
-      issuingCountry: String(g.issuingCountry || '').toUpperCase().trim(),
+      issuingCountry: iso3(g.issuingCountry),
       passportExpiry: g.passportExpiry || '',
       // A guest with no passport number on the ticket is a guest who was not
       // checked, and the paper has to say so, exactly as it does for guest 1.
@@ -2677,8 +2678,8 @@ async function saveBooking(v) {
     lastName: String(v.lastName || '').trim(),
     dob: v.dob,
     sex: v.sex,
-    nationality: String(v.nationality || '').toUpperCase().trim(),
-    issuingCountry: String(v.issuingCountry || '').toUpperCase().trim(),
+    nationality: iso3(v.nationality),
+    issuingCountry: iso3(v.issuingCountry),
     passportExpiry: v.passportExpiry,
     passportNumber: String(v.passportNumber || '').toUpperCase().trim(),
     mrzRaw: (scan && scan.raw) || '',

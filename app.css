@@ -467,6 +467,9 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 /* --- print (white paper) ---------------------------------------------- */
 
 #print-area { display: none; }
+/* Laid out offscreen at the width it prints at, only long enough to measure a
+   cell before the print starts. Never seen, never on the paper. */
+#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 154mm; max-width: 154mm; visibility: hidden; }
 
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
@@ -598,7 +601,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ds-table .num { text-align: left; direction: ltr; }
 
   /* SW-BL-01 */
-  .bl-grid th { font-size: 5.6pt; line-height: 1.12; padding: .5mm .6mm; }
+  /* The heading band is budgeted for the narrowest page box the app offers
+     (28mm margins = 154mm of table): at 5.6pt "Geburtsdat." lost its full
+     stop and "Zimmer" its last letter there. */
+  .bl-grid th { font-size: 5pt; line-height: 1.12; padding: .5mm .5mm; }
   .bl-grid th { overflow-wrap: normal; hyphens: auto; white-space: normal; }
   /* The tag and the name share one flex line: the tag sits beside the name when
      the column has room, and drops to its own line when it does not, with the
@@ -625,11 +631,16 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   /* German compound words are one word: the sheet lets the browser hyphenate
      them where the language says so, instead of hiding the overflow. That is
      what made "Krampfanfälle" print as "Krampfanfä". */
-  .rf-grid th { font-size: 4.8pt; line-height: 1.18; padding: .35mm .3mm; letter-spacing: -.01em; hyphens: auto; -webkit-hyphens: auto; }
-  .rf [lang="de"], .rf [lang="ar"] { hyphens: auto; -webkit-hyphens: auto; }
+  /* Only the breaks written into the header text are used: the browser's own
+     hyphenation put the seam in the wrong place (Er-kran-kung). */
+  .rf-grid th { font-size: 4.8pt; line-height: 1.18; padding: .35mm .3mm; letter-spacing: -.01em; hyphens: manual; }
+  .rf [lang="de"], .rf [lang="ar"] { hyphens: manual; }
   .rf [lang="ar"] { direction: rtl; unicode-bidi: isolate; }
   .rf-grid td { overflow: hidden; }
   .rf-grid td { height: 5.7mm; }
+  /* The data type gives a little back so a long name keeps clear air between
+     its last letter and the cell border at a 28mm margin. */
+  .rf-grid td { font-size: 6.4pt; }
   .rf-notes { width: 100%; border-collapse: collapse; margin-top: 1.5mm; table-layout: fixed; }
   .rf-notes td { border: 1px solid #000; padding: 1mm; font-size: 6.4pt; vertical-align: top; }
   .rf-notes-l { width: 72%; }

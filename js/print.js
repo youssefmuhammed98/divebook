@@ -13,6 +13,7 @@
 import { esc, money, fmtDate } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
+import { iso3 } from './iso.js';
 
 // Nothing a stale sheet can be printed from: called before every print, and by
 // any screen that decides there is nothing to print after all.
@@ -29,8 +30,25 @@ function printDoc(inner, { landscape = false, page = '' } = {}) {
   area.innerHTML = inner;
   document.body.appendChild(area);
   document.body.classList.add('printing');
+  // The paper is display:none until the print starts, so its cells have no
+  // width to measure while the print is being prepared. It is laid out
+  // offscreen at the width it will print at, measured, and put back: without
+  // this the fitter measured nothing and every word stayed at full size.
+  const hidden = !area.clientWidth;
+  // Measured at the narrowest page box the app offers (28mm margins, 154mm of
+  // table), so a name or a heading is whole at every margin the app prints at.
+  if (hidden) {
+    area.classList.add('probe');
+    // Offscreen the sheet would otherwise be measured at screen sizes: the
+    // paper's own type goes on the cells first, so what is measured is what the
+    // printer will draw.
+    area.querySelectorAll('.bl-grid td, .bl-grid th, .rf-grid td, .rf-grid th').forEach((el) => {
+      el.style.fontSize = (el.tagName === 'TH' ? (el.closest('.bl-grid') ? 7.5 : 6.4) : 8.8) + 'px';
+    });
+  }
   fitBoats(area);
-  fitCells(area);
+  fitCells(area, hidden);
+  if (hidden) area.classList.remove('probe');
   const keep = window.__keepPrint === true;
   const cleanup = () => {
     if (keep) return; // inspection hook: leave the print layout in place
@@ -41,21 +59,6 @@ function printDoc(inner, { landscape = false, page = '' } = {}) {
   window.addEventListener('afterprint', cleanup);
   window.print();
   setTimeout(cleanup, 1500);
-}
-
-// A value that is one long word shrinks its own cell's type rather than being
-// cut in half: a guest reading "Ann" over "a" on the boat list is the thing he
-// called unprofessional. Words still wrap between words, never inside one.
-function fitCells(root) {
-  root.querySelectorAll('.bl-grid tbody td, .rf-grid tbody td').forEach((td) => {
-    let size = parseFloat(getComputedStyle(td).fontSize);
-    let guard = 0;
-    while (td.scrollWidth > td.clientWidth + 1 && size > 4.4 && guard < 16) {
-      size = Math.round((size - 0.15) * 100) / 100;
-      td.style.fontSize = size + 'px';
-      guard++;
-    }
-  });
 }
 
 // A single-line boat field holds the Arabic name and the English in brackets.
@@ -73,6 +76,45 @@ function fitBoats(root) {
   });
 }
 
+// A value that is one long word shrinks its own cell's type rather than being
+// cut in half: a guest reading "Ann" over "a" on the boat list is the thing he
+// called unprofessional. Words still wrap between words, never inside one.
+function fitCells(root, probing) {
+  // Measured with the cell's own font, against the width the cell will have on
+  // paper. scrollWidth rounds to whole pixels and misses a word that sits
+  // inside its padding, which is exactly how "Maximiliane" printed with its
+  // last letter on the border. A break is allowed after a space and after a
+  // hyphen, so a hyphenated surname is measured in the pieces that can go on
+  // separate lines. Headers are fitted the same way: a heading that cannot fit
+  // a narrow page box shrinks its own type instead of printing "Zimme".
+  const probe = document.createElement('canvas').getContext('2d');
+  root
+    .querySelectorAll('.bl-grid tbody td, .rf-grid tbody td, .bl-grid thead th, .rf-grid thead th')
+    .forEach((el) => {
+      const cs = getComputedStyle(el);
+      // Offscreen the cell carries the screen padding, not the paper one: a
+      // paper cell keeps about 2mm for its own padding, and a fit that forgets
+      // it leaves the text touching the border on paper.
+      const pad = probing ? 4 : parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      const inner = el.clientWidth - pad;
+      const base = parseFloat(cs.fontSize);
+      if (!inner || inner < 4 || !base) return;
+      probe.font = `${cs.fontStyle} ${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+      const tokens = (el.textContent || '').trim().split(/\s+/)
+        .flatMap((t) => t.split(/(?<=-)/)).filter(Boolean);
+      const widest = tokens.reduce((m, t) => Math.max(m, probe.measureText(t).width), 0);
+      if (!widest) return;
+      // A hair of room, not just "not over": text that ends on the border reads
+      // as cut on paper even when every letter is there.
+      let size = base;
+      let guard = 0;
+      while (widest * (size / base) > inner - 1.5 && size > 4.2 && guard < 60) {
+        size = Math.round((size - 0.15) * 100) / 100;
+        guard++;
+      }
+      if (size < base) el.style.fontSize = size + 'px';
+    });
+}
 // A boat name for a printed field. A boat has one name now, so the field
 // prints exactly what he typed and nothing rides on a second line.
 function boatField(name) {
@@ -219,21 +261,27 @@ const BL_COLS = [
   // exactly 100% of whatever the printer gives, so a narrower page box narrows
   // the columns instead of pushing the first ones off the left edge.
   ['# Nr.', 'c', '3.2%'],
-  ['First Name<br>Vorname', '', '13.5%'],
-  ['Last Name<br>Nachname', '', '13.5%'],
-  ['Birth Date<br>Geburtsdat.', 'c', '9.1%'],
+  ['First Name<br>Vorname', '', '12.6%'],
+  ['Last Name<br>Nachname', '', '12.6%'],
+  ['Birth Date<br>Geburtsdat.', 'c', '9.8%'],
   // Two headers had to say less to be read whole at 160mm: "Nationalität"
   // clipped to "Nationali" and "Geschl. M / W" was squeezed out of its cell.
   // The data is a three-letter country code and an M or an F, so the header
   // says that, in both languages, and the column gets the width to say it.
   ['Country<br>Land', 'c', '7.5%'],
-  ['Sex<br>Geschl.', 'c', '5.6%'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '10.8%'],
-  ['Hotel Name<br>Hotel', '', '12.1%'],
-  ['Room<br>Zimmer', 'c', '5.4%'],
-  ['S1', 'c', '2.4%'],
-  ['S2', 'c', '2.4%'],
-  ['S3', 'c', '2.4%'],
+  // "Geschl." and "Zimmer" were clipped at a 28mm margin: the two columns are
+  // narrow because their data is an M or an F and a room number, so the width
+  // they need for the heading comes from the hotel and passport columns, whose
+  // data is also short.
+  ['Sex<br>Geschl.', 'c', '6.4%'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '9.9%'],
+  ['Hotel Name<br>Hotel', '', '10.3%'],
+  ['Room<br>Zimmer', 'c', '6.4%'],
+  // "S1" in 2.4% of a 154mm sheet is 3.7mm, and the heading alone needs 2.1mm
+  // of it after the cell's own padding: the site columns get a little more.
+  ['S1', 'c', '3.0%'],
+  ['S2', 'c', '3.0%'],
+  ['S3', 'c', '3.0%'],
   ['Boarded<br>An Bord', 'c', '6.4%'],
   ['Waiver Signed<br>Erkl. unterz.', 'c', '5.9%'],
 ];
@@ -255,7 +303,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       }</td>
       <td dir="auto">${r ? esc(r.lastName || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
-      <td dir="auto" class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
+      <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
       <td dir="auto" class="c ltr">${r ? (r.noPassport ? '<b class="npb">NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
       <td dir="auto">${r ? esc(r.hotel || '') : ''}</td>
@@ -312,28 +360,30 @@ const RF_COLS = [
   // Percentages, like the boat list: a narrower page box narrows the columns
   // instead of pushing the last ones off the right edge of the paper.
   //
-  // Every header keeps its full word in both languages. The German half is
-  // marked lang="de" and the sheet turns hyphenation on for it, so
-  // "Krampfanfälle" prints as Krampf-anfälle over two lines instead of being
-  // cut to "Krampfanfä" by a cell that hides its overflow. Nothing on this
-  // sheet is a medical term shortened to fit: the three that are short
-  // (Diabetes, Meds, Pregnant) are short in their own right.
-  ['# Nr.', 'c', '3.5%'],
-  ['First Name<br><span lang="de">Vorname</span>', '', '8%'],
-  ['Last Name<br><span lang="de">Nachname</span>', '', '8%'],
-  ['Age<br><span lang="de">Alter</span>', 'c', '3.9%'],
-  ['Seizures<br><span lang="de">Krampf&shy;anfälle</span>', 'c', '6.2%'],
-  ['Dizzy / Fainting<br><span lang="de">Schwin&shy;del / Ohnmacht</span>', 'c', '7%'],
-  ['Heart Condition<br><span lang="de">Herz&shy;erkrankung</span>', 'c', '7.6%'],
-  ['Asthma', 'c', '5.6%'],
-  ['High Blood Pressure<br><span lang="de">Blut&shy;hoch&shy;druck</span>', 'c', '6.8%'],
-  ['Diabetes', 'c', '6.2%'],
-  ['Back / Surgery<br><span lang="de">Rücken / OP</span>', 'c', '5.6%'],
-  ['Ear / Sinus<br><span lang="de">Ohren / Sinus</span>', 'c', '5%'],
-  ['Meds<br><span lang="de">Medi&shy;kamente</span>', 'c', '6%'],
+  // Every header keeps its full word in both languages, and the breaks in the
+  // German ones are the ones the dictionary makes: Herz-er-kran-kung, Krampf-
+  // anfälle, Blut-hoch-druck, Medi-ka-men-te. Only the breaks written here are
+  // used, so the browser cannot put a seam where the language would not.
+  //
+  // The two name columns are the widest of the text columns on purpose: a guest
+  // whose name is cut on a medical declaration is worse than a narrow tick box,
+  // and a name must never lose a letter to fit a cell.
+  ['# Nr.', 'c', '3.4%'],
+  ['First Name<br><span lang="de">Vorname</span>', '', '10%'],
+  ['Last Name<br><span lang="de">Nachname</span>', '', '10%'],
+  ['Age<br><span lang="de">Alter</span>', 'c', '3.8%'],
+  ['Seizures<br><span lang="de">Krampf&shy;anfälle</span>', 'c', '5.8%'],
+  ['Dizzy / Fainting<br><span lang="de">Schwin&shy;del / Ohnmacht</span>', 'c', '6%'],
+  ['Heart Condition<br><span lang="de">Herz&shy;er&shy;kran&shy;kung</span>', 'c', '7.2%'],
+  ['Asthma', 'c', '6%'],
+  ['High Blood Pressure<br><span lang="de">Blut&shy;hoch&shy;druck</span>', 'c', '6.2%'],
+  ['Diabetes', 'c', '6%'],
+  ['Back / Surgery<br><span lang="de">Rücken / OP</span>', 'c', '5.4%'],
+  ['Ear / Sinus<br><span lang="de">Ohren / Sinus</span>', 'c', '4.8%'],
+  ['Meds<br><span lang="de">Medi&shy;kamente</span>', 'c', '5.8%'],
   ['Smoker 45+<br><span lang="de">Raucher 45+</span>', 'c', '5.6%'],
   ['Pregnant<br><span lang="de">Schwan&shy;ger</span>', 'c', '6.4%'],
-  ['Signature (guardian if under 18)<br><span lang="de">Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)</span>', 'c', '8.6%'],
+  ['Signature (guardian if under 18)<br><span lang="de">Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)</span>', 'c', '7.6%'],
 ];
 
 export function printRegistrationForm({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {

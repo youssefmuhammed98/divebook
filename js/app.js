@@ -3643,7 +3643,7 @@ function renderMonth() {
     const rooms = sum(rows, (r) => r.roomsCount);
     $('#month-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.length}</b><span>حجز</span></div>
+        <div class="stat"><b>${rows.length}</b><span>${countWord(rows.length, ['حجز', 'حجزين', 'حجوزات', 'حجز'])}</span></div>
         <div class="stat"><b>${rooms}</b><span>غرف</span></div>
         <div class="stat rev"><b>${esc(moneyTotals(rows, 'amountPaid'))}</b><span>تحصيل</span></div>
       </div>
@@ -3695,7 +3695,7 @@ function renderManager() {
   page(
     `<h2 class="section">لوحة المدير</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${groupTrips(today).length}</b><span>رحلات النهاردة</span></div>
+      <div class="stat"><b>${groupTrips(today).length}</b><span>${countWord(groupTrips(today).length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])} النهاردة</span></div>
       <div class="stat"><b>${guests}</b><span>${countWord(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])} النهاردة</span></div>
       ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
     </div>

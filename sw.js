@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v67';
+const VERSION = 'divebook-v68';
 const ASSETS = [
   './',
   'index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   'js/sync.js',
   'js/print.js',
   'js/qr.js',
+  'js/iso.js',
   'js/seed-hotels.js',
   'js/seed-boats.js',
   'js/xlsx.js',

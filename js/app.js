@@ -585,7 +585,11 @@ function onSyncStatus(r) {
           // Never redraw over a screen somebody is filling in. A tick every
           // fifteen seconds used to wipe a half-typed booking and the error
           // under it, so the seller saw his work vanish and nothing saved.
-          if (screenBusy()) {
+          // The same goes for the camera: a scan screen that is redrawn loses
+          // the <video> element the stream is painted into, and the guest at
+          // the gangway sees the camera close on its own.
+          const onScan = (location.hash || '').split('?')[0] === '#/scan';
+          if (screenBusy() || state.cameraLive || onScan) {
             state.syncPending = true;
             return;
           }
@@ -2046,6 +2050,9 @@ function armIdle() {
   clearTimeout(idleTimer);
   idleTimer = setTimeout(async () => {
     if (!state.account || locked) return;
+    // A camera that is open is not an idle phone: he is walking the boat with
+    // it, and it must not be covered by a lock mid-scan.
+    if (state.cameraLive) return armIdle();
     if (!(await lockPinSet())) return askDevicePin();
     lockScreen();
   }, IDLE_LOCK_MS);
@@ -3747,6 +3754,7 @@ function renderScan() {
     raf = null;
     if (stream) stream.getTracks().forEach((t) => t.stop());
     stream = null;
+    state.cameraLive = false;
   };
   window.addEventListener('hashchange', stop, { once: true });
 
@@ -3786,6 +3794,10 @@ function renderScan() {
       video.srcObject = stream;
       await video.play();
       raf = requestAnimationFrame(tick);
+      // While this is open the screen must not be redrawn and the app must not
+      // lock: the camera stays up until he closes it himself.
+      state.cameraLive = true;
+      armIdle();
       toast('الكاميرا فتحت');
     } catch (e) {
       toast('مش قادر أفتح الكاميرا', 'err');

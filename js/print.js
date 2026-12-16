@@ -209,20 +209,23 @@ const BL_COLS = [
   // broke into "Ann" and "a" at 21mm, which is the sort of thing a guest reads
   // as a broken paper. The passport and hotel columns give up a little to pay
   // for it, and anything that still cannot fit shrinks its own cell's type.
-  ['# Nr.', 'c', '6mm'],
-  ['First Name<br>Vorname', '', '25mm'],
-  ['Last Name<br>Nachname', '', '25mm'],
-  ['Birth Date<br>Geburtsdat.', 'c', '17mm'],
-  ['Nationality<br>Nationalität', 'c', '12.5mm'],
-  ['Sex M / F<br>Geschl. M / W', 'c', '8mm'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '20mm'],
-  ['Hotel Name<br>Hotel', '', '26mm'],
-  ['Room<br>Zimmer', 'c', '10mm'],
-  ['S1', 'c', '4.5mm'],
-  ['S2', 'c', '4.5mm'],
-  ['S3', 'c', '4.5mm'],
-  ['Boarded<br>An Bord', 'c', '12mm'],
-  ['Waiver Signed<br>Erkl. unterz.', 'c', '11mm'],
+  // Percentages of the sheet, not millimetres: the widths then add up to
+  // exactly 100% of whatever the printer gives, so a narrower page box narrows
+  // the columns instead of pushing the first ones off the left edge.
+  ['# Nr.', 'c', '3.2%'],
+  ['First Name<br>Vorname', '', '13.5%'],
+  ['Last Name<br>Nachname', '', '13.5%'],
+  ['Birth Date<br>Geburtsdat.', 'c', '9.1%'],
+  ['Nationality<br>Nationalität', 'c', '6.7%'],
+  ['Sex M / F<br>Geschl. M / W', 'c', '4.3%'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '10.8%'],
+  ['Hotel Name<br>Hotel', '', '14%'],
+  ['Room<br>Zimmer', 'c', '5.4%'],
+  ['S1', 'c', '2.4%'],
+  ['S2', 'c', '2.4%'],
+  ['S3', 'c', '2.4%'],
+  ['Boarded<br>An Bord', 'c', '6.4%'],
+  ['Waiver Signed<br>Erkl. unterz.', 'c', '5.9%'],
 ];
 
 export function printBoatList({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
@@ -288,22 +291,24 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
 // --- SW-RF-01 Registration & Medical Form -----------------------------
 
 const RF_COLS = [
-  ['# Nr.', 'c', '7mm'],
-  ['First Name<br>Vorname', '', '16mm'],
-  ['Last Name<br>Nachname', '', '16mm'],
-  ['Age<br>Alter', 'c', '8mm'],
-  ['Seizures<br>Krampfanfälle', 'c', '11mm'],
-  ['Dizzy / Fainting<br>Schwindel / Ohnmacht', 'c', '11mm'],
-  ['Heart Condition<br>Herzerkrankung', 'c', '12mm'],
-  ['Asthma', 'c', '8mm'],
-  ['High Blood Pressure<br>Bluthochdruck', 'c', '12mm'],
-  ['Diabetes', 'c', '8mm'],
-  ['Back / Surgery<br>Rücken / OP', 'c', '10mm'],
-  ['Ear / Sinus<br>Ohren / Sinus', 'c', '9mm'],
-  ['Meds<br>Medikamente', 'c', '11mm'],
-  ['Smoker 45+<br>Raucher 45+', 'c', '9mm'],
-  ['Pregnant<br>Schwanger', 'c', '9mm'],
-  ['Signature (guardian if under 18)<br>Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)', 'c', '17mm'],
+  // Percentages, like the boat list: a narrower page box narrows the columns
+  // instead of pushing the last ones off the right edge of the paper.
+  ['# Nr.', 'c', '4%'],
+  ['First Name<br>Vorname', '', '9.2%'],
+  ['Last Name<br>Nachname', '', '9.2%'],
+  ['Age<br>Alter', 'c', '4.6%'],
+  ['Seizures<br>Krampfanfälle', 'c', '6.3%'],
+  ['Dizzy / Fainting<br>Schwindel / Ohnmacht', 'c', '6.3%'],
+  ['Heart Condition<br>Herzerkrankung', 'c', '6.9%'],
+  ['Asthma', 'c', '4.6%'],
+  ['High Blood Pressure<br>Bluthochdruck', 'c', '6.9%'],
+  ['Diabetes', 'c', '4.6%'],
+  ['Back / Surgery<br>Rücken / OP', 'c', '5.7%'],
+  ['Ear / Sinus<br>Ohren / Sinus', 'c', '5.2%'],
+  ['Meds<br>Medikamente', 'c', '6.3%'],
+  ['Smoker 45+<br>Raucher 45+', 'c', '5.2%'],
+  ['Pregnant<br>Schwanger', 'c', '5.2%'],
+  ['Signature (guardian if under 18)<br>Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)', 'c', '9.8%'],
 ];
 
 export function printRegistrationForm({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {

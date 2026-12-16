@@ -305,22 +305,29 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
 const RF_COLS = [
   // Percentages, like the boat list: a narrower page box narrows the columns
   // instead of pushing the last ones off the right edge of the paper.
-  ['# Nr.', 'c', '4%'],
-  ['First Name<br>Vorname', '', '9.2%'],
-  ['Last Name<br>Nachname', '', '9.2%'],
-  ['Age<br>Alter', 'c', '4.6%'],
-  ['Seizures<br>Krampfanfälle', 'c', '6.3%'],
-  ['Dizzy / Fainting<br>Schwindel / Ohnmacht', 'c', '6.3%'],
-  ['Heart Condition<br>Herzerkrankung', 'c', '6.9%'],
-  ['Asthma', 'c', '4.6%'],
-  ['High Blood Pressure<br>Bluthochdruck', 'c', '6.9%'],
-  ['Diabetes', 'c', '4.6%'],
-  ['Back / Surgery<br>Rücken / OP', 'c', '5.7%'],
-  ['Ear / Sinus<br>Ohren / Sinus', 'c', '5.2%'],
-  ['Meds<br>Medikamente', 'c', '6.3%'],
-  ['Smoker 45+<br>Raucher 45+', 'c', '5.2%'],
-  ['Pregnant<br>Schwanger', 'c', '5.2%'],
-  ['Signature (guardian if under 18)<br>Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)', 'c', '9.8%'],
+  //
+  // Every header keeps its full word in both languages. The German half is
+  // marked lang="de" and the sheet turns hyphenation on for it, so
+  // "Krampfanfälle" prints as Krampf-anfälle over two lines instead of being
+  // cut to "Krampfanfä" by a cell that hides its overflow. Nothing on this
+  // sheet is a medical term shortened to fit: the three that are short
+  // (Diabetes, Meds, Pregnant) are short in their own right.
+  ['# Nr.', 'c', '3.5%'],
+  ['First Name<br><span lang="de">Vorname</span>', '', '8%'],
+  ['Last Name<br><span lang="de">Nachname</span>', '', '8%'],
+  ['Age<br><span lang="de">Alter</span>', 'c', '3.9%'],
+  ['Seizures<br><span lang="de">Krampf&shy;anfälle</span>', 'c', '6.2%'],
+  ['Dizzy / Fainting<br><span lang="de">Schwin&shy;del / Ohnmacht</span>', 'c', '7%'],
+  ['Heart Condition<br><span lang="de">Herz&shy;erkrankung</span>', 'c', '7.6%'],
+  ['Asthma', 'c', '5.6%'],
+  ['High Blood Pressure<br><span lang="de">Blut&shy;hoch&shy;druck</span>', 'c', '6.8%'],
+  ['Diabetes', 'c', '6.2%'],
+  ['Back / Surgery<br><span lang="de">Rücken / OP</span>', 'c', '5.6%'],
+  ['Ear / Sinus<br><span lang="de">Ohren / Sinus</span>', 'c', '5%'],
+  ['Meds<br><span lang="de">Medi&shy;kamente</span>', 'c', '6%'],
+  ['Smoker 45+<br><span lang="de">Raucher 45+</span>', 'c', '5.6%'],
+  ['Pregnant<br><span lang="de">Schwan&shy;ger</span>', 'c', '6.4%'],
+  ['Signature (guardian if under 18)<br><span lang="de">Unterschrift (Erziehungs&shy;berechtigte/r bei unter 18)</span>', 'c', '8.6%'],
 ];
 
 export function printRegistrationForm({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
@@ -347,11 +354,11 @@ export function printRegistrationForm({ centre = {}, date, boatName, tripName, s
     </tr>`);
   }
   printDoc(
-    `<div class="rf">
+    `<div class="rf" lang="en">
       ${brandHead(centre)}
       <div class="form-title">
-        <div class="ft-en">REGISTRATION &amp; MEDICAL FORM</div><div class="ft-de">ANMELDUNG UND GESUNDHEITSERKLÄRUNG</div>
-        <div class="ft-sub">Snorkelers and Boat Passengers &nbsp;|&nbsp; Schnorchler und Bootspassagiere</div>
+        <div class="ft-en">REGISTRATION &amp; MEDICAL FORM</div><div class="ft-de" lang="de">ANMELDUNG UND GESUNDHEITSERKLÄRUNG</div>
+        <div class="ft-sub">Snorkelers and Boat Passengers &nbsp;|&nbsp; <span lang="de">Schnorchler und Bootspassagiere</span></div>
       </div>
       <table class="hdr">
         <tr>
@@ -363,13 +370,13 @@ export function printRegistrationForm({ centre = {}, date, boatName, tripName, s
         </tr>
       </table>
       <table class="waiver"><tr>
-        <td dir="auto" class="waiver-col">
+        <td dir="auto" class="waiver-col" lang="en">
           <div class="wv-h">WAIVER AND RELEASE OF LIABILITY</div>
           <p>Please read carefully before signing. Snorkeling has inherent risks that may result in serious injury or death and can be physically strenuous. You must advise the guide truthfully and fully of your medical history. If you do not understand anything, ask your guide before signing. Minors must also be signed for by a parent or guardian. I confirm that I have completed the medical declaration below and have been advised of the risks of snorkeling. I take part in this trip with Scubaworld at my own risk and release and hold harmless Scubaworld and its employees, officers, agents and assigns from any death, injury or loss suffered or caused by me, or resulting from my own conduct or any condition under my control. This document may be relied upon in any proceedings brought by me or my heirs, executors and assigns. Passengers are required to wear a life jacket during the whole trip. Passengers who do not wear it do so at their own risk and release Scubaworld from all responsibility.</p>
           <div class="wv-h">MEDICAL DECLARATION</div>
           <p>I declare that I am not, and have never been, subject to any condition ticked in the table below. If I tick any box, I must inform the guide and provide a doctor's approval before snorkeling. Tick ✓ = YES, blank = NO. Meds = prescribed medicine or drug with a warning about impaired physical or mental abilities. Smoker 45+ = over 45 and heavy smoker. Back / Surgery = history of back injury or operations. Pregnant = if applicable.</p>
         </td>
-        <td dir="auto" class="waiver-col">
+        <td dir="auto" class="waiver-col" lang="de">
           <div class="wv-h">HAFTUNGSAUSSCHLUSS UND FREISTELLUNGSERKLÄRUNG</div>
           <p>Bitte vor der Unterschrift sorgfältig lesen. Schnorcheln birgt Risiken, die zu schweren Verletzungen oder zum Tod führen können, und kann körperlich anstrengend sein. Sie müssen den Guide wahrheitsgemäß und vollständig über Ihre Krankengeschichte informieren. Wenn Sie etwas nicht verstehen, fragen Sie Ihren Guide vor der Unterschrift. Für Minderjährige muss zusätzlich ein Elternteil oder Erziehungsberechtigter unterschreiben. Ich bestätige, dass ich die untenstehende Gesundheitserklärung ausgefüllt habe und über die Risiken des Schnorchelns aufgeklärt wurde. Ich nehme auf eigenes Risiko an diesem Ausflug mit Scubaworld teil und stelle Scubaworld sowie deren Mitarbeiter, Führungskräfte, Beauftragte und Rechtsnachfolger von jeder Haftung für Tod, Verletzung oder Verlust frei, die ich erleide oder verursache oder die aus meinem eigenen Verhalten oder aus Umständen unter meiner Kontrolle entstehen. Dieses Dokument kann in Verfahren, die von mir oder meinen Erben, Testamentsvollstreckern und Rechtsnachfolgern angestrengt werden, herangezogen werden. Passagiere sind verpflichtet, während der gesamten Fahrt eine Schwimmweste zu tragen. Wer keine Schwimmweste trägt, handelt auf eigenes Risiko und entbindet Scubaworld von jeglicher Verantwortung.</p>
           <div class="wv-h">GESUNDHEITSERKLÄRUNG</div>

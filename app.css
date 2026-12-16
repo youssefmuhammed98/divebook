@@ -243,6 +243,11 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .badge { font-size: 10.5px; background: #3a3016; color: var(--amber); padding: 2px 7px; border-radius: 7px; }
 
 .warn { background: #3a2f14; color: #f3d08a; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; font-size: 13.5px; }
+/* The running total on the ticket form: the figure the guest is told before he
+   pays. One line, and nothing at all until a price is typed. */
+.pay-line { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.5; }
+.pay-line:empty { display: none; }
+
 .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; }
 .err div { margin-top: 4px; }
 .ok { color: var(--ok); }

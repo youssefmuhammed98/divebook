@@ -2473,6 +2473,7 @@ function renderTrip() {
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
           ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
+          <div class="span2 pay-line" id="pay-line"></div>
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
             <div class="counter">
               <button type="button" class="cnt-btn" id="pax-minus" aria-label="ضيف أقل">−</button>
@@ -2655,6 +2656,32 @@ function renderTrip() {
   // it takes the last one away, and a block that already has something typed in
   // it asks first: losing a name off a family ticket is not an undo away.
   const minusBtn = $('#pax-minus');
+  // The total in front of the guest before the money changes hands: the price,
+  // what has been paid and what is left, in the same money() the ticket uses.
+  // An empty paid box means paid in full, exactly as the record is written.
+  const payLine = $('#pay-line');
+  const paintPay = () => {
+    if (!payLine) return;
+    const priceEl = form.querySelector('[name="price"]');
+    const paidEl = form.querySelector('[name="amountPaid"]');
+    const curEl = form.querySelector('[name="currency"]');
+    const typed = String(paidEl && paidEl.value != null ? paidEl.value : '').trim();
+    const price = Number(priceEl && priceEl.value ? priceEl.value : 0) || 0;
+    if (!price && typed === '') {
+      payLine.textContent = '';
+      return;
+    }
+    const paid = typed === '' ? price : Number(typed) || 0;
+    const cur = (curEl && curEl.value) || 'EUR';
+    const words =
+      getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : ['الإجمالي', 'المدفوع', 'الباقي'];
+    payLine.textContent = `${words[0]} ${money(price, cur)} · ${words[1]} ${money(paid, cur)} · ${words[2]} ${money(price - paid, cur)}`;
+  };
+  paintPay();
+  form.addEventListener('input', paintPay);
+  form.addEventListener('change', paintPay);
+  paintPayCurrent = paintPay;
+
   const plusBtn = $('#pax-plus');
   if (plusBtn)
     plusBtn.onclick = () => {
@@ -4811,6 +4838,13 @@ function startStrip() {
     }, 15 * 60 * 1000);
   }
 }
+
+// A language switch repaints the running total on the ticket form, which is
+// built from words rather than from markup the walker can reach.
+let paintPayCurrent = null;
+document.addEventListener('langchange', () => {
+  if (paintPayCurrent) paintPayCurrent();
+});
 
 // The strip sits outside #app, so a language switch repaints it here.
 document.addEventListener('langchange', () => {

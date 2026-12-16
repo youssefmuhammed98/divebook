@@ -1122,7 +1122,7 @@ function reminderText(b) {
   const arab = ARAB_NATIONS.includes(String(b.nationality || '').toUpperCase());
   const when = `${fmtDate(b.tripDate)}${b.tripTime ? ' ' + b.tripTime : ''}`;
   if (arab) {
-    return `أهلاً ${b.firstName || ''}! فاكرينك بكرة ${when} على مركب ${boatPair(b.boatName)} — رحلة ${b.tripName || ''}. خليك في الفندق ${b.hotel || ''} غرفة ${b.room || ''} قبل الميعاد بنص ساعة، وهات الباسور معاك. ${state.centre.name || ''}`;
+    return `أهلاً ${b.firstName || ''}! فاكرينك بكرة ${when} على مركب ${boatPair(b.boatName)} — رحلة ${b.tripName || ''}. خليك في الفندق ${b.hotel || ''} غرفة ${b.room || ''} قبل الميعاد بنص ساعة، وهات الباسبور معاك. ${state.centre.name || ''}`;
   }
   return `Hello ${b.firstName || ''}! Reminder for tomorrow ${when} on ${boatPair(b.boatName)} — ${b.tripName || ''}. / Erinnerung für morgen ${when} auf ${boatPair(b.boatName)}. Please be at ${b.hotel || ''} room ${b.room || ''} 30 minutes before, and bring your passport. / Bitte 30 Minuten vorher am Hotel ${b.hotel || ''}, Zimmer ${b.room || ''}, mit Reisepass. ${state.centre.name || ''}`;
 }
@@ -1415,14 +1415,12 @@ function renderNew() {
   page(
     `${stepTabs('scan')}
     <div class="capture-box">
-      <div class="cap-hint"><span class="cap-icon"></span>وجّه الباسور داخل الإطار<br>القراءة من سطرين الـ MRZ</div>
+      <div class="cap-hint"><span class="cap-icon"></span>وجّه الباسبور داخل الإطار<br>القراءة من سطرين الـ MRZ</div>
     </div>
-    <button class="cyan" id="cam-btn"> تصوير الباسور</button>
-    <div class="btn-row">
-      <button class="ghost" id="file-btn"> من صورة</button>
-      <button class="ghost" id="type-btn">⌨ اكتب السطرين</button>
-    </div>
-    <button class="ghost" id="no-pp-btn"> السائح مش معاه باسور — اكتب الاسم بس</button>
+    <button class="cyan" id="cam-btn"> تصوير الباسبور</button>
+    <button class="link" id="file-btn">أو صورة من الجهاز</button>
+    <button class="ghost" id="manual-btn">⌨ اكتب البيانات بالإيد</button>
+    <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
     <div id="draft-note"></div>
     <div class="card form" style="margin-top:14px">
       <div class="field-grid">
@@ -1431,11 +1429,11 @@ function renderNew() {
         ${fakeField('تاريخ الميلاد', 'YYYY-MM-DD')}
         ${fakeField('النوع', '—')}
         ${fakeField('الدولة')}
-        ${fakeField('رقم الباسور')}
+        ${fakeField('رقم الباسبور')}
         ${fakeField('ينتهي في', 'YYYY-MM-DD')}
       </div>
     </div>
-    <p class="hint">القراءة من سطرين الـ MRZ اللي تحت في صفحة الباسور. لو خانة طلعت غلط، التطبيق بيقولك أنهي واحدة ويخليك تكتبها.</p>
+    <p class="hint">القراءة من سطرين الـ MRZ اللي تحت في صفحة الباسبور. لو خانة طلعت غلط، التطبيق بيقولك أنهي واحدة ويخليك تكتبها.</p>
     <input type="file" id="file-input" accept="image/*" hidden>`,
     { active: 'new', back: '#/home' },
   );
@@ -1449,7 +1447,7 @@ function renderNew() {
     if (readInFlight) return; // a second tap while a read is running changes nothing
     await runRead((onProgress) => scanner.readImage(file, onProgress));
   };
-  $('#type-btn').onclick = manualMrzSheet;
+  $('#manual-btn').onclick = manualMrzSheet;
   // A draft from an earlier visit is offered, never forced: he can carry on
   // with it or throw it away from here, so a stale one cannot sit in the way of
   // a fresh ticket.
@@ -1485,8 +1483,8 @@ function renderNew() {
 
 function stepText(s) {
   const map = {
-    'loading-engine': 'تحميل قارئ الباسور…',
-    'reading:band': 'قراءة سطر الباسور…',
+    'loading-engine': 'تحميل قارئ الباسبور…',
+    'reading:band': 'قراءة سطر الباسبور…',
     'reading:lower-half': 'قراءة تانية…',
     'reading:bottom-third': 'قراءة تالتة…',
     'reading:bottom-fifth': 'قراءة رابعة…',
@@ -1504,7 +1502,7 @@ let readInFlight = false;
 async function runRead(reader) {
   if (readInFlight) return null;
   readInFlight = true;
-  const handle = busy('تحميل قارئ الباسور…');
+  const handle = busy('تحميل قارئ الباسبور…');
   try {
     const out = await reader((st) => handle.text(stepText(st)));
     handle.done();
@@ -1521,7 +1519,7 @@ async function runRead(reader) {
       return out;
     }
     sheet(`<div class="pad">
-        <h3>مقدرتش أقرأ الباسور</h3>
+        <h3>مقدرتش أقرأ الباسبور</h3>
         <p class="muted">جرّب تاني وإيدك ثابتة، والنور على السطرين اللي تحت. أو اكتب السطرين بنفسك.</p>
         <button class="primary" data-close>تمام</button>
         <button class="ghost" id="type-now">اكتب السطرين</button>
@@ -1544,7 +1542,7 @@ async function openCamera() {
   const s = sheet(`<div class="cam-wrap" id="cam-wrap">
       <video id="cam" playsinline autoplay muted></video>
       <div class="cam-guide" id="cam-guide"></div>
-      <div class="cam-hint">خلّي السطرين اللي تحت الباسور جوه الإطار</div>
+      <div class="cam-hint">خلّي السطرين اللي تحت الباسبور جوه الإطار</div>
       <div class="cam-actions">
         <button class="ghost" data-close>إلغاء</button>
         <button class="primary" id="shoot">التقط</button>
@@ -1589,14 +1587,23 @@ async function openCamera() {
   };
 }
 
+// Typing by hand is one route. The two MRZ lines are offered inside it as the
+// faster way to fill the fields, not as a third option beside the camera.
 function manualMrzSheet() {
   const s = sheet(`<div class="pad form">
-    <h3>اكتب سطرين الـ MRZ</h3>
-    <p class="muted">السطرين اللي تحت في صفحة الباسور، 44 حرف كل سطر. التطبيق هيتحقق من الأرقام.</p>
+    <h3>اكتب البيانات بالإيد</h3>
+    <p class="muted">أسرع طريقة: الصق سطرين الـ MRZ اللي تحت في صفحة الباسبور — التطبيق يقرأ الاسم وتاريخ الميلاد والنوع والجنسية ورقم الباسبور من غير ما تكتبهم. السطرين 44 حرف كل سطر.</p>
     <textarea id="mrz-text" rows="4" dir="ltr" spellcheck="false" placeholder="P<EGY...&#10;A1234567..."></textarea>
-    <button class="primary" id="mrz-go">تحقق</button>
+    <button class="primary" id="mrz-go">اقرأ السطرين وكمّل</button>
+    <button class="ghost" id="mrz-skip">مش معايا الباسبور — كمّل بالاسم</button>
     <div id="mrz-out" class="check-out"></div>
   </div>`);
+  $('#mrz-skip', s.el).onclick = () => {
+    s.close();
+    state.scan = null;
+    state.draft = { noPassport: true, namesVerified: false };
+    location.hash = '#/trip';
+  };
   $('#mrz-go', s.el).onclick = () => {
     const out = interpret($('#mrz-text', s.el).value);
     const box = $('#mrz-out', s.el);
@@ -1627,9 +1634,9 @@ function fieldFailures(check) {
 function fieldLabel(f) {
   return (
     {
-      passportNumber: 'رقم الباسور',
+      passportNumber: 'رقم الباسبور',
       dob: 'تاريخ الميلاد',
-      passportExpiry: 'تاريخ انتهاء الباسور',
+      passportExpiry: 'تاريخ انتهاء الباسبور',
       personal: 'الرقم الشخصي',
       composite: 'الرقم الشامل',
       mrz: 'السطور',
@@ -1658,7 +1665,7 @@ function renderReview() {
 
   page(
     `${stepTabs('scan')}
-    ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسور.</div>' : ''}
+    ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسبور.</div>' : ''}
     ${!digits ? '<div class="warn">مفيش أرقام تحقق — راجع كل خانة بعينك.</div>' : ''}
     <form id="review-form" class="form" novalidate>
       <div class="card">
@@ -1668,7 +1675,7 @@ function renderReview() {
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true, check: 'dob', digits })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر M'], ['F', 'أنثى F'], ['X', 'غير محدد X']])}
           ${textField('nationality', 'الدولة (٣ حروف)', f.nationality, { ltr: true, maxlength: 3 })}
-          ${textField('passportNumber', 'رقم الباسور', f.passportNumber, { ltr: true, required: true, check: 'passportNumber', digits })}
+          ${textField('passportNumber', 'رقم الباسبور', f.passportNumber, { ltr: true, required: true, check: 'passportNumber', digits })}
           ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date', check: 'passportExpiry', digits })}
           ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
         </div>
@@ -1676,10 +1683,10 @@ function renderReview() {
       </div>
       <label class="check">
         <input type="checkbox" name="namesVerified" id="names-verified">
-        <span>راجعت الاسم والدولة والنوع على صورة الباسور (دول مش محميين برقم تحقق)</span>
+        <span>راجعت الاسم والدولة والنوع على صورة الباسبور (دول مش محميين برقم تحقق)</span>
       </label>
       <button class="primary" type="submit">${
-        state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسور على الحجز' : 'التالي: الرحلة'
+        state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسبور على الحجز' : 'التالي: الرحلة'
       }</button>
       <div id="review-err" class="err"></div>
     </form>
@@ -1721,7 +1728,7 @@ function renderReview() {
     }
     for (const field of ['passportNumber', 'dob', 'passportExpiry']) {
       const r = checkField(field, v[field], digits);
-      if (r.checked && !r.ok) problems.push(`${fieldLabel(field)} مش مطابق لرقم التحقق — اكتبه صح من الباسور`);
+      if (r.checked && !r.ok) problems.push(`${fieldLabel(field)} مش مطابق لرقم التحقق — اكتبه صح من الباسبور`);
     }
     if (!v.namesVerified) problems.push('علّم إنك راجعت الاسم والدولة والنوع');
     if (problems.length) {
@@ -1751,14 +1758,14 @@ function renderReview() {
             state.scan = null;
             await reload();
             syncNow();
-            toast('الباسور اتضاف على الحجز');
+            toast('الباسبور اتضاف على الحجز');
             location.hash = '#/booking/' + bk.id;
           })
           .catch((err) => {
             logError('attach passport', err, { bookingId: bk.id });
             const box = $('#review-err');
-            if (box) box.innerHTML = '<div>مقدرتش أضيف الباسور: ' + esc(err.message || err) + '</div>';
-            toast('مقدرتش أضيف الباسور', 'err');
+            if (box) box.innerHTML = '<div>مقدرتش أضيف الباسبور: ' + esc(err.message || err) + '</div>';
+            toast('مقدرتش أضيف الباسبور', 'err');
           });
         return;
       }
@@ -1806,7 +1813,7 @@ function bindDates(root = document) {
 function countryControl({ name = '', dataF = '', value = '' } = {}) {
   const code = String(value || '').trim().toUpperCase();
   return `<div class="country-ctl">
-    <button type="button" class="pick-field country-btn${code ? '' : ' empty'}" data-cpick aria-haspopup="dialog" style="display:block;width:100%;height:48px;box-sizing:border-box;overflow:hidden;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:0 40px 0 14px;color:var(--text);font-size:14.5px;line-height:46px;text-align:right;position:relative;white-space:nowrap;text-overflow:ellipsis"><span class="country-shown">${code ? esc(countryLabel(code)) : 'اختار الدولة'}</span><span class="pick-caret">▾</span></button>
+    <button type="button" class="pick-field country-btn${code ? '' : ' pick-unset'}" data-cpick aria-haspopup="dialog">${code ? esc(countryLabel(code)) : 'اختار الدولة'}<span class="pick-caret">▾</span></button>
     <input type="hidden"${name ? ` name="${name}"` : ''}${dataF ? ` data-f="${dataF}"` : ''} value="${esc(code)}">
   </div>`;
 }
@@ -1872,9 +1879,9 @@ function bindCountryControls(root) {
       const hidden = ctl.querySelector('input');
       openCountryPicker(hidden.value, (code) => {
         hidden.value = code;
-        const shown = ctl.querySelector('.country-shown');
-        shown.textContent = code ? countryLabel(code) : 'اختار الدولة';
-        shown.classList.toggle('empty', !code);
+        const btnEl = ctl.querySelector('[data-cpick]');
+        btnEl.firstChild.nodeValue = code ? countryLabel(code) : 'اختار الدولة';
+        btnEl.classList.toggle('pick-unset', !code);
         hidden.dispatchEvent(new Event('input', { bubbles: true }));
         hidden.dispatchEvent(new Event('change', { bubbles: true }));
       });
@@ -1941,7 +1948,7 @@ function hotelEntries() {
 function hotelPicker() {
   return `<div class="span2 field-block">
     <span class="lbl-row">الفندق</span>
-    <button type="button" class="pick-field empty" id="hotel-pick" aria-haspopup="dialog" style="display:block;width:100%;height:48px;box-sizing:border-box;overflow:hidden;background:var(--field);border:1px solid var(--line);border-radius:14px;padding:0 40px 0 14px;color:var(--text);font-size:14.5px;line-height:46px;text-align:right;position:relative;white-space:nowrap;text-overflow:ellipsis"><span id="hotel-shown">اختار الفندق</span><span class="pick-caret">▾</span></button>
+    <button type="button" class="pick-field pick-unset" id="hotel-pick" aria-haspopup="dialog">اختار الفندق<span class="pick-caret">▾</span></button>
     <input type="hidden" name="hotel" id="hotel-value" value="">
     <span class="hint">من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة</span>
   </div>`;
@@ -2283,12 +2290,11 @@ function bindHotelPicker() {
   const btn = $('#hotel-pick');
   if (!btn) return;
   const valueEl = $('#hotel-value');
-  const shown = $('#hotel-shown');
   const show = (v) => {
     const name = String(v || '').trim();
     valueEl.value = name;
-    shown.textContent = name || 'اختار الفندق';
-    shown.classList.toggle('empty', !name);
+    btn.firstChild.nodeValue = name || 'اختار الفندق';
+    btn.classList.toggle('pick-unset', !name);
     // A picked hotel is a change like any other: the form's own listener has
     // to hear it, or the draft on the device would not carry the hotel.
     valueEl.dispatchEvent(new Event('input', { bubbles: true }));
@@ -2364,7 +2370,7 @@ function renderTrip() {
         <button type="button" class="seg-item" id="mode-snorkel">سنوركل</button>
       </div>
       ${draft.noPassport
-        ? `<div class="warn">حجز من غير باسور: اكتب الاسم زي ما السائح قاله. تقدر تضيف الباسور بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على الباسور.</div>
+        ? `<div class="warn">حجز من غير باسبور: اكتب الاسم زي ما السائح قاله. تقدر تضيف الباسبور بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على الباسبور.</div>
            <div class="card"><div class="field-grid">
              ${textField('firstName', 'الاسم الأول', '', { required: true })}
              ${textField('lastName', 'اسم العائلة', '', { required: true })}
@@ -2372,7 +2378,7 @@ function renderTrip() {
              <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
              ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'M'], ['F', 'F']])}
            </div>
-           <p class="hint">الحقول دي هي نفسها اللي الباسور بيملاها، وبتتطبع في قائمة المركب. مش إجبارية — سيبها فاضية لو الضيف مش عارف، والورق هيطلع فاضي في الخانة.</p></div>`
+           <p class="hint">الحقول دي هي نفسها اللي الباسبور بيملاها، وبتتطبع في قائمة المركب. مش إجبارية — سيبها فاضية لو الضيف مش عارف، والورق هيطلع فاضي في الخانة.</p></div>`
         : ''}
       <div class="card">
         <div class="field-grid">
@@ -2409,7 +2415,7 @@ function renderTrip() {
               <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+49" aria-label="كود الدولة">
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
-            <span class="hint">كود الدولة بيتحط لوحده من جنسية الباسور — وتقدر تغيّره. الرقم نفسه هو اللي بيتحفظ.</span>
+            <span class="hint">كود الدولة بيتحط لوحده من جنسية الباسبور — وتقدر تغيّره. الرقم نفسه هو اللي بيتحفظ.</span>
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
@@ -2440,7 +2446,7 @@ function renderTrip() {
     <datalist id="country-list">${['EGY','DEU','GBR','RUS','UKR','POL','CZE','AUT','CHE','ITA','FRA','NLD','BEL','SAU','ARE','KWT','QAT','BHR','OMN','JOR','LBN','ISR','USA','CAN','AUS','ESP','PRT','SWE','NOR','DNK','FIN','IRL','ROU','BGR','HUN','GRC','TUR','BRA','ARG','MEX','ZAF','IND','CHN','JPN','KOR','KAZ','BLR','LTU','LVA','EST','SVK','SVN','HRV','SRB']
       .map((c) => `<option value="${c}">`).join('')}</datalist>
     <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
-    <div class="btn-row"><button class="ghost" data-back="#/review">رجوع للباسور</button></div>`,
+    <div class="btn-row"><button class="ghost" data-back="#/review">رجوع للباسبور</button></div>`,
     { active: 'new', back: '#/review' },
   );
 
@@ -2493,7 +2499,7 @@ function renderTrip() {
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
           <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
           <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم الباسور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
           <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`;
@@ -2511,7 +2517,7 @@ function renderTrip() {
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
           <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
           <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم الباسور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
           <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`,
@@ -3162,7 +3168,7 @@ function guestBlock(g, i, extra = '') {
       <span class="bg-i"><i>الميلاد</i><b dir="ltr">${esc(fmtDate(g.dob) || '—')}</b></span>
       <span class="bg-i"><i>البلد</i><b dir="auto">${esc(g.nationality || '—')}</b></span>
       <span class="bg-i"><i>نوع</i><b>${sex}</b></span>
-      <span class="bg-i"><i>الباسور</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'NO PASSPORT' : g.passportNumber || '—')}</b></span>
+      <span class="bg-i"><i>الباسبور</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'NO PASSPORT' : g.passportNumber || '—')}</b></span>
       <span class="bg-i"><i>الغرفة</i><b dir="auto">${esc(g.room || '—')}</b></span>
       <span class="bg-i"><i>الفندق</i><b dir="auto">${esc(g.hotel || '—')}</b></span>
     </div>
@@ -3265,8 +3271,8 @@ function renderBooking(id) {
     </div>
     <div id="doc-panel"></div>
     ${bk.noPassport
-      ? `<div class="warn">الضيف ده محجوز من غير باسور — الاسم مكتوب بالإيد. الباسور مش متشيك.
-          ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسور دلوقتي</button>' : ''}
+      ? `<div class="warn">الضيف ده محجوز من غير باسبور — الاسم مكتوب بالإيد. الباسبور مش متشيك.
+          ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسبور دلوقتي</button>' : ''}
         </div>`
       : ''}
     <h2 class="section">بيانات الحجز</h2>
@@ -3282,14 +3288,14 @@ function renderBooking(id) {
       ${kv('Pax / Inf', `${bk.pax || 1} / ${bk.infants || 0}`)}
       ${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}
     </div>
-    <h2 class="section">بيانات الباسور</h2>
+    <h2 class="section">بيانات الباسبور</h2>
     <div class="kv">
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
       ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
       ${kv('الجنسية', bk.nationality)}
       ${kv('النوع', bk.sex === 'F' ? 'أنثى' : bk.sex === 'M' ? 'ذكر' : '—')}
-      ${kv('رقم الباسور', bk.passportNumber, true)}
-      ${kv('انتهاء الباسور', fmtDate(bk.passportExpiry))}
+      ${kv('رقم الباسبور', bk.passportNumber, true)}
+      ${kv('انتهاء الباسبور', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
     </div>
     ${(() => {

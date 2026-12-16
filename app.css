@@ -335,22 +335,23 @@ table.mini tr:last-child td { border-bottom: none; }
 .phone-row .cc { text-align: center; }
 .phone-row label { margin: 0; }
 .field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); }
-/* Every picker field is exactly one field tall. One line of text on a fixed
-   line-height inside a fixed-height box, caret pinned by position: nothing in
-   this shape can grow, which is how the hotel field came out four times the
-   height of its neighbours and how the country placeholder ended up drawn
-   above its own box. */
+/* Every picker field is exactly one field tall, and so is every field beside
+   it. The label is the button's own text, not a child element, so there is no
+   inner box that can grow or wrap: one line, one height, nothing to clip. */
+.pick-field,
+.field-grid input:not([type="checkbox"]):not([type="radio"]),
+.field-grid select,
+.field-grid .date-shell,
+.field-grid .date-shell input[type="date"] {
+  height: 48px; box-sizing: border-box;
+}
 .pick-field {
-  display: block; width: 100%; height: 48px; box-sizing: border-box; overflow: hidden;
+  display: block; width: 100%; overflow: hidden;
   background: var(--field); border: 1px solid var(--line); border-radius: 14px; padding: 0 40px 0 14px;
   color: var(--text); font: inherit; font-size: 14.5px; line-height: 46px; text-align: right;
   position: relative; white-space: nowrap; text-overflow: ellipsis;
 }
-.pick-field.empty { color: var(--muted-2); }
-.pick-field > span:first-child {
-  display: inline; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  line-height: 46px; vertical-align: middle;
-}
+.pick-field.pick-unset { color: var(--muted-2); }
 .pick-field .pick-caret {
   position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
   font-size: 11px; line-height: 1;
@@ -860,8 +861,6 @@ body { padding-top: 28px; }
 /* Exactly the height of the name and date fields beside it, whatever the grid
    row does: this is the field he looks at on the screen he uses most. */
 .country-btn { text-align: start; align-self: start; }
-.country-shown { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.country-shown.empty { color: var(--muted-2); }
 .country-cell { display: block; }
 /* The search stays at the top of the sheet while the list scrolls under it. */
 .c-search-wrap { position: sticky; top: 0; z-index: 2; background: var(--card); padding: 2px 0 8px; }

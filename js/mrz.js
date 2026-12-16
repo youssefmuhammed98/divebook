@@ -198,12 +198,24 @@ export class MrzScanner {
       { name: 'bottom-third', top: 0.66, height: 0.34 },
       { name: 'sweep-82', top: 0.82, height: 0.16 },
     ];
+    // A photo can arrive the right way up, on its side or upside down, and the
+    // seller should not have to care which. Every rotation is tried with the
+    // full region list and the best read wins, not the first one: a sideways
+    // sheet can yield a half-read at 90 that a 270 pass reads cleanly.
+    let best = null;
+    let bestScore = -1;
     for (const deg of [0, 90, 270, 180]) {
       const src = deg ? rotateImage(img, deg) : img;
-      const hit = await this.sweepImage(src, attempts, deg, deg ? SHORT : FULL, onProgress);
-      if (hit) return hit;
+      const hit = await this.sweepImage(src, attempts, deg, FULL, onProgress);
+      const score = readScore(hit);
+      if (hit && hit.fields && score > bestScore) {
+        best = hit;
+        bestScore = score;
+      }
+      // Every check digit matched and the names are there: nothing to beat.
+      if (score >= 6) break;
     }
-    return { fields: null, attempts, image: null };
+    return best || { fields: null, attempts, image: null };
   }
 
   async sweepImage(img, attempts, deg, regions, onProgress) {
@@ -371,6 +383,17 @@ function renderBand(img, band, maxScale) {
 // Turn a bitmap or a canvas a quarter turn (or half) into a fresh canvas.
 // Used when the passport lies the wrong way round in the photo: the MRZ has to
 // be horizontal for the OCR to have any chance.
+// How good a read is: one point for every check digit that matched, one for
+// the two lines being readable at all, and one for the names being present.
+function readScore(hit) {
+  if (!hit || !hit.fields) return -1;
+  const c = hit.check || {};
+  let n = 0;
+  for (const k of ['docNumber', 'dob', 'expiry', 'personal', 'composite']) if (c[k] === true) n++;
+  if (!hit.namesMissing) n++;
+  return n;
+}
+
 function rotateImage(img, deg) {
   const w = img.width || img.naturalWidth;
   const h = img.height || img.naturalHeight;

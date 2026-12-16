@@ -190,6 +190,20 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .lbl-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 /* Grid children default to min-width:auto, so a date input or a long value can
    push the whole page wider than the phone. */
+/* The party on one ticket: a row per extra guest, numbered like the boat list
+   so the paper and the phone read in the same order. */
+.party-row { border: 1px solid var(--line, #2b4a66); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.party-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+.party-n { font-weight: 700; font-size: 14px; opacity: 0.9; }
+.party-row .field-grid label { font-size: 12px; }
+.scan-party { margin: 8px 0 10px; }
+.scan-guest { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.12); }
+.scan-guest:last-child { border-bottom: 0; }
+.scan-guest .sg-n { opacity: 0.6; font-variant-numeric: tabular-nums; }
+.scan-guest .sg-t { font-size: 13px; opacity: 0.75; }
+.scan-guest.on b { color: var(--ok, #6ee7a8); }
+.scan-guest.on .sg-t { opacity: 1; }
+
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .field-grid > * { min-width: 0; }
 /* A grid track of 1fr still refuses to shrink below its content, and a
@@ -299,6 +313,9 @@ table.mini tr:last-child td { border-bottom: none; }
 /* الفندق picker: a field that opens the centre's hotels, with a search box and
    a list that scrolls clear of the keyboard on a phone. */
 .field-block { display: flex; flex-direction: column; gap: 6px; }
+.phone-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; align-items: start; }
+.phone-row .cc { text-align: center; }
+.phone-row label { margin: 0; }
 .field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); }
 .pick-field {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
@@ -565,9 +582,15 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   /* SW-BL-01 */
   .bl-grid th { font-size: 5.6pt; line-height: 1.12; padding: .5mm .6mm; }
   .bl-grid th { overflow-wrap: normal; hyphens: auto; white-space: normal; }
-  .bl-tags { display: block; font-size: 5.4pt; line-height: 1.1; margin-bottom: .2mm; }
+  /* The tag and the name share one flex line: the tag sits beside the name when
+     the column has room, and drops to its own line when it does not, with the
+     row growing to hold both. Nothing is ever drawn on top of a name, and the
+     name is never shrunk to make room for a tag. */
+  .bl-name { display: flex; align-items: center; gap: .8mm; flex-wrap: wrap; }
+  .bl-first { min-width: 0; }
+  .bl-tags { display: flex; align-items: center; gap: .6mm; flex: 0 0 auto; }
   /* NO PASSPORT stays on one line, and the tags never sit on the name. */
-  .grid td .u18 { white-space: nowrap; font-size: 5.2pt; padding: 0 .4mm; }
+  .grid td .u18 { display: inline-block; white-space: nowrap; font-size: 5pt; line-height: 1.35; padding: 0 .4mm; }
   .grid td .npb { white-space: nowrap; font-size: 5pt; letter-spacing: -.1px; }
   .bl-grid td { height: 6mm; }
   /* A cell never spills into the one beside it, and a word is never cut in

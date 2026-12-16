@@ -1339,7 +1339,7 @@ function bookingRow(b, { withSeller = false } = {}) {
       : '';
   return `<a class="row" href="#/booking/${esc(b.id)}">
     <span class="row-main">
-      <span class="row-title">${esc(b.firstName)} ${esc(b.lastName)}</span>
+      <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${partySize(b)} ضيوف</span>` : ''}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
       <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : b.cancelAsk ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
@@ -1812,6 +1812,19 @@ function textField(name, label, value, opts = {}) {
 // English the guest uses, and any alias — because he searches for whichever one
 // comes out of the guest's mouth. The value that is stored and printed stays
 // exactly the name it was, as it is today.
+// The dialling code that goes with the nationality the passport printed. A
+// starting point, never a rule: the box stays his to change, and a nationality
+// with no entry here leaves the code empty rather than guessing one.
+const DIAL_BY_NATIONALITY = {
+  EGY: '+20', DEU: '+49', GBR: '+44', RUS: '+7', UKR: '+380', POL: '+48', CZE: '+420', AUT: '+43',
+  CHE: '+41', ITA: '+39', FRA: '+33', NLD: '+31', BEL: '+32', SAU: '+966', ARE: '+971', KWT: '+965',
+  QAT: '+974', BHR: '+973', OMN: '+968', JOR: '+962', LBN: '+961', ISR: '+972', USA: '+1', CAN: '+1',
+  AUS: '+61', ESP: '+34', PRT: '+351', SWE: '+46', NOR: '+47', DNK: '+45', FIN: '+358', IRL: '+353',
+  ROU: '+40', BGR: '+359', HUN: '+36', GRC: '+30', TUR: '+90', BRA: '+55', ARG: '+54', MEX: '+52',
+  ZAF: '+27', IND: '+91', CHN: '+86', JPN: '+81', KOR: '+82', KAZ: '+7', BLR: '+375', LTU: '+370',
+  LVA: '+371', EST: '+372', SVK: '+421', SVN: '+386', HRV: '+385', SRB: '+381',
+};
+
 function hotelEntries() {
   const seen = new Set();
   const out = [];
@@ -2135,6 +2148,48 @@ async function dropDraft() {
   } catch (e) {}
 }
 
+// The guest's WhatsApp: a dialling code box and the number, kept in the one
+// field the rest of the app already reads. The code starts from the passport's
+// nationality and is his to change; the number is never rewritten behind him.
+function bindGuestPhone(form) {
+  const cc = $('#guest-cc');
+  const phone = form.querySelector('[name="guestPhone"]');
+  if (!cc || !phone) return;
+  const codeOf = () => String(cc.value || '').replace(/[^\d+]/g, '');
+  const digitsOf = (v) => String(v || '').replace(/[^\d]/g, '');
+  const nat = String((state.draft && state.draft.nationality) || '').trim().toUpperCase();
+  if (nat && DIAL_BY_NATIONALITY[nat]) cc.value = DIAL_BY_NATIONALITY[nat];
+  // The code is written into the number, never the other way round: the field
+  // the rest of the app reads always holds "+49 1511234567" and nothing else.
+  let lastCode = codeOf();
+  let autoCode = lastCode;
+  const normalize = () => {
+    const code = codeOf();
+    let d = digitsOf(phone.value);
+    const was = (lastCode || code).replace('+', '');
+    if (was && d.startsWith(was)) d = d.slice(was.length);
+    phone.value = d ? `${code} ${d}`.trim() : '';
+    lastCode = code;
+  };
+  cc.oninput = normalize;
+  phone.addEventListener('change', normalize);
+  // Typing the nationality on the form (the no-passport way in) moves the code
+  // the same way a scanned passport does, but only while the box still holds
+  // what we put there: a code he chose himself is never overwritten.
+  const natEl = form.querySelector('[name="nationality"]');
+  if (natEl) {
+    natEl.addEventListener('change', () => {
+      const code = DIAL_BY_NATIONALITY[String(natEl.value || '').trim().toUpperCase()] || '';
+      if (!code) return;
+      if (!codeOf() || codeOf() === autoCode) { cc.value = code; autoCode = code; normalize(); }
+    });
+  }
+  normalize();
+  // A number typed and submitted without ever leaving the field still carries
+  // its code: the form calls this once more before it reads the values.
+  form._normalizePhone = normalize;
+}
+
 function bindHotelPicker() {
   const btn = $('#hotel-pick');
   if (!btn) return;
@@ -2243,7 +2298,14 @@ function renderTrip() {
           ${textField('pax', 'Pax (بالغين)', '1', { type: 'number', step: '1' })}
           ${textField('infants', 'Inf (أطفال رضع)', '0', { type: 'number', step: '1' })}
           ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
-          ${textField('guestPhone', 'واتساب السائح', '', { ltr: true, placeholder: '+49 …', span2: true })}
+          <div class="span2 field-block">
+            <span class="lbl-row">واتساب السائح</span>
+            <div class="phone-row">
+              <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+49" aria-label="كود الدولة">
+              ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
+            </div>
+            <span class="hint">كود الدولة بيتحط لوحده من جنسية الباسور — وتقدر تغيّره. الرقم نفسه هو اللي بيتحفظ.</span>
+          </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
       </div>
@@ -2257,6 +2319,13 @@ function renderTrip() {
           ${textField('lastDiveDate', 'تاريخ آخر غطسة', '', { type: 'date' })}
         </div>
         <div class="hint">السنوركل بس مش محتاج شهادة، فالحقول دي بتتقفل لو اخترت سنوركل.</div>
+      </div>
+      <h2 class="section">الضيوف على التكت</h2>
+      <div class="card">
+        <div id="party-list"></div>
+        <button type="button" class="ghost small" id="party-add">+ ضيف على نفس التكت</button>
+        <p class="hint">التكت الواحد بياخد العيلة: سعر ومدفوع ومتبقي للعائلة مرة واحدة، وكل ضيف بيطلع في سطر لوحده على قائمة المركب.</p>
+        <input type="hidden" name="party" id="party-json" value="">
       </div>
       <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
       <label>ملاحظات<input name="notes"></label>
@@ -2276,6 +2345,65 @@ function renderTrip() {
 
   const form = $('#trip-form');
   bindHotelPicker();
+  bindGuestPhone(form);
+  // The party: guest 1 is the passport or the name typed above, and every extra
+  // guest on the same ticket is a row here. Pax follows the party, so the boat
+  // sheet counts the family and the money is charged once.
+  let party = [];
+  const partyBox = $('#party-list');
+  const partyJson = $('#party-json');
+  const syncParty = () => {
+    partyJson.value = JSON.stringify(party);
+    const paxEl = form.querySelector('[name="pax"]');
+    if (paxEl) paxEl.value = String(party.length + 1);
+    // A hidden input fires no event of its own, so the draft write is nudged.
+    partyJson.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const paintParty = () => {
+    if (!partyBox) return;
+    partyBox.innerHTML = party.length
+      ? party
+          .map(
+            (g, i) => `<div class="party-row" data-row="${i}">
+        <div class="party-head"><span class="party-n">ضيف ${i + 2}</span><button type="button" class="chip-btn" data-drop="${i}">امسح</button></div>
+        <div class="field-grid">
+          <label>الاسم الأول<input data-f="firstName" dir="auto" value="${esc(g.firstName || '')}"></label>
+          <label>اسم العائلة<input data-f="lastName" dir="auto" value="${esc(g.lastName || '')}"></label>
+          <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
+          <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
+          <label>الجنسية<input data-f="nationality" dir="ltr" placeholder="DE / DEU" value="${esc(g.nationality || '')}"></label>
+          <label>رقم الباسور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+        </div>
+      </div>`,
+          )
+          .join('')
+      : '<p class="hint">ضيف واحد على التكت. زوّد ضيف لو العيلة بتحجز مع بعض.</p>';
+    for (const row of partyBox.querySelectorAll('[data-row]')) {
+      const i = Number(row.dataset.row);
+      for (const el of row.querySelectorAll('[data-f]')) {
+        el.addEventListener(el.tagName === 'SELECT' ? 'change' : 'input', () => {
+          party[i][el.dataset.f] = el.value;
+          syncParty();
+        });
+      }
+    }
+    for (const btn of partyBox.querySelectorAll('[data-drop]')) {
+      btn.onclick = () => {
+        party.splice(Number(btn.dataset.drop), 1);
+        paintParty();
+        syncParty();
+      };
+    }
+    syncParty();
+  };
+  const addGuest = $('#party-add');
+  if (addGuest)
+    addGuest.onclick = () => {
+      party.push({});
+      paintParty();
+    };
+  paintParty();
+
   // The draft this seller left behind comes back exactly as he left it, and
   // every change is written back to the device as he types.
   const fillDraft = async () => {
@@ -2288,6 +2416,10 @@ function renderTrip() {
     }
     const pick = $('#hotel-pick');
     if (pick && pick._show) pick._show(saved.v.hotel || '');
+    if (saved.v.party) {
+      party = parseParty(saved.v.party);
+      paintParty();
+    }
   };
   let keepT = null;
   const keep = () => {
@@ -2355,6 +2487,7 @@ function renderTrip() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (form._normalizePhone) form._normalizePhone();
     const v = Object.fromEntries(new FormData(form).entries());
     const problems = [];
     // A booking with no name is not a booking: it would save a nameless row and
@@ -2362,6 +2495,9 @@ function renderTrip() {
     // comes from the passport review screen or, without a passport, from this
     // form, so the check looks at both.
     const merged = { ...(state.draft || {}), ...v };
+    // Guest 1 is whatever the passport read or the form typed; the rest of the
+    // party comes from the guest rows.
+    const party = [guestOfBooking(merged), ...parseParty(v.party)];
     // The hotel is optional: a guest who has not said where he is staying
     // still gets a ticket, and the ticket simply prints no hotel.
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'room', 'price']) {
@@ -2397,7 +2533,7 @@ function renderTrip() {
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
-      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly });
+      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party });
       await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.
@@ -2505,7 +2641,24 @@ async function saveBooking(v) {
     // whole amount, and the ticket must not read "paid 0" against a price.
     amountPaid: paidOf(v),
     currency: v.currency || currency(),
-    pax: Number(v.pax || 1) || 1,
+    // The party is the pax: a ticket with three guests is three people on the
+    // boat sheet, and one price for all of them.
+    pax: Array.isArray(v.guests) && v.guests.length > 1 ? v.guests.length : Number(v.pax || 1) || 1,
+    // Guest 1 is the booking's own fields; this holds the rest of the party.
+    guests: (Array.isArray(v.guests) ? v.guests.slice(1) : []).map((g) => ({
+      firstName: String(g.firstName || '').trim(),
+      lastName: String(g.lastName || '').trim(),
+      dob: g.dob || '',
+      sex: g.sex || '',
+      nationality: String(g.nationality || '').toUpperCase().trim(),
+      passportNumber: String(g.passportNumber || '').toUpperCase().trim(),
+      issuingCountry: String(g.issuingCountry || '').toUpperCase().trim(),
+      passportExpiry: g.passportExpiry || '',
+      // A guest with no passport number on the ticket is a guest who was not
+      // checked, and the paper has to say so, exactly as it does for guest 1.
+      noPassport: g.noPassport === true || !String(g.passportNumber || '').trim(),
+      boardedAt: g.boardedAt || null,
+    })),
     infants: Number(v.infants || 0) || 0,
     // The meridiem is part of the time control now, not a second box.
     slot: String(v.tripTime || '').slice(0, 2) >= '12' ? 'PM' : 'AM',
@@ -2572,6 +2725,84 @@ function sameTrip(bk) {
   );
 }
 
+// --- one ticket, several guests ----------------------------------------
+// A family buys one ticket: one price, one paid, one rest. The party rides in
+// `guests`, and guest 1 stays the booking's own name fields, so every screen
+// and every record written before this still reads correctly.
+function guestName(g) {
+  return [g && g.firstName, g && g.lastName]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
+
+function guestOfBooking(b) {
+  const x = b || {};
+  return {
+    firstName: x.firstName || '',
+    lastName: x.lastName || '',
+    dob: x.dob || '',
+    sex: x.sex || '',
+    nationality: x.nationality || '',
+    passportNumber: x.passportNumber || '',
+    issuingCountry: x.issuingCountry || '',
+    passportExpiry: x.passportExpiry || '',
+    noPassport: !!x.noPassport,
+    namesVerified: !!x.namesVerified,
+    mrzRaw: x.mrzRaw || '',
+    mrzDigits: x.mrzDigits == null ? null : x.mrzDigits,
+    check: x.check || null,
+    certLevel: x.certLevel || '',
+    certOrg: x.certOrg || '',
+    loggedDives: x.loggedDives == null ? null : x.loggedDives,
+    lastDiveDate: x.lastDiveDate || '',
+    boardedAt: x.boardedAt || null,
+  };
+}
+
+// The party on a ticket, guest 1 first. A booking with no guests array is a
+// party of one, which is every ticket written before this existed.
+function guestList(b) {
+  const own = guestOfBooking(b || {});
+  const extra = (Array.isArray(b && b.guests) ? b.guests : [])
+    .filter((g) => g && (g.firstName || g.lastName || g.passportNumber))
+    .map((g) => ({ ...guestOfBooking({}), ...g }));
+  return [own, ...extra];
+}
+
+function partySize(b) {
+  return Math.max(guestList(b).length, Number((b && b.pax) || 1) || 1);
+}
+
+function partyLabel(b) {
+  const gs = guestList(b);
+  const first = guestName(gs[0]) || '—';
+  return gs.length > 1 ? `${first} +${gs.length - 1}` : first;
+}
+
+function parseParty(json) {
+  try {
+    const rows = JSON.parse(json || '[]');
+    if (!Array.isArray(rows)) return [];
+    return rows
+      .filter((g) => g && (String(g.firstName || '').trim() || String(g.lastName || '').trim() || String(g.passportNumber || '').trim()))
+      .map((g) => ({ ...guestOfBooking({}), ...g }));
+  } catch (e) {
+    return [];
+  }
+}
+
+// The boat list and the medical form are per person, not per ticket: one row
+// for every guest, each row carrying the room, the hotel and the serial of the
+// ticket it belongs to. The money stays on the ticket.
+function boatRows(bookings) {
+  const out = [];
+  for (const b of bookings || []) {
+    for (const g of guestList(b)) out.push({ ...b, ...g });
+  }
+  return out;
+}
+
 // Every booking on one date, grouped into the boats the day sheet shows.
 function dayGroups(date) {
   // A cancelled guest is not on the boat, so he is not on the sheet that goes to
@@ -2595,6 +2826,9 @@ function tcell(label, value) {
 }
 
 function ticketPanel(bk) {
+  const partyNames = guestList(bk).map(guestName).filter(Boolean);
+  const nameLabel = partyNames.length > 1 ? `الضيوف (${partyNames.length})` : 'الاسم';
+  const nameValue = partyNames.join(' · ') || `${bk.firstName} ${bk.lastName}`;
   // An unfinished booking has no price yet: a dash, not a zero, so nothing on
   // the paper can read as a free trip.
   const hasMoney = bk.price != null && bk.price !== '';
@@ -2612,7 +2846,7 @@ function ticketPanel(bk) {
       </div>
       <hr class="ticket-dash">
       <div class="ticket-grid">
-        ${tcell('الاسم', `${bk.firstName} ${bk.lastName}`)}
+        ${tcell(nameLabel, nameValue)}
         ${tcell('الرحلة', bk.tripName)}
         ${tcell('المركب', boatPair(bk.boatName))}
         ${tcell('التاريخ', fmtDate(bk.tripDate))}
@@ -2629,7 +2863,7 @@ function ticketPanel(bk) {
       </div>
       <hr class="ticket-dash">
       <div class="ticket-grid">
-        ${tcell('الاسم', `${bk.firstName} ${bk.lastName}`)}
+        ${tcell(nameLabel, nameValue)}
         ${tcell('الرحلة', bk.tripName)}
         ${tcell('المركب', boatPair(bk.boatName))}
         ${tcell('التاريخ', fmtDate(bk.tripDate))}
@@ -2760,6 +2994,29 @@ function renderBooking(id) {
       ${kv('انتهاء الباسور', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
     </div>
+    ${(() => {
+      const gs = guestList(bk);
+      if (gs.length < 2) return '';
+      const boarded = gs.filter((g) => g.boardedAt).length;
+      const at = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '—');
+      return `<h2 class="section">الضيوف (${gs.length}) — صعد ${boarded} من ${gs.length}</h2>
+      <div class="card"><table class="mini">
+        <thead><tr><th>#</th><th>الاسم</th><th>الميلاد</th><th>البلد</th><th>نوع</th><th>الباسور</th><th>صعد</th></tr></thead>
+        <tbody>${gs
+          .map(
+            (g, i) => `<tr>
+          <td class="c" dir="ltr">${i + 1}</td>
+          <td dir="auto">${esc(guestName(g) || '—')}</td>
+          <td dir="auto">${esc(fmtDate(g.dob) || '—')}</td>
+          <td dir="auto">${esc(g.nationality || '—')}</td>
+          <td dir="auto">${g.sex === 'F' ? 'أنثى' : g.sex === 'M' ? 'ذكر' : '—'}</td>
+          <td dir="auto" class="ltr">${esc(g.noPassport ? 'NO PASSPORT' : g.passportNumber || '—')}</td>
+          <td dir="auto">${esc(at(g.boardedAt))}</td>
+        </tr>`,
+          )
+          .join('')}</tbody></table>
+        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. قائمة المركب والإقرار الطبي بيطلعوا سطر لكل ضيف.</p></div>`;
+    })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
       isManager() && !bk.cancelled
@@ -2814,14 +3071,14 @@ function renderBooking(id) {
     if (pbl)
       pbl.onclick = async () => {
         const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
-        printBoatList({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: sameTrip(bk) });
+        printBoatList({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: boatRows(sameTrip(bk)) });
         logFormPrint('SW-BL-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
       };
     const prf = $('#print-rf');
     if (prf)
       prf.onclick = async () => {
         const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
-        printRegistrationForm({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: sameTrip(bk) });
+        printRegistrationForm({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: boatRows(sameTrip(bk)) });
         logFormPrint('SW-RF-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
       };
   };
@@ -3022,7 +3279,7 @@ function renderList(arg, query) {
         const bn = boat || (first && first.boatName) || '—';
         const tn = trip || (first && first.tripName) || '—';
         const setup = await tripSetupFor(d, bn, tn);
-        printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: rows.filter((r) => !r.cancelled) });
+        printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: boatRows(rows.filter((r) => !r.cancelled)) });
         logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
       };
     const pds = $('#print-ds');
@@ -3227,12 +3484,12 @@ async function renderSheets() {
     };
     $('#p-bl').onclick = () => {
       if (!sel) return toast('مفيش رحلة مختارة', 'err');
-      printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: sel.rows.filter((r) => !r.cancelled) });
+      printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
       logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
     $('#p-rf').onclick = () => {
       if (!sel) return toast('مفيش رحلة مختارة', 'err');
-      printRegistrationForm({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: sel.rows });
+      printRegistrationForm({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows) });
       logFormPrint('SW-RF-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
     // Any boat in the day's list opens its own papers, for whatever date is
@@ -3242,7 +3499,7 @@ async function renderSheets() {
         const g = groups.find((x) => x.key === btn.dataset.bl);
         if (!g) return;
         const st = await tripSetupFor(date, g.boatName, g.tripName);
-        printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: g.rows.filter((r) => !r.cancelled) });
+        printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: boatRows(g.rows.filter((r) => !r.cancelled)) });
         logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
       };
     });
@@ -3251,7 +3508,7 @@ async function renderSheets() {
         const g = groups.find((x) => x.key === btn.dataset.rf);
         if (!g) return;
         const st = await tripSetupFor(date, g.boatName, g.tripName);
-        printRegistrationForm({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: g.rows });
+        printRegistrationForm({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: boatRows(g.rows) });
         logFormPrint('SW-RF-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
       };
     });
@@ -3659,7 +3916,7 @@ function renderNotify() {
       return;
     }
     const setup = await tripSetupFor(date, g.boatName, g.tripName);
-    const text = notifyText({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: g.rows });
+    const text = notifyText({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
     $('#n-body').innerHTML = `
       <p class="hint" id="n-count"></p>
       <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
@@ -3713,13 +3970,33 @@ function scanResult(b, serial) {
   const today = todayISO();
   const mineOk = isManager() || isAssistant() || b.sellerId === state.account.id;
   const onToday = b.tripDate === today;
-  const boarded = b.boardedAt ? new Date(b.boardedAt).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '';
+  const gs = guestList(b);
+  const at = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
+  const next = gs.findIndex((g) => !g.boardedAt);
+  const boarded = at(b.boardedAt);
   const due = Number(b.price || 0) - Number(b.amountPaid || 0);
   const ok = onToday && mineOk;
+  const partyBlock =
+    gs.length > 1
+      ? `<div class="scan-party">${gs
+          .map(
+            (g, i) => `<div class="scan-guest${g.boardedAt ? ' on' : ''}"><span class="sg-n">${i + 1}</span><b dir="auto">${esc(guestName(g))}</b><span class="sg-t">${g.boardedAt ? esc(at(g.boardedAt)) : 'لسه'}</span></div>`,
+          )
+          .join('')}</div>`
+      : '';
+  const boardLabel =
+    next < 0
+      ? `كل الضيوف صعدوا (${gs.length}/${gs.length})`
+      : gs.length > 1
+        ? `سجّل صعود ${esc(guestName(gs[next]))}`
+        : boarded
+          ? `اتسجل ${boarded} — سجّله تاني`
+          : 'سجّل الصعود';
   return `<div class="card ${ok ? 'ok-card' : 'warn'}">
     <div class="scan-verdict">${ok ? ' على رحلة النهاردة' : onToday ? ' الحجز ده مش بتاعك' : ' مش على رحلة النهاردة'}</div>
+    ${partyBlock}
     <div class="kv">
-      ${kv('الاسم', `${b.firstName} ${b.lastName}`)}
+      ${kv('الاسم', guestList(b).map(guestName).filter(Boolean).join(' · '))}
       ${kv('الرحلة', b.tripName || '—')}
       ${kv('المركب', boatPair(b.boatName) || '—')}
       ${kv('التاريخ', fmtDate(b.tripDate))}
@@ -3728,8 +4005,9 @@ function scanResult(b, serial) {
       ${kv('المتبقي', money(due, b.currency))}
       ${kv('السريل', b.serial || '—')}
     </div>
-    ${ok ? `<button class="primary" id="board-now">${boarded ? `اتسجل ${boarded} — سجّله تاني` : 'سجّل الصعود'}</button>` : ''}
-    ${b.boardedAt ? `<p class="hint">اتسجل قبل كده الساعة ${esc(boarded)}.</p>` : ''}
+    ${ok && next >= 0 ? `<button class="primary" id="board-now" data-bid="${esc(b.id)}">${boardLabel}</button>` : ''}
+    ${ok && next < 0 && gs.length > 1 ? `<p class="hint">الكل على المركب. صعد ${gs.length} من ${gs.length}.</p>` : ''}
+    ${ok && gs.length < 2 && b.boardedAt ? `<p class="hint">اتسجل قبل كده الساعة ${esc(boarded)}.</p>` : ''}
   </div>`;
 }
 
@@ -3779,17 +4057,33 @@ function renderScan() {
     seen = code.data;
     const { b, serial } = findByPayload(code.data);
     out.innerHTML = scanResult(b, serial);
-    const btn = $('#board-now');
-    if (btn && b) {
-      btn.onclick = async () => {
-        await store.put('booking', { ...b, boardedAt: new Date().toISOString() }, b.id);
-        await reload();
-        syncNow();
-        out.innerHTML = scanResult(state.bookings.find((x) => x.id === b.id), serial);
-        toast('اتسجل الصعود');
-      };
-    }
   };
+
+  // One handler for the whole screen, because the result is redrawn after every
+  // tap: a family of four is four taps on the same QR, and the list has to keep
+  // answering after the first one.
+  out.addEventListener('click', async (e) => {
+    const btn = e.target.closest('#board-now');
+    if (!btn) return;
+    const b = state.bookings.find((x) => x.id === btn.dataset.bid);
+    if (!b) return;
+    const list = guestList(b);
+    const i = list.findIndex((g) => !g.boardedAt);
+    if (i < 0) return;
+    const now = new Date().toISOString();
+    const patch = { ...b };
+    if (i === 0) patch.boardedAt = now;
+    if (i > 0) {
+      const extras = (b.guests || []).map((g) => ({ ...g }));
+      if (extras[i - 1]) extras[i - 1].boardedAt = now;
+      patch.guests = extras;
+    }
+    await store.put('booking', patch, b.id);
+    await reload();
+    syncNow();
+    out.innerHTML = scanResult(state.bookings.find((x) => x.id === b.id), b.serial);
+    toast('اتسجل الصعود');
+  });
 
   $('#scan-start').onclick = async () => {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
@@ -3841,7 +4135,7 @@ function excelRow(b) {
   return [
     b.tripDate || '',
     b.serial || '',
-    `${b.firstName || ''} ${b.lastName || ''}`.trim(),
+    partyLabel(b),
     b.nationality || '',
     b.hotel || '',
     b.room || '',

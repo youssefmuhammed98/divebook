@@ -216,10 +216,14 @@ const BL_COLS = [
   ['First Name<br>Vorname', '', '13.5%'],
   ['Last Name<br>Nachname', '', '13.5%'],
   ['Birth Date<br>Geburtsdat.', 'c', '9.1%'],
-  ['Nationality<br>Nationalität', 'c', '6.7%'],
-  ['Sex M / F<br>Geschl. M / W', 'c', '4.3%'],
+  // Two headers had to say less to be read whole at 160mm: "Nationalität"
+  // clipped to "Nationali" and "Geschl. M / W" was squeezed out of its cell.
+  // The data is a three-letter country code and an M or an F, so the header
+  // says that, in both languages, and the column gets the width to say it.
+  ['Country<br>Land', 'c', '7.5%'],
+  ['Sex<br>Geschl.', 'c', '5.6%'],
   ['Passport No.<br>Reisepass-Nr.', 'c', '10.8%'],
-  ['Hotel Name<br>Hotel', '', '14%'],
+  ['Hotel Name<br>Hotel', '', '12.1%'],
   ['Room<br>Zimmer', 'c', '5.4%'],
   ['S1', 'c', '2.4%'],
   ['S2', 'c', '2.4%'],
@@ -234,7 +238,15 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
     const r = rows[i];
     body.push(`<tr>
       <td dir="auto" class="c">${i + 1}</td>
-      <td dir="auto">${r ? `<span class="bl-tags">${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>${esc(r.firstName || '')}` : ''}</td>
+      <td dir="auto">${
+        r
+          ? `<span class="bl-name">${
+              isMinor(r) || r.noPassport
+                ? `<span class="bl-tags">${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>`
+                : ''
+            }<span class="bl-first">${esc(r.firstName || '')}</span></span>`
+          : ''
+      }</td>
       <td dir="auto">${r ? esc(r.lastName || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.nationality || '') || (r.noPassport ? '—' : '') : ''}</td>
@@ -430,7 +442,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div class="print-ticket-badge">${b.snorkelOnly ? 'سنوركل' : 'غوص'}</div>
       </div>
       <div class="print-ticket-grid">
-        <div><span>الاسم</span><b>${esc(b.firstName)} ${esc(b.lastName)}</b></div>
+        <div><span>${partyOf(b).length > 1 ? `الضيوف (${partyOf(b).length})` : 'الاسم'}</span><b>${esc(partyOf(b).map(fullName).filter(Boolean).join(' · '))}</b></div>
         <div><span>الرحلة</span><b>${esc(b.tripName)}</b></div>
         <div><span>المركب</span>${boatField(b.boatName)}</div>
         <div><span>التاريخ</span><b>${esc(fmtDate(b.tripDate))}</b></div>
@@ -458,6 +470,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
 // forms are. There is no Arabic ticket.
 const TICKET_TEXT = {
   name: 'Guest / Gast',
+  guests: 'Guests / Gäste',
   trip: 'Trip / Ausflug',
   boat: 'Boat / Boot',
   date: 'Date / Datum',
@@ -470,6 +483,21 @@ const TICKET_TEXT = {
   dive: 'DIVING / TAUCHEN',
   snorkel: 'SNORKEL / SCHNORCHELN',
 };
+
+// The party on a ticket, guest 1 first. A booking with no guests array is one
+// guest, which is every ticket written before the party existed.
+function partyOf(b) {
+  const own = { firstName: (b && b.firstName) || '', lastName: (b && b.lastName) || '' };
+  const extra = (Array.isArray(b && b.guests) ? b.guests : []).filter((g) => g && (g.firstName || g.lastName));
+  return [own, ...extra];
+}
+
+function fullName(g) {
+  return [g && g.firstName, g && g.lastName]
+    .map((v) => String(v || '').trim())
+    .filter(Boolean)
+    .join(' ');
+}
 
 // Under 18 on the trip date: a parent or guardian must sign. A flag, not a block.
 export function isMinor(b) {
@@ -548,8 +576,17 @@ export async function ticketCanvas(b, centre) {
   x.stroke();
   x.setLineDash([]);
 
+  // Every guest on the ticket, in the order they were added. Six names fit; a
+  // seventh and beyond would run into the QR panel, so the rest are counted.
+  const names = partyOf(b).map(fullName).filter(Boolean);
+  const shown = names.length > 6 ? names.slice(0, 6) : names;
+  const nameRows = [
+    [names.length > 1 ? T.guests : T.name, shown[0] || ''],
+    ...shown.slice(1).map((n) => ['', n]),
+  ];
+  if (names.length > 6) nameRows.push(['', `+${names.length - 6} more`]);
   const rows = [
-    [T.name, `${b.firstName} ${b.lastName}`],
+    ...nameRows,
     [T.trip, b.tripName],
     [T.boat, boatPair(b.boatName)],
     [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : ''}`],
@@ -559,6 +596,9 @@ export async function ticketCanvas(b, centre) {
     [T.price, money(b.price, b.currency)],
     [T.paid, money(b.amountPaid, b.currency)],
   ];
+  // The rows share the card between the header and the QR panel; a party makes
+  // the list longer, so the spacing gives way instead of the type running off.
+  const spacing = Math.max(50, Math.min(76, Math.floor(700 / Math.max(rows.length, 1))));
   let y = 200;
   for (const [k, v] of rows) {
     x.textAlign = 'left';
@@ -584,7 +624,7 @@ export async function ticketCanvas(b, centre) {
     if (x.measureText(val).width > W - 60 - 320 && val.includes(' (')) val = val.slice(0, val.indexOf(' ('));
     x.fillText(val, rtl ? 60 : W - 60, y);
     x.direction = rtl ? 'rtl' : 'ltr';
-    y += 76;
+    y += spacing;
   }
 
   // QR + balance panel

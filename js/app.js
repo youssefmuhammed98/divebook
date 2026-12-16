@@ -2605,7 +2605,13 @@ async function renderSheets() {
     const title = $('#sheets-title');
     if (title) title.textContent = `ورقة اليوم — ${fmtDate(date)}`;
     const dayRows = state.bookings.filter((b) => b.tripDate === date);
-    const boats = [...new Set(dayRows.map((b) => b.boatName).filter(Boolean))];
+    // Every boat the centre has, from its own settings and in the order they
+    // are listed there — a boat with nothing booked that day is still a boat
+    // with a list to print. Anything a booking names but settings does not is
+    // appended, so a boat can never go missing from the filter.
+    const settingBoats = itemsOf('boat').map((i) => i.name).filter(Boolean);
+    const usedBoats = [...new Set(state.bookings.map((b) => b.boatName).filter(Boolean))];
+    const boats = [...settingBoats, ...usedBoats.filter((n) => !settingBoats.includes(n))];
     const boatSel = $('#s-boat');
     const keepBoat = boatSel.value;
     boatSel.innerHTML = `<option value="">كل المراكب</option>${boats.map((b) => `<option>${esc(b)}</option>`).join('')}`;
@@ -2614,6 +2620,21 @@ async function renderSheets() {
     const boatFilter = boatSel.value;
     const rows = dayRows.filter((b) => !boatFilter || b.boatName === boatFilter);
     const groups = groupDayRows(rows);
+    // A chosen boat always has its papers, even with nobody on it yet: the
+    // boat master still needs the blank list, and the trip setup for that
+    // boat and day is still his to fill in.
+    if (boatFilter && !groups.length) {
+      const sched = scheduleOn(date).find((e) => e.boatName === boatFilter) || {};
+      const time = String(sched.time || '').trim();
+      groups.push({
+        key: `${boatFilter} || ${sched.tripName || ''} || ${time}`,
+        boatName: boatFilter,
+        tripName: sched.tripName || '',
+        time,
+        slot: String(sched.slot || '').toUpperCase(),
+        rows: [],
+      });
+    }
     if (!groups.some((g) => g.key === selTrip)) selTrip = groups[0] ? groups[0].key : '';
     const sel = groups.find((g) => g.key === selTrip) || null;
     const setup = sel ? await tripSetupFor(date, sel.boatName, sel.tripName) : {};
@@ -2629,27 +2650,43 @@ async function renderSheets() {
         <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
         <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
       </div>
-      <div class="card">
-        <table class="mini">
-          <thead><tr><th>المركب</th><th>الرحلة</th><th>ضيوف</th><th>صعدوا</th><th>متبقي</th><th>الأوراق</th></tr></thead>
-          <tbody>
-            ${groups
-              .map(
-                (g) => `<tr><td dir="auto">${esc(g.boatName || '—')}</td><td dir="auto">${esc(g.tripName || '—')}</td><td dir="auto">${g.rows.length}</td>
-                  <td dir="auto">${g.rows.filter((r) => r.boardedAt).length}</td>
-                  <td dir="auto">${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</td>
-                  <td dir="auto" class="c"><button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
-                    <button class="chip-btn" data-rf="${esc(g.key)}">الإقرار</button></td></tr>`,
-              )
-              .join('') || '<tr><td dir="auto" colspan="6">مفيش حجوزات في اليوم ده</td></tr>'}
-          </tbody>
-        </table>
+      <div class="card sheet-rows">
+        ${
+          groups
+            .map(
+              (g) => `<div class="sheet-row">
+            <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}</span></div>
+            <div class="sr-nums">
+              <span>ضيوف <b>${g.rows.length}</b></span>
+              <span>صعدوا <b>${g.rows.filter((r) => r.boardedAt).length}</b></span>
+              <span>متبقي <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>
+            </div>
+            <div class="sr-acts">
+              <button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
+              <button class="chip-btn" data-rf="${esc(g.key)}">الإقرار</button>
+            </div>
+          </div>`,
+            )
+            .join('') ||
+          `<div class="empty">${
+            boatFilter ? 'مفيش حجوزات على المركب ده في اليوم ده لسه' : 'مفيش حجوزات في اليوم ده لسه'
+          }</div>`
+        }
       </div>
       <h2 class="section">إعداد الرحلة</h2>
       ${groups.length
         ? `<div class="card form">
         <label>الرحلة
-          <select id="s-trip">${groups.map((g) => `<option value="${esc(g.key)}" ${g.key === selTrip ? 'selected' : ''}>${esc(g.boatName || '—')} — ${esc(g.tripName || '—')}</option>`).join('')}</select>
+          <select id="s-trip">${groups
+            .map((g) => {
+              // The row above already says which boat, so the option is the
+              // trip name alone: the boat prefix only comes back when two boats
+              // share a trip name on the same day, and then it sits in brackets.
+              const twin = groups.filter((x) => (x.tripName || '') === (g.tripName || '')).length > 1;
+              const label = twin ? `${g.tripName || '—'} (${g.boatName || '—'})` : g.tripName || '—';
+              return `<option value="${esc(g.key)}" ${g.key === selTrip ? 'selected' : ''}>${esc(label)}</option>`;
+            })
+            .join('')}</select>
         </label>
         <div class="field-grid">
           ${textField('t-master', 'Boat Master', setup.boatMaster || '', { span2: true })}
@@ -2665,7 +2702,8 @@ async function renderSheets() {
         <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
         <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01 و SW-RF-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
       </div>`
-        : '<div class="card"><div class="empty">اختار يوم فيه حجوزات عشان تظهر بيانات الرحلة</div></div>'}
+        : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
+            اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
       <h2 class="section">الطباعة</h2>
       <div class="stack">
         <button class="primary" id="p-ds"> SW-DS-01 — ورقة اليوم</button>
@@ -2699,9 +2737,10 @@ async function renderSheets() {
       toast('إعداد الرحلة اتحفظ');
     };
     $('#p-ds').onclick = () => {
-      const all = groupDayRows(dayRows);
-      printDailyBoatSheet({ centre: state.centre, date, groups: all, currency: currency() });
-      logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: dayRows.length });
+      // Whatever the filter is showing is what prints: one boat chosen means
+      // that boat's sheet, even when it has no guests on it.
+      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
+      logFormPrint('SW-DS-01', { date, boatName: boatFilter, tripName: '', count: rows.length });
     };
     $('#p-bl').onclick = () => {
       if (!sel) return toast('مفيش رحلة مختارة', 'err');

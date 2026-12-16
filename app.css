@@ -292,6 +292,23 @@ table.mini th, table.mini td { padding: 10px 12px; text-align: right; border-bot
 table.mini th { background: #102f4d; color: var(--muted); font-weight: 600; font-size: 12px; }
 table.mini tr:last-child td { border-bottom: none; }
 
+/* ورقة اليوم: one row per boat and trip. Six table columns could not fit a
+   phone without breaking words in half, so the numbers and the two papers sit
+   on their own lines and every number carries its label. Print is untouched. */
+.sheet-rows { padding: 4px 12px; }
+/* The trip select holds one line and cannot wrap: smaller type is what keeps a
+   long trip name whole instead of ending it in an ellipsis at 390. */
+#s-trip { font-size: 13px; }
+.sheet-row { padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.sheet-row:last-child { border-bottom: 0; }
+.sr-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sr-main b { font-size: 15.5px; font-weight: 700; color: var(--text); }
+.sr-main span { font-size: 13px; color: #b9d3e3; text-align: left; }
+.sr-nums { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; color: var(--muted-2); }
+.sr-nums b { color: var(--text); font-weight: 700; }
+.sr-acts { display: flex; gap: 8px; margin-top: 10px; }
+.sr-acts .chip-btn { flex: 1; text-align: center; }
+
 .sync-row { display: flex; align-items: center; justify-content: space-between; margin: 18px 4px 0; color: var(--muted-2); font-size: 12.5px; }
 .quick-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
 .quick {

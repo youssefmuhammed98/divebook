@@ -174,24 +174,19 @@ export class MrzScanner {
 
   // Try the whole image, then progressively tighter bands from the bottom,
   // because the MRZ always sits at the foot of the data page.
+  //
+  // A photo's orientation is not trusted. He shoots a passport lying sideways
+  // inside a portrait frame, and EXIF is often missing or wrong, so the same
+  // sweep runs on the picture as it came, then turned a quarter turn each way,
+  // then upside down: whichever way the MRZ really lies, one of those passes
+  // has it horizontal. The full set of crops runs on the first orientation;
+  // the turned ones get the tight band and one lower crop, which is enough
+  // once the lines are the right way round and keeps a bad photo quick.
   async readImage(blob, onProgress) {
     await this.init(onProgress);
     const img = await loadBitmap(blob);
     const attempts = [];
-
-    // First pass: find the two MRZ lines by their ink profile and crop tight,
-    // which is what makes small or angled photos readable.
-    const located = locateMrzBand(img);
-    if (located) {
-      onProgress && onProgress('reading:band');
-      const canvas = renderBand(img, located, 6);
-      const { text, ms } = await this.ocrCanvas(canvas);
-      const parsed = interpret(text);
-      attempts.push({ region: 'band', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) });
-      if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
-    }
-
-    const regions = [
+    const FULL = [
       { name: 'lower-half', top: 0.5, height: 0.5 },
       { name: 'bottom-third', top: 0.66, height: 0.34 },
       { name: 'bottom-fifth', top: 0.78, height: 0.22 },
@@ -199,26 +194,60 @@ export class MrzScanner {
       { name: 'sweep-70', top: 0.7, height: 0.16 },
       { name: 'sweep-82', top: 0.82, height: 0.16 },
     ];
-    for (const region of regions) {
-      onProgress && onProgress('reading:' + region.name);
-      const canvas = prepRegion(img, region);
-      const { text, ms } = await this.ocrCanvas(canvas);
-      const parsed = interpret(text);
-      attempts.push({ region: region.name, ms, text: text.slice(0, 160), ok: !!(parsed && parsed.fields) });
-      if (parsed && parsed.fields) {
-        return { ...parsed, attempts, image: canvas };
-      }
+    const SHORT = [
+      { name: 'bottom-third', top: 0.66, height: 0.34 },
+      { name: 'sweep-82', top: 0.82, height: 0.16 },
+    ];
+    for (const deg of [0, 90, 270, 180]) {
+      const src = deg ? rotateImage(img, deg) : img;
+      const hit = await this.sweepImage(src, attempts, deg, deg ? SHORT : FULL, onProgress);
+      if (hit) return hit;
     }
     return { fields: null, attempts, image: null };
   }
 
-  // Camera frame: the user frames the MRZ inside the guide box, so one crop.
+  async sweepImage(img, attempts, deg, regions, onProgress) {
+    const tag = deg ? `r${deg}:` : '';
+    // First pass: find the two MRZ lines by their ink profile and crop tight,
+    // which is what makes small or angled photos readable.
+    const located = locateMrzBand(img);
+    if (located) {
+      onProgress && onProgress('reading:' + tag + 'band');
+      const canvas = renderBand(img, located, 6);
+      const { text, ms } = await this.ocrCanvas(canvas);
+      const parsed = interpret(text);
+      attempts.push({ region: tag + 'band', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) });
+      if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
+    }
+    for (const region of regions) {
+      onProgress && onProgress('reading:' + tag + region.name);
+      const canvas = prepRegion(img, region);
+      const { text, ms } = await this.ocrCanvas(canvas);
+      const parsed = interpret(text);
+      attempts.push({ region: tag + region.name, ms, text: text.slice(0, 160), ok: !!(parsed && parsed.fields) });
+      if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
+    }
+    return null;
+  }
+
+  // Camera frame: the user frames the MRZ inside the guide box, so one crop —
+  // and if that reads nothing, the same crop turned a quarter each way, for a
+  // passport held sideways against the guide.
   async readFrame(video, guide) {
     await this.init();
     const canvas = cropGuide(video, guide);
     const { text, ms } = await this.ocrCanvas(canvas);
     const parsed = interpret(text);
-    return { ...(parsed || { fields: null, raw: '', text }), attempts: [{ region: 'camera', ms }], image: canvas };
+    const attempts = [{ region: 'camera', ms }];
+    if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
+    for (const deg of [90, 270]) {
+      const turned = rotateImage(canvas, deg);
+      const r = await this.ocrCanvas(turned);
+      const p2 = interpret(r.text);
+      attempts.push({ region: `camera-${deg}`, ms: r.ms });
+      if (p2 && p2.fields) return { ...p2, attempts, image: turned };
+    }
+    return { ...(parsed || { fields: null, raw: '', text }), attempts, image: canvas };
   }
 
   async terminate() {
@@ -336,6 +365,23 @@ function renderBand(img, band, maxScale) {
   ctx.imageSmoothingQuality = 'high';
   ctx.drawImage(img, 0, band.top, srcW, band.height, 0, 0, canvas.width, canvas.height);
   contrastStretch(ctx, canvas.width, canvas.height);
+  return canvas;
+}
+
+// Turn a bitmap or a canvas a quarter turn (or half) into a fresh canvas.
+// Used when the passport lies the wrong way round in the photo: the MRZ has to
+// be horizontal for the OCR to have any chance.
+function rotateImage(img, deg) {
+  const w = img.width || img.naturalWidth;
+  const h = img.height || img.naturalHeight;
+  const swap = deg === 90 || deg === 270;
+  const canvas = document.createElement('canvas');
+  canvas.width = swap ? h : w;
+  canvas.height = swap ? w : h;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.rotate((deg * Math.PI) / 180);
+  ctx.drawImage(img, -w / 2, -h / 2);
   return canvas;
 }
 

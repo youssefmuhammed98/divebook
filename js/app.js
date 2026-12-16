@@ -1387,6 +1387,7 @@ function renderNew() {
       <button class="ghost" id="type-btn">⌨ اكتب السطرين</button>
     </div>
     <button class="ghost" id="no-pp-btn"> السائح مش معاه باسور — اكتب الاسم بس</button>
+    <div id="draft-note"></div>
     <div class="card form" style="margin-top:14px">
       <div class="field-grid">
         ${fakeField('الاسم الأول')}
@@ -1413,6 +1414,32 @@ function renderNew() {
     await runRead((onProgress) => scanner.readImage(file, onProgress));
   };
   $('#type-btn').onclick = manualMrzSheet;
+  // A draft from an earlier visit is offered, never forced: he can carry on
+  // with it or throw it away from here, so a stale one cannot sit in the way of
+  // a fresh ticket.
+  readDraft().then((d) => {
+    const box = $('#draft-note');
+    if (!box || !d || !d.v) return;
+    const who = [d.v.firstName, d.v.lastName].filter(Boolean).join(' ').trim();
+    box.innerHTML = `<div class="card draft-note"><div>فيه مسودة محفوظة${who ? ` لـ ${esc(who)}` : ''} — ${esc(
+      d.v.tripDate ? fmtDate(d.v.tripDate) : '',
+    )}</div>
+      <div class="btn-row"><button class="chip-btn" id="draft-go">كمّل المسودة</button>
+      <button class="chip-btn" id="draft-bin">امسحها</button></div></div>`;
+    const go = $('#draft-go');
+    if (go)
+      go.onclick = () => {
+        state.draft = d.passport || { noPassport: true, namesVerified: false };
+        location.hash = '#/trip';
+      };
+    const bin = $('#draft-bin');
+    if (bin)
+      bin.onclick = async () => {
+        await dropDraft();
+        box.innerHTML = '';
+        toast('المسودة اتمسحت');
+      };
+  });
   $('#no-pp-btn').onclick = () => {
     state.scan = null;
     state.draft = { noPassport: true, namesVerified: false };
@@ -1751,6 +1778,129 @@ function textField(name, label, value, opts = {}) {
   </label>`;
 }
 
+// The centre's hotels: the manager's own list first, then any hotel a past
+// ticket names that the list does not have yet, so nothing already typed is
+// lost. Each hotel carries its own names — the Arabic he uses at the desk, the
+// English the guest uses, and any alias — because he searches for whichever one
+// comes out of the guest's mouth. The value that is stored and printed stays
+// exactly the name it was, as it is today.
+function hotelEntries() {
+  const seen = new Set();
+  const out = [];
+  const push = (name, extra = []) => {
+    const n = String(name || '').trim();
+    if (!n) return;
+    const k = n.toLowerCase();
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ name: n, en: String(extra[0] || '').trim(), keys: [n, ...extra].filter(Boolean).join(' ').toLowerCase() });
+  };
+  for (const i of itemsOf('hotel')) push(i.name, [i.nameEn, ...(i.aliases || [])]);
+  for (const b of state.bookings) push(b.hotel);
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// الفندق is a picker, not a typing test: tapping it opens the centre's hotels
+// with a search box for a long list. Free text still works — a name that is
+// not in the list can be used and joins the list — and the value lives in a
+// hidden input called hotel, so the form, the ticket and the print read it
+// exactly as they did when this was a text box.
+function hotelPicker() {
+  return `<div class="span2 field-block">
+    <span class="lbl-row">الفندق</span>
+    <button type="button" class="pick-field" id="hotel-pick" aria-haspopup="dialog">
+      <span class="pick-value empty" id="hotel-shown">اختار الفندق</span>
+      <span class="pick-caret">▾</span>
+    </button>
+    <input type="hidden" name="hotel" id="hotel-value" value="">
+    <span class="hint">من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة</span>
+  </div>`;
+}
+
+// A half-typed ticket belongs to the seller who was typing it. It is kept on
+// this device under his own account, so closing the app, reloading or the phone
+// dying does not cost him the guest's details — and another seller on the same
+// phone never sees it. It is dropped when the ticket is saved, or when he says
+// so.
+const draftKey = () => `draft:${(state.account && state.account.id) || 'none'}`;
+async function saveDraft(values) {
+  try {
+    await meta.set(draftKey(), values ? { v: values, passport: state.draft || null, at: new Date().toISOString() } : null);
+  } catch (e) {
+    /* a full disk is not a reason to stop selling */
+  }
+}
+async function readDraft() {
+  try {
+    return (await meta.get(draftKey(), null)) || null;
+  } catch (e) {
+    return null;
+  }
+}
+async function dropDraft() {
+  try {
+    await meta.set(draftKey(), null);
+  } catch (e) {}
+}
+
+function bindHotelPicker() {
+  const btn = $('#hotel-pick');
+  if (!btn) return;
+  const valueEl = $('#hotel-value');
+  const shown = $('#hotel-shown');
+  const show = (v) => {
+    const name = String(v || '').trim();
+    valueEl.value = name;
+    shown.textContent = name || 'اختار الفندق';
+    shown.classList.toggle('empty', !name);
+    // A picked hotel is a change like any other: the form's own listener has
+    // to hear it, or the draft on the device would not carry the hotel.
+    valueEl.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  show(valueEl.value);
+  btn._show = show;
+  btn.onclick = () => {
+    const list = hotelEntries();
+    const s = sheet(`
+      <div class="sheet-head"><b>الفندق</b><button class="link" type="button" data-close>إلغاء</button></div>
+      <input id="hotel-search" class="pick-search" placeholder="دوّر على الفندق" autocomplete="off" autocapitalize="words">
+      <div class="hotel-list" id="hotel-rows"></div>
+      <button class="link clear-pick" id="hotel-clear" type="button">مسح الفندق</button>
+    `);
+    const search = s.el.querySelector('#hotel-search');
+    const rows = s.el.querySelector('#hotel-rows');
+    const paint = () => {
+      const typed = search.value.trim();
+      const q = typed.toLowerCase();
+      const matches = q ? list.filter((h) => h.keys.includes(q)) : list;
+      const exact = q && list.some((h) => h.name.toLowerCase() === q);
+      rows.innerHTML =
+        (q && !exact ? `<button class="hotel-row add" type="button" data-pick="${esc(typed)}">＋ ضيف «${esc(typed)}»</button>` : '') +
+        matches
+          .map(
+            (h) => `<button class="hotel-row" type="button" data-pick="${esc(h.name)}"><span>${esc(h.name)}</span>${
+              h.en && h.en.toLowerCase() !== h.name.toLowerCase() ? `<span class="row-en">${esc(h.en)}</span>` : ''
+            }</button>`,
+          )
+          .join('') +
+        (!matches.length && !q ? '<div class="empty">مفيش فنادق متسجلة لسه</div>' : '');
+      rows.querySelectorAll('[data-pick]').forEach((r) => {
+        r.onclick = () => {
+          show(r.dataset.pick);
+          s.close();
+        };
+      });
+    };
+    search.oninput = paint;
+    paint();
+    s.el.querySelector('#hotel-clear').onclick = () => {
+      show('');
+      s.close();
+    };
+    setTimeout(() => search.focus(), 80);
+  };
+}
+
 function selectField(name, label, value, options, opts = {}) {
   return `<label class="${opts.span2 ? 'span2' : ''}">${esc(label)}
     <select name="${name}">
@@ -1768,7 +1918,6 @@ function renderTrip() {
 
   const trips = [...new Set(state.bookings.map((x) => x.tripName).filter(Boolean))];
   const boats = [...new Set(state.bookings.map((x) => x.boatName).filter(Boolean))];
-  const hotels = [...new Set(state.bookings.map((x) => x.hotel).filter(Boolean))];
   const CURRENCIES = [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']];
 
   page(
@@ -1790,7 +1939,7 @@ function renderTrip() {
           ${listSelect('tripName', 'الرحلة', 'trip', { span2: true })}
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
           ${listSelect('boatName', 'المركب', 'boat')}
-          ${textField('hotel', 'الفندق', '', { span2: true, list: 'hotel-list', required: true, hint: 'مش لازم يكون في القايمة — اكتبه وبيتضاف لوحده' })}
+          ${hotelPicker()}
           ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
           ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
@@ -1816,11 +1965,11 @@ function renderTrip() {
       <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
       <label>ملاحظات<input name="notes"></label>
       <button class="primary" type="submit">إنشاء التكت </button>
+      <button class="link" type="button" id="draft-drop">امسح المسودة وأبدأ من جديد</button>
       <div id="trip-err" class="err"></div>
     </form>
     <datalist id="trip-list">${trips.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
     <datalist id="boat-list">${boats.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
-    <datalist id="hotel-list">${hotels.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
     <datalist id="cert-list">${['Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor'].map((t) => `<option value="${t}">`).join('')}</datalist>
     <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
     <div class="btn-row"><button class="ghost" data-back="#/review">رجوع للباسور</button></div>`,
@@ -1828,6 +1977,36 @@ function renderTrip() {
   );
 
   const form = $('#trip-form');
+  bindHotelPicker();
+  // The draft this seller left behind comes back exactly as he left it, and
+  // every change is written back to the device as he types.
+  const fillDraft = async () => {
+    const saved = await readDraft();
+    if (!saved || !saved.v) return;
+    for (const [k, val] of Object.entries(saved.v)) {
+      const el = form.querySelector(`[name="${k}"]`);
+      if (!el || el.type === 'hidden' || el.type === 'checkbox') continue;
+      el.value = val;
+    }
+    const pick = $('#hotel-pick');
+    if (pick && pick._show) pick._show(saved.v.hotel || '');
+  };
+  let keepT = null;
+  const keep = () => {
+    clearTimeout(keepT);
+    keepT = setTimeout(() => saveDraft(Object.fromEntries(new FormData(form).entries())), 350);
+  };
+  form.addEventListener('input', keep);
+  form.addEventListener('change', keep);
+  fillDraft();
+  const drop = $('#draft-drop');
+  if (drop)
+    drop.onclick = async () => {
+      clearTimeout(keepT);
+      await dropDraft();
+      state.draft = null;
+      location.hash = '#/new';
+    };
   let snorkelOnly = false;
   let saving = false;
   // A guest added from a scheduled trip arrives with the date, boat and trip
@@ -1885,7 +2064,9 @@ function renderTrip() {
     // comes from the passport review screen or, without a passport, from this
     // form, so the check looks at both.
     const merged = { ...(state.draft || {}), ...v };
-    for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'hotel', 'room', 'price']) {
+    // The hotel is optional: a guest who has not said where he is staying
+    // still gets a ticket, and the ticket simply prints no hotel.
+    for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'room', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
     }
     if (!snorkelOnly) {
@@ -1911,6 +2092,9 @@ function renderTrip() {
     if (d && d < todayISO() && !confirm(`التاريخ ${fmtDate(d)} فات — تسجله زي ما هو؟`)) return;
     if (saving) return;
     saving = true;
+    // A draft write that was already queued must not land after the ticket is
+    // saved, or the finished ticket would leave a draft behind it.
+    clearTimeout(keepT);
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
@@ -1923,6 +2107,7 @@ function renderTrip() {
       if (!back) throw new Error('الحجز مش موجود في التخزين بعد الحفظ — ' + saved.id);
       state.scan = null;
       state.draft = null;
+      await dropDraft();
       // Opening the list later lands on the day this booking belongs to.
       state.listPrefilter = { date: saved.tripDate };
       location.hash = '#/booking/' + saved.id;

@@ -11,11 +11,12 @@ export const DICT = {
   'نسي الباسورد؟': 'Forgot password?',
   'الإيرادات': 'Revenue',
   'الإجمالي باليورو': 'Total in EUR',
+  'الإجمالي باليورو (محوّل)': 'Total in EUR (converted)',
+  'اضغط للتفصيل': 'Tap for the breakdown',
+  'كل عملة لوحدها: مفيش جمع بين عملتين، ومفيش تحويل.': 'Each currency on its own: no two currencies are added together, and nothing is converted.',
   'سعر التحويل بتاريخ': 'Rate of',
   'مركب': 'Boat',
   'غرفة': 'Room',
-  'حجز': 'booking',
-  'حجوزات': 'bookings',
   'عربي': 'Arabic',
   'بائع': 'Seller',
   'مدير': 'Manager',
@@ -308,8 +309,6 @@ export const DICT = {
   'برايفت': 'Private',
   'النهارده': 'Today',
   'مفيش رحلات مجدولة في اليوم ده': 'No trips scheduled for this day',
-  'حجوزات': 'bookings',
-  'مفيش حجوزات': 'no bookings',
   '＋ ضيف': '+ Guest',
   'حذف': 'Delete',
   'اختار المركب والرحلة': 'Choose the boat and the trip',
@@ -401,6 +400,11 @@ export const DICT = {
   "البيانات مش بتتزامن": "The data is not syncing",
   "رفع": "up",
   "تنزيل": "down",
+  // The one bar that says a new version has landed. It is written from the
+  // inline script in index.html, so it needs its English here with everything
+  // else that is on a screen.
+  "فيه نسخة جديدة من التطبيق — اضغط للتحديث": "A new version of the app is ready — tap to reload",
+  "اتحدّث التطبيق — اضغط لإعادة التحميل": "The app has updated — tap to reload",
 };
 
 // Lines built with numbers or names inside them.
@@ -447,6 +451,7 @@ export const RULES = [
   [new RegExp("^(ضيفين|ضيوف|ضيف) النهاردة$"), "Guests today"],
   [new RegExp("^متبقي للتحصيل (.+)$"), "Left to collect $1"],
   [new RegExp("^رحلات النهارده \\((\\d+)\\)$"), "Today's trips ($1)"],
+  [new RegExp("^الإيرادات — (.+)$"), 'Revenue — $1'],
 ];
 
 let lang = 'ar';

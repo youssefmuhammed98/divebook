@@ -157,7 +157,10 @@ const ICONS = {
   print: '<path d="M6.5 9V3.5h11V9"/><rect x="3.5" y="9" width="17" height="7.5" rx="2"/><path d="M7 16.5h10v4H7z"/>',
   users: '<circle cx="9" cy="8" r="3.2"/><path d="M3 20c0-3.2 2.9-5.2 6-5.2s6 2 6 5.2"/><path d="M16.5 5.4a3.2 3.2 0 0 1 0 5.2"/><path d="M18.5 20c0-2.1-.9-3.8-2.4-4.7"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/>',
-  gear: '<circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.1 5.1l2.1 2.1M16.8 16.8l2.1 2.1M18.9 5.1l-2.1 2.1M7.2 16.8l-2.1 2.1"/>',
+  // A cog, not a sunburst: a ring with eight square teeth and a hole in the
+  // middle. The teeth touch the ring and there is a gap between each pair, which
+  // is what tells it apart from a starburst at 20px on a phone.
+  gear: '<path d="M9.84 6.51L9.84 2.65L14.16 2.65L14.16 6.51A5.9 5.9 0 0 1 14.35 6.59L17.09 3.86L20.14 6.91L17.41 9.65A5.9 5.9 0 0 1 17.49 9.84L21.35 9.84L21.35 14.16L17.49 14.16A5.9 5.9 0 0 1 17.41 14.35L20.14 17.09L17.09 20.14L14.35 17.41A5.9 5.9 0 0 1 14.16 17.49L14.16 21.35L9.84 21.35L9.84 17.49A5.9 5.9 0 0 1 9.65 17.41L6.91 20.14L3.86 17.09L6.59 14.35A5.9 5.9 0 0 1 6.51 14.16L2.65 14.16L2.65 9.84L6.51 9.84A5.9 5.9 0 0 1 6.59 9.65L3.86 6.91L6.91 3.86L9.65 6.59A5.9 5.9 0 0 1 9.84 6.51Z"/><circle cx="12" cy="12" r="2.5"/>',
   trash: '<path d="M4 7h16M9.5 7V4h5v3M6.5 7l1 14h9l1-14"/>',
   image: '<rect x="3" y="4.5" width="18" height="15" rx="2"/><circle cx="8.5" cy="10" r="1.8"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   id: '<rect x="2.5" y="5" width="19" height="14" rx="2"/><circle cx="8" cy="11" r="2"/><path d="M5 17c.7-1.6 1.9-2.4 3-2.4s2.3.8 3 2.4"/><path d="M14 10h4.5M14 14h4.5"/>',

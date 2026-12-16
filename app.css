@@ -835,16 +835,36 @@ body { padding-top: 28px; }
 /* His own job on the home screen, before everything else. */
 .quick-row.job-row .quick.job { font-weight: 700; }
 
-/* One bar when a new version has landed. It is docked flush on top of the nav,
-   and while it is there the page reserves its real height, so it never sits over
-   a button: the bar is part of the layout, not a lid on it. */
+/* One bar when a new version has landed. It is a block at the top of the page,
+   in the flow, so the page makes room for it and no button is ever under it.
+   It is written before the app in the page, above the strip and every screen,
+   and it stays until it is tapped. */
 .sw-bar {
-  position: fixed; inset-inline: 0; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
-  background: #e9b94a; color: #10233b; font-weight: 700; font-size: 13.5px;
-  padding: 11px 14px; text-align: center; z-index: 80; cursor: pointer;
-  box-shadow: 0 -8px 20px rgba(0, 0, 0, .3);
+  display: block; width: 100%; margin: 0; border: 0;
+  background: #e9b94a; color: #10233b; font: inherit; font-weight: 700; font-size: 13.5px;
+  padding: 11px 14px; text-align: center; cursor: pointer;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, .25);
 }
-body.has-sw-bar { padding-bottom: calc(var(--nav-h) + var(--sw-bar-h, 44px) + env(safe-area-inset-bottom, 0px)); }
+
+/* The revenue card is an ordinary stat card, standing in the row with trips and
+   guests. Its main figure is the euro total at the same size its neighbours use;
+   any other currency paid today steps the main figure down and sits under it,
+   smaller, one per line. Nothing is allowed to spill out of the card. */
+.stat.rev.money b.rev-figs { display: block; }
+.stat.rev.money b.rev-figs .rev-fig { display: block; white-space: nowrap; font-size: inherit; color: inherit; }
+.stat.rev.money b.rev-figs .rev-fig.stepped { font-size: 19px; }
+.stat.rev.money b.rev-figs .rev-fig.sub { font-size: 13px; color: var(--muted); margin-top: 1px; }
+.stat.rev.money[role="button"] { cursor: pointer; }
+.stat .tap-hint { font-size: 10.5px; color: var(--muted-2); margin-top: 2px; }
+
+/* Money in a table cell: one currency per line, aligned with the column, and
+   never clipped. The table gives up its fixed layout for these two, so the
+   Amount column takes the width its widest figure needs and the other columns
+   shrink; if even that will not fit, the table scrolls inside its own box. */
+.mini.money-table { table-layout: auto; }
+.mini.money-table th:first-child, .mini.money-table td:first-child { width: 32%; }
+.mini td.money-cell { white-space: nowrap; text-align: end; }
+.mini td.money-cell .money-line { display: block; }
 
 /* The trip and the boat on the manager's table: one under the other, so a long
    pair wraps between the names instead of inside one of them. */

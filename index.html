@@ -25,21 +25,29 @@
       // A phone that already had the app keeps running the cached copy for the
       // first load after a deploy. When a new worker takes over, say so with one
       // bar and let a tap load the new version — never reload under his hands.
+      // The bar is a block at the top of the page, in the flow, so the page makes
+      // room for it: it can never sit on top of a control on any screen, and it
+      // stays there until it is tapped.
+      //
+      // A first install has no old version to replace, so it says nothing: the
+      // bar is for a phone that is running yesterday's copy, not for a phone
+      // that has just opened the app for the first time.
+      const hadController = !!navigator.serviceWorker.controller;
       const bar = (text, onTap) => {
         let el = document.getElementById('sw-bar');
         if (!el) {
           el = document.createElement('div');
           el.id = 'sw-bar';
           el.className = 'sw-bar';
-          document.body.appendChild(el);
+          el.setAttribute('role', 'button');
+          el.tabIndex = 0;
+          document.body.insertBefore(el, document.body.firstChild);
         }
         el.textContent = text;
         el.onclick = onTap;
-        // Reserve the bar's own height, so nothing underneath it is covered.
-        document.body.classList.add('has-sw-bar');
-        requestAnimationFrame(() => {
-          document.body.style.setProperty('--sw-bar-h', el.offsetHeight + 'px');
-        });
+        el.onkeydown = (e) => {
+          if (e.key === 'Enter' || e.key === ' ') onTap();
+        };
       };
       window.addEventListener('load', () => {
         navigator.serviceWorker
@@ -61,6 +69,7 @@
           .catch(() => {});
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (!hadController) return;
         if (document.getElementById('sw-bar')) return;
         bar('اتحدّث التطبيق — اضغط لإعادة التحميل', () => location.reload());
       });

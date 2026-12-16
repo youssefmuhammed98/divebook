@@ -98,7 +98,9 @@ function totalsByCurrency(list, field = 'amountPaid') {
     row.count += 1;
     map.set(cur, row);
   }
-  return [...map.entries()].map(([cur, v]) => ({ cur, total: v.total, count: v.count }));
+  // One order everywhere: a currency sits in the same place in every row and on
+  // every card, so the eye can compare two rows without hunting for the symbol.
+  return [...map.entries()].map(([cur, v]) => ({ cur, total: v.total, count: v.count })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
 }
 
 // Exchange rates belong to the centre and are written against the euro: 1 EUR
@@ -162,30 +164,50 @@ function eurTotal(list, field = 'amountPaid') {
 // counted in its own money, never added together.
 function perCurrencyLine(per) {
   return per
-    .map((p) => `${p.count} ${p.count === 1 ? t('حجز') : t('حجوزات')}${listSep()}${money(p.total, p.cur)}`)
+    .map((p) => `${countPhrase(p.count, 'booking')}${listSep()}${money(p.total, p.cur)}`)
     .join(' · ');
 }
 
 function eurBlock(rows, field = 'amountPaid') {
   const tot = eurTotal(rows, field);
+  // Nothing to convert: every booking is already in euro, so a euro total would
+  // print the same number the currency card beside it already shows. The block
+  // is the *converted* total, and it only earns its place when something was
+  // converted. This is why the manager's panel showed one number twice.
+  if (tot.per.every((p) => p.cur === 'EUR')) return '';
   const missing = tot.missing.length
     ? `<div class="hint missing-rate">مش محسوب في اليورو: ${tot.missing
-        .map((p) => `${money(p.total, p.cur)} (${p.count} ${p.count === 1 ? 'حجز' : 'حجوزات'}) — مفيش سعر تحويل`)
+        .map((p) => `${money(p.total, p.cur)} (${countPhrase(p.count, 'booking')}) — مفيش سعر تحويل`)
         .join(' · ')}</div>`
     : '';
   const rs = rateSet();
   const when = rs && rs.at ? fmtDate(new Date(Number(rs.at)).toISOString().slice(0, 10)) : '';
-  return `<div class="stat-grid">
-      <div class="stat rev"><b>${esc(money(tot.eur, 'EUR'))}</b><span>الإجمالي باليورو</span></div>
-    </div>
+  // With no rate for any of it there is no euro figure to print: a € 0 card
+  // would say the takings were nothing. The line below says what is missing.
+  const card =
+    tot.missing.length === tot.per.length
+      ? ''
+      : `<div class="stat-grid">
+      <div class="stat rev"><b>${esc(money(tot.eur, 'EUR'))}</b><span>الإجمالي باليورو (محوّل)</span></div>
+    </div>`;
+  return `${card}
     <div class="hint" id="eur-breakdown">${esc(perCurrencyLine(tot.per) || 'مفيش حجوزات')}</div>
-    ${when ? `<div class="hint" id="rate-date">${esc(t('سعر التحويل بتاريخ'))} ${esc(when)}</div>` : ''}${missing}`;
+    ${when && card ? `<div class="hint" id="rate-date">${esc(t('سعر التحويل بتاريخ'))} ${esc(when)}</div>` : ''}${missing}`;
 }
 
 function moneyTotals(list, field = 'amountPaid') {
   const t = totalsByCurrency(list, field);
   if (!t.length) return money(0, currency());
   return t.map((x) => money(x.total, x.cur)).join(' · ');
+}
+
+// Money in a table cell: one currency per line, so three currencies never read
+// as one long number and no separator is left stranded at the start of a line.
+// The cell is as wide as its widest line (CSS) instead of wrapping a figure.
+function moneyCell(list, field = 'amountPaid') {
+  const t = totalsByCurrency(list, field);
+  const lines = t.length ? t : [{ cur: currency(), total: 0 }];
+  return lines.map((x) => `<span class="money-line">${esc(money(x.total, x.cur))}</span>`).join('');
 }
 
 // --- trip setup: the header data the paper forms need ------------------
@@ -673,26 +695,60 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   window.scrollTo(0, 0);
 }
 
-// Arabic counts the noun, not just the numeral: 1 رحلة, 2 رحلتين, 3-10 رحلات,
-// 11+ رحلة. Same for guests.
-function arCount(n, [one, two, few, many]) {
-  const v = Number(n) || 0;
-  if (v === 1) return '1 ' + one;
-  if (v === 2) return '2 ' + two;
-  if (v >= 3 && v <= 10) return `${v} ${few}`;
-  return `${v} ${many}`;
+// --- counts ---------------------------------------------------------------
+// Every count in the interface is written here and nowhere else. One table
+// holds the noun for each thing that gets counted, in both languages; one
+// function decides which form a number takes and how the word is written. A
+// screen asks for a count and never picks a noun form, a plural rule or a
+// capital letter itself.
+//
+// Arabic counts the noun: 1 رحلة, 2 رحلتين, 3-10 رحلات, 11+ رحلة.
+// English has two forms: 1 Trip, 2 Trips, 0 Trips, 11 Trips.
+//
+// Capitalisation, one rule for every screen: an English count noun is
+// capitalised. It is a label wherever it appears — a stat card, a total line, a
+// chip, a column header — and the same word never changes case between screens.
+const COUNT_NOUNS = {
+  booking: { ar: ['حجز', 'حجزين', 'حجوزات', 'حجز'], en: ['Booking', 'Bookings'] },
+  trip: { ar: ['رحلة', 'رحلتين', 'رحلات', 'رحلة'], en: ['Trip', 'Trips'] },
+  guest: { ar: ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'], en: ['Guest', 'Guests'] },
+  room: { ar: ['غرفة', 'غرفتين', 'غرف', 'غرفة'], en: ['Room', 'Rooms'] },
+  boat: { ar: ['مركب', 'مركبين', 'مراكب', 'مركب'], en: ['Boat', 'Boats'] },
+  day: { ar: ['يوم', 'يومين', 'أيام', 'يوم'], en: ['Day', 'Days'] },
+};
+
+// The noun alone, for a label that already prints the number beside it: a stat
+// card must not say the number twice.
+function countNoun(n, kind) {
+  const forms = COUNT_NOUNS[kind];
+  if (!forms) throw new Error('no count noun for: ' + kind);
+  const v = Math.abs(Number(n) || 0);
+  if (getLang() === 'en') return v === 1 ? forms.en[0] : forms.en[1];
+  if (v === 1) return forms.ar[0];
+  if (v === 2) return forms.ar[1];
+  if (v >= 3 && v <= 10) return forms.ar[2];
+  return forms.ar[3];
 }
 
-// The count word on its own, for a label that already prints the number beside
-// it: arCount carries the number, and a stat card must not say it twice.
+// The number and its noun together: "2 حجزين" / "2 Bookings".
+function countPhrase(n, kind) {
+  return `${Math.abs(Number(n) || 0)} ${countNoun(n, kind)}`;
+}
+
+// The two words that carry a count in a line of its own. They sit beside the
+// nouns so that a line with a count in it is written in one place too, and not
+// half in Arabic and half in English.
+const COUNT_WORDS = {
+  inDate: { ar: 'في', en: 'on' },
+  onBoat: { ar: 'على', en: 'on' },
+  today: { ar: 'النهاردة', en: 'today' },
+};
+const countWord = (k) => COUNT_WORDS[k][getLang()];
+
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
 function listSep() {
   return getLang() === 'en' ? ', ' : '، ';
-}
-
-function countWord(n, forms) {
-  return arCount(n, forms).replace(/^\d+\s*/, '');
 }
 
 function centreSub() {
@@ -1209,9 +1265,11 @@ function renderHome() {
   const today = mine.filter((b) => b.tripDate === todayISO());
   const trips = groupTrips(today);
   const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
-  // One revenue card, not two: the euro total is the number, and the currencies
-  // it was made of sit under it only when there is more than one.
-  const rev = eurTotal(today, 'amountPaid');
+  // Revenue is counted in the money the guest actually paid: one figure per
+  // currency on today's bookings. Nothing is converted here, so the card can
+  // never show one number that is really two currencies added together.
+  const rev = totalsByCurrency(today, 'amountPaid');
+  const revFigs = rev.length ? rev : [{ cur: currency(), total: 0, count: 0 }];
 
   // His own job first. Everything he already had is still here, under a second
   // heading, so nothing has to be hunted for and nothing was taken away.
@@ -1238,23 +1296,11 @@ function renderHome() {
   page(
     `<h2 class="section">رحلات النهارده</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${trips.length}</b><span>${countWord(trips.length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])}</span></div>
-      <div class="stat"><b>${guests}</b><span>${countWord(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}</span></div>
-      ${showMoney() ? `<div class="stat rev"><b>${esc(money(rev.eur, 'EUR'))}</b><span>الإيرادات</span></div>` : ''}
+      <div class="stat"><b>${trips.length}</b><span>${countNoun(trips.length, 'trip')}</span></div>
+      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      ${showMoney() ? `<div class="stat rev money"${revFigs.length > 1 ? ' style="grid-column:1/-1"' : ''}><b class="rev-figs">${revFigs.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>الإيرادات</span></div>` : ''}
       ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
     </div>
-    ${
-      showMoney() && rev.per.length > 1
-        ? `<div class="hint eur-breakdown" id="eur-breakdown">${esc(perCurrencyLine(rev.per))}</div>`
-        : ''
-    }
-    ${
-      showMoney() && rev.missing.length
-        ? `<div class="hint missing-rate">مش محسوب في اليورو: ${rev.missing
-            .map((p) => `${money(p.total, p.cur)} (${p.count} ${p.count === 1 ? 'حجز' : 'حجوزات'}) — مفيش سعر تحويل`)
-            .join(' · ')}</div>`
-        : ''
-    }
     <div class="trip-card">
       ${trips.length
         ? trips
@@ -1347,7 +1393,7 @@ function bookingRow(b, { withSeller = false } = {}) {
       : '';
   return `<a class="row" href="#/booking/${esc(b.id)}">
     <span class="row-main">
-      <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${partySize(b)} ضيوف</span>` : ''}</span>
+      <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
       <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : b.cancelAsk ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
@@ -3133,7 +3179,7 @@ function dailyPanel(bk) {
   const rows = visibleBookings().filter((b) => b.tripDate === bk.tripDate);
   const canPrint = !isSeller();
   return `<div class="card">
-      <div class="list-total">${rows.length} حجز في ${esc(fmtDate(bk.tripDate))} · ${groups.length} مركب</div>
+      <div class="list-total">${countPhrase(rows.length, 'booking')} ${countWord('inDate')} ${esc(fmtDate(bk.tripDate))} · ${countPhrase(groups.length, 'boat')}</div>
       <table class="mini">
         <thead><tr><th>المركب</th><th>الرحلة</th><th>حجوزات</th><th>متبقي</th></tr></thead>
         <tbody>
@@ -3248,7 +3294,7 @@ function boatPanel(bk) {
   const canPrint = !isSeller();
   const guests = boatRows(rows);
   return `<div class="card">
-      <div class="list-total">${guests.length} ضيف على ${esc(boatPair(bk.boatName) || '—')} — ${esc(bk.tripName || '')}</div>
+      <div class="list-total">${countPhrase(guests.length, 'guest')} ${countWord('onBoat')} ${esc(boatPair(bk.boatName) || '—')} — ${esc(bk.tripName || '')}</div>
       <div class="boat-guests">${guests.map((g, i) => guestBlock(g, i)).join('') || '<p class="hint">مفيش ضيوف</p>'}</div>
     </div>
     ${canPrint ? '<button class="primary" id="print-bl"> SW-BL-01 — قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
@@ -3589,7 +3635,7 @@ function renderList(arg, query) {
         (!boat || b.boatName === boat),
     );
     $('#list-body').innerHTML = `
-      <div class="list-total">${rows.filter((r) => !r.cancelled).length} ${esc(t('حجز'))}${
+      <div class="list-total">${countPhrase(rows.filter((r) => !r.cancelled).length, 'booking')}${
         showMoney()
           ? ` · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}`
           : ''
@@ -3755,7 +3801,7 @@ async function renderSheets() {
 
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${(countWord(rows.filter((r) => !r.cancelled).length, ['حجز', 'حجزين', 'حجوزات', 'حجز']))}</span></div>
+        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countNoun(rows.filter((r) => !r.cancelled).length, 'booking')}</span></div>
         <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
         <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
       </div>
@@ -3918,8 +3964,8 @@ function renderMonth() {
     const rooms = sum(rows, (r) => r.roomsCount);
     $('#month-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.length}</b><span>${countWord(rows.length, ['حجز', 'حجزين', 'حجوزات', 'حجز'])}</span></div>
-        <div class="stat"><b>${rooms}</b><span>غرف</span></div>
+        <div class="stat"><b>${rows.length}</b><span>${countNoun(rows.length, 'booking')}</span></div>
+        <div class="stat"><b>${rooms}</b><span>${countNoun(rooms, 'room')}</span></div>
         <div class="stat rev"><b>${esc(moneyTotals(rows, 'amountPaid'))}</b><span>تحصيل</span></div>
       </div>
       <h2 class="section">الرحلات</h2>
@@ -3935,7 +3981,7 @@ function renderMonth() {
         ${Object.entries(byDay).sort().reverse().map(([k, v]) => `<tr><td dir="auto">${esc(fmtDate(k))}</td><td dir="auto">${v.length}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="3">—</td></tr>'}
       </tbody></table>
       <h2 class="section">أيام فيها شغل</h2>
-      <div class="card">${Object.keys(byDay).length} يوم</div>`;
+      <div class="card">${countPhrase(Object.keys(byDay).length, 'day')}</div>`;
   };
   $('#m-month').oninput = paint;
   $('#m-month').onchange = paint;
@@ -3951,8 +3997,18 @@ function renderManager() {
   const m = thisMonth();
   const monthRows = all.filter((b) => (b.tripDate || '').startsWith(m));
   const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
+  // The revenue card counts in the money that was actually paid: one figure per
+  // currency on today's bookings, each with its own symbol, and no conversion.
+  // A currency nobody used today gets no line. The euro total that used to sit
+  // beside it is gone: it existed only to force the day into one number.
   const revCards = totalsByCurrency(today, 'amountPaid');
-  if (!revCards.length) revCards.push({ cur: currency(), total: 0 });
+  // The card is an ordinary stat card in the row with the other two. Its main
+  // figure is the euro total; when another currency was also paid today the
+  // euro figure steps down and the others sit under it, smaller, one per line.
+  // With no euro paid today the main figure is the currency that was used.
+  const eurIdx = revCards.findIndex((r) => r.cur === 'EUR');
+  const revMain = eurIdx >= 0 ? revCards[eurIdx] : revCards[0] || { cur: currency(), total: 0 };
+  const revRest = revCards.filter((r) => r !== revMain);
 
   const bySeller = {};
   for (const b of monthRows) {
@@ -3970,29 +4026,28 @@ function renderManager() {
   page(
     `<h2 class="section">لوحة المدير</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${groupTrips(today).length}</b><span>${countWord(groupTrips(today).length, ['رحلة', 'رحلتين', 'رحلات', 'رحلة'])} النهاردة</span></div>
-      <div class="stat"><b>${guests}</b><span>${countWord(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])} النهاردة</span></div>
-      ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
+      <div class="stat"><b>${groupTrips(today).length}</b><span>${countNoun(groupTrips(today).length, 'trip')} ${countWord('today')}</span></div>
+      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')} ${countWord('today')}</span></div>
+      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>الإيرادات</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
-    ${showMoney() ? eurBlock(today) : ''}
     <h2 class="section">الرحلات النهاردة</h2>
-    <table class="mini"><thead><tr><th>الرحلة / المركب</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>الرحلة / المركب</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
       ${Object.values(byTrip)
         .map(
           (t) =>
-            `<tr><td dir="auto"><b class="cell-trip">${esc(t.trip)}</b><span class="cell-boat">${esc(t.boat)}</span></td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(t.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto"><b class="cell-trip">${esc(t.trip)}</b><span class="cell-boat">${esc(t.boat)}</span></td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto" class="money-cell">${moneyCell(t.rows)}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات النهاردة</td></tr>'}
-    </tbody></table>
+    </tbody></table></div>
     <h2 class="section">البائعين — ${esc(monthLabel(m))}</h2>
-    <table class="mini"><thead><tr><th>البائع</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>البائع</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
       ${Object.values(bySeller)
         .map(
           (s) =>
-            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(s.rows, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(s.rows, 'amountPaid'))}</td></tr>`,
+            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(s.rows, (r) => r.roomsCount)}</td><td dir="auto" class="money-cell">${moneyCell(s.rows)}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
-    </tbody></table>
+    </tbody></table></div>
     <div class="quick-row" style="margin-top:14px">
       <button class="quick" data-go="#/report"> تقرير مبيعات</button>
       <button class="quick" data-go="#/sellers"> الحسابات</button>
@@ -4001,6 +4056,40 @@ function renderManager() {
     <p class="hint">حساب المدير للقراءة فقط في الحجوزات: مفيش تعديل ولا حذف.</p>`,
     { active: 'manager', back: '#/home' },
   );
+  const revEl = $('#m-rev');
+  if (revEl) {
+    revEl.onclick = () => revenueSheet(today);
+    revEl.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') revenueSheet(today);
+    };
+  }
+}
+
+// The revenue card, opened: per currency, how many bookings, the total, and the
+// trips that money came from. No conversion anywhere in it.
+function revenueSheet(today) {
+  const rows = today.filter((b) => !b.cancelled);
+  const per = totalsByCurrency(rows, 'amountPaid');
+  const body = per.length
+    ? per
+        .map((p) => {
+          const trips = [
+            ...new Set(
+              rows.filter((b) => (b.currency || currency()) === p.cur).map((b) => `${b.tripName || '—'} · ${b.boatName || '—'}`),
+            ),
+          ];
+          return `<div class="staff-row">
+            <div class="staff-main">
+              <div class="staff-name">${esc(money(p.total, p.cur))} — ${countPhrase(p.count, 'booking')}</div>
+              <div class="staff-role">${trips.map((t) => esc(t)).join(' · ')}</div>
+            </div>
+          </div>`;
+        })
+        .join('')
+    : `<div class="empty">مفيش حجوزات النهاردة</div>`;
+  sheet(`<h2 class="section">الإيرادات — ${esc(fmtDate(todayISO()))}</h2>
+    <div class="card">${body}</div>
+    <p class="hint">كل عملة لوحدها: مفيش جمع بين عملتين، ومفيش تحويل.</p>`);
 }
 
 // --- sales report (manager only) --------------------------------------
@@ -4050,7 +4139,7 @@ function renderReport() {
       .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
     const liveRows = rows.filter((r) => !r.cancelled);
     $('#r-preview').innerHTML = `
-      <div class="list-total">${liveRows.length} ${esc(t('حجز'))} · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))}${
+      <div class="list-total">${countPhrase(liveRows.length, 'booking')} · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
       ${eurBlock(rows)}

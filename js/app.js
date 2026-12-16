@@ -710,7 +710,7 @@ function topbar({ back = null, action = null } = {}) {
 // The bottom bar keeps its three slots; the middle one is the role's main job.
 function bottomNav(active = '') {
   const primary = isSeller()
-    ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح باصور' }
+    ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح باسبور' }
     : isAssistant()
       ? { key: 'sheets', go: '#/sheets', icon: icon('doc'), label: 'ورقة الرسابشن' }
       : { key: 'manager', go: '#/manager', icon: icon('chart'), label: 'التقارير' };
@@ -1274,7 +1274,7 @@ function renderHome() {
             .join('')
         : '<div class="empty">مفيش رحلات متسجلة النهاردة</div>'}
     </div>
-    ${isSeller() ? '<button class="primary" data-go="#/new"> مسح باصور وحجز جديد</button>' : ''}
+    ${isSeller() ? '<button class="primary" data-go="#/new"> مسح باسبور وحجز جديد</button>' : ''}
     ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
     ${isManager() ? '<button class="primary" data-go="#/manager"> تقارير البائعين</button>' : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>

@@ -14,10 +14,16 @@ import { esc, money, fmtDate } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 
+// Nothing a stale sheet can be printed from: called before every print, and by
+// any screen that decides there is nothing to print after all.
+export function clearPrintArea() {
+  document.querySelectorAll('#print-area').forEach((el) => el.remove());
+  document.body.classList.remove('printing');
+}
+
 function printDoc(inner, { landscape = false, page = '' } = {}) {
-  let area = document.getElementById('print-area');
-  if (area) area.remove();
-  area = document.createElement('div');
+  clearPrintArea();
+  const area = document.createElement('div');
   area.id = 'print-area';
   area.className = (landscape ? 'a4 landscape' : 'a4') + (page ? ' ' + page : '');
   area.innerHTML = inner;
@@ -294,7 +300,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       </table>
       <div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.<br>
         <b>NO PASSPORT</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>NO PASSPORT</b> = ohne Reisepass gebucht, nicht geprüft.</div>
-      <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
+      <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`,
     { page: 'page-bl' },
   );
@@ -397,7 +403,7 @@ export function printRegistrationForm({ centre = {}, date, boatName, tripName, s
           <div class="rf-sign-line"></div>
         </td>
       </tr></table>
-      <div class="form-foot">Scubaworld &nbsp;|&nbsp; Form / Formular SW-RF-01 &nbsp;|&nbsp; Rev. 01</div>
+      <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form / Formular SW-RF-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`,
     { page: 'page-rf' },
   );

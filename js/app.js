@@ -21,6 +21,7 @@ import {
   printBoatList,
   printRegistrationForm,
   printTicketPlaceholder,
+  clearPrintArea,
   shareTicket,
   ticketCanvas,
   isMinor,
@@ -677,6 +678,12 @@ function arCount(n, [one, two, few, many]) {
   if (v === 2) return '2 ' + two;
   if (v >= 3 && v <= 10) return `${v} ${few}`;
   return `${v} ${many}`;
+}
+
+// The count word on its own, for a label that already prints the number beside
+// it: arCount carries the number, and a stat card must not say it twice.
+function countWord(n, forms) {
+  return arCount(n, forms).replace(/^\d+\s*/, '');
 }
 
 function centreSub() {
@@ -3379,6 +3386,16 @@ function groupDayRows(rows) {
 
 const dueOf = (rows) => rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) }));
 
+// Heads on the boat, not rows on the screen: a ticket with three guests is
+// three people, and it is guests who board, one tap each. A ticket written
+// before the party existed has one guest and a pax number, and once that guest
+// is aboard the whole party is aboard, so the count stays on the same scale.
+function boardedOn(r) {
+  const gs = guestList(r);
+  const boarded = gs.filter((g) => g.boardedAt).length;
+  return boarded === gs.length ? partySize(r) : boarded;
+}
+
 async function renderSheets() {
   if (!(isAssistant() || isManager())) return goHome();
   page(
@@ -3386,7 +3403,7 @@ async function renderSheets() {
     <div class="filters">
       <span class="date-shell f-date-shell">
         <input type="date" id="s-date" value="${todayISO()}" aria-label="التاريخ">
-        <span class="date-echo" dir="ltr">${esc(fmtDate(todayISO()))}</span>
+        <span class="date-echo" id="s-date-echo" dir="ltr">${esc(fmtDate(todayISO()))}</span>
       </span>
       <select id="s-boat"><option value="">كل المراكب</option></select>
     </div>
@@ -3400,6 +3417,10 @@ async function renderSheets() {
     const date = $('#s-date').value || todayISO();
     const title = $('#sheets-title');
     if (title) title.textContent = `ورقة اليوم — ${fmtDate(date)}`;
+    // The date the filter shows is the date the sheet is for: a stale echo next
+    // to a different sheet is how a guide gets handed the wrong day's list.
+    const echo = $('#s-date-echo');
+    if (echo) echo.textContent = fmtDate(date);
     const dayRows = state.bookings.filter((b) => b.tripDate === date);
     // Every boat the centre has, from its own settings and in the order they
     // are listed there — a boat with nothing booked that day is still a boat
@@ -3442,7 +3463,7 @@ async function renderSheets() {
 
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>حجوزات</span></div>
+        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countWord(rows.filter((r) => !r.cancelled).length, ['حجز', 'حجزين', 'حجوزات', 'حجز'])}</span></div>
         <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
         <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
       </div>
@@ -3453,8 +3474,8 @@ async function renderSheets() {
               (g) => `<div class="sheet-row">
             <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}</span></div>
             <div class="sr-nums">
-              <span>ضيوف <b>${g.rows.length}</b></span>
-              <span>صعدوا <b>${g.rows.filter((r) => r.boardedAt).length}</b></span>
+              <span>ضيوف <b>${g.rows.reduce((n, r) => n + partySize(r), 0)}</b></span>
+              <span>صعدوا <b>${g.rows.reduce((n, r) => n + boardedOn(r), 0)}</b></span>
               <span>متبقي <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>
             </div>
             <div class="sr-acts">
@@ -3532,19 +3553,37 @@ async function renderSheets() {
       });
       toast('إعداد الرحلة اتحفظ');
     };
+    // A day with nobody on it has no sheet to print. Pressing the button used to
+    // do nothing at all, which left whatever was last in the print area as the
+    // thing the browser printed: a guide could walk off with yesterday's list.
+    const liveRows = rows.filter((r) => !r.cancelled);
+    const nothingToPrint = liveRows.length === 0;
+    for (const id of ['#p-ds', '#p-bl', '#p-rf']) {
+      const btn = $(id);
+      if (!btn) continue;
+      btn.disabled = nothingToPrint;
+      if (nothingToPrint) btn.title = 'مفيش حجوزات في اليوم ده';
+    }
+    const noGuests = () => {
+      clearPrintArea();
+      toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
+    };
     $('#p-ds').onclick = () => {
+      if (nothingToPrint) return noGuests();
       // Whatever the filter is showing is what prints: one boat chosen means
       // that boat's sheet, even when it has no guests on it.
       printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
-      logFormPrint('SW-DS-01', { date, boatName: boatFilter, tripName: '', count: rows.length });
+      logFormPrint('SW-DS-01', { date, boatName: boatFilter, tripName: '', count: liveRows.length });
     };
     $('#p-bl').onclick = () => {
-      if (!sel) return toast('مفيش رحلة مختارة', 'err');
+      if (nothingToPrint) return noGuests();
+      if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
       printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
       logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
     $('#p-rf').onclick = () => {
-      if (!sel) return toast('مفيش رحلة مختارة', 'err');
+      if (nothingToPrint) return noGuests();
+      if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
       printRegistrationForm({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows) });
       logFormPrint('SW-RF-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
@@ -3656,7 +3695,7 @@ function renderManager() {
     `<h2 class="section">لوحة المدير</h2>
     <div class="stat-grid">
       <div class="stat"><b>${groupTrips(today).length}</b><span>رحلات النهاردة</span></div>
-      <div class="stat"><b>${guests}</b><span>ضيوف النهاردة</span></div>
+      <div class="stat"><b>${guests}</b><span>${countWord(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])} النهاردة</span></div>
       ${revCards.map((r) => `<div class="stat rev"><b>${esc(money(r.total, r.cur))}</b><span>إيراد ${esc(r.cur)}</span></div>`).join('')}
     </div>
     ${showMoney() ? eurBlock(today) : ''}

@@ -2982,7 +2982,9 @@ function renderTrip() {
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
+      const blank = party.filter((g) => !(String(g.firstName || '').trim() || String(g.lastName || '').trim() || String(g.passportNumber || '').trim())).length;
       const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty });
+      if (blank) toast(`سيبت ${blank} صف فاضي — مش محسوب في عدد الضيوف`, 'err');
       await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.
@@ -3086,6 +3088,21 @@ async function saveBooking(v) {
   const scan = state.scan;
   const id = uid();
   const serial = await nextSerial(v.tripDate);
+  // A row with nothing in it is not a guest: it is a block he opened and did
+  // not fill. It is dropped here, before anything counts it.
+  const named = (g) =>
+    !!(String(g && g.firstName || '').trim() || String(g && g.lastName || '').trim() || String(g && g.passportNumber || '').trim());
+  const allRows = Array.isArray(v.guests) ? v.guests : [];
+  const named2 = allRows.filter(named);
+  // Some paths hand the party over with guest 1 already in it, holding the
+  // booking's own name. That row is the leader, not a second person: it is the
+  // form's own name fields, and counting it again put a duplicate on the ticket
+  // and a phantom line on the boat list.
+  const leaderKey = (x) => `${String(x.firstName || '').trim()} ${String(x.lastName || '').trim()}`.toLowerCase().replace(/\s+/g, ' ');
+  const partyRows = named2.length && leaderKey(named2[0]) === leaderKey(v) && !String(named2[0].passportNumber || '').trim()
+    ? named2.slice(1)
+    : named2;
+  const partyCount = 1 + partyRows.length;
   const record = {
     id,
     serial,
@@ -3100,11 +3117,15 @@ async function saveBooking(v) {
     // whole amount, and the ticket must not read "paid 0" against a price.
     amountPaid: paidOf(v),
     currency: v.currency || currency(),
-    // The party is the pax: a ticket with three guests is three people on the
-    // boat sheet, and one price for all of them.
-    pax: Array.isArray(v.guests) && v.guests.length > 1 ? v.guests.length : Number(v.pax || 1) || 1,
+    // The party is the pax, counted from the guest rows that actually carry a
+    // person: guest 1 is the booking's own name fields, plus every extra row
+    // that has a name or a passport in it. The number is never read from the
+    // counter on its own, so a row left blank cannot make the ticket claim a
+    // head that is not on the boat list, and the boat list cannot print fewer
+    // lines than the ticket says.
+    pax: partyCount,
     // Guest 1 is the booking's own fields; this holds the rest of the party.
-    guests: (Array.isArray(v.guests) ? v.guests.slice(1) : []).map((g) => ({
+    guests: partyRows.map((g) => ({
       paxType: v.paxType === 'child' ? 'child' : 'adult',
       firstName: String(g.firstName || '').trim(),
       lastName: String(g.lastName || '').trim(),

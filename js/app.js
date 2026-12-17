@@ -384,10 +384,14 @@ const LISTS_SEEDED = 'v33';
 
 async function seedHotels() {
   for (const h of MAKADI_HOTELS) {
-    const id = listId('hotel', h.name);
+    // The name is the Latin one. The Arabic he uses at the desk travels as an
+    // alias, so the list stays Latin like the ticket and the manifest, and
+    // typing «تيا» still finds Tia Heights.
+    const name = h.nameEn || h.name;
+    const id = listId('hotel', name);
     await store.put(
       'list',
-      { id, type: 'hotel', name: h.name, nameEn: h.nameEn || '', aliases: h.aliases || [], active: true, seeded: true, createdAt: new Date().toISOString() },
+      { id, type: 'hotel', name, nameEn: '', aliases: [h.name, ...(h.aliases || [])].filter(Boolean), active: true, seeded: true, createdAt: new Date().toISOString() },
       id,
     );
   }
@@ -413,6 +417,117 @@ async function seedBoats() {
     await store.put('list', { id, type: 'boat', name: b.name, order: i, active: true, seeded: true, createdAt: new Date().toISOString() }, id);
   }
   return BOATS.length;
+}
+
+// Hotels that were seeded (or typed) with an Arabic name, folded onto their
+// Latin name. The seed wrote the Arabic name as the record's own name and the
+// picker drew the name, so the desk saw Arabic where the guest and the ticket
+// need Latin. Nothing here deletes a hotel a booking points at.
+//
+// It runs on every boot and after every sync rather than once behind a flag:
+// rows arrive from the other phone after the first paint, and a one-time pass
+// would leave the Arabic ones that came in later. On a device that is already
+// Latin it reads and writes nothing.
+const isArabicText = (v) => /[\u0600-\u06FF]/.test(String(v || ''));
+// Two Arabic spellings of one hotel look identical on screen and differ in one
+// code point (ى against ي, ة against ه), so names are compared the way the
+// search compares them.
+const normName = (v) => normSearch(String(v || ''));
+
+let latinising = null;
+function latiniseHotels() {
+  if (latinising) return latinising;
+  latinising = latiniseHotelsNow()
+    .catch(() => null)
+    .finally(() => {
+      latinising = null;
+    });
+  return latinising;
+}
+
+async function latiniseHotelsNow() {
+  // Read the store, not the screen's copy: a reload that lands mid-pass would
+  // otherwise hand the next pass the old Arabic rows and rename them again.
+  const lists = await store.list('list').catch(() => []);
+  const bookings = await store.list('booking').catch(() => []);
+  const live = lists.filter((l) => l.type === 'hotel' && !l.deleted);
+  const arRecords = live.filter((l) => isArabicText(l.name));
+  const arBookings = bookings.filter((b) => isArabicText(b.hotel));
+  if (!arRecords.length && !arBookings.length) return null;
+
+  const latinOf = new Map();
+  for (const h of MAKADI_HOTELS) if (h.nameEn) latinOf.set(normName(h.name), h.nameEn);
+  for (const l of live) {
+    if (!isArabicText(l.name)) continue;
+    const lat = (l.nameEn && !isArabicText(l.nameEn) && l.nameEn) || (l.aliases || []).find((a) => a && !isArabicText(a)) || '';
+    if (lat) latinOf.set(normName(l.name), lat);
+  }
+  const byLatin = new Map();
+  for (const l of live) if (!isArabicText(l.name)) byLatin.set(normName(l.name), l);
+
+  const out = { renamed: [], merged: [], removed: [], kept: [], bookingsMoved: 0 };
+  const moveBookings = async (from, to) => {
+    const hits = bookings.filter((b) => normName(b.hotel) === normName(from) && b.hotel !== to);
+    for (const b of hits) {
+      await store.patch('booking', b.id, { hotel: to }).catch(() => null);
+      b.hotel = to;
+    }
+    out.bookingsMoved += hits.length;
+    return hits.length;
+  };
+
+  for (const rec of arRecords) {
+    const arabic = rec.name;
+    const latin = latinOf.get(normName(arabic)) || '';
+    const used = bookings.filter((b) => normName(b.hotel) === normName(arabic)).length;
+    if (!latin) {
+      // No Latin name anywhere: a booking keeps it alive, an unused one goes.
+      if (used) {
+        out.kept.push({ name: arabic, bookings: used });
+        continue;
+      }
+      await store.remove(rec.id).catch(() => null);
+      out.removed.push({ name: arabic, bookings: 0 });
+      continue;
+    }
+    const twin = byLatin.get(normName(latin));
+    if (twin && twin.id !== rec.id) {
+      // A Latin record already sits beside it: keep that one and fold this in.
+      const moved = await moveBookings(arabic, twin.name);
+      const aliases = [...new Set([...(twin.aliases || []), arabic, ...(rec.aliases || [])].filter(Boolean))];
+      await store.patch('list', twin.id, { aliases }).catch(() => null);
+      await store.remove(rec.id).catch(() => null);
+      out.merged.push({ from: arabic, into: twin.name, bookings: moved });
+      continue;
+    }
+    const aliases = [...new Set([arabic, ...(rec.aliases || [])].filter(Boolean))];
+    const moved = await moveBookings(arabic, latin);
+    await store.patch('list', rec.id, { name: latin, nameEn: '', aliases }).catch(() => null);
+    rec.name = latin;
+    byLatin.set(normName(latin), rec);
+    out.renamed.push({ from: arabic, to: latin, bookings: moved });
+  }
+
+  // A booking can carry a hotel that was never in the list (typed before the
+  // list existed, or the record deleted since). The Latin name is known from
+  // the seed, so the ticket and the manifest read Latin too.
+  for (const b of bookings) {
+    if (!isArabicText(b.hotel)) continue;
+    const latin = latinOf.get(normName(b.hotel));
+    if (!latin) continue;
+    await store.patch('booking', b.id, { hotel: latin }).catch(() => null);
+    out.bookingsMoved += 1;
+  }
+
+  const total = out.renamed.length + out.merged.length + out.removed.length;
+  if (total || out.bookingsMoved) {
+    await reload().catch(() => null);
+    await logEvent(
+      `أسماء الفنادق بقت لاتيني: ${out.renamed.length} اتغير اسمه، ${out.merged.length} اتدمج، ${out.removed.length} اتشال، ${out.bookingsMoved} حجز اتحدّث`,
+      { kind: 'hotels-latin', ...out },
+    ).catch(() => null);
+  }
+  return out;
 }
 
 async function markListsSeeded() {
@@ -566,6 +681,7 @@ export async function boot() {
   state.syncEverOk = !!(await meta.get('syncOkOnce'));
   await ensureRates().catch(() => null);
   await reload();
+  await latiniseHotels().catch(() => null);
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
   // The same handle for the add path: it refuses by itself when this account is
@@ -630,6 +746,7 @@ function onSyncStatus(r) {
     // centre's own name, have to be in memory before the next screen draws.
     if (r && !r.error && !r.offline && !r.skipped) {
       reload()
+        .then(() => latiniseHotels())
         .then(() => {
           // Never redraw over a screen somebody is filling in. A tick every
           // fifteen seconds used to wipe a half-typed booking and the error
@@ -2706,14 +2823,12 @@ function bindListPickers() {
         const q = normSearch(typed);
         const matches = q ? ordered.filter((h) => matchesName(h, typed)) : ordered;
         const exact = q && ordered.some((h) => normSearch(h.name) === q);
+        // The name alone: no second line under it. The order carries how used
+        // a name is, which is all the line was saying.
         const row = (h) => {
-          const used = uses.get(h.name.toLowerCase()) || 0;
-          const other = h.en && h.en.toLowerCase() !== h.name.toLowerCase() ? h.en : '';
-          const sub = [other, used ? countPhrase(used, 'booking') : t('لسه متحجزش')].filter(Boolean).join(' · ');
           const on = normSearch(h.name) === chosen();
           return `<button class="hotel-row${on ? ' on' : ''}" type="button" data-pick="${esc(h.name)}">
-            <span class="hr-main"><b dir="auto">${esc(h.name)}</b><span class="hr-sub">${esc(sub)}</span></span>
-            ${on ? '<span class="hr-tick">✓</span>' : ''}
+            <b dir="auto">${esc(h.name)}</b>${on ? '<span class="hr-tick">✓</span>' : ''}
           </button>`;
         };
         rows.innerHTML =

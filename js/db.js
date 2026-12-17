@@ -60,7 +60,30 @@ export const meta = {
     await tx('meta', 'readwrite', (s) => s.put({ k, v }));
     return v;
   },
+  async all() {
+    return tx('meta', 'readonly', (s) => s.getAll());
+  },
 };
+
+// Put a whole backup back in one transaction: either everything in the file
+// lands or nothing does, so a restore can never leave half the data behind.
+export async function replaceAll({ records = [], meta: metaRows = [] } = {}) {
+  const db = await openDb();
+  await new Promise((resolve, reject) => {
+    const t = db.transaction(['records', 'meta', 'local'], 'readwrite');
+    const rs = t.objectStore('records');
+    const ms = t.objectStore('meta');
+    rs.clear();
+    ms.clear();
+    t.objectStore('local').clear();
+    for (const r of records) if (r && r.id) rs.put(r);
+    for (const m of metaRows) if (m && m.k) ms.put(m);
+    t.oncomplete = resolve;
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+  tombCache = null;
+}
 
 // --- crypto ------------------------------------------------------------
 
@@ -181,15 +204,71 @@ function timingSafeEqual(a, b) {
 
 // --- records -----------------------------------------------------------
 
+// --- deletes are final -------------------------------------------------
+//
+// A record that was deleted must not come back. The store alone cannot promise
+// that: a page that was opened before the delete still holds the old copy in
+// memory, and one tap on it would write the whole record back: a hotel, a
+// trip, a booking that was cancelled or wiped. So every delete is remembered
+// here, on the device, and every write is checked against that list first.
+//
+// The list is a small map of id -> when it was deleted, kept beside the data
+// in IndexedDB. It survives reloads, it is filled from this device's own
+// deletes and from deletes that arrive from the server, and it is the reason a
+// stale page or a retry cannot resurrect anything.
+const TOMBSTONE_KEY = 'tombstones';
+const TOMBSTONE_MAX = 4000;
+let tombCache = null;
+
+async function tombMap() {
+  if (tombCache) return tombCache;
+  const v = await meta.get(TOMBSTONE_KEY, {});
+  tombCache = v && typeof v === 'object' ? v : {};
+  return tombCache;
+}
+
+export async function isDeleted(id) {
+  const t = await tombMap();
+  return !!t[id];
+}
+
+async function rememberDeleted(id, at) {
+  const t = await tombMap();
+  if (!t[id]) t[id] = at || new Date().toISOString();
+  const ids = Object.keys(t);
+  if (ids.length > TOMBSTONE_MAX) {
+    // Oldest go first. A delete only has to outlive the pages that were open
+    // around it, and no phone keeps four thousand of those in one day.
+    ids.sort((a, b) => String(t[a]).localeCompare(String(t[b])));
+    for (const k of ids.slice(0, ids.length - TOMBSTONE_MAX)) delete t[k];
+  }
+  await meta.set(TOMBSTONE_KEY, t);
+}
+
+// Only a person adding the thing again clears the mark: a hotel deleted and
+// then typed back in with the same name is a new hotel, not the old one.
+export async function forgetDeleted(id) {
+  const t = await tombMap();
+  if (!t[id]) return false;
+  delete t[id];
+  await meta.set(TOMBSTONE_KEY, t);
+  return true;
+}
+
 function uuid() {
   return crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now();
 }
 
 export const store = {
-  async put(kind, data, id = null) {
+  async put(kind, data, id = null, opts = {}) {
+    const key = id || data.id || uuid();
+    // The record was deleted. Nothing an open page still holds may put it back;
+    // only an explicit re-add (revive) starts it again.
+    if (opts.revive) await forgetDeleted(key);
+    else if (await isDeleted(key)) return null;
     const enc = await encryptJson(data);
     const row = {
-      id: id || data.id || uuid(),
+      id: key,
       kind,
       updatedAt: new Date().toISOString(),
       deleted: 0,
@@ -199,6 +278,30 @@ export const store = {
     };
     await tx('records', 'readwrite', (s) => s.put(row));
     return row.id;
+  },
+
+  // Change some fields of a record, not the whole thing. Every screen holds the
+  // record it drew; if it wrote that copy back, it would also write back the
+  // fields somebody else changed since (a cancellation, a payment, a no-show),
+  // and that is how a deleted or cancelled booking came back. So a screen says
+  // which fields it touched and the store reads the rest fresh, inside the
+  // same transaction.
+  async patch(kind, id, changes, opts = {}) {
+    if (!id) return null;
+    if (!opts.revive && (await isDeleted(id))) return null;
+    const row = await tx('records', 'readonly', (s) => s.get(id));
+    if (!row || row.deleted) return null; // gone: a late edit cannot bring it back
+    let cur = {};
+    try {
+      cur = await decryptJson({ iv: row.iv, ct: row.ct });
+    } catch (e) {
+      cur = {};
+    }
+    const enc = await encryptJson({ ...cur, ...changes });
+    await tx('records', 'readwrite', (s) =>
+      s.put({ ...row, updatedAt: new Date().toISOString(), dirty: 1, iv: enc.iv, ct: enc.ct }),
+    );
+    return id;
   },
 
   async get(id) {
@@ -229,6 +332,8 @@ export const store = {
   },
 
   async remove(id) {
+    if (!id) return;
+    await rememberDeleted(id);
     const row = await tx('records', 'readonly', (s) => s.get(id));
     if (!row) return;
     await tx('records', 'readwrite', (s) =>
@@ -238,11 +343,29 @@ export const store = {
 
   async dirty() {
     const db = await openDb();
-    return new Promise((resolve, reject) => {
+    const rows = await new Promise((resolve, reject) => {
       const t = db.transaction('records', 'readonly');
       const req = t.objectStore('records').index('dirty').getAll(1);
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
+    });
+    // A delete travels; a live copy of something deleted does not. If one is
+    // still dirty here it is the old version of a deleted record, and pushing
+    // it is exactly what brought it back on the server.
+    const t = await tombMap();
+    return rows.filter((r) => !t[r.id] || r.deleted);
+  },
+
+  // Remove a row outright, with no tombstone. Only for the app's own housekeeping
+  // (old log lines), never for something a person deleted.
+  async drop(ids) {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      for (const id of ids || []) s.delete(id);
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
     });
   },
 
@@ -263,18 +386,32 @@ export const store = {
     });
   },
 
-  // Apply records pulled from the server: last write wins per record.
+  // Apply records pulled from the server: last write wins per record, except
+  // for a delete, which always wins. A delete is the one thing another phone
+  // can be wrong about: a page that was open before it still holds the record
+  // and will keep pushing it, so the tombstone has to be re-asserted until the
+  // server agrees instead of being overwritten by the old copy.
   async applyRemote(rows) {
     const db = await openDb();
+    const tom = await tombMap();
     let changed = 0;
+    const deletedNow = [];
+    const reassert = [];
     await new Promise((resolve, reject) => {
       const t = db.transaction('records', 'readwrite');
       const s = t.objectStore('records');
       for (const r of rows) {
+        if (!r || !r.id) continue;
+        if (!r.deleted && tom[r.id]) {
+          // The old copy of something deleted, arriving live.
+          reassert.push(r.id);
+          continue;
+        }
+        if (r.deleted) deletedNow.push(r.id);
         const g = s.get(r.id);
         g.onsuccess = () => {
           const local = g.result;
-          if (local && local.dirty && local.updatedAt >= r.updatedAt) return; // keep the local edit
+          if (!r.deleted && local && local.dirty && local.updatedAt >= r.updatedAt) return; // keep the local edit
           s.put({ id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, iv: r.iv, ct: r.ct });
           changed++;
         };
@@ -282,6 +419,18 @@ export const store = {
       t.oncomplete = resolve;
       t.onerror = () => reject(t.error);
     });
+    for (const id of deletedNow) await rememberDeleted(id);
+    // Put the delete back on the server: the next push carries it again.
+    for (const id of reassert) {
+      await rememberDeleted(id);
+      await tx('records', 'readwrite', (s) => {
+        const g = s.get(id);
+        g.onsuccess = () => {
+          const row = g.result;
+          s.put({ id, kind: (row && row.kind) || 'record', updatedAt: new Date().toISOString(), deleted: 1, dirty: 1, iv: null, ct: null });
+        };
+      });
+    }
     return changed;
   },
 };

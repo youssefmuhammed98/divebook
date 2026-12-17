@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
@@ -41,6 +41,7 @@ const state = {
   account: null,
   bookings: [],
   schedule: [],
+  logs: [],
   schedulePick: null,
   captures: [],
   centre: { name: '', phone: '' },
@@ -83,6 +84,8 @@ async function reload() {
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
   state.lists = await store.list('list');
   state.schedule = (await store.list('schedule')).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
+  // Newest first: the log is read from the top.
+  state.logs = (await store.list('log')).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   registerBoats(state.lists.filter((l) => l.type === 'boat'));
   registerHotels(state.lists.filter((l) => l.type === 'hotel'));
 }
@@ -305,7 +308,7 @@ async function migrateNames() {
     // Never rename onto a name that list already holds: that would leave two
     // boats or two trips with one name.
     if (taken.has(`${it.type}:${map[it.name]}`)) continue;
-    await store.put('list', { ...it, name: map[it.name], nameEn: '' }, it.id);
+    await store.patch('list', it.id, { name: map[it.name], nameEn: '' });
     n++;
   }
   // A booking and a schedule entry carry the name they were taken under; they
@@ -315,7 +318,7 @@ async function migrateNames() {
     const boat = NAME_EN.boat[b.boatName];
     const trip = NAME_EN.trip[b.tripName];
     if (!boat && !trip) continue;
-    await store.put('booking', { ...b, boatName: boat || b.boatName, tripName: trip || b.tripName }, b.id);
+    await store.patch('booking', b.id, { boatName: boat || b.boatName, tripName: trip || b.tripName });
     n++;
   }
   const schedule = await store.list('schedule').catch(() => []);
@@ -323,12 +326,14 @@ async function migrateNames() {
     const boat = NAME_EN.boat[e.boatName];
     const trip = NAME_EN.trip[e.tripName];
     if (!boat && !trip) continue;
-    await store.put('schedule', { ...e, boatName: boat || e.boatName, tripName: trip || e.tripName }, e.id);
+    await store.patch('schedule', e.id, { boatName: boat || e.boatName, tripName: trip || e.tripName });
     n++;
   }
   await meta.set('namesEn', 'v35');
   return n;
 }
+
+const LIST_NOUN = { hotel: 'فندق', boat: 'مركب', trip: 'رحلة' };
 
 const LIST_TYPES = [
   ['hotel', 'الفنادق'],
@@ -428,7 +433,7 @@ async function migrateCurrency() {
   let fixed = 0;
   for (const b of rows) {
     if (!b.currency) {
-      await store.put('booking', { ...b, currency: 'EUR' }, b.id);
+      await store.patch('booking', b.id, { currency: 'EUR' });
       fixed++;
     }
   }
@@ -663,6 +668,8 @@ function route(hash) {
     month: renderMonth,
     manager: renderManager,
     report: renderReport,
+    sellerreport: renderSellerReport,
+    log: renderLog,
     sellers: renderSellers,
     lists: renderLists,
     noshow: renderNoShow,
@@ -937,8 +944,7 @@ async function renderJoin() {
     // Store the staff list so the login screen has names to show.
     for (const a of r.accounts) {
       const id = a.id;
-      const existing = state.accounts.find((x) => x.id === id) || {};
-      await store.put('account', { ...existing, id, name: a.name, role: a.role, active: a.active !== false }, id);
+      await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
     }
     await reload();
     location.hash = '#/login';
@@ -1034,7 +1040,7 @@ function managerRecoverySheet() {
       return;
     }
     const rec = await newPinRecord(pin);
-    await store.put('account', { ...mgr, ...rec, verifier, verifierPushed: true }, mgr.id);
+    await saveAccount(mgr.id, { ...rec, verifier, verifierPushed: true });
     await reload();
     toast('اتسترجع — ادخل بالرقم الجديد', 'ok');
     location.hash = '#/login';
@@ -1081,7 +1087,7 @@ function pinSheet(account) {
           if (r && !r.error && !r.skipped) {
             ok = true;
             const rec = await newPinRecord(String(pin));
-            await store.put('account', { ...fresh, ...rec }, fresh.id);
+            await saveAccount(fresh.id, { ...rec });
           } else {
             setSession(null);
           }
@@ -1108,7 +1114,7 @@ function pinSheet(account) {
         // the server ends up with rows it cannot authenticate.
         if (!fresh.verifier) {
           const verifier = await verifierFor(accountKey);
-          await store.put('account', { ...fresh, verifier }, fresh.id);
+          await saveAccount(fresh.id, { verifier });
           state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, verifier } : a));
         }
       } catch (e) {
@@ -1153,6 +1159,15 @@ function managerNotOnServer() {
   return isManager() && state.managerOnServer === false;
 }
 
+// An account is written field by field for the same reason a booking is: a
+// screen that read the staff list an hour ago must not write its old copy of a
+// PIN or a verifier back over a change made since.
+async function saveAccount(id, fields) {
+  const done = await store.patch('account', id, fields);
+  if (done) return done;
+  return store.put('account', fields, id);
+}
+
 async function checkManagerOnServer() {
   if (!isManager()) return;
   const centreKey = await meta.get('centreKey');
@@ -1162,7 +1177,7 @@ async function checkManagerOnServer() {
   if (!r || r.error) return; // say nothing when the answer is unknown
   state.managerOnServer = (r.accounts || []).some((a) => a.id === me.id);
   if (state.managerOnServer && !me.verifierPushed) {
-    await store.put('account', { ...me, verifierPushed: true }, me.id);
+    await saveAccount(me.id, { verifierPushed: true });
     await reload();
   }
   if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
@@ -1193,7 +1208,7 @@ async function flushVerifiers() {
     r = await pushAllAccounts(all);
   }
   if (r && r.ok) {
-    for (const a of all) await store.put('account', { ...a, verifierPushed: true }, a.id);
+    for (const a of all) await saveAccount(a.id, { verifierPushed: true });
     await meta.set('verifierPushError', null);
     await reload();
     // A routine push is not news; a repair is. This toast used to sit over the
@@ -1458,22 +1473,18 @@ function bindCancelQueue(root = $('#app')) {
       if (!bk || !isManager()) return;
       if (!confirm(`تلغي حجز ${bk.firstName} ${bk.lastName}؟`)) return;
       const ask = bk.cancelAsk || {};
-      await store.put(
-        'booking',
-        {
-          ...bk,
-          cancelled: {
-            at: stampLocal(),
-            byId: state.account.id,
-            byName: state.account.name,
-            reasonCode: ask.reasonCode || '',
-            reasonLabel: ask.reasonLabel || '',
-            reason: ask.reason || '',
-          },
-          cancelAsk: null,
+      await store.patch('booking', bk.id, {
+        cancelled: {
+          at: stampLocal(),
+          byId: state.account.id,
+          byName: state.account.name,
+          reasonCode: ask.reasonCode || '',
+          reasonLabel: ask.reasonLabel || '',
+          reason: ask.reason || '',
         },
-        bk.id,
-      );
+        cancelAsk: null,
+      });
+      await logEvent(`لغى حجز ${logWho(bk)}${ask.reasonLabel ? ` — ${ask.reasonLabel}` : ''}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       toast('اتلغى');
@@ -1486,7 +1497,8 @@ function bindCancelQueue(root = $('#app')) {
       e.stopPropagation();
       const bk = state.bookings.find((x) => x.id === btn.dataset.cancelNo);
       if (!bk || !isManager()) return;
-      await store.put('booking', { ...bk, cancelAsk: null }, bk.id);
+      await store.patch('booking', bk.id, { cancelAsk: null });
+      await logEvent(`رفض طلب إلغاء حجز ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       toast('اترفض');
@@ -1510,6 +1522,79 @@ function stepTabs(step) {
 function fakeField(label, placeholder = '—') {
   return `<label>${esc(label)}<div class="fake-input">${esc(placeholder)}</div></label>`;
 }
+
+// The two prices on a trip. The seller sets them from the booking form, where
+// he is standing when he needs them; the manager can reach the same sheet from
+// the lists screen.
+function tripPricesSheet(item, done) {
+  if (!item) return;
+  const cur = item.currency || currency();
+  const s = sheet(`<div class="pad form">
+    <h3>أسعار ${esc(item.name)}</h3>
+    <label>سعر الكبير<input id="tp-price" type="number" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
+    <label>سعر الطفل<input id="tp-child" type="number" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
+    <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
+      .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
+      .join('')}</select></label>
+    <button class="primary" id="tp-save">احفظ</button>
+  </div>`);
+  $('#tp-save', s.el).onclick = async () => {
+    const price = String($('#tp-price', s.el).value || '').trim();
+    const child = String($('#tp-child', s.el).value || '').trim();
+    const c = $('#tp-cur', s.el).value;
+    const patch = {
+      price: price === '' ? null : Number(price),
+      priceChild: child === '' ? null : Number(child),
+      currency: c,
+    };
+    await store.patch('list', item.id, patch);
+    await logEvent(
+      `غيّر أسعار ${item.name}: كبير ${price === '' ? 'بدون' : money(Number(price), c)}${
+        child === '' ? '' : ` · طفل ${money(Number(child), c)}`
+      }`,
+      { kind: 'list', targetId: item.id },
+    );
+    await reload();
+    syncNow();
+    s.close();
+    toast('اتحفظت');
+    if (typeof done === 'function') done(patch);
+  };
+}
+
+// Adult or child: the trip carries both prices and the switch fills the price
+// field from the one he picked. He can still type over it.
+document.addEventListener('click', (e) => {
+  const pricesBtn = e.target.closest && e.target.closest('#trip-prices-btn');
+  if (pricesBtn) {
+    const form = document.getElementById('trip-form');
+    if (!form) return;
+    const sel = form.querySelector('[name="tripName"]');
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === (sel && sel.value));
+    if (!trip) return toast('اختار الرحلة الأول', 'err');
+    tripPricesSheet(trip, (patch) => {
+      const kindEl = form.querySelector('#pax-type-input');
+      const priceEl = form.querySelector('[name="price"]');
+      const val = (kindEl && kindEl.value) === 'child' ? patch.priceChild : patch.price;
+      if (priceEl && val != null && val !== '') priceEl.value = String(val);
+    });
+    return;
+  }
+  const btn = e.target.closest && e.target.closest('#pax-type [data-pax]');
+  if (!btn) return;
+  const form = document.getElementById('trip-form');
+  if (!form) return;
+  const kind = btn.dataset.pax;
+  for (const b of form.querySelectorAll('#pax-type [data-pax]')) b.classList.toggle('on', b === btn);
+  const hidden = form.querySelector('#pax-type-input');
+  if (hidden) hidden.value = kind;
+  const tripName = form.querySelector('[name="tripName"]');
+  const trip = state.lists.find((l) => l.type === 'trip' && l.name === (tripName && tripName.value));
+  const priceEl = form.querySelector('[name="price"]');
+  if (!trip || !priceEl) return;
+  const val = kind === 'child' ? trip.priceChild : trip.price;
+  if (val != null && val !== '') priceEl.value = String(val);
+});
 
 function renderNew() {
   if (!canSell()) return goHome();
@@ -2498,10 +2583,18 @@ function renderTrip() {
       <div class="card">
         <div class="field-grid">
           ${listSelect('tripName', 'الرحلة', 'trip', { span2: true })}
+          <div class="span2"><button type="button" class="link" id="trip-prices-btn">${esc(t('أسعار الرحلة'))}</button></div>
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
           ${listSelect('boatName', 'المركب', 'boat')}
           ${hotelPicker()}
           ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
+          <div class="field-block span2"><span class="lbl-row">السعر لـ</span>
+            <div class="seg s2" id="pax-type">
+              <button type="button" class="seg-item on" data-pax="adult">كبير</button>
+              <button type="button" class="seg-item" data-pax="child">طفل</button>
+            </div>
+            <input type="hidden" name="paxType" id="pax-type-input" value="adult">
+          </div>
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
           ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
@@ -3047,6 +3140,7 @@ async function saveBooking(v) {
     check: (scan && scan.check) || null,
     namesVerified: !!v.namesVerified,
     noPassport: !!v.noPassport,
+    paxType: v.paxType === 'child' ? 'child' : 'adult',
     isPrivate: !!v.isPrivate,
     snorkelOnly: !!v.snorkelOnly,
     certLevel: v.snorkelOnly ? '' : String(v.certLevel || '').trim(),
@@ -3058,6 +3152,10 @@ async function saveBooking(v) {
     createdAt: new Date().toISOString(),
   };
   await store.put('booking', record, id);
+  await logEvent(`عمل حجز ${logWho(record)} — ${record.tripName || '—'} · ${record.boatName || '—'} · ${logMoney(record)}`, {
+    kind: 'booking',
+    targetId: id,
+  });
   // The next booking starts in the currency this one was taken in.
   state.lastCurrency = record.currency;
   await meta.set('lastCurrency', record.currency);
@@ -3459,6 +3557,7 @@ function renderBooking(id) {
       ${kv('الفندق', bk.hotel)}
       ${kv('الغرفة', bk.room)}
       ${showMoney() && !bk.cancelled ? kv('السعر', money(bk.price, bk.currency)) : ''}
+      ${bk.paxType === 'child' ? kv('الفئة', t('طفل')) : ''}
       ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
       ${kv('ضيوف / رضع', `${bk.pax || 1} / ${bk.infants || 0}`)}
@@ -3607,10 +3706,10 @@ function renderBooking(id) {
       // Whoever is left first takes over the booking's own name fields, so the
       // ticket, the list and the boat sheet all still read the same person.
       const first = rest[0];
-      await store.put(
+      await store.patch(
         'booking',
+        bk.id,
         {
-          ...bk,
           firstName: first.firstName || '',
           lastName: first.lastName || '',
           dob: first.dob || '',
@@ -3628,8 +3727,8 @@ function renderBooking(id) {
           guests: rest.slice(1),
           pax: rest.length,
         },
-        bk.id,
       );
+      await logEvent(`شال ${who} من تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       toast(`${who} اتشال من التكت`);
@@ -3647,22 +3746,18 @@ function renderBooking(id) {
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {
     const a = ask || {};
-    await store.put(
-      'booking',
-      {
-        ...bk,
-        cancelled: {
-          at: stampLocal(),
-          byId: by.id,
-          byName: by.name,
-          reasonCode: a.reasonCode || '',
-          reasonLabel: a.reasonLabel || '',
-          reason: a.reason || '',
-        },
-        cancelAsk: null,
+    await store.patch('booking', bk.id, {
+      cancelled: {
+        at: stampLocal(),
+        byId: by.id,
+        byName: by.name,
+        reasonCode: a.reasonCode || '',
+        reasonLabel: a.reasonLabel || '',
+        reason: a.reason || '',
       },
-      bk.id,
-    );
+      cancelAsk: null,
+    });
+    await logEvent(`لغى حجز ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}`, { kind: 'booking', targetId: bk.id });
     await reload();
     syncNow();
     toast('اتلغى');
@@ -3672,21 +3767,17 @@ function renderBooking(id) {
   if (askCancel)
     askCancel.onclick = () =>
       cancelReasonSheet(async (ask) => {
-        await store.put(
-          'booking',
-          {
-            ...bk,
-            cancelAsk: {
-              at: stampLocal(),
-              byId: state.account.id,
-              byName: state.account.name,
-              reasonCode: ask.reasonCode,
-              reasonLabel: ask.reasonLabel,
-              reason: ask.reason,
-            },
+        await store.patch('booking', bk.id, {
+          cancelAsk: {
+            at: stampLocal(),
+            byId: state.account.id,
+            byName: state.account.name,
+            reasonCode: ask.reasonCode,
+            reasonLabel: ask.reasonLabel,
+            reason: ask.reason,
           },
-          bk.id,
-        );
+        });
+        await logEvent(`طلب إلغاء حجز ${logWho(bk)}${ask.reasonLabel ? ` — ${ask.reasonLabel}` : ''}`, { kind: 'booking', targetId: bk.id });
         await reload();
         syncNow();
         toast('الطلب اتبعت للمدير');
@@ -3696,11 +3787,10 @@ function renderBooking(id) {
   if (noShowBtn)
     noShowBtn.onclick = async () => {
       if (!confirm(`${t('الضيف مجاش')} — ${bk.firstName} ${bk.lastName}؟`)) return;
-      await store.put(
-        'booking',
-        { ...bk, noShow: { at: stampLocal(), byId: state.account.id, byName: state.account.name } },
-        bk.id,
-      );
+      await store.patch('booking', bk.id, {
+        noShow: { at: stampLocal(), byId: state.account.id, byName: state.account.name },
+      });
+      await logEvent(`سجّل إن ${logWho(bk)} مجاش`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       toast(t('اتسجل إنه مجاش'));
@@ -3709,7 +3799,8 @@ function renderBooking(id) {
   const noShowUndo = $('#noshow-undo');
   if (noShowUndo)
     noShowUndo.onclick = async () => {
-      await store.put('booking', { ...bk, noShow: null }, bk.id);
+      await store.patch('booking', bk.id, { noShow: null });
+      await logEvent(`شال علامة «مجاش» عن ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       toast(t('اتشال'));
@@ -3723,7 +3814,8 @@ function renderBooking(id) {
   const cancelNo = $('#cancel-no');
   if (cancelNo)
     cancelNo.onclick = async () => {
-      await store.put('booking', { ...bk, cancelAsk: null }, bk.id);
+      await store.patch('booking', bk.id, { cancelAsk: null });
+      await logEvent(`رفض طلب إلغاء حجز ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       toast('اترفض');
@@ -4221,6 +4313,7 @@ function renderManager() {
     bySeller[k] = bySeller[k] || { name: b.sellerName || '—', rows: [] };
     bySeller[k].rows.push(b);
   }
+  const chartMax = Math.max(1, ...Array.from({ length: 31 }, (_, i) => monthRows.filter((b) => !b.cancelled && Number(String(b.tripDate || '').slice(8, 10)) === i + 1).length));
   const byTrip = {};
   for (const b of today) {
     const k = `${b.tripName} || ${b.boatName}`;
@@ -4234,6 +4327,18 @@ function renderManager() {
       <div class="stat"><b>${groupTrips(today).length}</b><span>${countNoun(groupTrips(today).length, 'trip')} ${countWord('today')}</span></div>
       <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')} ${countWord('today')}</span></div>
       ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>الإيرادات</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
+    </div>
+    <h2 class="section">${esc(t('الشهر'))} — ${esc(monthLabel(m))}</h2>
+    <div class="card chart-card">
+      <div class="chart">
+        ${Array.from({ length: 31 }, (_, i) => {
+          const d = i + 1;
+          const n = monthRows.filter((b) => !b.cancelled && Number(String(b.tripDate || '').slice(8, 10)) === d).length;
+          return `<i style="height:${Math.round((n / chartMax) * 100)}%" title="${d}: ${n}"></i>`;
+        }).join('')}
+      </div>
+      <div class="chart-axis"><span>١</span><span>١٠</span><span>٢٠</span><span>٣١</span></div>
+      <div class="hint">${esc(countPhrase(monthRows.filter((b) => !b.cancelled).length, 'booking'))} ${esc(t('الشهر ده'))}</div>
     </div>
     <h2 class="section">الرحلات النهاردة</h2>
     <div class="table-wrap"><table class="mini money-table"><thead><tr><th>الرحلة / المركب</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
@@ -4255,6 +4360,8 @@ function renderManager() {
     </tbody></table></div>
     <div class="quick-row" style="margin-top:14px">
       <button class="quick" data-go="#/report"> تقرير مبيعات</button>
+      <button class="quick" data-go="#/sellerreport">${esc(t('تقرير البائعين'))}</button>
+      <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
       <button class="quick" data-go="#/sellers"> الحسابات</button>
       <button class="quick" data-go="#/sheets"> ورقة الرسابشن</button>
     </div>
@@ -4477,7 +4584,8 @@ function renderSellers() {
     const acc = state.accounts.find((a) => a.id === t.dataset.off);
     if (!acc) return;
     if (!confirm(`توقف ${acc.name}؟ مش هيقدر يدخل تاني، وحجوزاته بتفضل زي ما هي.`)) return;
-    await store.put('account', { ...acc, active: false, deactivatedAt: new Date().toISOString() }, acc.id);
+    await store.patch('account', acc.id, { active: false, deactivatedAt: new Date().toISOString() });
+    await logEvent(`وقف حساب ${acc.name}`, { kind: 'account', targetId: acc.id });
     if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false });
     await reload();
     syncNow();
@@ -4487,7 +4595,8 @@ function renderSellers() {
   on($('#app'), 'click', '[data-on]', async (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.on);
     if (!acc) return;
-    await store.put('account', { ...acc, active: true }, acc.id);
+    await store.patch('account', acc.id, { active: true });
+    await logEvent(`رجّع حساب ${acc.name}`, { kind: 'account', targetId: acc.id });
     if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: true });
     await reload();
     syncNow();
@@ -4507,6 +4616,7 @@ function renderSellers() {
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, id, String(pin)));
     await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier }, id);
+    await logEvent(`ضاف حساب ${name} (${staffLabel(role)})`, { kind: 'account', targetId: id });
     const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, active: true });
     if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, verifierPushed: true }, id);
     await reload();
@@ -4533,7 +4643,7 @@ function resetPinSheet(account) {
     const rec = await newPinRecord(String(pin));
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
-    await store.put('account', { ...account, ...rec, verifier }, account.id);
+    await saveAccount(account.id, { ...rec, verifier });
     const pushed = await pushAccountSafe({ accountId: account.id, name: account.name, role: account.role, verifier, active: account.active !== false });
     if (!pushed || pushed.error) flushVerifiers().catch(() => {});
     await reload();
@@ -4771,14 +4881,15 @@ function renderScan() {
     const i = list.findIndex((g) => !g.boardedAt);
     if (i < 0) return;
     const now = new Date().toISOString();
-    const patch = { ...b };
+    const patch = {};
     if (i === 0) patch.boardedAt = now;
     if (i > 0) {
       const extras = (b.guests || []).map((g) => ({ ...g }));
       if (extras[i - 1]) extras[i - 1].boardedAt = now;
       patch.guests = extras;
     }
-    await store.put('booking', patch, b.id);
+    await store.patch('booking', b.id, patch);
+    await logEvent(`سجّل صعود ${logWho(b)}`, { kind: 'booking', targetId: b.id });
     await reload();
     syncNow();
     out.innerHTML = scanResult(state.bookings.find((x) => x.id === b.id), b.serial);
@@ -5125,7 +5236,7 @@ function renderSchedule() {
       return;
     }
     const id = scheduleId(entry.date, entry.boatName, entry.tripName, entry.time);
-    await store.put('schedule', { id, ...entry, by: state.account.id, byName: state.account.name, createdAt: new Date().toISOString() }, id);
+    await store.put('schedule', { id, ...entry, by: state.account.id, byName: state.account.name, createdAt: new Date().toISOString() }, id, { revive: true });
     await reload();
     syncNow();
     toast('اتضاف للجدول');
@@ -5143,6 +5254,10 @@ function renderSchedule() {
         return;
       }
       await store.remove(entry.id);
+      await logEvent(`شال من الجدول ${entry.tripName || ''} · ${entry.boatName || ''} — ${fmtDate(entry.date)}`, {
+        kind: 'schedule',
+        targetId: entry.id,
+      });
       await reload();
       syncNow();
       renderSchedule();
@@ -5164,7 +5279,8 @@ function renderLists() {
       type === 'trip'
         ? `<div class="field-grid">
             ${textField(`l-name-${type}`, 'اسم الرحلة', '', { span2: true })}
-            ${textField(`l-price-${type}`, 'السعر الافتراضي', '', { type: 'number', step: '0.01' })}
+            ${textField(`l-price-${type}`, 'سعر الكبير', '', { type: 'number', step: '0.01' })}
+            ${textField(`l-price-child-${type}`, 'سعر الطفل', '', { type: 'number', step: '0.01', hint: 'فاضي = زي الكبير' })}
             ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
             ${textField(`l-s1-${type}`, 'موقع ١', '')}
             ${textField(`l-s2-${type}`, 'موقع ٢', '')}
@@ -5185,11 +5301,11 @@ function renderLists() {
               }${i.active === false ? ' <span class="chip">موقوف</span>' : ''}${i.fromBooking ? ' <span class="chip">من حجز</span>' : ''}</div>
               <div class="staff-role">${
                 type === 'trip'
-                  ? esc(
-                      `${i.price != null && i.price !== '' ? money(i.price, i.currency || currency()) : 'بدون سعر'} · ${
-                        (i.sites || []).filter(Boolean).join(' · ') || 'بدون مواقع'
-                      }`,
-                    )
+                  ? `<button class="link" data-trip-prices="${esc(i.id)}">${esc(
+                      `${i.price != null && i.price !== '' ? `كبير ${money(i.price, i.currency || currency())}` : 'بدون سعر'}${
+                        i.priceChild != null && i.priceChild !== '' ? ` · طفل ${money(i.priceChild, i.currency || currency())}` : ''
+                      } · ${(i.sites || []).filter(Boolean).join(' · ') || 'بدون مواقع'}`,
+                    )}</button>`
                   : ''
               }</div>
             </div>
@@ -5223,7 +5339,8 @@ function renderLists() {
   on($('#app'), 'click', '[data-list-off]', async (e, t) => {
     const item = state.lists.find((l) => l.id === t.dataset.listOff);
     if (!item) return;
-    await store.put('list', { ...item, active: false }, item.id);
+    await store.patch('list', item.id, { active: false });
+    await logEvent(`وقف ${LIST_NOUN[item.type] || ''} ${item.nameEn || item.name}`, { kind: 'list', targetId: item.id });
     await reload();
     syncNow();
     toast('اتوقف');
@@ -5232,7 +5349,8 @@ function renderLists() {
   on($('#app'), 'click', '[data-list-on]', async (e, t) => {
     const item = state.lists.find((l) => l.id === t.dataset.listOn);
     if (!item) return;
-    await store.put('list', { ...item, active: true }, item.id);
+    await store.patch('list', item.id, { active: true });
+    await logEvent(`رجّع ${LIST_NOUN[item.type] || ''} ${item.nameEn || item.name}`, { kind: 'list', targetId: item.id });
     await reload();
     syncNow();
     toast('رجع');
@@ -5260,7 +5378,8 @@ function renderLists() {
         toast(`«${shown}» عليه ${used} ${used === 1 ? 'تكت' : 'تكتات'} — مش هينفع يتحذف`, 'err');
         return;
       }
-      await store.put('list', { ...item, active: false, deleted: true, deletedAt: new Date().toISOString() }, item.id);
+      await store.remove(item.id);
+      await logEvent(`حذف فندق ${shown}`, { kind: 'list', targetId: item.id });
       await reload();
       syncNow();
       toast(`«${shown}» اتشال`);
@@ -5283,11 +5402,20 @@ function renderLists() {
     }
     if (!confirm(`تحذف ${item.type === 'boat' ? 'المركب' : 'الرحلة'} «${item.name}»؟ مش هيرجع تاني.`)) return;
     await store.remove(item.id);
+    await logEvent(`حذف ${LIST_NOUN[item.type] || ''} ${item.name}`, { kind: 'list', targetId: item.id });
     await reload();
     syncNow();
     toast('اتحذفت');
     renderLists();
   });
+  }
+
+  for (const b of document.querySelectorAll('[data-trip-prices]')) {
+    b.onclick = () => {
+      const item = state.lists.find((l) => l.id === b.dataset.tripPrices);
+      if (!item || !isManager()) return;
+      tripPricesSheet(item, () => renderLists());
+    };
   }
 
   for (const [type] of LIST_TYPES) {
@@ -5300,17 +5428,170 @@ function renderLists() {
       if (type === 'trip') {
         const price = String(document.querySelector(`[name="l-price-${type}"]`).value || '').trim();
         rec.price = price === '' ? null : Number(price);
+        const child = String(document.querySelector(`[name="l-price-child-${type}"]`).value || '').trim();
+        rec.priceChild = child === '' ? null : Number(child);
         rec.currency = document.querySelector(`[name="l-cur-${type}"]`).value;
         rec.slots = ['AM', 'PM'];
         rec.sites = ['1', '2', '3'].map((n) => String(document.querySelector(`[name="l-s${n}-${type}"]`).value || '').trim());
       }
-      await store.put('list', rec, rec.id);
+      await store.put('list', rec, rec.id, { revive: true });
+      await logEvent(`ضاف ${LIST_NOUN[type] || ''} ${name}`, { kind: 'list', targetId: rec.id });
       await reload();
       syncNow();
       toast('اتضاف');
       renderLists();
     };
   }
+}
+
+// --- the log ----------------------------------------------------------
+//
+// One line for every change to a booking or to the lists, with the person who
+// made it and the time. It is a record of its own (kind 'log'), so it travels
+// with the data and it is in the backup. Nothing here is editable and nothing
+// is deleted except old lines falling off the end.
+const LOG_MAX = 800;
+
+async function logEvent(text, extra = {}) {
+  try {
+    const acc = state.account || {};
+    await store.put('log', {
+      id: uid(),
+      at: new Date().toISOString(),
+      byId: acc.id || '',
+      byName: acc.name || '',
+      role: acc.role || '',
+      text: String(text || '').slice(0, 300),
+      ...extra,
+    });
+    if (state.logs.length > LOG_MAX) {
+      const old = state.logs.slice(LOG_MAX - 20).map((r) => r.id);
+      await store.drop(old);
+    }
+    state.logs.unshift({ at: new Date().toISOString(), byName: acc.name || '', text: String(text || '').slice(0, 300), ...extra, id: 'tmp' });
+  } catch (e) {
+    // The log never blocks the thing it is describing.
+  }
+}
+
+// The same words everywhere, so two lines about the same act read alike.
+const logWho = (b) => (b ? `${b.firstName || ''} ${b.lastName || ''}`.trim() || b.serial || '—' : '—');
+const logMoney = (b) => (b && b.price != null ? money(b.price, b.currency || currency()) : '—');
+
+function renderLog() {
+  if (!isManager()) return goHome();
+  const rows = state.logs.slice(0, 300);
+  const groups = [];
+  for (const r of rows) {
+    const day = String(r.at || '').slice(0, 10);
+    let g = groups[groups.length - 1];
+    if (!g || g.day !== day) {
+      g = { day, rows: [] };
+      groups.push(g);
+    }
+    g.rows.push(r);
+  }
+  page(
+    `<h2 class="section">${esc(t('السجل'))}</h2>
+    <div class="hint">${esc(t('كل تعديل أو حذف، مين عمله وامتى. الأحدث فوق.'))}</div>
+    ${
+      groups
+        .map(
+          (g) => `<div class="card log-day">
+      <div class="log-date">${esc(fmtDate(g.day))}</div>
+      ${g.rows
+        .map(
+          (r) => `<div class="log-row">
+        <span class="log-time" dir="ltr">${esc(String(r.at || '').slice(11, 16))}</span>
+        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(r.text || '')}</span>
+      </div>`,
+        )
+        .join('')}
+    </div>`,
+        )
+        .join('') || `<div class="empty">${esc(t('مفيش حاجة اتسجلت لسه'))}</div>`
+    }`,
+    { active: 'manager', back: '#/manager' },
+  );
+}
+
+// --- what each seller did ---------------------------------------------
+//
+// One line per person for a range he picks, counting the bookings that were
+// made in that range (the day the booking was taken, not the day of the trip)
+// and the money that came in with them. Read-only: nothing here changes a
+// booking.
+function srRange() {
+  const to = state.srTo || todayISO();
+  const from = state.srFrom || thisMonth() + '-01';
+  return { from, to };
+}
+
+function renderSellerReport() {
+  if (!isManager()) return goHome();
+  const { from, to } = srRange();
+  const day = (b) => String(b.createdAt || b.tripDate || '').slice(0, 10);
+  const inRange = state.bookings.filter((b) => {
+    const d = day(b);
+    return !!d && d >= from && d <= to;
+  });
+  const people = new Map();
+  for (const a of state.accounts) people.set(a.id, { id: a.id, name: a.name, role: a.role, rows: [], cancelled: 0 });
+  for (const b of inRange) {
+    const k = b.sellerId || 'unknown';
+    if (!people.has(k)) people.set(k, { id: k, name: b.sellerName || '—', role: '', rows: [], cancelled: 0 });
+    const p = people.get(k);
+    if (b.cancelled) p.cancelled += 1;
+    else p.rows.push(b);
+  }
+  // A seller with nothing in the range still gets a line: an empty row is the
+  // answer to "what did he do this month", not a name that quietly disappears.
+  const list = [...people.values()]
+    .filter((p) => p.rows.length || p.cancelled || p.role === 'seller')
+    .sort((a, b) => b.rows.length - a.rows.length || String(a.name).localeCompare(String(b.name)));
+  const live = inRange.filter((b) => !b.cancelled);
+  const booked = live.length;
+  const guests = sum(live, (b) => Number(b.pax || 1) + Number(b.infants || 0));
+
+  page(
+    `<h2 class="section">${esc(t('تقرير البائعين'))}</h2>
+    <div class="card form">
+      <label>${esc(t('من'))}<input type="date" id="sr-from" value="${esc(from)}"></label>
+      <label>${esc(t('إلى'))}<input type="date" id="sr-to" value="${esc(to)}"></label>
+      <div class="hint">${esc(t('بالتاريخ اللي اتعمل فيه الحجز. الحجز الملغي مش محسوب في الفلوس.'))}</div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><b>${booked}</b><span>${countNoun(booked, 'booking')}</span></div>
+      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyTotals(live, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>` : ''}
+    </div>
+    <h2 class="section">${esc(t('لكل بائع'))}</h2>
+    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>${esc(t('البائع'))}</th><th>${esc(t('حجوزات'))}</th><th>${esc(t('حصّل'))}</th><th>${esc(t('متبقي'))}</th></tr></thead><tbody>
+      ${
+        list
+          .map(
+            (p) =>
+              `<tr><td dir="auto">${esc(p.name)}${
+                p.cancelled ? ` <span class="chip">${esc(t('ملغي'))} ${p.cancelled}</span>` : ''
+              }</td><td dir="auto">${p.rows.length}</td><td dir="auto" class="money-cell">${moneyCell(p.rows)}</td><td dir="auto" class="money-cell">${moneyCell(dueOf(p.rows))}</td></tr>`,
+          )
+          .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات في الفترة دي</td></tr>'
+      }
+    </tbody>
+    <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${moneyCell(live)}</th><th class="money-cell">${moneyCell(dueOf(live))}</th></tr></tfoot>
+    </table></div>
+    <div class="hint">${esc(t('حصّل'))} ${esc(moneyTotals(live, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
+    <p class="hint">${esc(t('قراءة بس — مفيش حجز بيتغير من هنا.'))}</p>`,
+    { active: 'manager', back: '#/manager' },
+  );
+
+  const redo = () => {
+    state.srFrom = $('#sr-from').value || from;
+    state.srTo = $('#sr-to').value || to;
+    renderSellerReport();
+  };
+  $('#sr-from').onchange = redo;
+  $('#sr-to').onchange = redo;
 }
 
 // --- settings ----------------------------------------------------------
@@ -5363,9 +5644,13 @@ async function renderSettings() {
     <div id="s-errors"></div>
     <h2 class="section">البيانات</h2>
     <div class="btn-row">
-      ${isManager() ? '<button class="ghost" id="s-export">نسخة احتياطية</button>' : ''}
+      ${isManager() ? '<button class="ghost" id="s-export">' + esc(t('نزّل نسخة')) + '</button><button class="ghost" id="s-restore">' + esc(t('رجّع من ملف')) + '</button>' : ''}
+    </div>
+    <div class="btn-row">
       <button class="ghost" id="s-out">خروج</button>
     </div>
+    <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
+    <div class="hint" id="s-backup-hint">${isManager() ? esc(t('النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم. خليها في مكان أمين — فيها كود فتح البيانات.')) : ''}</div>
     <div class="hint" id="s-storage"></div>`,
     { active: '', back: '#/home' },
   );
@@ -5432,6 +5717,17 @@ async function renderSettings() {
   };
   const exportBtn = $('#s-export');
   if (exportBtn) exportBtn.onclick = exportBackup;
+  const restoreBtn = $('#s-restore');
+  const restoreFile = $('#s-restore-file');
+  if (restoreBtn && restoreFile) {
+    restoreBtn.onclick = () => restoreFile.click();
+    restoreFile.onchange = async () => {
+      const f = restoreFile.files && restoreFile.files[0];
+      restoreFile.value = '';
+      if (!f) return;
+      await restoreBackup(f);
+    };
+  }
   // What went wrong on this phone, in plain words, so a seller can read it out
   // instead of a booking vanishing with nothing to show for it.
   recentErrors().then((list) => {
@@ -5453,6 +5749,10 @@ async function renderSettings() {
   });
 }
 
+// Everything this phone holds, in one file he can keep. The records go in as
+// they are stored (encrypted) and the file carries the centre code, because a
+// backup without the key cannot be read back on any phone, including this one
+// after a reinstall.
 async function exportBackup() {
   const all = await new Promise((resolve) => {
     openDb().then((db) => {
@@ -5461,16 +5761,81 @@ async function exportBackup() {
       req.onsuccess = () => resolve(req.result);
     });
   });
-  const centre = await meta.get('centre');
+  const rows = await meta.all();
   const key = await meta.get('centreKey');
-  const blob = new Blob([JSON.stringify({ version: 1, centre, centreCode: keyToCode(key), records: all }, null, 1)], {
-    type: 'application/json',
-  });
+  const at = new Date();
+  const payload = {
+    app: 'divebook',
+    format: 2,
+    at: at.toISOString(),
+    centre: await meta.get('centre'),
+    centreCode: keyToCode(key),
+    centreKey: key,
+    syncUrl: (await meta.get('syncUrl', '')) || '',
+    // Everything the app keeps about itself, minus the sign-in: a restored
+    // phone signs in again instead of waking up as whoever made the backup.
+    meta: rows.filter((r) => r.k !== 'session'),
+    records: all,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
+  const hhmm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `divebook-backup-${todayISO()}.json`;
+  a.download = `divebook-backup-${todayISO()}-${hhmm}.json`;
   a.click();
-  toast('النسخة فيها بيانات مشفرة + الكود — خد بالك');
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  const live = all.filter((r) => !r.deleted).length;
+  toast(`نزلت النسخة — ${live} سجل`);
+}
+
+// Put a backup back. It replaces what is on the phone, in one transaction, so
+// a failure leaves the old data untouched rather than half of each. A delete
+// made after the backup was taken stays deleted: a restore is not a way to
+// bring back something somebody removed on purpose.
+async function restoreBackup(file) {
+  let data = null;
+  try {
+    data = JSON.parse(await file.text());
+  } catch (e) {
+    return toast('الملف مش مقروء', 'err');
+  }
+  if (!data || data.app !== 'divebook' || !Array.isArray(data.records)) {
+    return toast('الملف ده مش نسخة من التطبيق', 'err');
+  }
+  const key = data.centreKey || codeToKey(data.centreCode || '');
+  if (!key) return toast('الملف مش فيه كود السنتر', 'err');
+  const recs = data.records.filter((r) => r && r.id);
+  const live = recs.filter((r) => !r.deleted).length;
+  const bookings = recs.filter((r) => r.kind === 'booking' && !r.deleted).length;
+  const when = data.at ? fmtDate(String(data.at).slice(0, 10)) : '';
+  const centreName = (data.centre && data.centre.name) || '—';
+  const here = state.bookings.length;
+  const ok = confirm(
+    `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف.\n\n` +
+      `الملف: سنتر «${centreName}» — ${when}\n` +
+      `فيه ${live} سجل (منهم ${bookings} حجز)\n` +
+      `على الجهاز دلوقتي: ${here} حجز\n\n` +
+      `مفيش رجوع بعد كده. تكمل؟`,
+  );
+  if (!ok) return;
+  // Deletes that happened after the backup stay deleted.
+  const cur = (await meta.get('tombstones', {})) || {};
+  const kept = {};
+  for (const [id, at] of Object.entries(cur)) if (data.at && String(at) > String(data.at)) kept[id] = at;
+  const records = recs.filter((r) => !kept[r.id]);
+  const metaRows = (data.meta || []).filter((m) => m && m.k && m.k !== 'session' && m.k !== 'centreKey');
+  const backTombs = ((data.meta || []).find((m) => m && m.k === 'tombstones') || {}).v || {};
+  metaRows.push({ k: 'tombstones', v: { ...backTombs, ...kept } });
+  metaRows.push({ k: 'centreKey', v: key });
+  try {
+    await replaceAll({ records, meta: metaRows });
+  } catch (e) {
+    return toast('الرجوع فشل — البيانات القديمة زي ما هي', 'err');
+  }
+  await setCentreKey(key);
+  await logEvent(`رجّع نسخة احتياطية (${live} سجل من ${when})`, { kind: 'backup' }).catch(() => {});
+  toast('رجعت — ادخل بالرقم السري');
+  setTimeout(() => location.reload(), 700);
 }
 
 // --- start -------------------------------------------------------------

@@ -665,7 +665,7 @@ function route(hash) {
     booking: (id) => renderBooking(id),
     list: renderList,
     sheets: renderSheets,
-    month: renderMonth,
+    mysales: renderMySales,
     manager: renderManager,
     report: renderReport,
     sellerreport: renderSellerReport,
@@ -1327,7 +1327,9 @@ function renderHome() {
   // What today actually needs, not a second copy of the tool list.
   const cancelAsks = state.bookings.filter((b) => b.cancelAsk && !b.cancelled);
   const owedToday = moneyTotals(dueOf(today), 'amountPaid');
-  if (isSeller()) job.push(['#/new', ' حجز جديد'], ['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/month', ' تقريري الشهري']);
+  // «حجز جديد» is the big button under the trip list, so it is not repeated
+  // here, and «مسح QR للصعود» is here and not in the row below.
+  if (isSeller()) job.push(['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
@@ -1338,8 +1340,9 @@ function renderHome() {
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
   }
   const quick = [];
-  quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
-  if (isSeller()) quick.push(['#/month', ' شهري']);
+  // The scan and the Excel file are the manager's here: the seller reaches the
+  // scan from his own row above, and he has no Excel export at all.
+  if (isManager()) quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
     quick.push(['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
@@ -1399,10 +1402,10 @@ function renderHome() {
         </div>
         <p class="hint">ده تنبيه بس: التطبيق بيفتح واتساب برسالة جاهزة وإنت اللي بتبعت.</p>`;
     })()}
-    <h2 class="section">شغلك النهارده</h2>
-    <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}">${label}</button>`).join('')}</div>
-    <h2 class="section">كل حاجة</h2>
-    <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>
+    ${job.length ? `<h2 class="section">شغلك النهارده</h2>
+    <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}">${label}</button>`).join('')}</div>` : ''}
+    ${quick.length ? `<h2 class="section">كل حاجة</h2>
+    <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>` : ''}
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     <div class="btn-row"><button class="ghost" id="home-out">تسجيل الخروج من ${esc(state.account.name)}</button></div>`,
@@ -4282,55 +4285,63 @@ async function renderSheets() {
 
 // --- seller month (seller only) ---------------------------------------
 
-function renderMonth() {
+// --- my month, as a seller --------------------------------------------
+//
+// His own sales for one month and nothing else: how many trips, how many
+// guests, what he collected, and the trips themselves with the date, the name,
+// the guests on each and the money. The old monthly screen mixed bookings,
+// rooms and hotels; this one answers the only question he asks himself.
+function renderMySales() {
   if (!isSeller()) return goHome();
-  const month = thisMonth();
+  const month = state.salesMonth || thisMonth();
+  const mine = visibleBookings().filter((b) => !b.cancelled && String(b.tripDate || '').startsWith(month));
+  const guests = sum(mine, (b) => partySize(b));
+  const byTrip = new Map();
+  for (const b of mine) {
+    const key = `${b.tripDate || ''}|${b.tripName || ''}`;
+    const cur = byTrip.get(key) || { date: b.tripDate || '', trip: b.tripName || '—', rows: [], guests: 0 };
+    cur.rows.push(b);
+    cur.guests += partySize(b);
+    byTrip.set(key, cur);
+  }
+  const trips = [...byTrip.values()].sort((a, b) => (a.date === b.date ? String(a.trip).localeCompare(String(b.trip)) : b.date < a.date ? -1 : 1));
+
   page(
-    `<h2 class="section">شهري</h2>
-    <div class="filters"><input type="month" id="m-month" value="${month}"></div>
-    <div id="month-body"></div>`,
+    `<h2 class="section">${esc(t('مبيعاتي الشهرية'))}</h2>
+    <div class="card form">
+      <label>${esc(t('الشهر'))}<input type="month" id="ms-month" value="${esc(month)}"></label>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><b>${trips.length}</b><span>${countNoun(trips.length, 'trip')}</span></div>
+      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      <div class="stat rev money"><b>${esc(moneyTotals(mine, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>
+    </div>
+    <h2 class="section">${esc(t('رحلاتي'))}</h2>
+    <div class="card rank-card">
+      ${
+        trips.length
+          ? trips
+              .map(
+                (tr) => `<div class="rank-row">
+          <span class="rank-main"><b>${esc(tr.trip)}</b><span class="rank-sub">${esc(fmtDate(tr.date))} · ${esc(countPhrase(tr.guests, 'guest'))}</span></span>
+          <span class="rank-fig"><b>${esc(moneyTotals(tr.rows, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></span>
+        </div>`,
+              )
+              .join('')
+          : `<div class="empty">${esc(t('مفيش حجوزات في الشهر ده'))}</div>`
+      }
+    </div>
+    <p class="hint">${esc(t('حجوزاتك إنت بس، والملغي مش محسوب.'))}</p>`,
     { active: 'home', back: '#/home' },
   );
-  const paint = () => {
-    const m = $('#m-month').value || thisMonth();
-    const rows = visibleBookings().filter((b) => (b.tripDate || '').startsWith(m));
-    const byDay = {};
-    const byTrip = {};
-    const byHotel = {};
-    for (const r of rows) {
-      byDay[r.tripDate] = byDay[r.tripDate] || [];
-      byDay[r.tripDate].push(r);
-      byTrip[r.tripName] = byTrip[r.tripName] || [];
-      byTrip[r.tripName].push(r);
-      byHotel[r.hotel] = byHotel[r.hotel] || [];
-      byHotel[r.hotel].push(r);
-    }
-    const rooms = sum(rows, (r) => r.roomsCount);
-    $('#month-body').innerHTML = `
-      <div class="stat-grid">
-        <div class="stat"><b>${rows.length}</b><span>${countNoun(rows.length, 'booking')}</span></div>
-        <div class="stat"><b>${rooms}</b><span>${countNoun(rooms, 'room')}</span></div>
-        <div class="stat rev"><b>${esc(moneyTotals(rows, 'amountPaid'))}</b><span>تحصيل</span></div>
-      </div>
-      <h2 class="section">الرحلات</h2>
-      <table class="mini"><thead><tr><th>الرحلة</th><th>عدد</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byTrip).map(([k, v]) => `<tr><td dir="auto">${esc(k)}</td><td dir="auto">${v.length}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="3">—</td></tr>'}
-      </tbody></table>
-      <h2 class="section">الفنادق</h2>
-      <table class="mini"><thead><tr><th>الفندق</th><th>حجوزات</th><th>غرف</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byHotel).map(([k, v]) => `<tr><td dir="auto">${esc(k)}</td><td dir="auto">${v.length}</td><td dir="auto">${sum(v, (r) => r.roomsCount)}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
-      </tbody></table>
-      <h2 class="section">بالتاريخ</h2>
-      <table class="mini"><thead><tr><th>اليوم</th><th>حجوزات</th><th>المبلغ</th></tr></thead><tbody>
-        ${Object.entries(byDay).sort().reverse().map(([k, v]) => `<tr><td dir="auto">${esc(fmtDate(k))}</td><td dir="auto">${v.length}</td><td dir="auto">${esc(moneyTotals(v, 'amountPaid'))}</td></tr>`).join('') || '<tr><td dir="auto" colspan="3">—</td></tr>'}
-      </tbody></table>
-      <h2 class="section">أيام فيها شغل</h2>
-      <div class="card">${countPhrase(Object.keys(byDay).length, 'day')}</div>`;
+
+  $('#ms-month').onchange = () => {
+    state.salesMonth = $('#ms-month').value || month;
+    renderMySales();
   };
-  $('#m-month').oninput = paint;
-  $('#m-month').onchange = paint;
-  paint();
 }
+
+
 
 // --- manager dashboard (manager only) ---------------------------------
 
@@ -5067,8 +5078,9 @@ async function exportExcel({ from, to, perSeller }) {
 
 function renderExcel() {
   // The assistant reads and prints; the seller exports his own month and the
-  // manager exports everything. Nobody else gets a file of all the bookings.
-  if (!(isManager() || isSeller())) return goHome();
+  // The manager exports everything, and only the manager: a file of bookings is
+  // his to take, not something the seller side offers.
+  if (!isManager()) return goHome();
   const canAll = isManager();
   page(
     `<h2 class="section">تصدير Excel</h2>

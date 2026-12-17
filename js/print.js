@@ -275,22 +275,22 @@ const BL_COLS = [
   // squeezed the names. Their width went to the two name columns and to the
   // hotel, which is the one that used to wrap onto a second line.
   ['# Nr.', 'c', '3.2%'],
-  ['First Name<br>Vorname', '', '14.8%'],
-  ['Last Name<br>Nachname', '', '14.8%'],
-  ['Birth Date<br>Geburtsdat.', 'c', '10.8%'],
+  ['First Name<br>Vorname', '', '16.5%'],
+  ['Last Name<br>Nachname', '', '18.7%'],
+  ['Birth Date<br>Geburtsdat.', 'c', '10.0%'],
   // Two headers had to say less to be read whole at 160mm: "Nationalität"
   // clipped to "Nationali" and "Geschl. M / W" was squeezed out of its cell.
   // The data is a three-letter country code and an M or an F, so the header
   // says that, in both languages, and the column gets the width to say it.
-  ['Country<br>Land', 'c', '8.5%'],
+  ['Country<br>Land', 'c', '8.0%'],
   // "Geschl." and "Zimmer" were clipped at a 28mm margin: the two columns are
   // narrow because their data is an M or an F and a room number, so the width
   // they need for the heading comes from the hotel and passport columns, whose
   // data is also short.
-  ['Sex<br>Geschl.', 'c', '6.4%'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '11.4%'],
-  ['Hotel Name<br>Hotel', '', '14.7%'],
-  ['Room<br>Zimmer', 'c', '6.4%'],
+  ['Sex<br>Geschl.', 'c', '5.8%'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '10.6%'],
+  ['Hotel Name<br>Hotel', '', '12.4%'],
+  ['Room<br>Zimmer', 'c', '5.8%'],
   // "S1" in 2.4% of a 154mm sheet is 3.7mm, and the heading alone needs 2.1mm
   // of it after the cell's own padding: the site columns get a little more.
   ['S1', 'c', '3.0%'],
@@ -308,6 +308,18 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
   // says which page it is.
   const PER_SHEET = 20;
   const total = Math.max(1, Math.ceil(rows.length / PER_SHEET));
+  // The sheet has a column for the first name and a column for the rest. A
+  // guest written into one box ("Ahmed Mohamed Hassan") is split here: the
+  // first word goes in the first column, everything after it in the second, so
+  // a long family name sits in its own wide column instead of pushing the row
+  // onto a second line.
+  const nameParts = (r) => {
+    if (!r) return { first: '', last: '' };
+    const all = `${String(r.firstName || '').trim()} ${String(r.lastName || '').trim()}`.trim();
+    if (!all) return { first: '', last: '' };
+    const bits = all.split(/\s+/);
+    return { first: bits[0] || '', last: bits.slice(1).join(' ') };
+  };
   const rowHtml = (r, number) => `<tr>
       <td dir="auto" class="c">${number}</td>
       <td dir="auto">${
@@ -316,10 +328,10 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
               r.infant || isMinor(r) || r.noPassport
                 ? `<span class="bl-tags">${r.infant ? '<span class="u18">INF</span> ' : ''}${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>`
                 : ''
-            }<span class="bl-first">${esc(r.firstName || '')}</span></span>`
+            }<span class="bl-first">${esc(nameParts(r).first)}</span></span>`
           : ''
       }</td>
-      <td dir="auto">${r ? esc(r.lastName || '') : ''}</td>
+      <td dir="auto">${r ? esc(nameParts(r).last) : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>

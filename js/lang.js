@@ -7,6 +7,9 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'مبيعاتي الشهرية': 'My monthly sales',
+  'رحلاتي': 'My trips',
+  'حجوزاتك إنت بس، والملغي مش محسوب.': 'Your own bookings only. Cancelled ones are not counted.',
   'مدفوع': 'Paid',
   'ناقص': 'Part paid',
   'كبير': 'Adult',

@@ -250,15 +250,34 @@ export class MrzScanner {
     const canvas = cropGuide(video, guide);
     const { text, ms } = await this.ocrCanvas(canvas);
     const parsed = interpret(text);
-    const attempts = [{ region: 'camera', ms }];
+    const attempts = [{ region: 'camera', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) }];
     if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
-    for (const deg of [90, 270]) {
+    // The page can be held any of the four ways against the frame: a quarter
+    // turn each way, and upside down, all tried before giving up.
+    for (const deg of [90, 270, 180]) {
       const turned = rotateImage(canvas, deg);
       const r = await this.ocrCanvas(turned);
       const p2 = interpret(r.text);
-      attempts.push({ region: `camera-${deg}`, ms: r.ms });
+      attempts.push({ region: `camera-${deg}`, ms: r.ms, ok: !!(p2 && p2.fields), text: r.text.slice(0, 160) });
       if (p2 && p2.fields) return { ...p2, attempts, image: turned };
     }
+    // A portrait page keeps the MRZ down one side, so the frame can miss it
+    // completely. Then the whole picture is searched the way a photo from the
+    // device is searched: the band is found by its ink, in every rotation.
+    const full = frameCanvas(video);
+    let best = null;
+    let bestScore = -1;
+    for (const deg of [0, 90, 270, 180]) {
+      const src = deg ? rotateImage(full, deg) : full;
+      const hit = await this.sweepImage(src, attempts, deg, SHORT_REGIONS);
+      const score = readScore(hit);
+      if (hit && hit.fields && score > bestScore) {
+        best = hit;
+        bestScore = score;
+      }
+      if (score >= 6) break;
+    }
+    if (best) return { ...best, attempts, image: best.image };
     return { ...(parsed || { fields: null, raw: '', text }), attempts, image: canvas };
   }
 
@@ -443,6 +462,27 @@ function prepRegion(img, region) {
   contrastStretch(ctx, w, h);
   return canvas;
 }
+
+// The whole video frame, for the fallback that looks for the MRZ band anywhere
+// in the picture instead of inside the guide.
+function frameCanvas(video) {
+  const vw = video.videoWidth;
+  const vh = video.videoHeight;
+  const scale = Math.min(1, 1600 / Math.max(vw, vh));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(vw * scale);
+  canvas.height = Math.round(vh * scale);
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  contrastStretch(ctx, canvas.width, canvas.height);
+  return canvas;
+}
+
+const SHORT_REGIONS = [
+  { name: 'bottom-third', top: 0.66, height: 0.34 },
+  { name: 'sweep-82', top: 0.82, height: 0.16 },
+  { name: 'lower-half', top: 0.5, height: 0.5 },
+];
 
 function cropGuide(video, guide) {
   const vw = video.videoWidth;

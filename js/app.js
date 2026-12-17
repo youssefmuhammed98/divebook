@@ -665,6 +665,7 @@ function route(hash) {
     report: renderReport,
     sellers: renderSellers,
     lists: renderLists,
+    noshow: renderNoShow,
     schedule: renderSchedule,
     notify: renderNotify,
     scan: renderScan,
@@ -1308,6 +1309,8 @@ function renderHome() {
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
+    const noShows = state.bookings.filter((b) => b.noShow).length;
+    if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
     if (today.length) job.push(['#/list', ` متبقي للتحصيل ${owedToday}`]);
     if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
@@ -1418,12 +1421,20 @@ function bookingRow(b, { withSeller = false } = {}) {
     showMoney() && (isManager() || canEdit(b))
       ? `<span class="row-amount${b.cancelled ? ' cancelled' : ''}">${esc(money(b.amountPaid, b.currency))}</span>`
       : '';
+  // Who still owes: the same two numbers the ticket prints, nothing new.
+  const dueNow = Number(b.price || 0) - Number(b.amountPaid || 0);
+  const owes =
+    !b.cancelled && dueNow > 0
+      ? `<span class="chip warn">${esc(t('عليه باقي'))} ${esc(money(dueNow, b.currency))}</span>`
+      : b.noShow
+        ? `<span class="chip">${esc(t('مجاش'))}</span>`
+        : '';
   return `<a class="row" href="#/booking/${esc(b.id)}">
     <span class="row-main">
       <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
       <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : b.cancelAsk ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
-      <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}</span>
+      <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}${owes ? ' ' + owes : ''}</span>
     </span>
     ${amount}
     ${cancelBtns}
@@ -1440,9 +1451,21 @@ function bindCancelQueue(root = $('#app')) {
       const bk = state.bookings.find((x) => x.id === btn.dataset.cancelOk);
       if (!bk || !isManager()) return;
       if (!confirm(`تلغي حجز ${bk.firstName} ${bk.lastName}؟`)) return;
+      const ask = bk.cancelAsk || {};
       await store.put(
         'booking',
-        { ...bk, cancelled: { at: stampLocal(), byId: state.account.id, byName: state.account.name }, cancelAsk: null },
+        {
+          ...bk,
+          cancelled: {
+            at: stampLocal(),
+            byId: state.account.id,
+            byName: state.account.name,
+            reasonCode: ask.reasonCode || '',
+            reasonLabel: ask.reasonLabel || '',
+            reason: ask.reason || '',
+          },
+          cancelAsk: null,
+        },
         bk.id,
       );
       await reload();
@@ -1637,7 +1660,10 @@ async function openCamera() {
   const wrap = $('#cam-wrap', s.el);
   const ratio = video.videoWidth / video.videoHeight;
   wrap.style.aspectRatio = String(ratio);
-  const guide = { left: 0.03, top: 0.52, width: 0.94, height: 0.4 };
+  // The frame sits at the top of the picture, where his eye is when the phone is
+  // held over a passport lying on the table: he lines the MRZ band up with it
+  // instead of reaching for the middle of the screen.
+  const guide = { left: 0.03, top: 0.04, width: 0.94, height: 0.34 };
   const g = $('#cam-guide', s.el);
   g.style.left = guide.left * 100 + '%';
   g.style.top = guide.top * 100 + '%';
@@ -3258,8 +3284,15 @@ function dailyPanel(bk) {
         </tbody>
       </table>
     </div>
-    ${canPrint ? '<button class="primary" id="print-ds"> SW-DS-01 — ورقة اليوم (A4)</button>' : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}
-    <p class="hint center">البيك أب والمراكب والدفع، أربع مراكب في الورقة.</p>`;
+    ${(() => {
+      const owed = rows.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0);
+      return owed.length
+        ? `<div class="card"><div class="list-total">${countPhrase(owed.length, 'guest')} ${esc(t('عليه باقي'))} ${esc(
+            moneyTotals(owed.map((r) => ({ ...r, due: Number(r.price || 0) - Number(r.amountPaid || 0) })), 'due'),
+          )}</div></div>`
+        : '';
+    })()}
+    ${canPrint ? '<button class="primary" id="print-ds"> SW-DS-01 — ورقة اليوم (A4)</button>' : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}`;
 }
 
 // The stored value is M / F / X and never changes; the word on screen comes
@@ -3344,6 +3377,53 @@ function boatPanel(bk) {
 }
 
 
+// Why a booking was cancelled. A short list he can tap, plus a line for
+// anything the list does not cover. The label is stored with the code so a
+// record written today still reads correctly if the list changes later.
+const CANCEL_REASONS = [
+  ['sick', 'مرض'],
+  ['weather', 'الطقس'],
+  ['changed', 'غيّر رأيه'],
+  ['money', 'مشكلة فلوس'],
+  ['passport', 'مشكلة في الباسبور'],
+  ['other', 'سبب تاني'],
+];
+
+function cancelReasonSheet(onSend) {
+  const s = sheet(`<div class="pad form">
+    <h3>سبب الإلغاء</h3>
+    <div class="reason-chips" id="cancel-reasons">
+      ${CANCEL_REASONS.map(([k, label]) => `<button type="button" class="chip-btn" data-reason="${k}">${esc(t(label))}</button>`).join('')}
+    </div>
+    <input id="cancel-note" type="text" dir="auto" autocomplete="off" placeholder="${esc(t('تفاصيل (اختياري)'))}">
+    <button class="primary" id="cancel-send" type="button" disabled>${esc(t('ابعت الطلب للمدير'))}</button>
+    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+  </div>`);
+  let code = '';
+  s.el.querySelectorAll('[data-reason]').forEach((b) => {
+    b.onclick = () => {
+      code = b.dataset.reason;
+      s.el.querySelectorAll('[data-reason]').forEach((x) => x.classList.toggle('on', x === b));
+      s.el.querySelector('#cancel-send').disabled = false;
+    };
+  });
+  s.el.querySelector('#cancel-send').onclick = () => {
+    const note = s.el.querySelector('#cancel-note').value.trim();
+    const label = (CANCEL_REASONS.find(([k]) => k === code) || [])[1] || '';
+    s.close();
+    onSend({ reasonCode: code, reasonLabel: label, reason: note });
+  };
+}
+
+// One line naming the reason, in the language the screen is in.
+function cancelReasonLine(c) {
+  if (!c) return '';
+  const label = c.reasonCode ? t(c.reasonLabel || '') : '';
+  if (label && c.reason) return `${label} — ${c.reason}`;
+  if (label) return label;
+  return c.reason || '';
+}
+
 function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
   if (!bk) {
@@ -3351,7 +3431,9 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب، والفلوس مش في حساب اليوم.</div>` : ''}
+    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب، والفلوس مش في حساب اليوم.${
+      cancelReasonLine(bk.cancelled) ? `<br><b>${esc(t('السبب'))}:</b> ${esc(cancelReasonLine(bk.cancelled))}` : ''
+    }</div>` : ''}
     <div class="seg s4" id="doc-tabs">
       <button class="seg-item on" data-tab="ticket">التكت</button>
       <button class="seg-item" data-tab="daily">اليومية</button>
@@ -3412,6 +3494,17 @@ function renderBooking(id) {
     })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
+      // After the trip, a guest who never came is marked here: the count on his
+      // name is what stops the next place being held for him.
+      (isManager() || isAssistant() || canEdit(bk)) && !bk.cancelled && bk.tripDate <= todayISO()
+        ? bk.noShow
+          ? `<div class="btn-row" style="margin-top:14px"><span class="chip warn">${esc(t('مجاش'))} · ${esc(noShowTimes(noShowCount(bk)))}</span>${
+              isManager() ? `<button class="ghost" id="noshow-undo">${esc(t('رجّعه'))}</button>` : ''
+            }</div>`
+          : `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="noshow-btn">${esc(t('الضيف مجاش'))}</button></div>`
+        : ''
+    }
+    ${
       isManager() && !bk.cancelled
         ? `<div class="btn-row" style="margin-top:14px">
             ${
@@ -3421,7 +3514,7 @@ function renderBooking(id) {
             }
             <button class="ghost" id="del-btn"> إلغاء الحجز</button>
           </div>
-          ${bk.cancelAsk ? `<p class="hint center">طلب إلغاء من ${esc(bk.cancelAsk.byName || '')}${bk.cancelAsk.reason ? ': ' + esc(bk.cancelAsk.reason) : ''}</p>` : ''}`
+          ${bk.cancelAsk ? `<p class="hint center">طلب إلغاء من ${esc(bk.cancelAsk.byName || '')}${cancelReasonLine(bk.cancelAsk) ? ': ' + esc(cancelReasonLine(bk.cancelAsk)) : ''}</p>` : ''}`
         : editable && !bk.cancelled
           ? bk.cancelAsk
             ? `<p class="hint center">طلب الإلغاء اتبعت للمدير ومستني موافقته.</p>`
@@ -3546,10 +3639,22 @@ function renderBooking(id) {
     };
   // A cancellation is recorded, never erased: the row stays with who cancelled
   // it and when, and its money leaves the day's totals.
-  const cancelBooking = async (by, reason) => {
+  const cancelBooking = async (by, ask) => {
+    const a = ask || {};
     await store.put(
       'booking',
-      { ...bk, cancelled: { at: stampLocal(), byId: by.id, byName: by.name }, cancelAsk: null },
+      {
+        ...bk,
+        cancelled: {
+          at: stampLocal(),
+          byId: by.id,
+          byName: by.name,
+          reasonCode: a.reasonCode || '',
+          reasonLabel: a.reasonLabel || '',
+          reason: a.reason || '',
+        },
+        cancelAsk: null,
+      },
       bk.id,
     );
     await reload();
@@ -3559,22 +3664,55 @@ function renderBooking(id) {
   };
   const askCancel = $('#ask-cancel');
   if (askCancel)
-    askCancel.onclick = async () => {
-      const reason = (prompt('سبب الإلغاء؟') || '').trim();
+    askCancel.onclick = () =>
+      cancelReasonSheet(async (ask) => {
+        await store.put(
+          'booking',
+          {
+            ...bk,
+            cancelAsk: {
+              at: stampLocal(),
+              byId: state.account.id,
+              byName: state.account.name,
+              reasonCode: ask.reasonCode,
+              reasonLabel: ask.reasonLabel,
+              reason: ask.reason,
+            },
+          },
+          bk.id,
+        );
+        await reload();
+        syncNow();
+        toast('الطلب اتبعت للمدير');
+        renderBooking(bk.id);
+      });
+  const noShowBtn = $('#noshow-btn');
+  if (noShowBtn)
+    noShowBtn.onclick = async () => {
+      if (!confirm(`${t('الضيف مجاش')} — ${bk.firstName} ${bk.lastName}؟`)) return;
       await store.put(
         'booking',
-        { ...bk, cancelAsk: { at: stampLocal(), byId: state.account.id, byName: state.account.name, reason } },
+        { ...bk, noShow: { at: stampLocal(), byId: state.account.id, byName: state.account.name } },
         bk.id,
       );
       await reload();
       syncNow();
-      toast('الطلب اتبعت للمدير');
+      toast(t('اتسجل إنه مجاش'));
+      renderBooking(bk.id);
+    };
+  const noShowUndo = $('#noshow-undo');
+  if (noShowUndo)
+    noShowUndo.onclick = async () => {
+      await store.put('booking', { ...bk, noShow: null }, bk.id);
+      await reload();
+      syncNow();
+      toast(t('اتشال'));
       renderBooking(bk.id);
     };
   const cancelOk = $('#cancel-ok');
   if (cancelOk) cancelOk.onclick = async () => {
     if (!isManager()) return;
-    await cancelBooking(state.account, (bk.cancelAsk && bk.cancelAsk.reason) || '');
+    await cancelBooking(state.account, bk.cancelAsk || {});
   };
   const cancelNo = $('#cancel-no');
   if (cancelNo)
@@ -3595,6 +3733,27 @@ function renderBooking(id) {
       syncNow();
       location.hash = '#/list';
     };
+}
+
+// Who booked and did not turn up. The person is keyed by the number on the
+// booking, and by the name when there is no number, so the count follows the
+// same guest across bookings instead of following one ticket.
+function noShowKey(b) {
+  const digits = String((b && b.guestPhone) || '').replace(/[^\d]/g, '');
+  if (digits) return 'p:' + digits;
+  return 'n:' + [b && b.firstName, b && b.lastName].map((x) => String(x || '').trim().toLowerCase()).join('|');
+}
+
+function noShowCount(b) {
+  const k = noShowKey(b);
+  if (!k || k === 'n:|') return 0;
+  return visibleBookings().filter((x) => x.noShow && noShowKey(x) === k).length;
+}
+
+// "once", "twice", "3 times" — the number is the point of the list.
+function noShowTimes(n) {
+  if (getLang() === 'en') return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
+  return n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : `${n} مرات`;
 }
 
 function kv(k, v, ltr) {
@@ -3624,6 +3783,7 @@ function renderList(arg, query) {
         <span class="date-echo" dir="ltr">${esc(fmtDate(startDate))}</span>
       </span>
       <button class="chip-btn" id="f-all" type="button">كل التواريخ</button>
+      <button class="chip-btn" id="f-owed" type="button">${esc(t('عليه باقي'))}</button>
       <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option ${pre && pre.trip === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
       <select id="f-boat"><option value="">كل المراكب</option>${boats
         .map((t) => `<option value="${esc(t)}" ${pre && pre.boat === t ? 'selected' : ''}>${esc(boatPair(t))}</option>`)
@@ -3637,6 +3797,9 @@ function renderList(arg, query) {
   // The list opens on today. A booking for another day is never lost, because
   // one tap shows every date, and the empty day says so with the same button.
   let allDates = false;
+  // Only the bookings that still owe money: the deposit question, answered by
+  // the same two numbers the ticket prints.
+  let onlyOwed = false;
   const paintStrip = (day) => {
     const box = $('#sched-strip');
     if (!box) return;
@@ -3674,6 +3837,7 @@ function renderList(arg, query) {
     const boat = $('#f-boat').value;
     const rows = all.filter(
       (b) =>
+        (!onlyOwed || (!b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0)) &&
         (!onlyCancels || (b.cancelAsk && !b.cancelled)) &&
         (onlyCancels || !date || b.tripDate === date) &&
         (!trip || b.tripName === trip) &&
@@ -3701,6 +3865,14 @@ function renderList(arg, query) {
         : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
       <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
     bindCancelQueue($('#list-body'));
+    const owedBtn = $('#f-owed');
+    if (owedBtn) {
+      owedBtn.classList.toggle('on', onlyOwed);
+      owedBtn.onclick = () => {
+        onlyOwed = !onlyOwed;
+        paint();
+      };
+    }
     const allBtn = $('#f-all');
     if (allBtn) {
       allBtn.classList.toggle('on', allDates);
@@ -4217,6 +4389,50 @@ function renderReport() {
     $(s).onchange = paint;
   });
   paint();
+}
+
+// --- who booked and did not turn up ------------------------------------
+
+// One line per person, the ones with the most no-shows first: the count is the
+// point, it is what tells him not to hold a place for that name again.
+function renderNoShow() {
+  if (!isManager() && !isAssistant()) return goHome();
+  const rows = visibleBookings().filter((b) => b.noShow);
+  const people = new Map();
+  for (const b of rows) {
+    const k = noShowKey(b);
+    const p = people.get(k) || {
+      key: k,
+      name: `${b.firstName || ''} ${b.lastName || ''}`.trim(),
+      phone: b.guestPhone || '',
+      count: 0,
+      last: b,
+    };
+    p.count += 1;
+    if (String(b.tripDate) > String(p.last.tripDate)) p.last = b;
+    people.set(k, p);
+  }
+  const list = [...people.values()].sort((a, b) => b.count - a.count);
+  page(
+    `<h2 class="section">${esc(t('اللي بيحجز ومبيجيش'))}</h2>
+    <div class="card">${
+      list.length
+        ? list
+            .map(
+              (p) => `<div class="staff-row">
+          <div class="staff-main">
+            <div class="staff-name">${esc(p.name || '—')}</div>
+            <div class="staff-role" dir="ltr">${esc(p.phone || '—')}</div>
+            <div class="staff-role">${esc(fmtDate(p.last.tripDate))} · ${esc(p.last.tripName || '—')} · ${esc(boatPair(p.last.boatName) || '—')}</div>
+          </div>
+          <span class="chip warn">${esc(noShowTimes(p.count))}</span>
+        </div>`,
+            )
+            .join('')
+        : `<div class="empty">${esc(t('مفيش حد مجاش'))}</div>`
+    }</div>`,
+    { active: '', back: '#/home' },
+  );
 }
 
 // --- staff: sellers and assistant managers (manager only) -------------

@@ -245,6 +245,11 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .warn { background: #3a2f14; color: #f3d08a; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; font-size: 13.5px; }
 /* The running total on the ticket form: the figure the guest is told before he
    pays. One line, and nothing at all until a price is typed. */
+/* The reasons a booking was cancelled: chips that wrap, one chosen at a time. */
+.reason-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 12px; }
+.reason-chips .chip-btn { flex: 0 0 auto; }
+.reason-chips .chip-btn.on { background: var(--amber); color: var(--amber-ink); border-color: var(--amber); font-weight: 700; }
+
 .pay-line { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.5; }
 .pay-line:empty { display: none; }
 
@@ -460,7 +465,9 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .cam-wrap { position: relative; width: 100%; background: #000; border-radius: 18px; overflow: hidden; }
 .cam-wrap video { width: 100%; height: 100%; object-fit: cover; display: block; }
 .cam-guide { position: absolute; border: 2px dashed var(--cyan); border-radius: 10px; pointer-events: none; }
-.cam-hint { position: absolute; inset-inline: 0; top: 8px; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; }
+/* Under the frame, not on it: the frame now sits at the top of the picture, so
+   a hint at the top would cover the two lines he is lining up. */
+.cam-hint { position: absolute; inset-inline: 0; top: 40%; text-align: center; color: #fff; font-size: 13px; text-shadow: 0 1px 3px #000; }
 .cam-actions { position: absolute; inset-inline: 0; bottom: 12px; display: flex; gap: 10px; padding: 0 14px; }
 .cam-actions button { flex: 1; }
 

@@ -80,10 +80,13 @@ export function toast(msg, kind = 'ok', ms = 3200) {
   }, ms);
 }
 
-export function sheet(html, { onClose } = {}) {
+// A sheet, or a full screen when the job needs the whole height (a picker with
+// a search field and a long list, where a bottom sheet leaves the keyboard
+// sitting on top of the thing being chosen).
+export function sheet(html, { onClose, full = false } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'sheet-back';
-  wrap.innerHTML = `<div class="sheet" role="dialog">${html}</div>`;
+  wrap.innerHTML = `<div class="sheet${full ? ' sheet-full' : ''}" role="dialog">${html}</div>`;
   document.body.appendChild(wrap);
   const close = () => {
     wrap.remove();

@@ -7,6 +7,15 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'اختار': 'Choose',
+  'الإضافة دي للمدير بس': 'Only the manager can add this',
+  'مسح الاختيار': 'Clear the choice',
+  'ضيف جديد': 'Add a new one',
+  'اكتب الاسم الأول': 'Type the name first',
+  'مفيش حاجة بالاسم ده': 'Nothing by that name',
+  'إلغاء': 'Cancel',
+  'دوّر بالاسم — عربي أو إنجليزي': 'Search by name, Arabic or English',
+  'لسه متحجزش': 'not used yet',
   'مرحبا، اختار حسابك': 'Welcome, choose your account',
   'اكتب الرمز (٤ أرقام)': 'Enter your PIN (4 digits)',
   'دخول': 'Sign in',

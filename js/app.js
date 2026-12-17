@@ -568,6 +568,9 @@ export async function boot() {
   await reload();
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
+  // The same handle for the add path: it refuses by itself when this account is
+  // not the one allowed to add that kind of list.
+  window.__divebookAdd = ensureListItem;
   if (state.accounts.length === 0) {
     renderJoin();
     return;
@@ -2194,12 +2197,29 @@ function hotelEntries() {
 // not in the list can be used and joins the list — and the value lives in a
 // hidden input called hotel, so the form, the ticket and the print read it
 // exactly as they did when this was a text box.
-function hotelPicker() {
-  return `<div class="span2 field-block">
-    <span class="lbl-row">الفندق</span>
-    <button type="button" class="pick-field pick-unset" id="hotel-pick" aria-haspopup="dialog">اختار الفندق<span class="pick-caret">▾</span></button>
-    <input type="hidden" name="hotel" id="hotel-value" value="">
-    <span class="hint">من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة</span>
+// The three lists on the booking form (hotel, trip, boat) are picked the same
+// way, so a man learns it once.
+const PICK_KINDS = {
+  hotel: { label: 'الفندق', field: 'hotel' },
+  trip: { label: 'الرحلة', field: 'tripName' },
+  boat: { label: 'المركب', field: 'boatName' },
+};
+
+// Picking from a list is a seller's work. Adding to the shared catalogue is
+// not: a hotel he names is just a name on a booking, but a trip carries a price
+// and a boat is a boat for everyone, so those two are the manager's. The check
+// sits here, not only on the button, because the add path can be reached
+// without the button.
+function canAddToList(type) {
+  return type === 'hotel' ? canSell() : isManager();
+}
+
+function listPickerField(type, { span2 = false } = {}) {
+  const k = PICK_KINDS[type];
+  return `<div class="${span2 ? 'span2 ' : ''}field-block">
+    <span class="lbl-row">${esc(t(k.label))}</span>
+    <button type="button" class="pick-field pick-unset" id="pick-${type}" aria-haspopup="dialog">${esc(t('اختار'))} ${esc(t(k.label))}<span class="pick-caret">▾</span></button>
+    <input type="hidden" name="${k.field}" id="pick-${type}-value" value="">
   </div>`;
 }
 
@@ -2535,61 +2555,205 @@ function bindGuestPhone(form) {
   form._normalizePhone = normalize;
 }
 
-function bindHotelPicker() {
-  const btn = $('#hotel-pick');
-  if (!btn) return;
-  const valueEl = $('#hotel-value');
-  const show = (v) => {
-    const name = String(v || '').trim();
-    valueEl.value = name;
-    btn.firstChild.nodeValue = name || 'اختار الفندق';
-    btn.classList.toggle('pick-unset', !name);
-    // A picked hotel is a change like any other: the form's own listener has
-    // to hear it, or the draft on the device would not carry the hotel.
-    valueEl.dispatchEvent(new Event('input', { bubbles: true }));
+// Searching a name has to work in either script: he types «تيا» and gets
+// «Tia Heights Makadi», or types "tia" and gets the Arabic name. Arabic letters
+// are folded to Latin ones and the vowels dropped, so «جفتون» still finds
+// «Giftun» while the plain substring test keeps exact names on top.
+const AR_LAT = {
+  'ا': 'a', 'ب': 'b', 'ت': 't', 'ث': 'th', 'ج': 'g', 'ح': 'h', 'خ': 'kh', 'د': 'd', 'ذ': 'z',
+  'ر': 'r', 'ز': 'z', 'س': 's', 'ش': 'sh', 'ص': 's', 'ض': 'd', 'ط': 't', 'ظ': 'z', 'ع': 'a',
+  'غ': 'gh', 'ف': 'f', 'ق': 'k', 'ك': 'k', 'ل': 'l', 'م': 'm', 'ن': 'n', 'ه': 'h', 'و': 'o', 'ي': 'i',
+};
+
+function latinKey(s) {
+  return normSearch(s)
+    .split('')
+    .map((ch) => AR_LAT[ch] ?? ch)
+    .join('')
+    .replace(/c/g, 'k')
+    .replace(/q/g, 'k')
+    .replace(/x/g, 'ks')
+    .replace(/ph/g, 'f')
+    .replace(/y/g, 'i')
+    .replace(/w/g, 'o')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+const vowelLess = (s) => s.replace(/[aeiou]/g, '');
+
+// Every name a booking carries is a key too, so a hotel he has used but never
+// listed still shows up.
+function listEntries(type) {
+  const seen = new Set();
+  const out = [];
+  const field = PICK_KINDS[type].field;
+  const gone = new Set(
+    state.lists.filter((l) => l.type === type && l.deleted).map((l) => String(l.name || '').trim().toLowerCase()),
+  );
+  const push = (name, extra = []) => {
+    const n = String(name || '').trim();
+    if (!n) return;
+    const k = n.toLowerCase();
+    if (gone.has(k) || seen.has(k)) return;
+    seen.add(k);
+    const keys = [n, ...extra].filter(Boolean).join(' ');
+    const lat = latinKey(keys);
+    out.push({ name: n, en: String(extra[0] || '').trim(), norm: normSearch(keys), lat, skel: vowelLess(lat) });
   };
-  show(valueEl.value);
-  btn._show = show;
-  btn.onclick = () => {
-    const list = hotelEntries();
-    const s = sheet(`
-      <div class="sheet-head"><b>الفندق</b><button class="link" type="button" data-close>إلغاء</button></div>
-      <input id="hotel-search" class="pick-search" placeholder="دوّر على الفندق" autocomplete="off" autocapitalize="words">
-      <div class="hotel-list" id="hotel-rows"></div>
-      <button class="link clear-pick" id="hotel-clear" type="button">مسح الفندق</button>
-    `);
-    const search = s.el.querySelector('#hotel-search');
-    const rows = s.el.querySelector('#hotel-rows');
-    const paint = () => {
-      const typed = search.value.trim();
-      const q = normSearch(typed);
-      const matches = q ? list.filter((h) => h.keys.includes(q)) : list;
-      const exact = q && list.some((h) => normSearch(h.name) === q);
-      rows.innerHTML =
-        (q && !exact ? `<button class="hotel-row add" type="button" data-pick="${esc(typed)}">＋ ضيف «${esc(typed)}»</button>` : '') +
-        matches
-          .map(
-            (h) => `<button class="hotel-row" type="button" data-pick="${esc(h.name)}"><span>${esc(h.name)}</span>${
-              h.en && h.en.toLowerCase() !== h.name.toLowerCase() ? `<span class="row-en">${esc(h.en)}</span>` : ''
-            }</button>`,
-          )
-          .join('') +
-        (!matches.length && !q ? '<div class="empty">مفيش فنادق متسجلة لسه</div>' : '');
-      rows.querySelectorAll('[data-pick]').forEach((r) => {
-        r.onclick = () => {
-          show(r.dataset.pick);
-          s.close();
-        };
+  for (const i of itemsOf(type)) push(i.name, [i.nameEn, ...(i.aliases || [])]);
+  for (const b of state.bookings) push(b[field]);
+  return out;
+}
+
+function matchesName(entry, q) {
+  const nq = normSearch(q);
+  if (!nq) return true;
+  if (entry.norm.includes(nq)) return true;
+  const lq = latinKey(q);
+  if (lq && lq.length >= 2 && entry.lat.includes(lq)) return true;
+  const sq = vowelLess(lq);
+  return sq.length >= 2 && entry.skel.includes(sq);
+}
+
+async function ensureListItem(type, name) {
+  const n = String(name || '').trim();
+  if (!n) return false;
+  if (!canAddToList(type)) {
+    await logEvent(`محاولة إضافة ${PICK_KINDS[type].label} «${n}» من ${state.account?.name || 'حساب'} — مرفوضة`, {
+      kind: 'list-denied',
+    }).catch(() => {});
+    toast(t('الإضافة دي للمدير بس'), 'err');
+    return false;
+  }
+  const norm = (v) => String(v || '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const known = state.lists.some(
+    (l) =>
+      l.type === type &&
+      (norm(l.name) === norm(n) || norm(l.nameEn) === norm(n) || (l.aliases || []).some((a) => norm(a) === norm(n))),
+  );
+  if (known) return true;
+  const id = listId(type, n);
+  if (state.lists.some((l) => l.id === id)) return true;
+  await store.put(
+    'list',
+    { id, type, name: n, nameEn: '', aliases: [], active: true, fromBooking: true, createdAt: new Date().toISOString() },
+    id,
+    { revive: true },
+  );
+  await reload();
+  syncNow();
+  return true;
+}
+
+function bindListPickers() {
+  for (const type of Object.keys(PICK_KINDS)) {
+    const btn = document.getElementById(`pick-${type}`);
+    if (!btn) continue;
+    const k = PICK_KINDS[type];
+    const valueEl = document.getElementById(`pick-${type}-value`);
+    if (!valueEl) continue;
+    const show = (v) => {
+      const name = String(v || '').trim();
+      valueEl.value = name;
+      btn.firstChild.nodeValue = name || `${t('اختار')} ${t(k.label)}`;
+      btn.classList.toggle('pick-unset', !name);
+      // A picked name is a change like any other: the form's own listeners have
+      // to hear it, or the draft on the device would not carry it and the trip
+      // price would not come with it.
+      valueEl.dispatchEvent(new Event('input', { bubbles: true }));
+      valueEl.dispatchEvent(new Event('change', { bubbles: true }));
+    };
+    show(valueEl.value);
+    // A restored draft writes the hidden field directly; the label follows it.
+    valueEl.addEventListener('input', () => {
+      const v = String(valueEl.value || '').trim();
+      if (v !== btn.firstChild.nodeValue.trim()) {
+        btn.firstChild.nodeValue = v || `${t('اختار')} ${t(k.label)}`;
+        btn.classList.toggle('pick-unset', !v);
+      }
+    });
+    btn.onclick = () => {
+      // A full screen, not a sheet from the bottom: the search field stays at
+      // the top under the thumb and the list keeps the rest of the height, so
+      // the keyboard covers the end of the list and never the box he types in.
+      const list = listEntries(type);
+      const uses = new Map();
+      for (const b of state.bookings) {
+        const key = String(b[k.field] || '').trim().toLowerCase();
+        if (key) uses.set(key, (uses.get(key) || 0) + 1);
+      }
+      const ordered = list.slice().sort((a, b) => {
+        const ua = uses.get(a.name.toLowerCase()) || 0;
+        const ub = uses.get(b.name.toLowerCase()) || 0;
+        return ub - ua || a.name.localeCompare(b.name);
       });
+      const s = sheet(
+        `<div class="pick-full">
+          <div class="pick-head"><b>${esc(t(k.label))}</b><button class="link" type="button" data-close>${esc(t('إلغاء'))}</button></div>
+          <div class="pick-search-wrap">
+            <input id="pick-search" class="pick-search" placeholder="${esc(t('دوّر بالاسم — عربي أو إنجليزي'))}" autocomplete="off" autocapitalize="words">
+          </div>
+          <div class="hotel-list" id="pick-rows"></div>
+          <div class="pick-foot"><button class="link" id="pick-clear" type="button">${esc(t('مسح الاختيار'))}</button></div>
+        </div>`,
+        { full: true },
+      );
+      const search = s.el.querySelector('#pick-search');
+      const rows = s.el.querySelector('#pick-rows');
+      const chosen = () => normSearch(valueEl.value);
+      const paint = () => {
+        const typed = search.value.trim();
+        const q = normSearch(typed);
+        const matches = q ? ordered.filter((h) => matchesName(h, typed)) : ordered;
+        const exact = q && ordered.some((h) => normSearch(h.name) === q);
+        const row = (h) => {
+          const used = uses.get(h.name.toLowerCase()) || 0;
+          const other = h.en && h.en.toLowerCase() !== h.name.toLowerCase() ? h.en : '';
+          const sub = [other, used ? countPhrase(used, 'booking') : t('لسه متحجزش')].filter(Boolean).join(' · ');
+          const on = normSearch(h.name) === chosen();
+          return `<button class="hotel-row${on ? ' on' : ''}" type="button" data-pick="${esc(h.name)}">
+            <span class="hr-main"><b dir="auto">${esc(h.name)}</b><span class="hr-sub">${esc(sub)}</span></span>
+            ${on ? '<span class="hr-tick">✓</span>' : ''}
+          </button>`;
+        };
+        rows.innerHTML =
+          (matches.length ? matches.map(row).join('') : `<div class="empty">${esc(t('مفيش حاجة بالاسم ده'))}</div>`) +
+          (canAddToList(type)
+            ? `<button class="hotel-row add" id="pick-add" type="button">＋ ${esc(
+                typed && !exact ? `${t('ضيف جديد')} «${typed}»` : t('ضيف جديد'),
+              )}</button>`
+            : '');
+        rows.querySelectorAll('[data-pick]').forEach((r) => {
+          r.onclick = () => {
+            show(r.dataset.pick);
+            s.close();
+          };
+        });
+        const add = rows.querySelector('#pick-add');
+        if (add)
+          add.onclick = async () => {
+            const name = typed;
+            if (!name) {
+              toast(t('اكتب الاسم الأول'), 'err');
+              search.focus();
+              return;
+            }
+            const added = await ensureListItem(type, name);
+            if (!added) return;
+            await reload();
+            show(name);
+            s.close();
+          };
+      };
+      search.oninput = paint;
+      paint();
+      s.el.querySelector('#pick-clear').onclick = () => {
+        show('');
+        s.close();
+      };
+      setTimeout(() => search.focus(), 80);
     };
-    search.oninput = paint;
-    paint();
-    s.el.querySelector('#hotel-clear').onclick = () => {
-      show('');
-      s.close();
-    };
-    setTimeout(() => search.focus(), 80);
-  };
+  }
 }
 
 function selectField(name, label, value, options, opts = {}) {
@@ -2631,11 +2795,11 @@ function renderTrip() {
         : ''}
       <div class="card">
         <div class="field-grid">
-          ${listSelect('tripName', 'الرحلة', 'trip', { span2: true })}
+          ${listPickerField('trip', { span2: true })}
           <div class="span2"><button type="button" class="link" id="trip-prices-btn">${esc(t('أسعار الرحلة'))}</button></div>
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
-          ${listSelect('boatName', 'المركب', 'boat')}
-          ${hotelPicker()}
+          ${listPickerField('boat')}
+          ${listPickerField('hotel', { span2: true })}
           ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
           <div class="field-block span2"><span class="lbl-row">السعر لـ</span>
             <div class="seg s2" id="pax-type">
@@ -2704,7 +2868,7 @@ function renderTrip() {
   );
 
   const form = $('#trip-form');
-  bindHotelPicker();
+  bindListPickers();
   bindGuestPhone(form);
   // The party: guest 1 is the passport or the name typed above, and every extra
   // guest on the same ticket is a row here. Pax follows the party, so the boat

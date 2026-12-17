@@ -33,6 +33,15 @@ export function todayISO() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+// A clock time as the phone shows it. Timestamps are stored as UTC instants;
+// printing the stored text directly put the log two hours behind the phone.
+export function fmtTime(iso) {
+  if (!iso) return '';
+  const d = iso instanceof Date ? iso : new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 export function fmtDate(iso) {
   if (!iso) return '';
   const [y, m, d] = iso.split('-');

@@ -13,7 +13,7 @@
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -5502,7 +5502,7 @@ function renderLog() {
       ${g.rows
         .map(
           (r) => `<div class="log-row">
-        <span class="log-time" dir="ltr">${esc(String(r.at || '').slice(11, 16))}</span>
+        <span class="log-time" dir="ltr">${esc(fmtTime(r.at))}</span>
         <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(r.text || '')}</span>
       </div>`,
         )
@@ -5739,7 +5739,7 @@ async function renderSettings() {
     el.innerHTML = `<details class="card"><summary class="muted">آخر الأخطاء على الجهاز ده (${list.length})</summary>
       <div class="hint">${list
         .slice(0, 4)
-        .map((e) => `${esc(String(e.at || '').slice(0, 16).replace('T', ' '))} — ${esc(where[e.where] || e.where)}`)
+        .map((e) => `${esc(fmtDate(String(e.at || '').slice(0, 10)))} ${esc(fmtTime(e.at))} — ${esc(where[e.where] || e.where)}`)
         .join('<br>')}</div></details>`;
   });
   storageEstimate().then((est) => {

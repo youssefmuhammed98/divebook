@@ -1039,7 +1039,4 @@ body { padding-top: 28px; }
   background: linear-gradient(180deg, #14293f, #0e2237);
 }
 .keypad .kp-blank { background: transparent; border-color: transparent; box-shadow: none; }
-.pin-go {
-  display: block; margin: 14px auto 0; background: transparent; border: none;
-  color: var(--cyan); font: inherit; font-size: 15px; font-weight: 700; padding: 10px 22px; cursor: pointer;
-}
+.pin-go { max-width: 430px; margin: 12px auto 0; }

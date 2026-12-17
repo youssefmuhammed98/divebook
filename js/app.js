@@ -3498,7 +3498,7 @@ function renderBooking(id) {
       // name is what stops the next place being held for him.
       (isManager() || isAssistant() || canEdit(bk)) && !bk.cancelled && bk.tripDate <= todayISO()
         ? bk.noShow
-          ? `<div class="btn-row" style="margin-top:14px"><span class="chip warn">${esc(t('مجاش'))} · ${esc(noShowTimes(noShowCount(bk)))}</span>${
+          ? `<div class="btn-row" style="margin-top:14px"><span class="chip warn">${esc(t('مجاش'))}</span>${
               isManager() ? `<button class="ghost" id="noshow-undo">${esc(t('رجّعه'))}</button>` : ''
             }</div>`
           : `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="noshow-btn">${esc(t('الضيف مجاش'))}</button></div>`
@@ -3735,26 +3735,8 @@ function renderBooking(id) {
     };
 }
 
-// Who booked and did not turn up. The person is keyed by the number on the
-// booking, and by the name when there is no number, so the count follows the
-// same guest across bookings instead of following one ticket.
-function noShowKey(b) {
-  const digits = String((b && b.guestPhone) || '').replace(/[^\d]/g, '');
-  if (digits) return 'p:' + digits;
-  return 'n:' + [b && b.firstName, b && b.lastName].map((x) => String(x || '').trim().toLowerCase()).join('|');
-}
-
-function noShowCount(b) {
-  const k = noShowKey(b);
-  if (!k || k === 'n:|') return 0;
-  return visibleBookings().filter((x) => x.noShow && noShowKey(x) === k).length;
-}
-
-// "once", "twice", "3 times" — the number is the point of the list.
-function noShowTimes(n) {
-  if (getLang() === 'en') return n === 1 ? 'once' : n === 2 ? 'twice' : `${n} times`;
-  return n === 1 ? 'مرة واحدة' : n === 2 ? 'مرتين' : `${n} مرات`;
-}
+// Who booked and did not turn up: one line per missed trip, newest first. No
+// count — he asked for the record, not the tally.
 
 function kv(k, v, ltr) {
   return `<div class="kv-row"><span>${esc(k)}</span><b class="${ltr ? 'ltr' : ''}" dir="auto">${esc(v || '—')}</b></div>`;
@@ -4393,40 +4375,27 @@ function renderReport() {
 
 // --- who booked and did not turn up ------------------------------------
 
-// One line per person, the ones with the most no-shows first: the count is the
-// point, it is what tells him not to hold a place for that name again.
+// One line per missed trip, newest first: name, phone, and the date, trip and
+// boat that was missed. The manager can undo a mark from the booking itself.
 function renderNoShow() {
   if (!isManager() && !isAssistant()) return goHome();
-  const rows = visibleBookings().filter((b) => b.noShow);
-  const people = new Map();
-  for (const b of rows) {
-    const k = noShowKey(b);
-    const p = people.get(k) || {
-      key: k,
-      name: `${b.firstName || ''} ${b.lastName || ''}`.trim(),
-      phone: b.guestPhone || '',
-      count: 0,
-      last: b,
-    };
-    p.count += 1;
-    if (String(b.tripDate) > String(p.last.tripDate)) p.last = b;
-    people.set(k, p);
-  }
-  const list = [...people.values()].sort((a, b) => b.count - a.count);
+  const rows = visibleBookings()
+    .filter((b) => b.noShow)
+    .sort((a, b) => String(b.tripDate).localeCompare(String(a.tripDate)) || String(b.noShow.at || '').localeCompare(String(a.noShow.at || '')));
   page(
     `<h2 class="section">${esc(t('اللي بيحجز ومبيجيش'))}</h2>
     <div class="card">${
-      list.length
-        ? list
+      rows.length
+        ? rows
             .map(
-              (p) => `<div class="staff-row">
-          <div class="staff-main">
-            <div class="staff-name">${esc(p.name || '—')}</div>
-            <div class="staff-role" dir="ltr">${esc(p.phone || '—')}</div>
-            <div class="staff-role">${esc(fmtDate(p.last.tripDate))} · ${esc(p.last.tripName || '—')} · ${esc(boatPair(p.last.boatName) || '—')}</div>
-          </div>
-          <span class="chip warn">${esc(noShowTimes(p.count))}</span>
-        </div>`,
+              (b) => `<a class="row" href="#/booking/${esc(b.id)}">
+          <span class="row-main">
+            <span class="row-title">${esc(partyLabel(b))}</span>
+            <span class="row-sub" dir="ltr">${esc(b.guestPhone || '—')}</span>
+            <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')}</span>
+          </span>
+          <span class="chip warn">${esc(t('مجاش'))}</span>
+        </a>`,
             )
             .join('')
         : `<div class="empty">${esc(t('مفيش حد مجاش'))}</div>`

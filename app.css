@@ -957,3 +957,32 @@ body { padding-top: 28px; }
 .chart { display: flex; align-items: flex-end; gap: 3px; height: 96px; }
 .chart i { flex: 1; min-height: 2px; background: linear-gradient(180deg, #ffd166, #e0a52e); border-radius: 3px 3px 1px 1px; }
 .chart-axis { display: flex; justify-content: space-between; font-size: 11px; opacity: .55; margin-top: 6px; }
+
+/* Two ordered lists: the number on the outside, the name, then the figure. */
+.rank-card { padding: 6px 14px; }
+.rank-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.rank-row:first-child { border-top: 0; }
+.rank-n { width: 22px; text-align: center; font-weight: 700; font-size: 13px; opacity: .5; font-variant-numeric: tabular-nums; }
+.rank-main { flex: 1; min-width: 0; }
+.rank-main b { display: block; font-size: 15px; line-height: 1.3; }
+.rank-sub { display: block; font-size: 12px; opacity: .6; margin-top: 2px; }
+.rank-fig { text-align: center; min-width: 56px; }
+.rank-fig b { display: block; font-size: 18px; color: #ffd166; font-variant-numeric: tabular-nums; }
+.rank-fig span { display: block; font-size: 11px; opacity: .6; }
+
+/* The three states of a booking, as a stripe and a word. */
+.row.st-paid { box-shadow: inset 4px 0 0 0 #35c28a; }
+.row.st-due { box-shadow: inset 4px 0 0 0 #ffc247; }
+.row.st-cancelled { box-shadow: inset 4px 0 0 0 #7a8798; opacity: .62; }
+.chip.st-chip.ok { background: rgba(53,194,138,.18); color: #7de3b8; border-color: rgba(53,194,138,.45); }
+.chip.st-chip.warn { background: rgba(255,194,71,.18); color: #ffd48a; border-color: rgba(255,194,71,.45); }
+.chip.st-chip.off { background: rgba(122,135,152,.22); color: #b9c3cf; border-color: rgba(122,135,152,.5); }
+.bg-tag.pax-child { background: rgba(255,194,71,.18); color: #ffd48a; }
+.bg-tag.pax-adult { background: rgba(53,194,138,.16); color: #7de3b8; }
+.pax-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.pax-btn.child { background: rgba(255,194,71,.2); border-color: rgba(255,194,71,.5); color: #ffd48a; }
+
+/* The manifest's grid: fixed layout so the column widths are the ones stated,
+   identical on every page, and never re-decided by the longest hotel name. */
+#print-area .bl-grid { table-layout: fixed; width: 100%; border-collapse: collapse; }
+#print-area .bl-grid th, #print-area .bl-grid td { overflow-wrap: anywhere; }

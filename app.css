@@ -942,3 +942,18 @@ body { padding-top: 28px; }
 .form textarea { min-height: 56px; resize: vertical; line-height: 1.4; }
 /* An infant's block is marked, so a seller never mistakes it for a guest. */
 .infant-row { border-inline-start: 3px solid var(--cyan); padding-inline-start: 10px; }
+
+/* The log: one line per change, the time on the outside, the sentence inside. */
+.log-day { padding: 12px 14px 6px; }
+.log-date { font-weight: 700; font-size: 13px; opacity: .75; margin-bottom: 8px; }
+.log-row { display: flex; gap: 10px; align-items: baseline; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.06); }
+.log-row:first-of-type { border-top: 0; }
+.log-time { font-variant-numeric: tabular-nums; font-size: 12px; opacity: .6; min-width: 42px; }
+.log-body { flex: 1; font-size: 14px; line-height: 1.45; }
+.log-body b { font-weight: 700; }
+
+/* The month at a glance: one bar a day, as tall as the day was busy. */
+.chart-card { padding: 14px 14px 10px; }
+.chart { display: flex; align-items: flex-end; gap: 3px; height: 96px; }
+.chart i { flex: 1; min-height: 2px; background: linear-gradient(180deg, #ffd166, #e0a52e); border-radius: 3px 3px 1px 1px; }
+.chart-axis { display: flex; justify-content: space-between; font-size: 11px; opacity: .55; margin-top: 6px; }

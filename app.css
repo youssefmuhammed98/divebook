@@ -1048,14 +1048,12 @@ body { padding-top: 28px; }
 .pick-search-wrap { padding: 0 16px 10px; }
 .pick-full .hotel-list { flex: 1; min-height: 0; max-height: none; overflow-y: auto; -webkit-overflow-scrolling: touch; margin: 0; padding: 0 12px 18px; }
 .pick-full .hotel-row {
-  display: flex; align-items: center; gap: 10px; width: 100%; text-align: start;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: start;
   background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-  padding: 12px 14px; margin-bottom: 8px; font-size: 15px; color: var(--text); font-family: inherit;
+  padding: 0 14px; height: 56px; margin-bottom: 8px; font-size: 15px; color: var(--text); font-family: inherit;
 }
 .pick-full .hotel-row.on { border-color: var(--amber); }
-.pick-full .hr-main { flex: 1; min-width: 0; }
-.pick-full .hotel-row b { display: block; font-size: 16px; font-weight: 700; }
-.pick-full .hr-sub { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.pick-full .hotel-row b { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pick-full .hr-tick { color: var(--amber); font-weight: 800; font-size: 16px; }
 .pick-full .hotel-row.add { background: transparent; border-style: dashed; color: var(--cyan); justify-content: center; font-weight: 700; }
 .pick-foot { padding: 10px 16px 16px; border-top: 1px solid var(--line); }

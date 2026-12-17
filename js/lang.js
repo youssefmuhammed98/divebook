@@ -7,6 +7,10 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'مرحبا، اختار حسابك': 'Welcome, choose your account',
+  'اكتب الرمز (٤ أرقام)': 'Enter your PIN (4 digits)',
+  'دخول': 'Sign in',
+  'سيبت صف فاضي — مش محسوب في عدد الضيوف': 'You left a guest row empty. It is not counted as a guest.',
   'مبيعاتي الشهرية': 'My monthly sales',
   'رحلاتي': 'My trips',
   'حجوزاتك إنت بس، والملغي مش محسوب.': 'Your own bookings only. Cancelled ones are not counted.',

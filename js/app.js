@@ -953,25 +953,39 @@ async function renderJoin() {
   });
 }
 
+// The mark, the wordmark and the line under them. The same block sits on the
+// person list and on the PIN step, so choosing a person does not move the page.
+function brandHtml() {
+  return `<div class="login-head">
+      <img class="login-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="Scubaworld">
+      <div class="brand-sub">${esc(t('مرحبا، اختار حسابك'))}</div>
+      <div class="lang-pill" id="login-lang">
+        <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
+        <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
+      </div>
+    </div>`;
+}
+
+// A colour of its own for each person, taken from the name so it never moves:
+// the same man is the same colour on every phone.
+const AV_COLOURS = ['#e9b94a', '#35c6c0', '#4ec97a', '#a78bfa', '#f0788c', '#6aa9ff'];
+function avatarColour(index) {
+  return AV_COLOURS[Math.max(0, Number(index) || 0) % AV_COLOURS.length];
+}
+
 function renderLogin() {
   if (state.account) return goHome();
   const staff = state.accounts.filter((a) => a.active !== false);
   // The login screen is the logo, a small language switch, the people on this
   // phone, and the way back from a forgotten PIN. Nothing else.
-  bare(`<div class="login-head">
-      <img class="login-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="Scubaworld">
-      <div class="lang-pill" id="login-lang">
-        <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
-        <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
-      </div>
-    </div>
+  bare(`${brandHtml()}
     <div class="accounts">
       ${staff
         .map(
-          (a) => `<button class="account" data-account="${esc(a.id)}">
-            <span class="avatar">${esc(String(a.name || '?').slice(0, 1))}</span>
-            <span>${esc(a.name)}</span>
-            <span class="role">${roleLabel(a.role)}</span>
+          (a, i) => `<button class="account" data-account="${esc(a.id)}">
+            <span class="avatar" style="--av:${avatarColour(i)}">${esc(String(a.name || '?').slice(0, 1))}</span>
+            <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(roleLabel(a.role))}</span></span>
+            <span class="chev">‹</span>
           </button>`,
         )
         .join('') || '<div class="empty">مفيش حسابات على الجهاز ده</div>'}
@@ -1055,21 +1069,34 @@ function pinSheet(account) {
     toast('الحساب ده موقوف — كلم المدير', 'err');
     return;
   }
-  const s = sheet(`<div class="pin-head">${esc(account.name)}</div>
-    <div class="pin-dots" id="pin-dots"></div>
+  bare(`${brandHtml()}
+    <div class="pin-person">
+      <button class="pin-back" id="pin-back" aria-label="رجوع">‹</button>
+      <b>${esc(account.name)}</b>
+      <span>${esc(t('اكتب الرمز (٤ أرقام)'))}</span>
+    </div>
+    <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
     <div class="keypad" id="keypad">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
-      <button data-k="del">⌫</button><button data-k="0">0</button><button data-k="ok">تم</button>
-    </div>`);
+      <button class="kp-blank" disabled aria-hidden="true"></button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>
+    </div>
+    <button class="pin-go" id="pin-go">${esc(t('دخول'))}</button>`);
+  const s = { close: () => renderLogin(), el: document.getElementById('app') };
   let pin = '';
   const dots = $('#pin-dots', s.el);
-  const paint = () => (dots.innerHTML = pin.replace(/./g, '●').padEnd(Math.max(4, pin.length), '·'));
+  const paint = () => {
+    if (!dots) return;
+    [...dots.querySelectorAll('i')].forEach((d, i) => d.classList.toggle('on', i < pin.length));
+  };
   paint();
-  $('#keypad', s.el).addEventListener('click', async (e) => {
-    const k = e.target.dataset.k;
-    if (!k) return;
-    if (k === 'del') pin = pin.slice(0, -1);
-    else if (k === 'ok') {
+  const backBtn = $('#pin-back');
+  if (backBtn) backBtn.onclick = () => renderLogin();
+  // The PIN check is the same check it was: same verify, same server fallback,
+  // same session, same lock. Only the screen around it changed.
+  const submit = async () => {
+    const k = 'ok';
+    {
+
       const fresh = state.accounts.find((a) => a.id === account.id) || account;
       if (fresh.active === false) {
         toast('الحساب ده موقوف — كلم المدير', 'err');
@@ -1148,7 +1175,15 @@ function pinSheet(account) {
           .catch(() => {});
       }
       return;
-    } else if (pin.length < 8) pin += k;
+    }
+  };
+  const goBtn = $('#pin-go');
+  if (goBtn) goBtn.onclick = submit;
+  $('#keypad', s.el).addEventListener('click', async (e) => {
+    const k = e.target.dataset.k;
+    if (!k) return;
+    if (k === 'del') pin = pin.slice(0, -1);
+    else if (pin.length < 8) pin += k;
     paint();
   });
 }
@@ -2982,9 +3017,7 @@ function renderTrip() {
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
-      const blank = party.filter((g) => !(String(g.firstName || '').trim() || String(g.lastName || '').trim() || String(g.passportNumber || '').trim())).length;
       const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty });
-      if (blank) toast(`سيبت ${blank} صف فاضي — مش محسوب في عدد الضيوف`, 'err');
       await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.
@@ -3103,6 +3136,9 @@ async function saveBooking(v) {
     ? named2.slice(1)
     : named2;
   const partyCount = 1 + partyRows.length;
+  // How many blocks he opened and left empty. Kept on the booking: a toast is
+  // gone the moment the ticket screen draws, and he would never see it.
+  const blankRows = allRows.length - partyRows.length;
   const record = {
     id,
     serial,
@@ -3124,6 +3160,7 @@ async function saveBooking(v) {
     // head that is not on the boat list, and the boat list cannot print fewer
     // lines than the ticket says.
     pax: partyCount,
+    blankRows,
     // Guest 1 is the booking's own fields; this holds the rest of the party.
     guests: partyRows.map((g) => ({
       paxType: v.paxType === 'child' ? 'child' : 'adult',
@@ -3601,6 +3638,15 @@ function renderBooking(id) {
       ${kv('ضيوف / رضع', `${bk.pax || 1} / ${bk.infants || 0}`)}
       ${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}
     </div>
+    ${
+      Number(bk.blankRows || 0) > 0
+        ? `<div class="warn blank-rows-note">${esc(
+            getLang() === 'en'
+              ? `${bk.blankRows} guest row${bk.blankRows === 1 ? '' : 's'} left empty — not counted as guests.`
+              : `سيبت ${bk.blankRows} ${bk.blankRows === 1 ? 'صف' : bk.blankRows === 2 ? 'صفين' : 'صفوف'} فاضي — مش محسوب في عدد الضيوف`,
+          )}</div>`
+        : ''
+    }
     <h2 class="section">بيانات الباسبور</h2>
     <div class="kv">
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}

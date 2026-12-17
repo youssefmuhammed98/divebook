@@ -270,37 +270,42 @@ const BL_COLS = [
   // Percentages of the sheet, not millimetres: the widths then add up to
   // exactly 100% of whatever the printer gives, so a narrower page box narrows
   // the columns instead of pushing the first ones off the left edge.
+  // The last two columns (Boarded / An Bord and Waiver Signed / Erkl. unterz.)
+  // are gone: he ticks those on the paper, and the room they took was what
+  // squeezed the names. Their width went to the two name columns and to the
+  // hotel, which is the one that used to wrap onto a second line.
   ['# Nr.', 'c', '3.2%'],
-  ['First Name<br>Vorname', '', '12.6%'],
-  ['Last Name<br>Nachname', '', '12.6%'],
-  ['Birth Date<br>Geburtsdat.', 'c', '9.8%'],
+  ['First Name<br>Vorname', '', '14.8%'],
+  ['Last Name<br>Nachname', '', '14.8%'],
+  ['Birth Date<br>Geburtsdat.', 'c', '10.8%'],
   // Two headers had to say less to be read whole at 160mm: "Nationalität"
   // clipped to "Nationali" and "Geschl. M / W" was squeezed out of its cell.
   // The data is a three-letter country code and an M or an F, so the header
   // says that, in both languages, and the column gets the width to say it.
-  ['Country<br>Land', 'c', '7.5%'],
+  ['Country<br>Land', 'c', '8.5%'],
   // "Geschl." and "Zimmer" were clipped at a 28mm margin: the two columns are
   // narrow because their data is an M or an F and a room number, so the width
   // they need for the heading comes from the hotel and passport columns, whose
   // data is also short.
   ['Sex<br>Geschl.', 'c', '6.4%'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '9.9%'],
-  ['Hotel Name<br>Hotel', '', '10.3%'],
+  ['Passport No.<br>Reisepass-Nr.', 'c', '11.4%'],
+  ['Hotel Name<br>Hotel', '', '14.7%'],
   ['Room<br>Zimmer', 'c', '6.4%'],
   // "S1" in 2.4% of a 154mm sheet is 3.7mm, and the heading alone needs 2.1mm
   // of it after the cell's own padding: the site columns get a little more.
   ['S1', 'c', '3.0%'],
   ['S2', 'c', '3.0%'],
   ['S3', 'c', '3.0%'],
-  ['Boarded<br>An Bord', 'c', '6.4%'],
-  ['Waiver Signed<br>Erkl. unterz.', 'c', '5.9%'],
 ];
 
 export function printBoatList({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
-  // Twenty rows to a landscape sheet. A bigger boat does not lose anybody: the
-  // names carry on to a second sheet with the same columns, the same header and
-  // the trip and date repeated, marked as a continuation. The first sheet is
-  // filled before the second starts.
+  // Twenty rows to an A4 landscape sheet, measured on the printed page. Twenty
+  // was what he asked for and twenty is what fits now that the two trailing
+  // columns are gone: the room they took is what used to push the last rows of
+  // every sheet onto a page of their own. A bigger boat does not lose anybody:
+  // the names carry on to the next sheet with the same columns, the same header
+  // and the trip and date repeated, marked as a continuation, and every sheet
+  // says which page it is.
   const PER_SHEET = 20;
   const total = Math.max(1, Math.ceil(rows.length / PER_SHEET));
   const rowHtml = (r, number) => `<tr>
@@ -323,8 +328,6 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
-      <td dir="auto" class="c">${tick}</td>
-      <td dir="auto" class="c ltr">${r ? esc(boardTime(r)) : ''}</td>
       <td dir="auto" class="c">${tick}</td>
     </tr>`;
   const headHtml = (pageNo) => `

@@ -7,6 +7,18 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'مدفوع': 'Paid',
+  'ناقص': 'Part paid',
+  'كبير': 'Adult',
+  'كبير ولا طفل': 'Adult or child',
+  'دوس على الاسم لو هو طفل أو كبير.': 'Tap a name to mark that guest as a child or an adult.',
+  'الترتيب': 'Ranking',
+  'الفنادق بعدد الضيوف': 'Hotels by guests',
+  'الرحلات بعدد الحجوزات': 'Trips by bookings',
+  'فنادق': 'hotels',
+  'الحجوزات اللي رحلتها في الشهر ده، والملغي مش محسوب.': 'Bookings whose trip is in this month. Cancelled ones are not counted.',
+  'مفيش حجوزات في الشهر ده': 'No bookings this month',
+  'قراءة بس — الأرقام من الحجوزات نفسها.': 'Read only. The figures come from the bookings themselves.',
   'الفئة': 'Category',
   'أسعار الرحلة': 'Trip prices',
   'اختار الرحلة الأول': 'Pick the trip first',

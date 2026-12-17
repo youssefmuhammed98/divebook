@@ -670,6 +670,7 @@ function route(hash) {
     report: renderReport,
     sellerreport: renderSellerReport,
     log: renderLog,
+    rank: renderRank,
     sellers: renderSellers,
     lists: renderLists,
     noshow: renderNoShow,
@@ -1450,11 +1451,21 @@ function bookingRow(b, { withSeller = false } = {}) {
       : b.noShow
         ? `<span class="chip">${esc(t('مجاش'))}</span>`
         : '';
-  return `<a class="row" href="#/booking/${esc(b.id)}">
+  // Three states he reads at a glance: paid, still owes, cancelled. Colour and
+  // a word together, because colour alone says nothing to a colour-blind eye
+  // and nothing at all in a black-and-white print.
+  const st = b.cancelled ? 'cancelled' : dueNow > 0 ? 'due' : 'paid';
+  const stChip =
+    st === 'cancelled'
+      ? `<span class="chip st-chip off">${esc(t('ملغي'))}</span>`
+      : st === 'due'
+        ? `<span class="chip st-chip warn">${esc(t('ناقص'))}</span>`
+        : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
+  return `<a class="row st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">
-      <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''}</span>
+      <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''} ${stChip}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
-      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelled ? ` · <span class="chip">${esc(t('ملغي'))}</span>` : b.cancelAsk ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
+      <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelAsk && !b.cancelled ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}${owes ? ' ' + owes : ''}</span>
     </span>
     ${amount}
@@ -3091,6 +3102,7 @@ async function saveBooking(v) {
     pax: Array.isArray(v.guests) && v.guests.length > 1 ? v.guests.length : Number(v.pax || 1) || 1,
     // Guest 1 is the booking's own fields; this holds the rest of the party.
     guests: (Array.isArray(v.guests) ? v.guests.slice(1) : []).map((g) => ({
+      paxType: v.paxType === 'child' ? 'child' : 'adult',
       firstName: String(g.firstName || '').trim(),
       lastName: String(g.lastName || '').trim(),
       dob: g.dob || '',
@@ -3224,6 +3236,7 @@ function guestOfBooking(b) {
     lastDiveDate: x.lastDiveDate || '',
     notes: x.notes || '',
     boardedAt: x.boardedAt || null,
+    paxType: x.paxType === 'child' ? 'child' : x.paxType === 'adult' ? 'adult' : '',
   };
 }
 
@@ -3417,6 +3430,7 @@ function guestBlock(g, i, extra = '') {
       <span class="bg-n">${i + 1}</span>
       <span class="bg-who" dir="auto">${esc(guestName(g) || '—')}</span>
       ${isMinor(g) ? '<span class="bg-tag">تحت ١٨</span>' : ''}
+      ${g.paxType ? `<span class="bg-tag pax-${esc(g.paxType)}">${esc(g.paxType === 'child' ? t('طفل') : t('كبير'))}</span>` : ''}
       ${g.noPassport ? '<span class="bg-tag">بدون باسبور</span>' : ''}
       ${extra}
     </div>
@@ -3595,7 +3609,20 @@ function renderBooking(id) {
           )
           .join('')}
       </div>
-        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p></div>`;
+        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p>
+        ${
+          canDrop || (editable && !bk.cancelled)
+            ? `<div class="pax-line"><span class="lbl-row">${esc(t('كبير ولا طفل'))}</span>${gs
+                .map((g, i) => {
+                  const kind = g.paxType || (i === 0 ? bk.paxType : '') || '';
+                  return `<button class="chip-btn pax-btn ${kind === 'child' ? 'child' : ''}" data-guest-pax="${i}">${esc(
+                    guestName(g) || `#${i + 1}`,
+                  )}: ${esc(kind === 'child' ? t('طفل') : t('كبير'))}</button>`;
+                })
+                .join('')}</div>
+              <div class="hint">${esc(t('دوس على الاسم لو هو طفل أو كبير.'))}</div>`
+            : ''
+        }</div>`;
     })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
@@ -3694,6 +3721,26 @@ function renderBooking(id) {
     for (const b of $$('#doc-tabs .seg-item')) b.classList.toggle('on', b === t);
     paint(t.dataset.tab);
   });
+
+  for (const btn of document.querySelectorAll('[data-guest-pax]')) {
+    btn.onclick = async () => {
+      const i = Number(btn.dataset.guestPax);
+      const gs = guestList(bk);
+      const nowChild = !(gs[i] && gs[i].paxType === 'child');
+      if (i === 0) {
+        await store.patch('booking', bk.id, { paxType: nowChild ? 'child' : 'adult' });
+      } else {
+        const extra = (bk.guests || []).map((g) => ({ ...g }));
+        const at = extra[i - 1];
+        if (!at) return;
+        at.paxType = nowChild ? 'child' : 'adult';
+        await store.patch('booking', bk.id, { guests: extra });
+      }
+      await reload();
+      syncNow();
+      renderBooking(bk.id);
+    };
+  }
 
   for (const btn of document.querySelectorAll('[data-drop-guest]')) {
     btn.onclick = async () => {
@@ -4362,6 +4409,7 @@ function renderManager() {
       <button class="quick" data-go="#/report"> تقرير مبيعات</button>
       <button class="quick" data-go="#/sellerreport">${esc(t('تقرير البائعين'))}</button>
       <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
+      <button class="quick" data-go="#/rank">${esc(t('الترتيب'))}</button>
       <button class="quick" data-go="#/sellers"> الحسابات</button>
       <button class="quick" data-go="#/sheets"> ورقة الرسابشن</button>
     </div>
@@ -5592,6 +5640,91 @@ function renderSellerReport() {
   };
   $('#sr-from').onchange = redo;
   $('#sr-to').onchange = redo;
+}
+
+// --- who brought the guests, what sold -------------------------------
+//
+// Two ordered lists for one month: the hotels that brought the guests, and the
+// trips that sold. A list, not a chart: on a phone a row of numbers under a
+// name is read in a second, and it can be compared line by line.
+function renderRank() {
+  if (!isManager()) return goHome();
+  const month = state.rankMonth || thisMonth();
+  const rows = state.bookings.filter((b) => !b.cancelled && String(b.tripDate || '').slice(0, 7) === month);
+  const guestsOf = (b) => Number(b.pax || 1) + Number(b.infants || 0);
+
+  const byHotel = new Map();
+  for (const b of rows) {
+    // A booking with no hotel did not come through one; it belongs in the
+    // totals, not in a hotel's line.
+    const k = String(b.hotel || '').trim();
+    if (!k) continue;
+    const cur = byHotel.get(k) || { name: k, guests: 0, rows: [] };
+    cur.guests += guestsOf(b);
+    cur.rows.push(b);
+    byHotel.set(k, cur);
+  }
+  const hotels = [...byHotel.values()].sort(
+    (a, b) => b.guests - a.guests || b.rows.length - a.rows.length || a.name.localeCompare(b.name),
+  );
+
+  const byTrip = new Map();
+  for (const b of rows) {
+    const k = String(b.tripName || '').trim() || '—';
+    const cur = byTrip.get(k) || { name: k, rows: [] };
+    cur.rows.push(b);
+    byTrip.set(k, cur);
+  }
+  const trips = [...byTrip.values()].sort(
+    (a, b) => b.rows.length - a.rows.length || a.name.localeCompare(b.name),
+  );
+
+  const list = (items, line) =>
+    items.length
+      ? items.map((it, i) => line(it, i + 1)).join('')
+      : `<div class="empty">${esc(t('مفيش حجوزات في الشهر ده'))}</div>`;
+
+  page(
+    `<h2 class="section">${esc(t('الترتيب'))}</h2>
+    <div class="card form">
+      <label>${esc(t('الشهر'))}<input type="month" id="rk-month" value="${esc(month)}"></label>
+      <div class="hint">${esc(t('الحجوزات اللي رحلتها في الشهر ده، والملغي مش محسوب.'))}</div>
+    </div>
+    <div class="stat-grid">
+      <div class="stat"><b>${rows.length}</b><span>${countNoun(rows.length, 'booking')}</span></div>
+      <div class="stat"><b>${sum(rows, guestsOf)}</b><span>${countNoun(sum(rows, guestsOf), 'guest')}</span></div>
+      <div class="stat"><b>${hotels.length}</b><span>${esc(t('فنادق'))}</span></div>
+    </div>
+    <h2 class="section">${esc(t('الفنادق بعدد الضيوف'))}</h2>
+    <div class="card rank-card">
+      ${list(
+        hotels,
+        (h, n) => `<div class="rank-row">
+          <span class="rank-n">${n}</span>
+          <span class="rank-main"><b>${esc(h.name)}</b><span class="rank-sub">${esc(countPhrase(h.rows.length, 'booking'))}</span></span>
+          <span class="rank-fig"><b>${h.guests}</b><span>${esc(countNoun(h.guests, 'guest'))}</span></span>
+        </div>`,
+      )}
+    </div>
+    <h2 class="section">${esc(t('الرحلات بعدد الحجوزات'))}</h2>
+    <div class="card rank-card">
+      ${list(
+        trips,
+        (tr, n) => `<div class="rank-row">
+          <span class="rank-n">${n}</span>
+          <span class="rank-main"><b>${esc(tr.name)}</b><span class="rank-sub">${esc(t('محصّل'))} ${esc(moneyTotals(tr.rows, 'amountPaid'))}</span></span>
+          <span class="rank-fig"><b>${tr.rows.length}</b><span>${esc(countNoun(tr.rows.length, 'booking'))}</span></span>
+        </div>`,
+      )}
+    </div>
+    <p class="hint">${esc(t('قراءة بس — الأرقام من الحجوزات نفسها.'))}</p>`,
+    { active: 'manager', back: '#/manager' },
+  );
+
+  $('#rk-month').onchange = () => {
+    state.rankMonth = $('#rk-month').value || month;
+    renderRank();
+  };
 }
 
 // --- settings ----------------------------------------------------------

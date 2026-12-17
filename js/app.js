@@ -1080,7 +1080,7 @@ function pinSheet(account) {
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
       <button class="kp-blank" disabled aria-hidden="true"></button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>
     </div>
-    <button class="pin-go" id="pin-go">${esc(t('دخول'))}</button>`);
+    <button class="primary pin-go" id="pin-go">${esc(t('دخول'))}</button>`);
   const s = { close: () => renderLogin(), el: document.getElementById('app') };
   let pin = '';
   const dots = $('#pin-dots', s.el);

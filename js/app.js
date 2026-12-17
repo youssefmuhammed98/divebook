@@ -707,8 +707,14 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // gone with it, which is why a sync never redraws over a form in use.
   state.formTouched = false;
   document.body.classList.toggle('no-nav', !nav);
+  // Redrawing the screen he is already on keeps his place. A sync redraws the
+  // current screen when rows land, every fifteen seconds, and jumping to the
+  // top mid-scroll made the list look like it scrolled itself.
+  const here = location.hash || '#/home';
+  const keepY = here === page.hash ? window.scrollY : 0;
+  page.hash = here;
   $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${inner}</div>${nav ? bottomNav(active) : ''}`;
-  window.scrollTo(0, 0);
+  window.scrollTo(0, keepY);
 }
 
 // --- counts ---------------------------------------------------------------
@@ -4463,6 +4469,9 @@ function renderSellers() {
     { active: 'manager', back: '#/manager' },
   );
 
+  // Same cause as the lists: bound once, or every render adds another handler.
+  if (!staffBound) {
+    staffBound = true;
   on($('#app'), 'click', '[data-pin]', (e, t) => resetPinSheet(state.accounts.find((a) => a.id === t.dataset.pin)));
   on($('#app'), 'click', '[data-off]', async (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.off);
@@ -4485,6 +4494,7 @@ function renderSellers() {
     toast('رجع يشتغل');
     renderSellers();
   });
+  }
 
   $('#n-add').onclick = async () => {
     const name = $('[name="n-name"]').value.trim();
@@ -5142,6 +5152,9 @@ function renderSchedule() {
 
 // --- manager: the fixed lists -----------------------------------------
 
+let listsBound = false;
+let staffBound = false;
+
 function renderLists() {
   if (!isManager()) return goHome();
 
@@ -5167,7 +5180,9 @@ function renderLists() {
           .map(
             (i) => `<div class="staff-row">
             <div class="staff-main">
-              <div class="staff-name">${esc(i.name)}${i.nameEn && type !== 'boat' ? `<span class="staff-en" dir="ltr">${esc(i.nameEn)}</span>` : ''}${i.active === false ? ' <span class="chip">موقوف</span>' : ''}${i.fromBooking ? ' <span class="chip">من حجز</span>' : ''}</div>
+              <div class="staff-name">${esc(type === 'hotel' ? i.nameEn || i.name : i.name)}${
+                type !== 'hotel' && i.nameEn && type !== 'boat' ? `<span class="staff-en" dir="ltr">${esc(i.nameEn)}</span>` : ''
+              }${i.active === false ? ' <span class="chip">موقوف</span>' : ''}${i.fromBooking ? ' <span class="chip">من حجز</span>' : ''}</div>
               <div class="staff-role">${
                 type === 'trip'
                   ? esc(
@@ -5200,6 +5215,11 @@ function renderLists() {
     { active: '', back: '#/home' },
   );
 
+  // Bound once, not once per render: a handler added on every render fires once
+  // per render, so one tap on حذف raised as many confirmations as the screen had
+  // been opened — he had to press OK again and again before the hotel went.
+  if (!listsBound) {
+    listsBound = true;
   on($('#app'), 'click', '[data-list-off]', async (e, t) => {
     const item = state.lists.find((l) => l.id === t.dataset.listOff);
     if (!item) return;
@@ -5229,15 +5249,21 @@ function renderLists() {
     // cannot quietly put it back. A new ticket may still be typed with the same
     // name, and that ticket keeps it; the picker stays clean.
     if (item.type === 'hotel') {
-      const used = state.bookings.filter((b) => String(b.hotel || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase()).length;
-      const tail = used
-        ? `${used} ${used === 1 ? 'تكت مكتوب عليه' : 'تكتات مكتوب عليها'} «${item.name}» هتفضل زي ما هي وبتظهر في التقارير.`
-        : 'مفيش تكتات عليها.';
-      if (!confirm(`تحذف الفندق «${item.name}» من القايمة؟ ${tail}`)) return;
+      // One tap and it is gone, no dialog to press twice. A hotel that carries
+      // tickets is not his to delete — the tickets, the day sheet and the
+      // reports hold its name — so that one gets a plain answer, not a question.
+      const used = state.bookings.filter(
+        (b) => String(b.hotel || '').trim().toLowerCase() === String(item.name || '').trim().toLowerCase(),
+      ).length;
+      const shown = item.nameEn || item.name;
+      if (used) {
+        toast(`«${shown}» عليه ${used} ${used === 1 ? 'تكت' : 'تكتات'} — مش هينفع يتحذف`, 'err');
+        return;
+      }
       await store.put('list', { ...item, active: false, deleted: true, deletedAt: new Date().toISOString() }, item.id);
       await reload();
       syncNow();
-      toast('الفندق اتشال من القايمة');
+      toast(`«${shown}» اتشال`);
       renderLists();
       return;
     }
@@ -5262,6 +5288,7 @@ function renderLists() {
     toast('اتحذفت');
     renderLists();
   });
+  }
 
   for (const [type] of LIST_TYPES) {
     const btn = document.querySelector(`[data-list-add="${type}"]`);

@@ -22,7 +22,7 @@ export function clearPrintArea() {
   document.body.classList.remove('printing');
 }
 
-function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '' } = {}) {
+async function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '' } = {}) {
   clearPrintArea();
   const area = document.createElement('div');
   area.id = 'print-area';
@@ -35,6 +35,16 @@ function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir
   area.dataset.paper = paper;
   area.innerHTML = inner;
   document.body.appendChild(area);
+  // The page the print dialog opens with. A named @page (page: bl-land) was
+  // ignored by his phone: the boat list came up on a portrait Letter page with
+  // the table small in the middle. The size is set for the whole job instead,
+  // and taken away again the moment the job ends, so the next sheet opens on
+  // its own page size.
+  const pageRule = document.createElement('style');
+  pageRule.id = 'print-page-rule';
+  pageRule.textContent =
+    paper === 'landscape' ? '@page { size: A4 landscape; margin: 8mm; }' : '@page { size: A4 portrait; margin: 12mm; }';
+  document.head.appendChild(pageRule);
   document.body.classList.add('printing');
   // The paper is display:none until the print starts, so its cells have no
   // width to measure while the print is being prepared. It is laid out
@@ -56,20 +66,44 @@ function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir
         (el.tagName === 'TH' ? (el.closest('.bl-grid') ? (land ? 8.5 : 7.5) : 6.4) : land ? 10.4 : 8.8) + 'px';
     });
   }
+  // The header's mark is swapped for the decoded copy here, after the sheet
+  // exists: a sheet built a moment ago may still carry the file path.
+  await printLogoReady.catch(() => {});
+  if (printLogoData) {
+    area.querySelectorAll('img.doc-logo').forEach((img) => {
+      if (!String(img.getAttribute('src') || '').startsWith('data:')) img.src = printLogoData;
+    });
+  }
+  await Promise.all([...area.querySelectorAll('img')].map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
   fitBoats(area);
   fitCells(area, hidden);
   if (hidden) area.classList.remove('probe');
   const keep = window.__keepPrint === true;
   const cleanup = () => {
+    const rule = document.getElementById('print-page-rule');
+    if (rule && !keep) rule.remove();
     if (keep) return; // inspection hook: leave the print layout in place
     document.body.classList.remove('printing');
     area.remove();
     window.removeEventListener('afterprint', cleanup);
   };
   window.addEventListener('afterprint', cleanup);
+  // Kept for the browser's own Print menu: a print started there never calls
+  // this function, and without the sheet on the page it would print the screen
+  // instead. Rebuilt only while it is the thing he just printed.
+  lastSheet = { inner, opts: { landscape, page, paper, dir }, at: Date.now() };
   window.print();
   setTimeout(cleanup, 1500);
 }
+
+// A print started from the browser's menu, seconds after the app's own print:
+// put the same sheet back so the paper is the sheet, mark and all.
+let lastSheet = null;
+window.addEventListener('beforeprint', () => {
+  if (document.getElementById('print-area')) return;
+  if (!lastSheet || Date.now() - lastSheet.at > 3 * 60 * 1000) return;
+  printDoc(lastSheet.inner, lastSheet.opts);
+});
 
 // A single-line boat field holds the Arabic name and the English in brackets.
 // If both will not fit the field, the bracket goes: the Arabic stays and the
@@ -155,6 +189,31 @@ function boatField(name) {
   return `<b class="bfit">${esc(String(name || ''))}</b>`;
 }
 
+// The mark on the paper, inlined. A phone that starts printing before the file
+// has decoded draws the header without it — his Boat List came out with the
+// words «Scuba World» and no whale — so the file is read once, turned into a
+// data URI, and decoded before any sheet is drawn.
+let printLogoData = '';
+const printLogoReady = (async () => {
+  try {
+    const r = await fetch('assets/logo-print.png', { cache: 'force-cache' });
+    const blob = await r.blob();
+    printLogoData = await new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result || ''));
+      fr.onerror = rej;
+      fr.readAsDataURL(blob);
+    });
+    const img = new Image();
+    img.src = printLogoData;
+    if (img.decode) await img.decode().catch(() => {});
+  } catch (e) {
+    printLogoData = '';
+    if (typeof window !== 'undefined') window.__printLogoErr = String(e && e.message || e);
+  }
+  if (typeof window !== 'undefined') window.__printLogoLen = printLogoData.length;
+})();
+
 // The company identity on the papers that leave the office: the logo and the
 // name at the top of the sheet. The centre's own logo when he uploaded one,
 // the app's asset otherwise, sized so it prints inside the A4 margin.
@@ -168,13 +227,13 @@ function brandHead(centre = {}) {
   // unless it is the blue one the app ships, which has this dark twin.
   const uploaded = centre.logo || '';
   const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
-  const src = !uploaded || shipped ? 'assets/logo-print.png' : uploaded;
+  const src = !uploaded || shipped ? printLogoData || 'assets/logo-print.png' : uploaded;
   // The logo carries the wordmark. When the centre is Scubaworld itself there
   // is nothing to add; any other centre name prints once, beside the logo.
   const name = String(centre.name || '').trim();
   const sameAsWordmark = !name || name.toLowerCase() === 'scubaworld';
   return `<div class="doc-brand-head">
-    <img class="doc-logo" src="${esc(src)}" alt="Scubaworld">
+    <img class="doc-logo" src="${esc(src)}" alt="Scubaworld" decoding="sync" width="120" height="40">
     ${sameAsWordmark ? '' : `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>`}
   </div>`;
 }
@@ -588,35 +647,35 @@ export async function ticketCanvas(b, centre) {
   x.fillStyle = '#0d2b47';
   x.fillRect(0, 0, W, H);
 
-  // header: centre name on the reading side, brand and trip type opposite
+  // The header: the mark, then the centre's own name in bold beside it, and the
+  // trip type under the name. The name is the point of this line — the guest
+  // reads it on a phone at WhatsApp's size — so it is set as large as the
+  // guest's name in the card, not as a small grey caption in the corner.
+  const name = String(centre.name || 'Scubaworld').trim() || 'Scubaworld';
+  let logoRight = 56;
   if (logo) {
-    // white mark on the navy card, exactly as the paper header has it
-    const maxW = 360;
-    const maxH = 96;
+    const maxW = 300;
+    const maxH = 84;
     const ratio = Math.min(maxW / logo.width, maxH / logo.height);
     const lw = logo.width * ratio;
     const lh = logo.height * ratio;
-    x.drawImage(logo, 60, 24 + (maxH - lh) / 2, lw, lh);
-  } else {
-    x.fillStyle = '#ffffff';
-    x.direction = 'ltr';
-    x.textAlign = 'left';
-    let nameSize = 46;
-    x.font = `bold ${nameSize}px system-ui, sans-serif`;
-    while (x.measureText(centre.name || '').width > W - 340 && nameSize > 22) {
-      nameSize -= 2;
-      x.font = `bold ${nameSize}px system-ui, sans-serif`;
-    }
-    x.fillText(centre.name || 'Dive Centre', 60, 92);
+    x.drawImage(logo, 56, 20 + (maxH - lh) / 2, lw, lh);
+    logoRight = 56 + lw;
   }
-
-  x.textAlign = rtl ? 'left' : 'right';
-  x.font = '24px system-ui, sans-serif';
-  x.fillStyle = '#93b0c6';
-  x.fillText('Scubaworld', rtl ? 60 : W - 60, 60);
+  x.direction = 'ltr';
+  x.textAlign = 'left';
+  const nameX = logo ? logoRight + 26 : 56;
+  let nameSize = 52;
+  x.font = `bold ${nameSize}px system-ui, sans-serif`;
+  while (x.measureText(name).width > W - 60 - nameX && nameSize > 26) {
+    nameSize -= 2;
+    x.font = `bold ${nameSize}px system-ui, sans-serif`;
+  }
+  x.fillStyle = '#ffffff';
+  x.fillText(name, nameX, 70);
   x.fillStyle = '#e9b94a';
-  x.font = 'bold 30px system-ui, sans-serif';
-  x.fillText(b.snorkelOnly ? T.snorkel : T.dive, rtl ? 60 : W - 60, 100);
+  x.font = 'bold 26px system-ui, sans-serif';
+  x.fillText(b.snorkelOnly ? T.snorkel : T.dive, nameX, 110);
 
   x.strokeStyle = '#2b5476';
   x.lineWidth = 3;
@@ -741,19 +800,32 @@ function drawMatrix(ctx, text, x0, y0, size) {
   }
 }
 
-export async function shareTicket(b, centre) {
+// The picture the guest gets, and the one line that goes under it. The file is
+// handed to the phone's own share sheet, so WhatsApp receives a photo — not a
+// link — and the seller picks the chat he already has with the guest.
+export async function shareTicket(b, centre, opts = {}) {
+  const caption = String(opts.caption || '');
   const canvas = await ticketCanvas(b, centre);
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
   const file = new File([blob], `ticket-${b.serial}.png`, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    await navigator.share({ files: [file], title: `Ticket ${b.serial}` });
-    return 'shared';
+    try {
+      await navigator.share({ files: [file], text: caption, title: `Ticket ${b.serial}` });
+      return 'shared';
+    } catch (e) {
+      // The seller closed the sheet: nothing was sent, and nothing should be
+      // saved behind his back either.
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return 'cancelled';
+    }
   }
+  // No file sharing on this phone (a desktop browser, or an old WebView): the
+  // picture is saved to the phone and WhatsApp opens on the guest's chat with
+  // the same words, so the seller only has to attach the file it just saved.
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
   a.download = `ticket-${b.serial}.png`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
-  return 'downloaded';
+  return { how: 'saved', caption, filename: `ticket-${b.serial}.png` };
 }

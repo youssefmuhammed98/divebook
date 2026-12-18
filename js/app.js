@@ -267,10 +267,16 @@ async function tripSetupFor(date, boatName, tripName) {
 }
 
 async function saveTripSetup(date, boatName, tripName, data) {
+  const id = tripSetupId(date, boatName, tripName);
+  // The reservation sheet no longer types a trip price. This is a whole-record
+  // write, so a price already stored on the setup is carried forward instead of
+  // being wiped by the field that went away.
+  const prev = await store.get(id).catch(() => null);
+  const keep = prev && prev.price != null ? { price: prev.price } : {};
   await store.put(
     'trip',
-    { ...data, date, boatName, tripName, updatedAt: new Date().toISOString() },
-    tripSetupId(date, boatName, tripName),
+    { ...data, ...keep, date, boatName, tripName, updatedAt: new Date().toISOString() },
+    id,
   );
   syncNow();
 }
@@ -1644,29 +1650,6 @@ function renderHome() {
     ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
     ${isManager() ? '<button class="primary" data-go="#/manager"> تقارير البائعين</button>' : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
-    ${(() => {
-      const tmr = mine.filter((b) => b.tripDate === tomorrowISO());
-      if (!tmr.length) return '';
-      return `<h2 class="section">تذكير بكرة (${tmr.length})</h2>
-        <div class="trip-card">
-          ${tmr
-            .map(
-              (b) => `<div class="trip-row">
-                <span class="trip-main">
-                  <span class="trip-name">${esc(b.firstName)} ${esc(b.lastName)}</span>
-                  <span class="trip-boat">${esc(boatPair(b.boatName))} · ${esc(b.tripName || '')} · ${esc(b.tripTime || b.slot || '')} · غرفة ${esc(b.room || '')}</span>
-                </span>
-                <span class="trip-meta">${
-                  waLink(b)
-                    ? `<a class="quick" href="${esc(waLink(b))}" target="_blank" rel="noopener">${icon('chat')} واتساب</a>`
-                    : '<span class="pill count">مفيش رقم</span>'
-                }</span>
-              </div>`,
-            )
-            .join('')}
-        </div>
-        <p class="hint">ده تنبيه بس: التطبيق بيفتح واتساب برسالة جاهزة وإنت اللي بتبعت.</p>`;
-    })()}
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
     <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}">${label}</button>`).join('')}</div>` : ''}
     ${quick.length ? `<h2 class="section">كل حاجة</h2>
@@ -3862,22 +3845,20 @@ function ticketPanel(bk) {
       </div>
     </div>
     ${(() => {
-      const cust = waDigits(bk.guestPhone);
-      // One send, to the guest. The ticket leaves from whatever WhatsApp is on
-      // this phone; the app only builds the message and the number.
-      const blocked = !cust;
-      const why = 'مفيش رقم واتساب للعميل على الحجز ده — زوّده من بيانات الحجز عشان الزر يشتغل.';
-      const nudge =
-        state.waBlocked === bk.id
-          ? `<div class="warn">المتصفح منع فتح واتساب لوحده — اضغط الزر ده عشان يفتح.</div>`
-          : '';
-      return `${nudge}<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ابعت التكت على واتساب العميل</button>${
-        blocked && contactsSupported() ? `<button class="ghost" id="wa-contact">${esc(t('اختار رقم من جهات الاتصال'))}</button>` : ''
-      }
-        ${blocked ? `<div class="hint center">${esc(why)}</div>` : ''}`;
+      // One action, not two: the guest gets the ticket as a picture. The file
+      // goes through the phone's own share sheet, so WhatsApp receives a photo
+      // with these words under it. A booking with no number on it still works:
+      // the seller picks the chat in WhatsApp himself, as he would from the
+      // gallery.
+      if (!sendable) return '';
+      const noNumber = !waDigits(bk.guestPhone);
+      return `<button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت التكت على واتساب العميل'))}</button>${
+        noNumber
+          ? `<div class="hint center">${esc('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.')}</div>`
+          : ''
+      }`;
     })()}
     ${canCollect(bk) ? `<button class="primary" id="collect"> ${esc(t('تحصيل'))}</button>` : ''}
-    ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال صورة التكت</button>` : ''}
     ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
 }
 
@@ -3975,6 +3956,18 @@ function customerMessage(b) {
   ].join('\n');
 }
 
+// The line that goes under the ticket picture. The picture already carries the
+// guest, the trip and every amount, so this is only what a chat needs to be
+// found again: the centre, the trip, the date and the balance.
+function ticketCaption(b) {
+  const left = Number(b.price || 0) - Number(b.amountPaid || 0);
+  return [
+    `${state.centre.name || 'Scubaworld'} — ${b.tripName || ''}`,
+    `${fmtDate(b.tripDate)}${b.boatName ? ' · ' + b.boatName : ''} · ${b.serial}`,
+    `Balance: ${money(left, b.currency)}`,
+  ].join('\n');
+}
+
 // The link WhatsApp takes: the guest's number in international form, no plus,
 // and the message already written out.
 function waComposeLink(digits, text) {
@@ -4048,6 +4041,24 @@ function cancelReasonLine(c) {
   return c.reason || '';
 }
 
+// Which panel of a ticket is open: the ticket, the day sheet or the boat list.
+// It lives outside the screen because a finished sync redraws the screen it is
+// on, and the redraw used to drop the manager back on التكت a few seconds after
+// he opened البوت لست. It is remembered per booking, so opening another ticket
+// starts on its ticket.
+let docTab = 'ticket';
+let docTabFor = '';
+
+// The day and the boat he is working on, on the ورقة اليوم screen. A finished
+// sync redraws the screen he is on, and the redraw used to come back with
+// today's date and «كل المراكب» again: he picked a day to print its paper and
+// lost it. The day he chose is the day he comes back to, across a redraw, a
+// sync and a trip to another screen, until he picks another one. It is not
+// written to the store: the app is opened fresh every morning, and a new day
+// starts on today.
+let sheetsDate = '';
+let sheetsBoat = '';
+
 function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
   if (!bk) {
@@ -4062,15 +4073,19 @@ function renderBooking(id) {
       { active: '', back: '#/list' },
     );
   }
+  if (docTabFor !== bk.id) {
+    docTabFor = bk.id;
+    docTab = 'ticket';
+  }
   const editable = canEdit(bk);
   page(
     `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب، والفلوس مش في حساب اليوم.${
       cancelReasonLine(bk.cancelled) ? `<br><b>${esc(t('السبب'))}:</b> ${esc(cancelReasonLine(bk.cancelled))}` : ''
     }</div>` : ''}
     <div class="seg s4" id="doc-tabs">
-      <button class="seg-item on" data-tab="ticket">التكت</button>
-      <button class="seg-item" data-tab="daily">اليومية</button>
-      <button class="seg-item" data-tab="boat">البوت لست</button>
+      <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
+      <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">اليومية</button>
+      <button class="seg-item${docTab === 'boat' ? ' on' : ''}" data-tab="boat">البوت لست</button>
     </div>
     <div id="doc-panel"></div>
     ${historyBlock(bk)}
@@ -4209,36 +4224,31 @@ function renderBooking(id) {
     }
     const collect = $('#collect');
     if (collect) collect.onclick = () => collectSheet(bk);
-    const waPick = $('#wa-contact');
-    if (waPick)
-      waPick.onclick = async () => {
-        try {
-          const tel = await pickContactNumber();
-          if (!tel) return;
-          const digits = waDigits(tel);
-          if (!digits) return toast('الرقم ده مش صالح', 'err');
-          window.open(waComposeLink(digits, customerMessage(bk)), '_blank');
-        } catch (e) {
-          toast(t('مقدرتش أفتح جهات الاتصال'), 'err');
-        }
-      };
-    const waBtn = $('#wa-send');
-    if (waBtn)
-      waBtn.onclick = () => {
-        const digits = waDigits(bk.guestPhone);
-        if (!digits) return toast('مفيش رقم للعميل', 'err');
-        state.waBlocked = null;
-        window.open(waComposeLink(digits, customerMessage(bk)), '_blank');
-        paint('ticket');
-      };
     const send = $('#send-ticket');
     if (send)
       send.onclick = async () => {
+        const caption = ticketCaption(bk);
+        send.disabled = true;
         try {
-          const how = await shareTicket(bk, state.centre);
-          toast(how === 'shared' ? 'التكت جاهز للإرسال' : 'اتنزّل كصورة — ابعته من واتساب', 'ok');
+          const res = await shareTicket(bk, state.centre, { caption });
+          if (res === 'shared') toast('التكت اتبعت كصورة', 'ok');
+          else if (res === 'cancelled') toast('اتلغى الإرسال — مفيش حاجة اتبعتت');
+          else {
+            // No file sharing on this phone: the picture is in the downloads,
+            // and WhatsApp opens on the guest's chat with the same words.
+            const digits = waDigits(bk.guestPhone);
+            if (digits) window.open(waComposeLink(digits, caption), '_blank');
+            toast(
+              digits
+                ? 'اتنزّلت صورة التكت — واتساب فتح على رقم العميل، ارفق الصورة'
+                : 'اتنزّلت صورة التكت — ابعتها من واتساب',
+              'ok',
+            );
+          }
         } catch (e) {
-          toast('مقدرتش أجهز الصورة', 'err');
+          toast('مقدرتش أجهز صورة التكت', 'err');
+        } finally {
+          send.disabled = false;
         }
       };
     const pt = $('#print-ticket');
@@ -4257,11 +4267,12 @@ function renderBooking(id) {
         logFormPrint('SW-BL-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
       };
   };
-  paint('ticket');
+  paint(docTab);
 
   $('#doc-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]');
     if (!t) return;
+    docTab = t.dataset.tab;
     for (const b of $$('#doc-tabs .seg-item')) b.classList.toggle('on', b === t);
     paint(t.dataset.tab);
   });
@@ -4635,12 +4646,13 @@ function boardedOn(r) {
 
 async function renderSheets() {
   if (!(isAssistant() || isManager())) return goHome();
+  const startDate = sheetsDate || todayISO();
   page(
-    `<h2 class="section" id="sheets-title">ورقة اليوم — ${esc(fmtDate(todayISO()))}</h2>
+    `<h2 class="section" id="sheets-title">ورقة اليوم — ${esc(fmtDate(startDate))}</h2>
     <div class="filters">
       <span class="date-shell f-date-shell">
-        <input type="date" id="s-date" value="${todayISO()}" aria-label="التاريخ">
-        <span class="date-echo" id="s-date-echo" dir="ltr">${esc(fmtDate(todayISO()))}</span>
+        <input type="date" id="s-date" value="${startDate}" aria-label="التاريخ">
+        <span class="date-echo" id="s-date-echo" dir="ltr">${esc(fmtDate(startDate))}</span>
       </span>
       <select id="s-boat"><option value="">كل المراكب</option></select>
     </div>
@@ -4652,6 +4664,8 @@ async function renderSheets() {
 
   const paint = async () => {
     const date = $('#s-date').value || todayISO();
+    // The screen's own state, so a redraw comes back to the same day and boat.
+    sheetsDate = date;
     const title = $('#sheets-title');
     if (title) title.textContent = `ورقة اليوم — ${fmtDate(date)}`;
     // The date the filter shows is the date the sheet is for: a stale echo next
@@ -4667,9 +4681,10 @@ async function renderSheets() {
     const usedBoats = [...new Set(state.bookings.map((b) => b.boatName).filter(Boolean))];
     const boats = [...settingBoats, ...usedBoats.filter((n) => !settingBoats.includes(n))];
     const boatSel = $('#s-boat');
-    const keepBoat = boatSel.value;
+    const keepBoat = boatSel.value || sheetsBoat;
     boatSel.innerHTML = `<option value="">كل المراكب</option>${boats.map((b) => `<option>${esc(b)}</option>`).join('')}`;
     boatSel.value = boats.includes(keepBoat) ? keepBoat : '';
+    sheetsBoat = boatSel.value;
 
     const boatFilter = boatSel.value;
     const rows = dayRows.filter((b) => !boatFilter || b.boatName === boatFilter);
@@ -4750,7 +4765,6 @@ async function renderSheets() {
           ${textField('t-s1', 'موقع ١', setup.site1 || '')}
           ${textField('t-s2', 'موقع ٢', setup.site2 || '')}
           ${textField('t-s3', 'موقع ٣', setup.site3 || '')}
-          ${textField('t-price', 'سعر الرحلة (بيتعبّى في الحجز)', setup.price != null ? String(setup.price) : '', { type: 'number', step: '0.01', span2: true })}
         </div>
         <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
         <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
@@ -4785,7 +4799,6 @@ async function renderSheets() {
         site1: $('[name="t-s1"]').value.trim(),
         site2: $('[name="t-s2"]').value.trim(),
         site3: $('[name="t-s3"]').value.trim(),
-        price: $('[name="t-price"]').value === '' ? null : Number($('[name="t-price"]').value),
       });
       toast('إعداد الرحلة اتحفظ');
     };
@@ -4830,8 +4843,14 @@ async function renderSheets() {
     });
   };
 
-  $('#s-date').onchange = paint;
-  $('#s-boat').onchange = paint;
+  $('#s-date').onchange = () => {
+    sheetsDate = $('#s-date').value || todayISO();
+    paint();
+  };
+  $('#s-boat').onchange = () => {
+    sheetsBoat = $('#s-boat').value;
+    paint();
+  };
   await paint();
 }
 

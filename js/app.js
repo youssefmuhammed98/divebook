@@ -261,7 +261,7 @@ function scheduleConflict({ date, boatName, tripName, time, isPrivate }, exceptI
   const sameBoat = scheduleOn(date).filter((s) => s.boatName === boatName && s.id !== exceptId);
   const clash = sameBoat.find((s) => (s.time || '') === (time || ''));
   if (clash) return 'نفس المركب عنده رحلة تانية في نفس الوقت — غيّر الوقت أو المركب.';
-  if (isPrivate && sameBoat.length) return 'المركب ده عليه رحلة مجدولة في اليوم ده — البرايفت بياخد المركب كله.';
+  if (isPrivate && sameBoat.length) return 'مفيش برايفت على المركب ده — عليه رحلة تانية في نفس اليوم، والبرايفت بياخد المركب كله لوحده.';
   const booked = boatBookingsOn(date, boatName);
   if (isPrivate && booked.length) return `المركب عليه ${booked.length} حجز في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`;
   return '';
@@ -923,6 +923,10 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
   $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${inner}</div>${nav ? bottomNav(active) : ''}`;
+  // Every date field on the screen gets its dd/mm/yyyy echo wired here. The
+  // native input keeps the value and draws nothing of its own (its text is
+  // transparent), so without this a date he picks never appears.
+  bindDates($('#app'));
   window.scrollTo(0, keepY);
 }
 
@@ -1662,12 +1666,12 @@ function renderHome() {
   // scan from his own row above, and he has no Excel export at all.
   if (isManager()) quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
-    quick.push(['#/today', ' تكتات النهاردة'], ['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
+    quick.push(['#/today', ' تكتات النهاردة'], ['#/manager', ' لوحة المدير'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
   if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
 
   page(
-    `<h2 class="section">رحلات النهارده</h2>
+    `<h2 class="section">${esc(t('تكتات النهاردة'))}</h2>
     <div class="stat-grid">
       <div class="stat"><b>${trips.length}</b><span>${countNoun(trips.length, 'trip')}</span></div>
       <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
@@ -1918,6 +1922,7 @@ function renderNew() {
     <button class="cyan" id="cam-btn"> تصوير الباسبور</button>
     <button class="link" id="file-btn">أو صورة من الجهاز</button>
     <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
+    <p class="hint center"><button class="link" id="manual-btn">اكتب بيانات الباسبور بالإيد</button></p>
     <div id="draft-note"></div>
     <div class="card form" style="margin-top:14px">
       <div class="field-grid">
@@ -1970,6 +1975,9 @@ function renderNew() {
         toast('المسودة اتمسحت');
       };
   });
+  // A quiet way in for the passport he has to type: the two MRZ lines by hand.
+  // It is a link under the buttons, not a third button beside them.
+  $('#manual-btn').onclick = manualMrzSheet;
   $('#no-pp-btn').onclick = () => {
     state.scan = null;
     state.draft = { noPassport: true, namesVerified: false };
@@ -6421,12 +6429,16 @@ function renderSchedule() {
       entries.length
         ? entries
             .map((e) => {
-              const booked = boatBookingsOn(e.date, e.boatName).length;
+              // Bookings on THIS trip, not on the boat: a boat running two
+              // trips was showing the other trip's guests against this one.
+              const booked = state.bookings.filter(
+                (b) => b.tripDate === e.date && b.boatName === e.boatName && b.tripName === e.tripName,
+              ).length;
               return `<div class="row">
                 <span class="row-main">
                   <span class="row-title">${esc(e.tripName)}${e.isPrivate ? ' <span class="badge">برايفت</span>' : ''}</span>
                   <span class="row-sub">${esc(boatPair(e.boatName))} · ${esc(e.time || '')}${e.capacity ? ' · ' + esc(e.capacity) + ' ضيف' : ''}</span>
-                  <span class="row-sub">${booked ? `${booked} ${booked === 1 ? t('حجز') : t('حجوزات')} ${t('على المركب')}` : t('مفيش حجوزات')}</span>
+                  <span class="row-sub">${booked ? `${booked} ${booked === 1 ? t('حجز') : t('حجوزات')} ${t('على الرحلة دي')}` : t('مفيش حجوزات')}</span>
                 </span>
                 <button class="link" data-schedule-del="${esc(e.id)}">حذف</button>
               </div>`;

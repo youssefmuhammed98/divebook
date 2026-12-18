@@ -226,6 +226,15 @@ function moneyTotals(list, field = 'amountPaid') {
 // Money in a table cell: one currency per line, so three currencies never read
 // as one long number and no separator is left stranded at the start of a line.
 // The cell is as wide as its widest line (CSS) instead of wrapping a figure.
+// The figures inside a revenue card: one span per currency, never added
+// together and never converted.
+function revFigs(list, field = 'amountPaid') {
+  const rows = totalsByCurrency(list, field);
+  return (rows.length ? rows : [{ cur: currency(), total: 0 }])
+    .map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`)
+    .join('');
+}
+
 function moneyCell(list, field = 'amountPaid') {
   const t = totalsByCurrency(list, field);
   const lines = t.length ? t : [{ cur: currency(), total: 0 }];
@@ -839,10 +848,12 @@ function route(hash) {
     review: renderReview,
     trip: renderTrip,
     booking: (id) => renderBooking(id),
+    edit: (id) => renderEditBooking(id),
     list: renderList,
     sheets: renderSheets,
     mysales: renderMySales,
     manager: renderManager,
+    today: renderToday,
     report: renderReport,
     sellerreport: renderSellerReport,
     log: renderLog,
@@ -1631,7 +1642,7 @@ function renderHome() {
   // scan from his own row above, and he has no Excel export at all.
   if (isManager()) quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
-    quick.push(['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
+    quick.push(['#/today', ' تكتات النهاردة'], ['#/manager', ' لوحة المدير'], ['#/schedule', ' جدول الرحلات'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
   if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
 
@@ -3435,6 +3446,13 @@ function renderTrip() {
     btn.textContent = 'بيتحفظ…';
     try {
       const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty });
+      if (!saved) {
+        // He looked at the ticket already holding that passport and came back:
+        // nothing was written, and the form is still his to fix.
+        btn.disabled = false;
+        btn.textContent = 'إنشاء التكت ';
+        return;
+      }
       await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.
@@ -3551,6 +3569,71 @@ function paidOf(v) {
   return Number(typed) || 0;
 }
 
+// --- the same passport twice on the same day ------------------------------
+// Not an error and never a block: the guest may be diving twice, a digit may
+// have been mistyped, or the ticket may have been written twice. The guard
+// shows the ticket that already holds that number and lets him decide.
+function passportKey(v) {
+  return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '');
+}
+
+function duplicatePassports({ date, guests, ignoreId }) {
+  const mine = (guests || []).filter((g) => g && !g.noPassport && passportKey(g.passportNumber));
+  if (!date || !mine.length) return [];
+  const hits = [];
+  for (const b of state.bookings) {
+    if (b.cancelled || b.id === ignoreId || b.tripDate !== date) continue;
+    for (const g of guestList(b)) {
+      // A guest written in without a passport is not a number, so two of them
+      // are not the same person.
+      if (g.noPassport) continue;
+      const k = passportKey(g.passportNumber);
+      if (!k) continue;
+      if (mine.some((m) => passportKey(m.passportNumber) === k)) hits.push({ booking: b, guest: g, passportNumber: k });
+    }
+  }
+  // One line per ticket: a ticket that carries the same number twice (the guest
+  // row and an extra guest row) is still one ticket to go and look at.
+  const seen = new Set();
+  return hits.filter((h) => {
+    const k = `${h.booking.id}|${h.passportNumber}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+// True to carry on saving, false when he went back to look at the other ticket.
+function confirmDuplicates({ date, guests, ignoreId }) {
+  const hits = duplicatePassports({ date, guests, ignoreId });
+  if (!hits.length) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(
+      `<h2 class="section">${esc(t('الرقم ده متسجل قبل كده النهاردة'))}</h2>
+      <div class="card">
+        ${hits
+          .map(
+            (h) => `<div class="staff-row"><div class="staff-main">
+              <div class="staff-name" dir="auto">${esc(guestName(h.guest) || '—')} · <span dir="ltr">${esc(h.passportNumber)}</span></div>
+              <div class="staff-role" dir="auto">${esc(h.booking.serial || '—')} · ${esc(h.booking.sellerName || '—')} · ${esc(h.booking.tripName || '—')} · ${esc(boatPair(h.booking.boatName) || '—')}</div>
+            </div></div>`,
+          )
+          .join('')}
+      </div>
+      <p class="hint">${esc(t('ممكن يكون ضيف جه قبل كده، أو رقم مكتوب غلط، أو تكت اتكتب مرتين. بص على التكت التاني الأول.'))}</p>
+      <button class="primary" id="dup-go" type="button">${esc(t('احفظ برضه'))}</button>
+      <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>`,
+      { onClose: () => { if (!answered) resolve(false); } },
+    );
+    s.el.querySelector('#dup-go').onclick = () => {
+      answered = true;
+      s.close();
+      resolve(true);
+    };
+  });
+}
+
 async function saveBooking(v) {
   const scan = state.scan;
   const id = uid();
@@ -3658,6 +3741,12 @@ async function saveBooking(v) {
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
   };
+  const okToSave = await confirmDuplicates({
+    date: record.tripDate,
+    guests: [record, ...record.guests, ...record.infantGuests],
+    ignoreId: id,
+  });
+  if (!okToSave) return null;
   await store.put('booking', record, id);
   await logEvent(`عمل حجز ${logWho(record)} — ${record.tripName || '—'} · ${record.boatName || '—'} · ${logMoney(record)}`, {
     kind: 'booking',
@@ -4194,6 +4283,13 @@ function renderBooking(id) {
         : ''
     }
     ${
+      // Changing a saved ticket is the manager's alone: a seller never gets the
+      // control, and the screen behind it turns him away as well.
+      isManager() && !bk.cancelled
+        ? `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="edit-btn">${icon('edit')} ${esc(t('تعديل التكت'))}</button></div>`
+        : ''
+    }
+    ${
       isManager() && !bk.cancelled
         ? isPastBooking(bk)
           ? `<p class="hint center closed-line">${esc(t('التكت ده فات — الإلغاء مقفول'))}</p>`
@@ -4451,6 +4547,12 @@ function renderBooking(id) {
       toast('اترفض');
       renderBooking(bk.id);
     };
+  const editBtn = $('#edit-btn');
+  if (editBtn)
+    editBtn.onclick = () => {
+      if (!isManager()) return;
+      location.hash = `#/edit/${bk.id}`;
+    };
   const del = $('#del-btn');
   if (del)
     del.onclick = async () => {
@@ -4468,6 +4570,199 @@ function renderBooking(id) {
 
 function kv(k, v, ltr) {
   return `<div class="kv-row"><span>${esc(k)}</span><b class="${ltr ? 'ltr' : ''}" dir="auto">${esc(v || '—')}</b></div>`;
+}
+
+// --- editing a saved ticket ----------------------------------------------
+//
+// The manager alone changes a ticket that already exists: the trip it sits on
+// and the guest it names. The serial, the price, what was paid and every line
+// already in the ticket's history stay exactly as they are, and the change
+// becomes one more line in that history with his name and the time.
+//
+// Only the fields he actually touched are written, through store.patch. A whole
+// record written back from a screen drawn before somebody else's payment is how
+// a ticket lost money before, and this screen has the same problem to avoid.
+const EDIT_LABELS = {
+  tripDate: 'التاريخ',
+  boatName: 'المركب',
+  tripName: 'الرحلة',
+  firstName: 'الاسم الأول',
+  lastName: 'اسم العائلة',
+  dob: 'تاريخ الميلاد',
+  nationality: 'الجنسية',
+  sex: 'الجنس',
+  passportNumber: 'رقم الباسبور',
+  hotel: 'الفندق',
+  room: 'الغرفة',
+  snorkelOnly: 'غوص ولا سنوركل',
+};
+
+// The value written the way he reads it on the ticket, so a history line shows
+// what it was and what it became instead of two raw codes.
+function editText(key, v) {
+  if (key === 'tripDate' || key === 'dob') return fmtDate(v) || '—';
+  if (key === 'snorkelOnly') return v ? 'سنوركل' : 'غوص';
+  if (key === 'sex') return v === 'F' ? 'أنثى' : v === 'M' ? 'ذكر' : '—';
+  return String(v == null ? '' : v).trim() || '—';
+}
+
+// A booking may name a boat, a trip or a hotel that has since left the list.
+// The value it already holds goes back on top, so opening this screen and
+// saving it untouched can never rewrite the ticket with somebody else's boat.
+function optionsWith(type, current) {
+  const names = itemsOf(type).map((l) => l.name).filter(Boolean);
+  const cur = String(current || '').trim();
+  if (cur && !names.includes(cur)) names.unshift(cur);
+  return names.map((n) => [n, n]);
+}
+
+function renderEditBooking(id) {
+  // The screen refuses a seller even if he reaches the address himself.
+  if (!isManager()) return goHome();
+  const bk = state.bookings.find((x) => x.id === id);
+  if (!bk) {
+    return page(`<div class="empty">${esc(t('الحجز مش موجود'))}</div>`, { active: 'list', back: '#/list' });
+  }
+  if (bk.cancelled) {
+    return page(`<div class="card"><div class="empty">${esc(t('الحجز ملغي — مش بيتعدل'))}</div></div>`, {
+      active: '',
+      back: `#/booking/${bk.id}`,
+    });
+  }
+  let mode = bk.snorkelOnly ? 'snorkel' : 'dive';
+  const due = Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0)) * 100) / 100);
+  page(
+    `<h2 class="section">${esc(t('تعديل التكت'))} <span class="serial-line" dir="ltr">${esc(bk.serial || '')}</span></h2>
+    <form id="edit-form" class="form" novalidate>
+      <div class="card">
+        <div class="field-grid">
+          ${dateField('tripDate', 'التاريخ', bk.tripDate, { required: true })}
+          ${selectField('boatName', 'المركب', bk.boatName, optionsWith('boat', bk.boatName))}
+          ${selectField('tripName', 'الرحلة', bk.tripName, optionsWith('trip', bk.tripName))}
+          <div class="span2"><div class="kv">${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}</div></div>
+        </div>
+        <p class="hint">${esc(t('المرشدين والمواقع بيتحددوا في ورقة الرسابشن.'))}</p>
+        <button type="button" class="link" id="edit-sheets">${esc(t('افتح ورقة الرسابشن'))}</button>
+      </div>
+      <h2 class="section">${esc(t('بيانات الضيف'))}</h2>
+      <div class="card">
+        <div class="field-grid">
+          ${textField('firstName', 'الاسم الأول', bk.firstName, { required: true })}
+          ${textField('lastName', 'اسم العائلة', bk.lastName, { required: true })}
+          ${dateField('dob', 'تاريخ الميلاد', bk.dob)}
+          <div class="field-block"><span class="lbl-row">${esc(t('الجنسية'))}</span>${countryControl({ name: 'nationality', value: bk.nationality })}</div>
+          ${selectField('sex', 'الجنس', bk.sex, [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']])}
+          ${textField('passportNumber', 'رقم الباسبور', bk.passportNumber, { ltr: true })}
+          ${selectField('hotel', 'الفندق', bk.hotel, optionsWith('hotel', bk.hotel), { span2: true })}
+          ${textField('room', 'رقم الغرفة', bk.room)}
+          <div class="field-block span2"><span class="lbl-row">${esc(t('غوص ولا سنوركل'))}</span>
+            <div class="seg s2" id="edit-mode">
+              <button type="button" class="seg-item${mode === 'dive' ? ' on' : ''}" data-mode="dive">${esc(t('غوص'))}</button>
+              <button type="button" class="seg-item${mode === 'snorkel' ? ' on' : ''}" data-mode="snorkel">${esc(t('سنوركل'))}</button>
+            </div>
+          </div>
+        </div>
+        ${
+          bk.noPassport
+            ? `<div class="warn">${esc(t('الضيف ده محجوز من غير باسبور — لو كتبت رقم باسبور هنا، التكت هيبقى معاه باسبور.'))}</div>`
+            : ''
+        }
+      </div>
+      <h2 class="section">${esc(t('الفلوس'))}</h2>
+      <div class="card">
+        <div class="kv">
+          ${kv('السعر', money(bk.price, bk.currency))}
+          ${kv('المدفوع', money(bk.amountPaid, bk.currency))}
+          ${kv('الباقي', money(due, bk.currency))}
+        </div>
+        <p class="hint">${esc(t('السعر والمدفوع مش بيتغيروا من هنا — التحصيل من زرار التحصيل على التكت.'))}</p>
+      </div>
+      <button class="primary" type="submit">${esc(t('احفظ التعديل'))}</button>
+      <button class="ghost" type="button" id="edit-back">${esc(t('رجوع'))}</button>
+    </form>`,
+    { active: '', back: `#/booking/${bk.id}` },
+  );
+
+  bindDates($('#edit-form'));
+  bindCountryControls($('#edit-form'));
+  const seg = $('#edit-mode');
+  for (const b of seg.querySelectorAll('[data-mode]')) {
+    b.onclick = () => {
+      mode = b.dataset.mode;
+      for (const x of seg.querySelectorAll('[data-mode]')) x.classList.toggle('on', x === b);
+    };
+  }
+  $('#edit-sheets').onclick = () => {
+    location.hash = '#/sheets';
+  };
+  $('#edit-back').onclick = () => {
+    location.hash = `#/booking/${bk.id}`;
+  };
+
+  const form = $('#edit-form');
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!isManager()) return goHome();
+    const v = Object.fromEntries(new FormData(form).entries());
+    const next = {
+      tripDate: String(v.tripDate || '').trim(),
+      boatName: String(v.boatName || '').trim(),
+      tripName: String(v.tripName || '').trim(),
+      firstName: String(v.firstName || '').trim(),
+      lastName: String(v.lastName || '').trim(),
+      dob: String(v.dob || '').trim(),
+      nationality: iso3(v.nationality),
+      sex: String(v.sex || '').trim(),
+      passportNumber: String(v.passportNumber || '').trim(),
+      hotel: String(v.hotel || '').trim(),
+      room: String(v.room || '').trim(),
+      snorkelOnly: mode === 'snorkel',
+    };
+    if (!next.tripDate) return toast(t('اختار التاريخ'), 'err');
+    if (!next.boatName || !next.tripName) return toast(t('المركب والرحلة مطلوبين'), 'err');
+    if (!next.firstName && !next.lastName) return toast(t('الاسم مطلوب'), 'err');
+    const changes = {};
+    for (const key of Object.keys(next)) {
+      const before = key === 'snorkelOnly' ? !!bk.snorkelOnly : String(bk[key] == null ? '' : bk[key]).trim();
+      if (before !== next[key]) changes[key] = next[key];
+    }
+    // A ticket booked without a passport that has one now stops being a
+    // no-passport ticket; the paper would otherwise still print NO PASSPORT.
+    if (bk.noPassport && next.passportNumber) changes.noPassport = false;
+    const keys = Object.keys(changes);
+    if (!keys.length) {
+      toast(t('مفيش تغيير'));
+      return;
+    }
+    const okToSave = await confirmDuplicates({
+      date: next.tripDate,
+      guests: [
+        {
+          firstName: next.firstName,
+          lastName: next.lastName,
+          passportNumber: next.passportNumber,
+          noPassport: !!bk.noPassport && !next.passportNumber,
+        },
+      ],
+      ignoreId: bk.id,
+    });
+    if (!okToSave) return;
+    await store.patch('booking', bk.id, changes);
+    for (const key of keys) {
+      if (key === 'noPassport') {
+        await logEvent(`عدّل تكت ${logWho(bk)} — بقى معاه باسبور`, { kind: 'booking', targetId: bk.id });
+      } else {
+        await logEvent(
+          `عدّل تكت ${logWho(bk)} — ${EDIT_LABELS[key]}: ${editText(key, bk[key])} ← ${editText(key, changes[key])}`,
+          { kind: 'booking', targetId: bk.id },
+        );
+      }
+    }
+    await reload();
+    syncNow();
+    toast(t('اتحفظ التعديل'), 'ok');
+    location.hash = `#/booking/${bk.id}`;
+  });
 }
 
 // --- boat list (every role) -------------------------------------------
@@ -4931,6 +5226,100 @@ function renderMySales() {
 
 // --- manager dashboard (manager only) ---------------------------------
 
+// --- the day, per seller --------------------------------------------------
+//
+// The manager's one-tap answer to "what happened today": who wrote which
+// ticket, and who took the money. A ticket counts today when it was written
+// today, not when the boat sails — a ticket for next week made this morning is
+// this morning's work.
+//
+// The collected column is built from the same two sources as the home screen's
+// «تحصيل النهاردة», so the two can never disagree: the collection records
+// stamped today, plus the money taken at the desk when a ticket was written
+// today (what it paid, less the collections already recorded against it).
+function renderToday() {
+  if (!isManager()) return goHome();
+  const day = todayISO();
+  const made = state.bookings
+    .filter((b) => String(b.createdAt || '').slice(0, 10) === day)
+    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  const live = made.filter((b) => !b.cancelled);
+  const guests = sum(live, (b) => Number(b.pax || 1) + Number(b.infants || 0));
+  const paymentsToday = (state.payments || []).filter((p) => {
+    if (String(p.at || '').slice(0, 10) !== day) return false;
+    const bk = state.bookings.find((b) => b.id === p.bookingId);
+    return !(bk && bk.cancelled);
+  });
+
+  // One row per person, keyed by the account id on the ticket. A ticket whose
+  // seller no longer has an account keeps its own row and says so, exactly as
+  // تقرير مبيعات marks one; a ticket with nobody on it is not a person at all.
+  const accountById = new Map(state.accounts.map((a) => [a.id, a]));
+  const people = new Map();
+  const rowFor = (id, name, role) => {
+    const key = id || '';
+    if (!people.has(key)) {
+      const acc = accountById.get(key);
+      people.set(key, {
+        id: key,
+        name: acc ? acc.name : key ? name || '—' : 'من غير بائع',
+        gone: !!key && !acc,
+        role: acc ? acc.role : '',
+        made: [],
+        money: [],
+      });
+    }
+    return people.get(key);
+  };
+  for (const a of state.accounts) rowFor(a.id, a.name, a.role);
+  for (const b of live) rowFor(b.sellerId, b.sellerName, '').made.push(b);
+  for (const p of paymentsToday) rowFor(p.byId, p.byName, '').money.push(p);
+  // What was handed over when the ticket was written is the seller's collection
+  // too, and it is the same money cashToday() adds on top of the records.
+  for (const b of live) {
+    const recorded = (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
+    const base = Math.round((Number(b.amountPaid || 0) - recorded) * 100) / 100;
+    if (base > 0) rowFor(b.sellerId, b.sellerName, '').money.push({ currency: b.currency || currency(), amount: base });
+  }
+  const rows = [...people.values()]
+    .filter((p) => p.made.length || p.money.length || p.role === 'seller')
+    .sort((a, b) => b.made.length - a.made.length || String(a.name).localeCompare(String(b.name)));
+  const allMoney = [...paymentsToday, ...live.map((b) => {
+    const recorded = (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
+    return { currency: b.currency || currency(), amount: Math.round((Number(b.amountPaid || 0) - recorded) * 100) / 100 };
+  }).filter((x) => x.amount > 0)];
+
+  page(
+    `<h2 class="section">${esc(t('تكتات النهاردة'))} — ${esc(fmtDate(day))}</h2>
+    <div class="stat-grid">
+      <div class="stat"><b>${live.length}</b><span>${countNoun(live.length, 'booking')}</span></div>
+      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(live, 'price')}</b><span>${esc(t('محجوز النهاردة'))}</span></div>
+      <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(allMoney, 'amount')}</b><span>${esc(t('تحصيل النهاردة'))}</span></div>
+    </div>
+    <h2 class="section">${esc(t('البائعين النهاردة'))}</h2>
+    <div class="table-wrap"><table class="mini money-table"><thead><tr>
+      <th>${esc(t('البائع'))}</th><th>${esc(t('تكتات'))}</th><th>${esc(t('ضيوف'))}</th><th>${esc(t('محجوز'))}</th><th>${esc(t('حصّل'))}</th>
+    </tr></thead><tbody>
+      ${rows
+        .map(
+          (p) => `<tr><td dir="auto"><b class="cell-trip">${esc(p.name)}</b>${
+            p.role ? `<span class="cell-boat">${esc(roleLabel(p.role))}</span>` : p.gone ? `<span class="cell-boat">${esc(t('محذوف'))}</span>` : ''
+          }</td><td dir="auto">${p.made.length}</td><td dir="auto">${sum(p.made, (b) => Number(b.pax || 1) + Number(b.infants || 0))}</td><td dir="auto" class="money-cell">${moneyCell(p.made, 'price')}</td><td dir="auto" class="money-cell">${moneyCell(p.money, 'amount')}</td></tr>`,
+        )
+        .join('') || '<tr><td dir="auto" colspan="5">مفيش حركة النهاردة</td></tr>'}
+      <tr class="tot-row"><td dir="auto"><b>${esc(t('الإجمالي'))}</b></td><td dir="auto">${live.length}</td><td dir="auto">${guests}</td><td dir="auto" class="money-cell">${moneyCell(live, 'price')}</td><td dir="auto" class="money-cell">${moneyCell(allMoney, 'amount')}</td></tr>
+    </tbody></table></div>
+    <h2 class="section">${esc(t('كل تكت اتعمل النهاردة'))}</h2>
+    <div class="rows">
+      ${made.map((b) => bookingRow(b, { withSeller: true })).join('') || `<div class="empty">${esc(t('مفيش تكتات النهاردة'))}</div>`}
+    </div>
+    <p class="hint">${esc(t('التكت بيتحسب النهاردة لو اتعمل النهاردة، مش تاريخ الرحلة. والمحصّل = التحصيلات النهاردة زائد اللي اتدفع على المكتب وقت كتابة التكت.'))}</p>`,
+    { active: 'manager', back: '#/manager' },
+  );
+  bindCancelQueue($('#app'));
+}
+
 function renderManager() {
   if (!isManager()) return goHome();
   const all = state.bookings;
@@ -5003,6 +5392,7 @@ function renderManager() {
         .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
     </tbody></table></div>
     <div class="quick-row" style="margin-top:14px">
+      <button class="quick" data-go="#/today"> تكتات النهاردة</button>
       <button class="quick" data-go="#/report"> تقرير مبيعات</button>
       <button class="quick" data-go="#/sellerreport">${esc(t('تقرير البائعين'))}</button>
       <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
@@ -5010,7 +5400,7 @@ function renderManager() {
       <button class="quick" data-go="#/sellers"> الحسابات</button>
       <button class="quick" data-go="#/sheets"> ورقة الرسابشن</button>
     </div>
-    <p class="hint">حساب المدير للقراءة فقط في الحجوزات: مفيش تعديل ولا حذف.</p>`,
+    <p class="hint">المدير يقدر يعدّل تكت موجود، والتعديل بيتسجل في تاريخ التكت باسمه ووقته. مفيش حذف: التكت بيتلغي ويفضل في السجل.</p>`,
     { active: 'manager', back: '#/home' },
   );
   const revEl = $('#m-rev');

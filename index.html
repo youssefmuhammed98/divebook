@@ -13,6 +13,15 @@
   <meta name="apple-mobile-web-app-title" content="Scubaworld">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="app.css">
+  <!-- The paper. Two page rules, one portrait and one landscape, both in the
+       document before any print starts; print.js disables the one that does not
+       match the sheet in front of him. A named @page was ignored by his phone,
+       and a rule injected at print time could be gone again before the dialog
+       read it, so the rule that applies is always one that was already here.
+       Portrait is the one left switched on: if the script never runs, the
+       ticket still comes out A4 and upright. -->
+  <style id="pg-portrait">@page { size: A4 portrait; margin: 8mm; }</style>
+  <style id="pg-landscape" disabled>@page { size: A4 landscape; margin: 8mm; }</style>
 </head>
 <body>
   <div class="topstrip" id="topstrip">

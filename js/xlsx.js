@@ -93,31 +93,80 @@ function colName(n) {
   return s;
 }
 
+// Four cell looks, and nothing else. A spreadsheet read on a phone needs its
+// columns to be the right width and its header row to stay put while the eye
+// runs down a long table; the rest is the reader's own formatting.
+//   1 'b'  a bold label, no border: the key of a key/value line
+//   2 'h'  table header: bold, grey fill, boxed, centred, wrapped
+//   3 'd'  table body, left and top, boxed, wrapped (names, hotels)
+//   4 'c'  table body, centred and top, boxed, wrapped (dates, codes, ticks)
+const STYLE = { b: 1, h: 2, d: 3, c: 4 };
+
+// The navy of the app, at 8%, as the header fill. #0d2b47 over white.
+const STYLES_XML = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/><family val="2"/></font><font><b/><sz val="11"/><name val="Calibri"/><family val="2"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE6EBF0"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FFA7B2BC"/></left><right style="thin"><color rgb="FFA7B2BC"/></right><top style="thin"><color rgb="FFA7B2BC"/></top><bottom style="thin"><color rgb="FFA7B2BC"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="2" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="left" vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="top" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
 // One sheet: rows is an array of arrays. A number stays a number; everything
 // else is text. Money is written as a number so Excel can total it, with the
 // currency kept in its own column, because currencies are never added together.
-function sheetXml(rows) {
-  const body = rows
+//
+// A cell may also be { v, s } to ask for one of the four looks above; plain
+// values are styled by the sheet's options instead, which is what keeps a
+// seventeen-column table from being written out by hand cell by cell:
+//   widths  column widths in characters
+//   headRow index of the table's header row
+//   body    { from, count, center: [column indexes] } the bordered table body
+function sheetXml(rows, opts = {}) {
+  const widths = opts.widths || [];
+  const headRow = opts.headRow == null ? null : opts.headRow;
+  const body = opts.body || null;
+  const center = new Set((body && body.center) || []);
+  const styleAt = (cell, r, c) => {
+    if (cell && typeof cell === 'object') return STYLE[cell.s] || 0;
+    if (headRow != null && r === headRow) return STYLE.h;
+    if (body && r >= body.from && r < body.from + body.count) return center.has(c) ? STYLE.c : STYLE.d;
+    return 0;
+  };
+  const valueOf = (cell) => (cell && typeof cell === 'object' ? cell.v : cell);
+  let widest = 0;
+  const bodyXml = rows
     .map((row, r) => {
       const cells = row
-        .map((v, c) => {
+        .map((cell, c) => {
+          const v = valueOf(cell);
           if (v === '' || v == null) return '';
+          if (c + 1 > widest) widest = c + 1;
           const ref = `${colName(c)}${r + 1}`;
+          const s = styleAt(cell, r, c);
+          const sa = s ? ` s="${s}"` : '';
           if (typeof v === 'number' && Number.isFinite(v)) {
-            return `<c r="${ref}"><v>${v}</v></c>`;
+            return `<c r="${ref}"${sa}><v>${v}</v></c>`;
           }
-          return `<c r="${ref}" t="inlineStr"><is><t xml:space="preserve">${escXml(v)}</t></is></c>`;
+          return `<c r="${ref}"${sa} t="inlineStr"><is><t xml:space="preserve">${escXml(v)}</t></is></c>`;
         })
         .join('');
       return `<row r="${r + 1}">${cells}</row>`;
     })
     .join('');
+  const cols = widths.length
+    ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>`
+    : '';
+  const lastCol = colName(Math.max(0, (widths.length || widest || 1) - 1));
+  const dim = `<dimension ref="A1:${lastCol}${Math.max(1, rows.length)}"/>`;
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${dim}${cols}<sheetData>${bodyXml}</sheetData></worksheet>`;
+}
+
+function sheetUsesStyles(sheet) {
+  if (sheet.headRow != null || sheet.body) return true;
+  return (sheet.rows || []).some((row) => row.some((c) => c && typeof c === 'object' && c.s));
 }
 
 export function buildXlsx(sheets) {
   const names = sheets.map((s) => s.name);
+  // The styles part is only written when a sheet asks for a look, so a plain
+  // export (the sales workbook) stays exactly the file it always was.
+  const styled = sheets.some(sheetUsesStyles);
   const parts = [];
   parts.push(
     stored(
@@ -128,7 +177,7 @@ export function buildXlsx(sheets) {
           (_, i) =>
             `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`,
         )
-        .join('')}</Types>`),
+        .join('')}${styled ? '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' : ''}</Types>`),
     ),
   );
   parts.push(
@@ -156,10 +205,11 @@ export function buildXlsx(sheets) {
           (_, i) =>
             `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`,
         )
-        .join('')}</Relationships>`),
+        .join('')}${styled ? `<Relationship Id="rId${sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>` : ''}</Relationships>`),
     ),
   );
-  sheets.forEach((s, i) => parts.push(stored(`xl/worksheets/sheet${i + 1}.xml`, enc.encode(sheetXml(s.rows)))));
+  if (styled) parts.push(stored('xl/styles.xml', enc.encode(STYLES_XML)));
+  sheets.forEach((s, i) => parts.push(stored(`xl/worksheets/sheet${i + 1}.xml`, enc.encode(sheetXml(s.rows, s)))));
   return new Blob([...zip(parts)], {
     type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
   });

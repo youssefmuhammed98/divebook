@@ -5348,6 +5348,134 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
   return lines.join('\n');
 }
 
+// The same notice as a spreadsheet, laid out like the boat list: the header
+// block on top (centre, date, boat, trip, time, guides, sites, the three
+// counts) and the boat list's guest table under it, one row per guest. Built on
+// the phone by xlsx.js: no library, no network, and that file is already in the
+// service worker's cache.
+function splitGuestName(r) {
+  // The printed boat list's rule: the first word is the first name and the rest
+  // is the family name, so "Ahmed Mohamed Hassan" does not land in one column.
+  const all = `${String((r && r.firstName) || '').trim()} ${String((r && r.lastName) || '').trim()}`.trim();
+  if (!all) return { first: '', last: '' };
+  const bits = all.split(/\s+/);
+  return { first: bits[0] || '', last: bits.slice(1).join(' ') };
+}
+
+const CDWS_COLS = [
+  '# Nr.',
+  'First Name',
+  'Last Name',
+  'Birth Date',
+  'Country',
+  'Sex',
+  'Passport No.',
+  'Hotel',
+  'Room',
+  'Dive / Snorkel',
+  'S1',
+  'S2',
+  'S3',
+  'Cert level',
+  'Cert org',
+  'Logged dives',
+  'Last dive',
+];
+// Widths in characters, read against the printed sheet: the two name columns
+// carry the width so a name is never cut, the hotel gets room for "Three
+// Corners", and the tick columns stay narrow because they hold one mark.
+const CDWS_WIDTHS = [6, 17, 19, 12, 9, 6, 15, 25, 8, 12, 5, 5, 5, 13, 10, 9, 11];
+// Everything short and factual is centred; names, hotels and certificates read
+// from the left.
+const CDWS_CENTER = [0, 3, 4, 5, 6, 8, 9, 10, 11, 12, 15, 16];
+
+function cdwsSheet({ date, boatName, tripName, setup, rows }) {
+  const divers = rows.filter((r) => !r.snorkelOnly);
+  const snorkelers = rows.filter((r) => r.snorkelOnly);
+  const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '—';
+  const out = [];
+  const key = (v) => ({ v, s: 'b' });
+  out.push([{ v: state.centre.name || 'Scubaworld', s: 'b' }]);
+  out.push([{ v: 'CDWS DAILY TRIP NOTIFICATION', s: 'b' }]);
+  out.push([]);
+  // One line per item, in the order the paper prints them. The label sits in
+  // the first-name column and the value in the family-name column, the two
+  // widest ones: a long site or guide name runs on into the empty cells beside
+  // it and is read whole, so nothing is cut off on a phone.
+  const kv = (k, v) => out.push(['', key(k), v]);
+  kv('Centre', state.centre.name || '—');
+  kv('Date', fmtDate(date));
+  kv('Boat', boatPair(boatName) || '—');
+  kv('Trip', tripName || '—');
+  kv('Time', time);
+  kv('Camera Man', setup.cameraMan || '—');
+  kv('Guide 1', setup.guide1 || '—');
+  kv('Guide 2', setup.guide2 || '—');
+  kv('Guide 3', setup.guide3 || '—');
+  kv('Site 1', setup.site1 || '—');
+  kv('Site 2', setup.site2 || '—');
+  kv('Site 3', setup.site3 || '—');
+  kv('Divers', divers.length);
+  kv('Snorkelers', snorkelers.length);
+  kv('Total', rows.length);
+  out.push([]);
+  const headRow = out.length;
+  out.push(CDWS_COLS.slice());
+  rows.forEach((r, i) => {
+    const n = splitGuestName(r);
+    out.push([
+      i + 1,
+      n.first,
+      n.last,
+      fmtDate(r.dob),
+      iso3(r.nationality),
+      r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '',
+      r.noPassport ? 'NO PASSPORT' : r.passportNumber || '',
+      r.hotel || '',
+      r.room || '',
+      r.snorkelOnly ? 'Snorkel' : 'Dive',
+      '',
+      '',
+      '',
+      r.snorkelOnly ? '—' : r.certLevel || '—',
+      r.snorkelOnly ? '—' : r.certOrg || '—',
+      r.snorkelOnly ? '—' : r.loggedDives == null ? '—' : r.loggedDives,
+      r.snorkelOnly ? '—' : r.lastDiveDate ? fmtDate(r.lastDiveDate) : '—',
+    ]);
+  });
+  return {
+    name: `CDWS ${date}`.slice(0, 31),
+    rows: out,
+    widths: CDWS_WIDTHS,
+    headRow,
+    body: { from: headRow + 1, count: rows.length, center: CDWS_CENTER },
+  };
+}
+
+// The ticket picture's route, for a file: the phone's own share sheet when it
+// takes one, otherwise the file lands in the downloads and he sends it from
+// there. Nothing leaves the device on its own.
+async function shareFile(blob, filename) {
+  const file = new File([blob], filename, { type: blob.type });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      return 'shared';
+    } catch (e) {
+      // He closed the sheet: nothing was sent, and nothing is saved behind his
+      // back either.
+      if (e && (e.name === 'AbortError' || e.name === 'NotAllowedError')) return 'cancelled';
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return 'saved';
+}
+
 function renderNotify() {
   if (!(isManager() || isAssistant())) return goHome();
   page(
@@ -5357,7 +5485,7 @@ function renderNotify() {
       <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">اختار الرحلة</option></select>
     </div>
     <div id="n-body"></div>
-    <p class="hint">إنت اللي بتبعت الإشعار وتختمه. التطبيق بيكتب النص بس ومش بيبعت حاجة ولا بيسجل إنه اتبعت.</p>`,
+    <p class="hint">إنت اللي بتبعت الإشعار وتختمه. التطبيق بيكتب النص وبيعمل ملف Excel بس، ومش بيبعت حاجة ولا بيسجل إنه اتبعت.</p>`,
     { active: '', back: '#/home' },
   );
 
@@ -5383,7 +5511,10 @@ function renderNotify() {
     $('#n-body').innerHTML = `
       <p class="hint" id="n-count"></p>
       <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
-      <button class="primary" id="n-copy">${icon('doc')} انسخ النص</button>
+      <div class="btn-row notify-actions">
+        <button class="primary" id="n-copy">${icon('doc')} انسخ النص</button>
+        <button class="ghost" id="n-xlsx">${icon('chart')} ملف Excel</button>
+      </div>
       <p class="hint">${g.rows.length} ضيف — ${g.rows.filter((r) => !r.snorkelOnly).length} غوص و${g.rows.filter((r) => r.snorkelOnly).length} سنوركل.</p>`;
     // The whole text is readable without scrolling inside a short box, and the
     // count tells him how long it is before he files it.
@@ -5405,6 +5536,31 @@ function renderNotify() {
       } catch (e) {
         box.select();
         toast('اضغط نسخ من الكيبورد', 'warn');
+      }
+    };
+
+    // The same notice as a spreadsheet. Same trip, same guests, same numbers as
+    // the text above it; nothing is recorded and nothing is sent.
+    $('#n-xlsx').onclick = async () => {
+      const btn = $('#n-xlsx');
+      btn.disabled = true;
+      try {
+        const sheet = cdwsSheet({
+          date,
+          boatName: g.boatName,
+          tripName: g.tripName,
+          setup,
+          rows: boatRows(g.rows),
+        });
+        const safeBoat = String(g.boatName || 'trip').replace(/[\\/:*?"<>|]+/g, '-').trim();
+        const filename = `cdws-${date}-${safeBoat}.xlsx`;
+        const how = await shareFile(buildXlsx([sheet]), filename);
+        if (how === 'shared') toast('اتفتح ملف Excel — ابعته من هناك', 'ok');
+        else if (how === 'saved') toast('ملف Excel نزل على الموبايل', 'ok');
+      } catch (e) {
+        toast('مقدرتش أجهز ملف Excel', 'err');
+      } finally {
+        btn.disabled = false;
       }
     };
   };

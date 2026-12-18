@@ -32,8 +32,18 @@ export function clearPrintArea() {
 function setPaper(landscape) {
   const portrait = document.getElementById('pg-portrait');
   const land = document.getElementById('pg-landscape');
-  if (portrait) portrait.disabled = !!landscape;
-  if (land) land.disabled = !landscape;
+  // Both switches are set: the disabled property and the media attribute. The
+  // attribute is what holds the landscape rule off before any script runs, and
+  // a rule left on `media="not all"` would never come back if only the property
+  // were flipped.
+  if (portrait) {
+    portrait.disabled = !!landscape;
+    portrait.media = landscape ? 'not all' : 'all';
+  }
+  if (land) {
+    land.disabled = !landscape;
+    land.media = landscape ? 'all' : 'not all';
+  }
 }
 
 async function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '' } = {}) {

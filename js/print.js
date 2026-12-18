@@ -2,11 +2,13 @@
 //
 // Two of them are Youssef's own paper forms, reproduced column for column and
 // word for word from the .docx he sent:
-//   SW-DS-01  Daily Boat Sheet — Pick-up / Boats / Payments  (A4 portrait)
-//   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip        (A4 landscape)
+//   SW-DS-01  Daily Boat Sheet — Pick-up / Boats / Payments
+//   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip
 // Plus the manager's sales report and the customer ticket image.
 //
-// Everything prints black on white on A4. The medical declaration is not printed
+// Everything prints black on white, on A4, landscape. One page rule for the
+// whole app (@media print in app.css) so the print dialog opens on A4 landscape
+// by itself and nothing has to be switched by hand. The medical declaration is not printed
 // from here at all: the guests sign the centre's own paper, and the app keeps
 // only what the seller typed in the guest's notes.
 
@@ -22,7 +24,7 @@ export function clearPrintArea() {
   document.body.classList.remove('printing');
 }
 
-async function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '' } = {}) {
+async function printDoc(inner, { landscape = true, page = '', paper = 'landscape', dir = '' } = {}) {
   clearPrintArea();
   const area = document.createElement('div');
   area.id = 'print-area';
@@ -30,21 +32,12 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
   // A sheet that is written in English is laid out left to right even when the
   // app around it is Arabic: the guest holding the paper reads it, not the app.
   if (dir) area.setAttribute('dir', dir);
-  // Which way the paper goes is a property of the sheet, not of the app: the
-  // boat list prints landscape and the medical form prints portrait.
+  // Every sheet goes landscape, on A4, and the page rule that says so lives in
+  // the stylesheet (see @media print in app.css) so nothing can take it away
+  // before the print service reads it. The attribute stays for the probe width.
   area.dataset.paper = paper;
   area.innerHTML = inner;
   document.body.appendChild(area);
-  // The page the print dialog opens with. A named @page (page: bl-land) was
-  // ignored by his phone: the boat list came up on a portrait Letter page with
-  // the table small in the middle. The size is set for the whole job instead,
-  // and taken away again the moment the job ends, so the next sheet opens on
-  // its own page size.
-  const pageRule = document.createElement('style');
-  pageRule.id = 'print-page-rule';
-  pageRule.textContent =
-    paper === 'landscape' ? '@page { size: A4 landscape; margin: 8mm; }' : '@page { size: A4 portrait; margin: 12mm; }';
-  document.head.appendChild(pageRule);
   document.body.classList.add('printing');
   // The paper is display:none until the print starts, so its cells have no
   // width to measure while the print is being prepared. It is laid out
@@ -60,10 +53,8 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
     // Offscreen the sheet would otherwise be measured at screen sizes: the
     // paper's own type goes on the cells first, so what is measured is what the
     // printer will draw.
-    const land = paper === 'landscape';
     area.querySelectorAll('.bl-grid td, .bl-grid th, .rf-grid td, .rf-grid th').forEach((el) => {
-      el.style.fontSize =
-        (el.tagName === 'TH' ? (el.closest('.bl-grid') ? (land ? 8.5 : 7.5) : 6.4) : land ? 10.4 : 8.8) + 'px';
+      el.style.fontSize = (el.tagName === 'TH' ? (el.closest('.bl-grid') ? 8.5 : 6.4) : 10.4) + 'px';
     });
   }
   // The header's mark is swapped for the decoded copy here, after the sheet
@@ -80,8 +71,6 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
   if (hidden) area.classList.remove('probe');
   const keep = window.__keepPrint === true;
   const cleanup = () => {
-    const rule = document.getElementById('print-page-rule');
-    if (rule && !keep) rule.remove();
     if (keep) return; // inspection hook: leave the print layout in place
     document.body.classList.remove('printing');
     area.remove();
@@ -495,7 +484,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       ${tailHtml}
     </div>`);
   }
-  printDoc(sheets.join(''), { page: 'page-bl', paper: 'landscape' });
+  printDoc(sheets.join(''), { page: 'page-bl' });
 }
 
 // --- manager sales report ---------------------------------------------

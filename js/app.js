@@ -732,6 +732,18 @@ export async function boot() {
     if (!t || !t.closest) return;
     if (t.closest('form') || t.closest('.card.form')) state.formTouched = true;
   };
+  // Whatever is typed, pasted or autofilled into a PIN field is cut to four
+  // digits: the fifth key does nothing, and a pasted number is shortened.
+  document.addEventListener(
+    'input',
+    (e) => {
+      const el = e.target;
+      if (!el || !el.matches || !el.matches('input[data-pin-field]')) return;
+      const digits = String(el.value || '').replace(/\D+/g, '').slice(0, 4);
+      if (el.value !== digits) el.value = digits;
+    },
+    true,
+  );
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
   const centreKey = await meta.get('centreKey');
@@ -1038,13 +1050,17 @@ function renderSetup() {
         </select>
       </label>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
-      <label>رقم سري للمدير (٤ أرقام أو أكتر)<input name="mpin" type="password" inputmode="numeric" required minlength="4"></label>
+      <label>رقم سري للمدير (٤ أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
       <button class="primary" type="submit">ابدأ</button>
     </form>
     <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
+    if (!isPin(f.get('mpin'))) {
+      toast('الرقم السري ٤ أرقام بالظبط', 'err');
+      return;
+    }
     const centreKey = randomB64(20);
     await meta.set('centreKey', centreKey);
     await setCentreKey(centreKey);
@@ -1210,7 +1226,7 @@ function managerRecoverySheet() {
   sheet(`<h2 class="section">استرجاع حساب المدير</h2>
     <div class="card form">
       <label>كود استرجاع المدير<input id="rec-code" dir="ltr" autocomplete="off"></label>
-      <label>رقم سري جديد (٤ أرقام أو أكتر)<input id="rec-pin" type="password" inputmode="numeric"></label>
+      <label>رقم سري جديد (٤ أرقام)<input id="rec-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
       <button class="primary" id="rec-go">استرجع الحساب</button>
       <div class="err" id="rec-err"></div>
       <p class="hint">الكود ده ظهر مرة واحدة وقت إنشاء السنتر، ومحدش غير المدير معاه.</p>
@@ -1224,8 +1240,8 @@ function managerRecoverySheet() {
       err.textContent = 'كود الاسترجاع مش مظبوط على الجهاز ده';
       return;
     }
-    if (pin.length < 4) {
-      err.textContent = 'الرقم السري قصير';
+    if (!isPin(pin)) {
+      err.textContent = 'الرقم السري ٤ أرقام بالظبط';
       return;
     }
     const mgr = state.accounts.find((a) => a.role === 'manager');
@@ -1335,6 +1351,10 @@ function pinSheet(account) {
       await lockNow();
       return;
     }
+    if (!isPin(pin)) {
+      toast(t('اكتب ٤ أرقام'), 'err');
+      return;
+    }
     const k = 'ok';
     {
 
@@ -1440,7 +1460,7 @@ function pinSheet(account) {
     const k = e.target.dataset.k;
     if (!k) return;
     if (k === 'del') pin = pin.slice(0, -1);
-    else if (pin.length < 8) pin += k;
+    else if (pin.length < 4) pin += k;
     paint();
   });
 }
@@ -1897,7 +1917,6 @@ function renderNew() {
     </div>
     <button class="cyan" id="cam-btn"> تصوير الباسبور</button>
     <button class="link" id="file-btn">أو صورة من الجهاز</button>
-    <button class="ghost" id="manual-btn">⌨ اكتب البيانات بالإيد</button>
     <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
     <div id="draft-note"></div>
     <div class="card form" style="margin-top:14px">
@@ -1925,7 +1944,6 @@ function renderNew() {
     if (readInFlight) return; // a second tap while a read is running changes nothing
     await runRead((onProgress) => scanner.readImage(file, onProgress));
   };
-  $('#manual-btn').onclick = manualMrzSheet;
   // A draft from an earlier visit is offered, never forced: he can carry on
   // with it or throw it away from here, so a stale one cannot sit in the way of
   // a fresh ticket.
@@ -2387,6 +2405,7 @@ function textField(name, label, value, opts = {}) {
         ${opts.step ? `step="${opts.step}"` : ''} ${opts.list ? `list="${opts.list}"` : ''}
         ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''}
         ${opts.value != null && opts.readonly ? 'readonly' : ''}
+        ${opts.pin ? 'inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field' : ''}
         ${opts.type === 'number' ? 'inputmode="decimal"' : ''}>
     </span>
     ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
@@ -2476,6 +2495,13 @@ let locked = false;
 function lockPinSet() {
   return meta.get('devicePin', null);
 }
+
+// A PIN is four digits — exactly four, everywhere it is set or typed. The old
+// rule was "four or more", and the sign-in pad takes four digits with four
+// dots: an account made with a longer PIN could never be signed into again.
+const PIN_RE = /^\d{4}$/;
+const isPin = (v) => PIN_RE.test(String(v == null ? '' : v).trim());
+const PIN_ATTRS = 'inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field';
 
 async function hashPin(pin, saltHex) {
   const data = new TextEncoder().encode(saltHex + '|' + String(pin));
@@ -2685,8 +2711,8 @@ function askDevicePin() {
   wrap.innerHTML = `<div class="lock-card">
       <div class="lock-title">اختار رقم سري للجهاز</div>
       <div class="hint">٤ أرقام بيفتحوا التطبيق على الجهاز ده. الباسورد بتاع الحساب لسه بتاع الخروج بس.</div>
-      <input id="set-pin" class="pick-search" inputmode="numeric" maxlength="4" placeholder="٤ أرقام">
-      <input id="set-pin2" class="pick-search" inputmode="numeric" maxlength="4" placeholder="نفس الأربعة تاني">
+      <input id="set-pin" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="٤ أرقام">
+      <input id="set-pin2" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="نفس الأربعة تاني">
       <button class="primary" id="set-pin-go" type="button">احفظ الرقم</button>
       <div class="lock-err" id="set-pin-err"></div>
     </div>`;
@@ -5603,7 +5629,7 @@ function renderSellers() {
       <div class="field-grid">
         ${textField('n-name', 'الاسم', '', { span2: true })}
         ${selectField('n-role', 'الدور', 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
-        ${textField('n-pin', 'الرقم السري (٤ أرقام أو أكتر)', '', { span2: true })}
+        ${textField('n-pin', 'الرقم السري (٤ أرقام)', '', { span2: true, type: 'password', pin: true })}
       </div>
       <button class="primary" id="n-add">＋ أضف الموظف</button>
     </div>
@@ -5654,7 +5680,7 @@ function renderSellers() {
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
     if (!name) return toast('اكتب الاسم', 'err');
-    if (String(pin).length < 4) return toast('الرقم السري ٤ أرقام على الأقل', 'err');
+    if (!isPin(pin)) return toast('الرقم السري ٤ أرقام بالظبط', 'err');
     const rec = await newPinRecord(String(pin));
     const id = uid();
     const centreKey = await meta.get('centreKey');
@@ -5678,12 +5704,12 @@ function resetPinSheet(account) {
   const s = sheet(`<div class="pad form">
     <h3>رقم سري جديد — ${esc(account.name)}</h3>
     <p class="muted">الرقم القديم مش بيتعرض. اكتب رقم جديد واديهوله.</p>
-    <label>الرقم الجديد<input id="r-pin" type="password" inputmode="numeric" minlength="4"></label>
+    <label>الرقم الجديد (٤ أرقام)<input id="r-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
     <button class="primary" id="r-save">احفظ</button>
   </div>`);
   $('#r-save', s.el).onclick = async () => {
     const pin = $('#r-pin', s.el).value;
-    if (String(pin).length < 4) return toast('٤ أرقام على الأقل', 'err');
+    if (!isPin(pin)) return toast('الرقم السري ٤ أرقام بالظبط', 'err');
     const rec = await newPinRecord(String(pin));
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));

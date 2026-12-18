@@ -503,7 +503,7 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 #print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 154mm; max-width: 154mm; visibility: hidden; }
 /* The boat list is measured in the width it will print at, 28mm margins off
    either side of a landscape sheet: 241mm. */
-#print-area.probe[data-paper="landscape"] { width: 241mm; max-width: 241mm; }
+#print-area.probe[data-paper="landscape"] { width: 281mm; max-width: 281mm; }
 
 @media print {
   @page { size: A4 portrait; margin: 12mm; }
@@ -667,11 +667,14 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      the height is budgeted so a full boat of twenty rows still fits one sheet.
      The row is shorter than the portrait one because the type is wider, not
      taller. */
-  #print-area[data-paper="landscape"] { width: 273mm; max-width: 100%; }
-  #print-area[data-paper="landscape"] .bl-grid td { height: 5mm; font-size: 10.4px; }
-  #print-area[data-paper="landscape"] .bl-grid th { font-size: 6.4pt; padding: .45mm .5mm; }
-  #print-area[data-paper="landscape"] .doc-brand-head { margin-bottom: 4px; }
-  #print-area[data-paper="landscape"] .doc-brand-head .doc-logo { height: 24px; }
+  /* A4 landscape inside the 8mm margin the sheet asks for: 281mm of table. The
+     row is 7.4mm tall and the type is 12.6px, so twenty guests fill the sheet
+     and the three site columns are wide enough to tick with a pen. */
+  #print-area[data-paper="landscape"] { width: 281mm; max-width: 100%; }
+  #print-area[data-paper="landscape"] .bl-grid td { height: 5.9mm; font-size: 12px; }
+  #print-area[data-paper="landscape"] .bl-grid th { font-size: 7.6pt; padding: .8mm .7mm; }
+  #print-area[data-paper="landscape"] .doc-brand-head { margin-bottom: 5px; }
+  #print-area[data-paper="landscape"] .doc-brand-head .doc-logo { height: 30px; }
   /* The two titles sit on one line in landscape: the sheet is wide, and the
      height they give back is a row of guests. */
   #print-area[data-paper="landscape"] .form-title {
@@ -679,13 +682,12 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
     margin-bottom: 1.2mm; padding-bottom: .6mm;
   }
   #print-area[data-paper="landscape"] .form-title .ft-sub { margin: 0; }
-  #print-area[data-paper="landscape"] .hdr td { padding: .35mm 1.2mm; }
-  #print-area[data-paper="landscape"] .hdr b { min-height: 3mm; font-size: 8.6pt; }
-  #print-area[data-paper="landscape"] .hdr span { font-size: 6pt; }
-  #print-area[data-paper="landscape"] .hdr i { font-size: 5.6pt; }
-  #print-area[data-paper="landscape"] .hdr td { padding: .6mm 1.2mm; }
-  #print-area[data-paper="landscape"] .hdr b { min-height: 3.4mm; }
-  #print-area[data-paper="landscape"] .form-note { margin-top: 1mm; font-size: 6.2pt; }
+  #print-area[data-paper="landscape"] .hdr td { padding: .3mm 1.4mm; }
+  #print-area[data-paper="landscape"] .hdr b { min-height: 3.2mm; font-size: 9.4pt; }
+  #print-area[data-paper="landscape"] .hdr span { font-size: 6.4pt; }
+  #print-area[data-paper="landscape"] .hdr i { font-size: 5.8pt; }
+  #print-area[data-paper="landscape"] .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
+  #print-area[data-paper="landscape"] .form-foot { font-size: 6.4pt; }
   /* A cell never spills into the one beside it, and a word is never cut in
      half to make it fit: the text wraps between words, and a single long word
      shrinks its own cell's type instead (fitCells in print.js). */

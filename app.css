@@ -558,6 +558,11 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ticket-grid-print span { color: #555; display: block; font-size: 9pt; }
   .ticket-grid-print b { font-size: 12pt; }
   .print-ticket-card { border: 2px solid #0d2b47; border-radius: 6px; padding: 12px; }
+  /* The screen's own tab strip is app chrome: it never goes on the paper, even
+     when the print is started from the browser's menu rather than the app's
+     own print button. Those two boxes on his screenshot were the screen's
+     التكت / اليومية / البوت لست buttons, cut by the paper edge. */
+  #doc-tabs { display: none !important; }
   .print-ticket-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #0d2b47; padding-bottom: 8px; margin-bottom: 10px; }
   .print-ticket-qr { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
   .print-ticket-qr svg { display: block; }

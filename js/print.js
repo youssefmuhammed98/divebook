@@ -464,19 +464,18 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
           <td dir="auto"><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
           <td dir="auto"><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
           <td dir="auto"><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
-          <td dir="auto"><span>Boat Master</span><i>Bootsmaster</i><b>${esc(setup.boatMaster || '')}</b></td>
+          <td dir="auto"><span>Camera Man</span><i>Kameramann</i><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
           <td dir="auto"><span>Guide 1</span><b>${esc(setup.guide1 || '')}</b></td>
           <td dir="auto"><span>Guide 2</span><b>${esc(setup.guide2 || '')}</b></td>
           <td dir="auto"><span>Guide 3</span><b>${esc(setup.guide3 || '')}</b></td>
-          <td dir="auto"><span>Camera Man</span><i>Kameramann</i><b>${esc(setup.cameraMan || '')}</b></td>
+          <td dir="auto"><span>Site 1</span><i>Schnorchelplatz 1</i><b>${esc(setup.site1 || '')}</b></td>
         </tr>
         <tr>
-          <td dir="auto"><span>Site 1</span><i>Schnorchelplatz 1</i><b>${esc(setup.site1 || '')}</b></td>
           <td dir="auto"><span>Site 2</span><i>Schnorchelplatz 2</i><b>${esc(setup.site2 || '')}</b></td>
           <td dir="auto"><span>Site 3</span><i>Schnorchelplatz 3</i><b>${esc(setup.site3 || '')}</b></td>
-          <td dir="auto"></td>
+          <td dir="auto" colspan="2"></td>
         </tr>
       </table>`;
   const tailHtml = `<div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.<br>

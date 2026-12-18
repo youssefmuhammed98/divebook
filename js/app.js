@@ -76,6 +76,7 @@ async function reload() {
     await migrateCurrency().catch(() => 0);
     await migrateManagerPhone().catch(() => 0);
     await migrateNames().catch(() => 0);
+    await migrateDropBoatMaster().catch(() => 0);
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
@@ -319,6 +320,22 @@ const NAME_EN = {
     'سبيد بوت / Speed Boat': 'Speed Boat',
   },
 };
+
+// The captain's name is no longer part of a trip. It is taken off the setups
+// already stored as well, so nothing anywhere can print a stale one.
+async function migrateDropBoatMaster() {
+  if ((await meta.get('migrateBoatMasterGone').catch(() => null)) === '1') return 0;
+  let n = 0;
+  for (const t of await store.list('trip')) {
+    if (!('boatMaster' in t)) continue;
+    const next = { ...t };
+    delete next.boatMaster;
+    await store.put('trip', next, t.id);
+    n += 1;
+  }
+  await meta.set('migrateBoatMasterGone', '1');
+  return n;
+}
 
 async function migrateNames() {
   if ((await meta.get('namesEn')) === 'v35') return 0;
@@ -4757,7 +4774,6 @@ async function renderSheets() {
             .join('')}</select>
         </label>
         <div class="field-grid">
-          ${textField('t-master', 'قبطان المركب', setup.boatMaster || '', { span2: true })}
           ${textField('t-g1', 'مرشد ١', setup.guide1 || '')}
           ${textField('t-g2', 'مرشد ٢', setup.guide2 || '')}
           ${textField('t-g3', 'مرشد ٣', setup.guide3 || '')}
@@ -4791,7 +4807,6 @@ async function renderSheets() {
       saveBtn.onclick = async () => {
       if (!sel) return;
       await saveTripSetup(date, sel.boatName, sel.tripName, {
-        boatMaster: $('[name="t-master"]').value.trim(),
         guide1: $('[name="t-g1"]').value.trim(),
         guide2: $('[name="t-g2"]').value.trim(),
         guide3: $('[name="t-g3"]').value.trim(),
@@ -5308,7 +5323,6 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
   lines.push(`Boat: ${boatPair(boatName) || '—'}`);
   lines.push(`Trip: ${tripName || '—'}   Time: ${time}`);
   lines.push(`Sites: ${sites}`);
-  lines.push(`Boat Master: ${setup.boatMaster || '—'}`);
   lines.push(`Guides: ${guides}`);
   lines.push(`Divers: ${divers.length}   Snorkelers: ${snorkelers.length}   Total: ${rows.length}`);
   lines.push('');

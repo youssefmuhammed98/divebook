@@ -509,17 +509,18 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 #print-area { display: none; }
 /* Laid out offscreen at the width it prints at, only long enough to measure a
    cell before the print starts. Never seen, never on the paper. */
-#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 154mm; max-width: 154mm; visibility: hidden; }
-/* The boat list is measured in the width it will print at, 28mm margins off
-   either side of a landscape sheet: 241mm. */
-#print-area.probe[data-paper="landscape"] { width: 281mm; max-width: 281mm; }
+/* Measured at the width it will print at: A4 landscape minus the 8mm margins,
+   281mm, for every sheet. */
+#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 281mm; max-width: 281mm; visibility: hidden; }
 
 @media print {
-  @page { size: A4 portrait; margin: 12mm; }
-  /* A named page for the one sheet that goes the other way. The medical form
-     and the day sheet stay on the unnamed portrait page above. */
-  @page bl-land { size: A4 landscape; margin: 12mm; }
-  #print-area.page-bl { page: bl-land; }
+  /* Every sheet is A4 landscape. One page rule for the whole app, named or
+     conditional nowhere: a named @page was ignored by his phone, and a second
+     rule injected at print time could be gone again before the print service
+     read it, which is how the boat list came up portrait on a Letter page. This
+     rule is in the stylesheet before any print starts, so the dialog opens on
+     A4 landscape by itself. */
+  @page { size: A4 landscape; margin: 8mm; }
   html, body { background: #fff !important; color: #000 !important; }
   body.printing #app, body.printing .topbar, body.printing .bottom-nav, body.printing .toast, body.printing #busy { display: none !important; }
   /* Nothing fixed or sticky reaches the paper: the strip is outside #app and
@@ -541,7 +542,7 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      A4 minus 12mm a side. A printer with wider margins hands over a narrower
      box, and a fixed 186mm then hangs off the left edge in RTL: the first
      column, its header and the sheet's own border go missing. */
-  #print-area { display: block; color: #000; font-size: 11pt; width: 186mm; max-width: 100%; }
+  #print-area { display: block; color: #000; font-size: 11pt; width: 281mm; max-width: 100%; }
   /* 186mm is A4 minus the 12mm margins above. max-width:100% is the safety net
      for a printer that cannot honour them: the sheet then fits the printable
      box it is actually given instead of hanging off one edge. In RTL the
@@ -627,13 +628,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .form-foot { margin-top: 1.1mm; font-size: 7pt; text-align: center; border-top: 1px solid #000; padding-top: 1mm; }
 
   /* SW-DS-01 */
-  .ds-title { font-size: 12pt; margin-bottom: 1.5mm; }
-  .ds-meta { width: 100%; border-collapse: collapse; margin-bottom: 2mm; font-size: 7pt; }
+  .ds-title { font-size: 12pt; margin-bottom: .8mm; }
+  .ds-meta { width: 100%; border-collapse: collapse; margin-bottom: 1mm; font-size: 7pt; }
   .ds-meta td { border: 1px solid #000; padding: 1mm 1.5mm; }
   .ds-meta-date { width: 46mm; font-size: 9pt; }
-  .ds-boat { margin-bottom: 0.8mm; }
+  .ds-boat { margin-bottom: 0; }
   .ds-boat-head {
-    border: 1px solid #000; background: #e8eef3; padding: 1mm 1.5mm; font-size: 8.5pt;
+    border: 1px solid #000; background: #e8eef3; padding: .5mm 1.5mm; font-size: 8.5pt;
     display: flex; align-items: center; gap: 2mm;
   }
   /* A boat name carries Arabic and English. One line only; the English bracket
@@ -648,7 +649,14 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ds-k { font-size: 7pt; color: #222; }
   .ds-slot { margin-inline-start: auto; font-size: 9pt; }
   .ds-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-  .ds-table th, .ds-table td { border: 1px solid #000; padding: .5mm 1mm; font-size: 6.8pt; height: 4.2mm; }
+  /* A landscape page holds four boats: 4 blocks x (a head + nine rows) has to
+     fit the 194mm the page gives after its margins. The row is 3.4mm plus .35mm
+     of padding, which keeps a 6.8pt line clear of the rule above and below it
+     and puts four boats back on one sheet. */
+  /* A cell's height is its line box: asking for 2.6mm did nothing while the
+     line-height still wanted 3.5mm. The line is 1.12 of the type, so a row is
+     3.6mm and four boats fit the landscape page with the form number on it. */
+  .ds-table th, .ds-table td { border: 1px solid #000; padding: .2mm 1mm; font-size: 6.8pt; line-height: 1.12; height: 2.6mm; }
   .ds-table th { background: #e8eef3; font-weight: 700; font-size: 6.4pt; }
   .ds-table .c { text-align: center; }
   .ds-table .num { text-align: left; direction: ltr; }
@@ -679,24 +687,27 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   /* A4 landscape inside the 8mm margin the sheet asks for: 281mm of table. The
      row is 7.4mm tall and the type is 12.6px, so twenty guests fill the sheet
      and the three site columns are wide enough to tick with a pen. */
-  #print-area[data-paper="landscape"] { width: 281mm; max-width: 100%; }
-  #print-area[data-paper="landscape"] .bl-grid td { height: 5.9mm; font-size: 12px; }
-  #print-area[data-paper="landscape"] .bl-grid th { font-size: 7.6pt; padding: .8mm .7mm; }
-  #print-area[data-paper="landscape"] .doc-brand-head { margin-bottom: 5px; }
-  #print-area[data-paper="landscape"] .doc-brand-head .doc-logo { height: 30px; }
+  /* 5.6mm a row, not 5.9: a full header (three sites, two guides, the camera
+     man) plus twenty rows and a tagged guest left the notes and the form number
+     with nowhere to go and they printed on a second page. Three tenths of a
+     millimetre a row is six millimetres over a full boat. */
+  #print-area.page-bl .bl-grid td { height: 5.6mm; font-size: 12px; }
+  #print-area.page-bl .bl-grid th { font-size: 7.6pt; padding: .8mm .7mm; }
+  #print-area.page-bl .doc-brand-head { margin-bottom: 5px; }
+  #print-area.page-bl .doc-brand-head .doc-logo { height: 30px; }
   /* The two titles sit on one line in landscape: the sheet is wide, and the
      height they give back is a row of guests. */
-  #print-area[data-paper="landscape"] .form-title {
+  #print-area.page-bl .form-title {
     display: flex; align-items: baseline; justify-content: center; gap: 6mm;
     margin-bottom: 1.2mm; padding-bottom: .6mm;
   }
-  #print-area[data-paper="landscape"] .form-title .ft-sub { margin: 0; }
-  #print-area[data-paper="landscape"] .hdr td { padding: .3mm 1.4mm; }
-  #print-area[data-paper="landscape"] .hdr b { min-height: 3.2mm; font-size: 9.4pt; }
-  #print-area[data-paper="landscape"] .hdr span { font-size: 6.4pt; }
-  #print-area[data-paper="landscape"] .hdr i { font-size: 5.8pt; }
-  #print-area[data-paper="landscape"] .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
-  #print-area[data-paper="landscape"] .form-foot { font-size: 6.4pt; }
+  #print-area.page-bl .form-title .ft-sub { margin: 0; }
+  #print-area.page-bl .hdr td { padding: .3mm 1.4mm; }
+  #print-area.page-bl .hdr b { min-height: 3.2mm; font-size: 9.4pt; }
+  #print-area.page-bl .hdr span { font-size: 6.4pt; }
+  #print-area.page-bl .hdr i { font-size: 5.8pt; }
+  #print-area.page-bl .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
+  #print-area.page-bl .form-foot { font-size: 6.4pt; }
   /* A cell never spills into the one beside it, and a word is never cut in
      half to make it fit: the text wraps between words, and a single long word
      shrinks its own cell's type instead (fitCells in print.js). */

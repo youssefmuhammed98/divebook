@@ -510,6 +510,8 @@ export const DICT = {
   "الحقول دي هي نفسها اللي الباسبور بيملاها، وبتتطبع في قائمة المركب. مش إجبارية — سيبها فاضية لو الضيف مش عارف، والورق هيطلع فاضي في الخانة.": "These are the same fields the passport fills, and they print on the boat list. They are not required — leave them empty if the guest does not know, and the paper prints that box empty.",
   "من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة": "From the hotel list — or type a name that is not there and it is added to the list",
   "عدد الضيوف على التكت": "Guests on the ticket",
+  "الضيف الأول": "Guest 1",
+  "مسح الدولة — بدون": "Clear the country — none",
   "قائمة المركب ٢٠ سطر في الصفحة — لو الضيوف أكتر بتكمّل في صفحة تانية.": "The boat list takes twenty rows a page — more guests continue on a second page.",
   "أطفال رضع (Inf)": "Infants (Inf)",
   "الرضّع ليهم سطور على قائمة المركب، ومش بيغيّروا السعر.": "Infants get their own rows on the boat list and do not change the price.",

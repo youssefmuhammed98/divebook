@@ -24,6 +24,8 @@ import {
   printTicketPlaceholder,
   clearPrintArea,
   shareTicket,
+  ticketFile,
+  saveTicketFile,
   ticketCanvas,
   isMinor,
 } from './print.js';
@@ -1902,7 +1904,13 @@ document.addEventListener('click', (e) => {
   const kind = btn.dataset.pax;
   for (const b of form.querySelectorAll('#pax-type [data-pax]')) b.classList.toggle('on', b === btn);
   const hidden = form.querySelector('#pax-type-input');
-  if (hidden) hidden.value = kind;
+  if (hidden) {
+    hidden.value = kind;
+    // A hidden input fires nothing of its own: the draft would keep the old
+    // choice, and reopening the ticket would put the price back on the adult.
+    hidden.dispatchEvent(new Event('input', { bubbles: true }));
+    hidden.dispatchEvent(new Event('change', { bubbles: true }));
+  }
   const tripName = form.querySelector('[name="tripName"]');
   const trip = state.lists.find((l) => l.type === 'trip' && l.name === (tripName && tripName.value));
   const priceEl = form.querySelector('[name="price"]');
@@ -2333,16 +2341,23 @@ function countryControl({ name = '', dataF = '', value = '' } = {}) {
 }
 
 function openCountryPicker(current, onPick) {
-  const sh = sheet(`<h2 class="section">الجنسية</h2>
-    <div class="card form">
-      <div class="c-search-wrap">
-        <input id="c-search" dir="auto" autocomplete="off" placeholder="Germany / ألمانيا / DE / DEU">
+  // The same picker the hotel and the trip use: a full screen with the search
+  // box under the thumb, the list taking the rest of the height, a tick on the
+  // one that is already chosen and a way to clear it at the foot. One picker in
+  // the app, not a different one for every field.
+  const sh = sheet(
+    `<div class="pick-full">
+      <div class="pick-head"><b>${esc(t('الجنسية'))}</b><button class="link" type="button" data-close>${esc(t('إلغاء'))}</button></div>
+      <div class="pick-search-wrap">
+        <input id="c-search" class="pick-search" dir="auto" autocomplete="off" autocapitalize="words" placeholder="Germany / ألمانيا / DE / DEU">
       </div>
-      <div id="c-list" class="c-list"></div>
-      <button type="button" class="ghost" id="c-clear">مسح الدولة — بدون</button>
-    </div>`);
-  const input = $('#c-search');
-  const list = $('#c-list');
+      <div class="hotel-list" id="c-list"></div>
+      <div class="pick-foot"><button class="link" id="c-clear" type="button">${esc(t('مسح الدولة — بدون'))}</button></div>
+    </div>`,
+    { full: true },
+  );
+  const input = sh.el.querySelector('#c-search');
+  const list = sh.el.querySelector('#c-list');
   const paint = () => {
     const q = normSearch(input.value);
     // A code typed exactly comes first, then the country whose English name
@@ -2365,11 +2380,12 @@ function openCountryPicker(current, onPick) {
         ).sort((a, b) => rank(a) - rank(b));
     list.innerHTML =
       hits
-        .map(
-          (c) => `<button type="button" class="c-row${c.a3 === current ? ' on' : ''}" data-a3="${c.a3}">
-        <b>${c.a3}</b><span>${esc(c.en)}</span><em dir="rtl">${esc(c.ar)}</em></button>`,
-        )
-        .join('') || `<div class="c-empty">مفيش دولة بالاسم ده — جرّب الاسم بالإنجليزي أو بكود الدولة.</div>`;
+        .map((c) => {
+          const on = c.a3 === current;
+          return `<button class="hotel-row${on ? ' on' : ''}" type="button" data-a3="${c.a3}">
+            <b dir="auto">${esc(countryLabel(c.a3))}</b>${on ? '<span class="hr-tick">✓</span>' : ''}</button>`;
+        })
+        .join('') || `<div class="empty">${esc(t('مفيش دولة بالاسم ده — جرّب الاسم بالإنجليزي أو بكود الدولة.'))}</div>`;
   };
   input.addEventListener('input', paint);
   list.addEventListener('click', (e) => {
@@ -2378,7 +2394,7 @@ function openCountryPicker(current, onPick) {
     onPick(b.dataset.a3);
     sh.close();
   });
-  $('#c-clear').onclick = () => {
+  sh.el.querySelector('#c-clear').onclick = () => {
     onPick('');
     sh.close();
   };
@@ -2388,14 +2404,24 @@ function openCountryPicker(current, onPick) {
 
 function bindCountryControls(root) {
   for (const btn of root.querySelectorAll('[data-cpick]')) {
+    const ctl = btn.closest('.country-ctl');
+    const hidden = ctl.querySelector('input');
+    // The button draws its own label from the hidden field, so a draft that is
+    // put back writes the field and calls this: the field then reads the
+    // country, not «اختار الدولة» over a value that is already there.
+    const label = (code) => {
+      const c = String(code || '').trim().toUpperCase();
+      btn.firstChild.nodeValue = c ? countryLabel(c) : 'اختار الدولة';
+      btn.classList.toggle('pick-unset', !c);
+    };
+    btn._label = label;
+    const show = (code) => {
+      hidden.value = String(code || '').trim().toUpperCase();
+      label(code);
+    };
     btn.onclick = () => {
-      const ctl = btn.closest('.country-ctl');
-      const hidden = ctl.querySelector('input');
       openCountryPicker(hidden.value, (code) => {
-        hidden.value = code;
-        const btnEl = ctl.querySelector('[data-cpick]');
-        btnEl.firstChild.nodeValue = code ? countryLabel(code) : 'اختار الدولة';
-        btnEl.classList.toggle('pick-unset', !code);
+        show(code);
         hidden.dispatchEvent(new Event('input', { bubbles: true }));
         hidden.dispatchEvent(new Event('change', { bubbles: true }));
       });
@@ -2951,11 +2977,18 @@ function bindListPickers() {
     const k = PICK_KINDS[type];
     const valueEl = document.getElementById(`pick-${type}-value`);
     if (!valueEl) continue;
+    // The label on its own: a draft being put back writes the value and asks
+    // for the words, without pretending a person just picked it.
+    const label = (v) => {
+      const name = String(v || '').trim();
+      btn.firstChild.nodeValue = name || `${t('اختار')} ${t(k.label)}`;
+      btn.classList.toggle('pick-unset', !name);
+    };
+    btn._label = label;
     const show = (v) => {
       const name = String(v || '').trim();
       valueEl.value = name;
-      btn.firstChild.nodeValue = name || `${t('اختار')} ${t(k.label)}`;
-      btn.classList.toggle('pick-unset', !name);
+      label(name);
       // A picked name is a change like any other: the form's own listeners have
       // to hear it, or the draft on the device would not carry it and the trip
       // price would not come with it.
@@ -3098,13 +3131,6 @@ function renderTrip() {
           ${listPickerField('boat')}
           ${listPickerField('hotel', { span2: true })}
           ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
-          <div class="field-block span2"><span class="lbl-row">السعر لـ</span>
-            <div class="seg s2" id="pax-type">
-              <button type="button" class="seg-item on" data-pax="adult">كبير</button>
-              <button type="button" class="seg-item" data-pax="child">طفل</button>
-            </div>
-            <input type="hidden" name="paxType" id="pax-type-input" value="adult">
-          </div>
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
           ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
@@ -3116,6 +3142,13 @@ function renderTrip() {
               <button type="button" class="cnt-btn" id="pax-plus" aria-label="ضيف أكتر">+</button>
             </div>
             <input type="hidden" name="pax" id="pax-input" value="1">
+          </div>
+          <div class="field-block"><span class="lbl-row">${esc(t('الضيف الأول'))}</span>
+            <div class="seg s2" id="pax-type">
+              <button type="button" class="seg-item on" data-pax="adult">${esc(t('كبير'))}</button>
+              <button type="button" class="seg-item" data-pax="child">${esc(t('طفل'))}</button>
+            </div>
+            <input type="hidden" name="paxType" id="pax-type-input" value="adult">
           </div>
           <div class="field-block"><span class="lbl-row">أطفال رضع (Inf)</span>
             <div class="counter">
@@ -3360,27 +3393,63 @@ function renderTrip() {
   bindCountryControls(form);
   paintParty();
 
-  // The draft this seller left behind comes back exactly as he left it, and
-  // every change is written back to the device as he types.
+  // The draft this seller left behind comes back exactly as he left it: every
+  // field including the pickers and the passport-free name, the guests on the
+  // ticket, the adult or child choice and the dive or snorkel mode. Nothing is
+  // cleared on its own, and a redraw of this screen reads the copy in memory so
+  // a tick cannot lose a keystroke typed a moment ago.
+  let snorkelOnly = false;
+  const draftNow = () => {
+    const v = Object.fromEntries(new FormData(form).entries());
+    v.__party = JSON.stringify(party);
+    v.__infants = JSON.stringify(infantParty);
+    v.__paxType = String((form.querySelector('#pax-type-input') || {}).value || 'adult');
+    v.__mode = snorkelOnly ? 'snorkel' : 'dive';
+    return v;
+  };
+  const setPaxType = (kind) => {
+    const k = kind === 'child' ? 'child' : 'adult';
+    for (const b of form.querySelectorAll('#pax-type [data-pax]')) b.classList.toggle('on', b.dataset.pax === k);
+    const hidden = form.querySelector('#pax-type-input');
+    if (hidden) hidden.value = k;
+  };
   const fillDraft = async () => {
-    const saved = await readDraft();
-    if (!saved || !saved.v) return;
-    for (const [k, val] of Object.entries(saved.v)) {
-      const el = form.querySelector(`[name="${k}"]`);
-      if (!el || el.type === 'hidden' || el.type === 'checkbox') continue;
-      el.value = val;
+    const stored = state.tripDraft || (await readDraft());
+    const v = stored && (stored.v || stored);
+    if (!v) return;
+    for (const [k, val] of Object.entries(v)) {
+      if (k.startsWith('__')) continue;
+      for (const el of form.querySelectorAll(`[name="${k}"]`)) {
+        if (el.type === 'checkbox') el.checked = val === 'on' || val === 'true' || val === true;
+        else el.value = val == null ? '' : String(val);
+      }
     }
-    const pick = $('#hotel-pick');
-    if (pick && pick._show) pick._show(saved.v.hotel || '');
-    if (saved.v.party) {
-      party = parseParty(saved.v.party);
-      paintParty();
+    // A picker keeps its value in a hidden field and draws its own words, so
+    // the words are redrawn here: the field then reads the hotel or the boat
+    // instead of «اختار» over a value that is already there.
+    for (const btn of form.querySelectorAll('[data-cpick]')) {
+      const hidden = btn.closest('.country-ctl').querySelector('input');
+      if (btn._label) btn._label(hidden ? hidden.value : '');
     }
+    for (const type of Object.keys(PICK_KINDS)) {
+      const btn = form.querySelector(`#pick-${type}`);
+      const val = form.querySelector(`#pick-${type}-value`);
+      if (btn && btn._label && val) btn._label(val.value);
+    }
+    setPaxType(v.__paxType);
+    snorkelOnly = v.__mode === 'snorkel';
+    $('#mode-dive').classList.toggle('on', !snorkelOnly);
+    $('#mode-snorkel').classList.toggle('on', snorkelOnly);
+    party = v.__party ? parseParty(v.__party) : [];
+    infantParty = v.__infants ? parseParty(v.__infants) : [];
+    paintParty();
+    paintPay();
   };
   let keepT = null;
   const keep = () => {
+    state.tripDraft = draftNow();
     clearTimeout(keepT);
-    keepT = setTimeout(() => saveDraft(Object.fromEntries(new FormData(form).entries())), 350);
+    keepT = setTimeout(() => saveDraft(state.tripDraft), 250);
   };
   form.addEventListener('input', keep);
   form.addEventListener('change', keep);
@@ -3391,9 +3460,9 @@ function renderTrip() {
       clearTimeout(keepT);
       await dropDraft();
       state.draft = null;
+      state.tripDraft = null;
       location.hash = '#/new';
     };
-  let snorkelOnly = false;
   let saving = false;
   // A guest added from a scheduled trip arrives with the date, boat and trip
   // already in the form: the seller only types the guest.
@@ -3431,6 +3500,8 @@ function renderTrip() {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
     $('#mode-snorkel').classList.toggle('on', snorkel);
+    // The mode is part of the draft like anything else he chose.
+    keep();
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
@@ -3494,6 +3565,7 @@ function renderTrip() {
       if (!back) throw new Error('الحجز مش موجود في التخزين بعد الحفظ — ' + saved.id);
       state.scan = null;
       state.draft = null;
+      state.tripDraft = null;
       await dropDraft();
       // The ticket goes to the guest's WhatsApp as soon as it exists. A phone
       // browser blocks a window opened after an await, so the open is attempted
@@ -4375,23 +4447,31 @@ function renderBooking(id) {
     if (send)
       send.onclick = async () => {
         const caption = ticketCaption(bk);
+        const digits = waDigits(bk.guestPhone);
         send.disabled = true;
         try {
+          const pic = await ticketFile(bk, state.centre);
+          if (digits) {
+            // One tap: the picture is put on the phone and WhatsApp opens on
+            // the guest's own chat, with the same words already in the box.
+            // The save comes first, while this page is still in front: a
+            // download started from a page that has already handed over to
+            // WhatsApp is the one thing the phone can drop. WhatsApp takes no
+            // file through a link, so the picture is attached in the chat —
+            // and the chat is always the right number.
+            const saved = saveTicketFile(pic);
+            const link = waComposeLink(digits, caption);
+            const win = window.open(link, '_blank');
+            if (!win) location.href = link;
+            toast(saved ? 'الصورة اتحفظت — ارفقها من واتساب' : 'افتح واتساب وارفق الصورة', saved ? 'ok' : 'warn');
+            return;
+          }
+          // No number on the booking: the share sheet is the one route where
+          // the picture itself travels with the tap, and he picks the chat.
           const res = await shareTicket(bk, state.centre, { caption });
           if (res === 'shared') toast('التكت اتبعت كصورة', 'ok');
           else if (res === 'cancelled') toast('اتلغى الإرسال — مفيش حاجة اتبعتت');
-          else {
-            // No file sharing on this phone: the picture is in the downloads,
-            // and WhatsApp opens on the guest's chat with the same words.
-            const digits = waDigits(bk.guestPhone);
-            if (digits) window.open(waComposeLink(digits, caption), '_blank');
-            toast(
-              digits
-                ? 'اتنزّلت صورة التكت — واتساب فتح على رقم العميل، ارفق الصورة'
-                : 'اتنزّلت صورة التكت — ابعتها من واتساب',
-              'ok',
-            );
-          }
+          else toast('اتنزّلت صورة التكت — ابعتها من واتساب', 'ok');
         } catch (e) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {

@@ -6,11 +6,13 @@
 //   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip
 // Plus the manager's sales report and the customer ticket image.
 //
-// Everything prints black on white, on A4, landscape. One page rule for the
-// whole app (@media print in app.css) so the print dialog opens on A4 landscape
-// by itself and nothing has to be switched by hand. The medical declaration is not printed
-// from here at all: the guests sign the centre's own paper, and the app keeps
-// only what the seller typed in the guest's notes.
+// Everything prints black on white, on A4, in the orientation its own paper
+// wants: the ticket and the day sheet are portrait, the boat list and the sales
+// report are landscape. The two @page rules live in index.html and this file
+// switches on the one that matches the sheet, so the dialog opens on A4 in the
+// right direction by itself and nothing has to be changed by hand. The medical
+// declaration is not printed from here at all: the guests sign the centre's own
+// paper, and the app keeps only what the seller typed in the guest's notes.
 
 import { esc, money, fmtDate } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
@@ -24,7 +26,17 @@ export function clearPrintArea() {
   document.body.classList.remove('printing');
 }
 
-async function printDoc(inner, { landscape = true, page = '', paper = 'landscape', dir = '' } = {}) {
+// Which page rule applies to the sheet in front of him. Both rules are in the
+// page already; the one that does not match is switched off, so exactly one
+// @page size is live when the print service reads the document.
+function setPaper(landscape) {
+  const portrait = document.getElementById('pg-portrait');
+  const land = document.getElementById('pg-landscape');
+  if (portrait) portrait.disabled = !!landscape;
+  if (land) land.disabled = !landscape;
+}
+
+async function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '' } = {}) {
   clearPrintArea();
   const area = document.createElement('div');
   area.id = 'print-area';
@@ -32,9 +44,9 @@ async function printDoc(inner, { landscape = true, page = '', paper = 'landscape
   // A sheet that is written in English is laid out left to right even when the
   // app around it is Arabic: the guest holding the paper reads it, not the app.
   if (dir) area.setAttribute('dir', dir);
-  // Every sheet goes landscape, on A4, and the page rule that says so lives in
-  // the stylesheet (see @media print in app.css) so nothing can take it away
-  // before the print service reads it. The attribute stays for the probe width.
+  // The page rule for this sheet is switched on before the print starts, and
+  // the class on the sheet is what the stylesheet measures it by.
+  setPaper(landscape);
   area.dataset.paper = paper;
   area.innerHTML = inner;
   document.body.appendChild(area);
@@ -484,7 +496,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       ${tailHtml}
     </div>`);
   }
-  printDoc(sheets.join(''), { page: 'page-bl' });
+  printDoc(sheets.join(''), { page: 'page-bl', landscape: true, paper: 'landscape' });
 }
 
 // --- manager sales report ---------------------------------------------
@@ -521,7 +533,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     <footer class="doc-foot">
       <div>طُبع في ${new Date().toLocaleString('ar-EG')}</div>
       <div>${esc(centre.name || '')}</div>
-    </footer>`);
+    </footer>`, { landscape: true, paper: 'landscape' });
 }
 
 // --- the ticket as an A4 sheet ----------------------------------------
@@ -788,14 +800,40 @@ function drawMatrix(ctx, text, x0, y0, size) {
   }
 }
 
-// The picture the guest gets, and the one line that goes under it. The file is
-// handed to the phone's own share sheet, so WhatsApp receives a photo — not a
-// link — and the seller picks the chat he already has with the guest.
-export async function shareTicket(b, centre, opts = {}) {
-  const caption = String(opts.caption || '');
+// The picture the guest gets, drawn once. What happens to it is the screen's
+// call: it is saved to the phone and WhatsApp opens on the guest's own chat, or
+// it goes to the share sheet when there is no number to open.
+export async function ticketFile(b, centre) {
   const canvas = await ticketCanvas(b, centre);
   const blob = await new Promise((res) => canvas.toBlob(res, 'image/png'));
-  const file = new File([blob], `ticket-${b.serial}.png`, { type: 'image/png' });
+  const filename = `ticket-${b.serial}.png`;
+  return { blob, filename, file: new File([blob], filename, { type: 'image/png' }) };
+}
+
+// The picture on the phone's own storage, so he can attach it in the chat
+// WhatsApp just opened. Returns whether the save was handed to the browser.
+export function saveTicketFile({ blob, filename }) {
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 20000);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// The share sheet: the one route where the picture itself travels with the tap,
+// and the seller picks the chat inside WhatsApp.
+export async function shareTicket(b, centre, opts = {}) {
+  const caption = String(opts.caption || '');
+  const { blob, file } = await ticketFile(b, centre);
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     try {
       await navigator.share({ files: [file], text: caption, title: `Ticket ${b.serial}` });

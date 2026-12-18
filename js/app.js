@@ -86,6 +86,23 @@ async function reload() {
   state.schedule = (await store.list('schedule')).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
   // Newest first: the log is read from the top.
   state.logs = (await store.list('log')).sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  // Every collection is its own record, and what a ticket has paid is the sum
+  // of them on top of what was taken when it was written. Two phones can each
+  // write a collection while offline: both rows survive the sync, so neither
+  // payment can overwrite the other the way an absolute total would. The sum is
+  // folded into amountPaid here, in memory only, so every screen that already
+  // reads amountPaid keeps reading the truth. Nothing writes this folded value
+  // back: the stored amountPaid stays what was taken at the desk.
+  state.payments = await store.list('payment').catch(() => []);
+  const paidBy = new Map();
+  for (const pay of state.payments) {
+    if (!pay || !pay.bookingId) continue;
+    paidBy.set(pay.bookingId, Math.round(((paidBy.get(pay.bookingId) || 0) + Number(pay.amount || 0)) * 100) / 100);
+  }
+  for (const b of state.bookings) {
+    const extra = paidBy.get(b.id) || 0;
+    if (extra) b.amountPaid = Math.round((Number(b.amountPaid || 0) + extra) * 100) / 100;
+  }
   registerBoats(state.lists.filter((l) => l.type === 'boat'));
   registerHotels(state.lists.filter((l) => l.type === 'hotel'));
 }
@@ -530,6 +547,21 @@ async function latiniseHotelsNow() {
   return out;
 }
 
+// The centre's logo. Until now the centre record carried none, so every screen
+// and every sheet fell back to the app's placeholder mark. His own mark ships
+// with the build — the whale in white for the dark screens, the same whale in
+// navy for the printed sheets — and this puts it on the centre once. A logo he
+// uploads later from الإعدادات replaces it, because that writes this same field.
+const CENTRE_LOGO = 'assets/logo-mark-white.png';
+
+async function ensureCentreLogo() {
+  if (state.centre && state.centre.logo) return 0;
+  state.centre = { ...state.centre, logo: CENTRE_LOGO };
+  await meta.set('centre', state.centre).catch(() => {});
+  await store.put('centre', state.centre, 'centre').catch(() => null);
+  return 1;
+}
+
 async function markListsSeeded() {
   if (state.centre.listsSeeded === LISTS_SEEDED) return;
   state.centre = { ...state.centre, listsSeeded: LISTS_SEEDED };
@@ -682,6 +714,7 @@ export async function boot() {
   await ensureRates().catch(() => null);
   await reload();
   await latiniseHotels().catch(() => null);
+  await ensureCentreLogo().catch(() => 0);
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
   // The same handle for the add path: it refuses by itself when this account is
@@ -916,7 +949,7 @@ function topbar({ back = null, action = null } = {}) {
       : '<span class="round-btn blank"></span>';
   return `<header class="topbar">
     <div class="brand">
-      <img class="brand-logo" src="./assets/logo-white.png" alt="Scubaworld">
+      <img class="brand-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="Scubaworld">
       <div class="brand-name">${esc((state.centre && state.centre.name) || 'Scubaworld')}</div>
     </div>
     ${side}
@@ -1185,6 +1218,32 @@ function managerRecoverySheet() {
   };
 }
 
+// Wrong PINs are counted per account and the count is kept in the phone's own
+// meta, so closing the app or reloading the page does not clear it. Five wrong
+// tries hold the account for five minutes; every further wrong try after that
+// holds it for longer, up to an hour. The manager clears it from الحسابات, and
+// a seller who has forgotten the PIN is recovered the way he is today: the
+// manager resets it with the centre code from «نسي الباسورد؟».
+const PIN_FREE_TRIES = 5;
+const PIN_LOCKS = [5, 15, 60];
+
+async function pinLockOf(accountId) {
+  const all = (await meta.get('pinLocks').catch(() => null)) || {};
+  const rec = all[accountId] || { n: 0, until: 0, blocks: 0 };
+  return { ...rec, all };
+}
+
+async function pinLockSet(accountId, rec) {
+  const all = (await meta.get('pinLocks').catch(() => null)) || {};
+  if (!rec || (!rec.n && !rec.until && !rec.blocks)) delete all[accountId];
+  else all[accountId] = { n: rec.n || 0, until: rec.until || 0, blocks: rec.blocks || 0 };
+  await meta.set('pinLocks', all).catch(() => {});
+}
+
+function lockMinutesLeft(rec) {
+  return Math.max(0, Math.ceil((Number(rec.until || 0) - Date.now()) / 60000));
+}
+
 function pinSheet(account) {
   if (!account) return;
   if (account.active === false) {
@@ -1205,6 +1264,7 @@ function pinSheet(account) {
     <button class="primary pin-go" id="pin-go">${esc(t('دخول'))}</button>`);
   const s = { close: () => renderLogin(), el: document.getElementById('app') };
   let pin = '';
+  let locked = null;
   const dots = $('#pin-dots', s.el);
   const paint = () => {
     if (!dots) return;
@@ -1215,7 +1275,32 @@ function pinSheet(account) {
   if (backBtn) backBtn.onclick = () => renderLogin();
   // The PIN check is the same check it was: same verify, same server fallback,
   // same session, same lock. Only the screen around it changed.
+  const lockNow = async () => {
+    locked = await pinLockOf(account.id);
+    const left = lockMinutesLeft(locked);
+    if (left <= 0) {
+      locked = null;
+      return false;
+    }
+    const box = document.createElement('div');
+    box.className = 'warn center';
+    box.id = 'pin-locked';
+    // 5 and 15 minutes read «دقايق», 60 reads «دقيقة» — the count is on screen.
+    const unit = left >= 3 && left <= 10 ? t('دقايق') : t('دقيقة');
+    box.textContent = `${t('الحساب مقفول مؤقتًا')} — ${t('جرّب بعد')} ${left} ${unit}`;
+    const old = document.getElementById('pin-locked');
+    if (old) old.remove();
+    const go = document.getElementById('pin-go');
+    if (go && go.parentNode) go.parentNode.insertBefore(box, go);
+    if (go) go.disabled = true;
+    return true;
+  };
+  lockNow();
   const submit = async () => {
+    if (locked && lockMinutesLeft(locked) > 0) {
+      await lockNow();
+      return;
+    }
     const k = 'ok';
     {
 
@@ -1248,9 +1333,25 @@ function pinSheet(account) {
       if (!ok) {
         pin = '';
         paint();
-        toast('الرقم السري غلط', 'err');
+        const rec = await pinLockOf(account.id);
+        const n = Number(rec.n || 0) + 1;
+        let next = { n, until: rec.until || 0, blocks: rec.blocks || 0 };
+        if (n >= PIN_FREE_TRIES) {
+          const blocks = Math.min(Number(rec.blocks || 0), PIN_LOCKS.length - 1);
+          const minutes = PIN_LOCKS[blocks];
+          next = { n: 0, until: Date.now() + minutes * 60000, blocks: blocks + 1 };
+        }
+        await pinLockSet(account.id, next);
+        if (next.until > Date.now()) {
+          await lockNow();
+          toast(`${t('الرقم السري غلط')} — ${t('الحساب مقفول مؤقتًا')}`, 'err');
+        } else {
+          const left = PIN_FREE_TRIES - n;
+          toast(`${t('الرقم السري غلط')} (${left === 1 ? t('محاولة واحدة فاضلة') : `${left} ${t('محاولات فاضلة')}`})`, 'err');
+        }
         return;
       }
+      await pinLockSet(account.id, null);
       state.account = fresh;
       await meta.set('lastAccount', fresh.id);
       // The key the server sees for this person, derived here from the centre
@@ -1469,7 +1570,9 @@ function paintSync() {
 function renderHome() {
   if (!state.account) return renderLogin();
   const mine = visibleBookings();
-  const today = mine.filter((b) => b.tripDate === todayISO());
+  // A cancelled guest is not on the boat and his money is not in the day: the
+  // counts on this card have to say the same thing the revenue already does.
+  const today = mine.filter((b) => b.tripDate === todayISO() && !b.cancelled);
   const trips = groupTrips(today);
   const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
   // Revenue is counted in the money the guest actually paid: one figure per
@@ -1514,7 +1617,8 @@ function renderHome() {
     <div class="stat-grid">
       <div class="stat"><b>${trips.length}</b><span>${countNoun(trips.length, 'trip')}</span></div>
       <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
-      ${showMoney() ? `<div class="stat rev money"${revFigs.length > 1 ? ' style="grid-column:1/-1"' : ''}><b class="rev-figs">${revFigs.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>الإيرادات</span></div>` : ''}
+      ${showMoney() ? `<div class="stat rev money"${revFigs.length > 1 ? ' style="grid-column:1/-1"' : ''}><b class="rev-figs">${revFigs.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('إيراد رحلات النهاردة'))}</span></div>` : ''}
+      ${showMoney() && cashToday().length ? `<div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${cashToday().map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}${cashToday().some((r) => r.old) ? ` · ${esc(t('منها باقي تكتات قديمة'))}` : ''}</span></div>` : ''}
       ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
     </div>
     <div class="trip-card">
@@ -3402,16 +3506,33 @@ function stampLocal() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+// A device tag, minted once and kept on this phone. Two phones booking offline
+// on the same day both count from what they hold, so the counter alone can
+// produce the same serial twice; the tag makes the two strings different and
+// the number still reads in order on the paper. Serials already written keep
+// their old shape (HRG-261217-018) and still read, sort and search as before.
+async function deviceTag() {
+  let tag = await meta.get('deviceTag').catch(() => null);
+  if (!tag) {
+    const bytes = new Uint8Array(2);
+    crypto.getRandomValues(bytes);
+    tag = [...bytes].map((x) => x.toString(36).padStart(2, '0')).join('').toUpperCase().slice(0, 3);
+    await meta.set('deviceTag', tag).catch(() => {});
+  }
+  return tag;
+}
+
 async function nextSerial(tripDate) {
   const day = (tripDate || todayISO()).slice(2).replace(/-/g, '');
   const key = `${SERIAL_PREFIX}-${day}`;
+  const tag = await deviceTag();
   const counters = { ...(state.centre.serials || {}) };
   const sameDay = state.bookings.filter((x) => (x.serial || '').startsWith(`${key}-`)).length;
   let n = Math.max(Number(counters[key] || 0), sameDay) + 1;
-  let serial = `${key}-${String(n).padStart(3, '0')}`;
+  let serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
   while (state.bookings.some((x) => x.serial === serial)) {
     n++;
-    serial = `${key}-${String(n).padStart(3, '0')}`;
+    serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
   }
   counters[key] = n;
   state.centre = { ...state.centre, serials: counters };
@@ -3931,6 +4052,15 @@ function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
   if (!bk) {
     return page('<div class="empty">الحجز مش موجود</div>', { active: 'list', back: '#/list' });
+  }
+  // A ticket carries a guest's name and what he paid. Only the seller who wrote
+  // it, the manager and the assistant may read it; another seller gets a plain
+  // sentence, not a screen with the money cut out of it.
+  if (!isManager() && !isAssistant() && bk.sellerId !== (state.account && state.account.id)) {
+    return page(
+      `<div class="card"><div class="empty">${esc(t('التكت ده مش بتاعك — بيتفتح لصاحبه أو للمدير بس'))}</div></div>`,
+      { active: '', back: '#/list' },
+    );
   }
   const editable = canEdit(bk);
   page(
@@ -5017,6 +5147,7 @@ function renderSellers() {
           </div>
           <div class="staff-actions">
             <button class="chip-btn" data-pin="${esc(a.id)}">رقم سري جديد</button>
+            <button class="chip-btn" data-unlock="${esc(a.id)}">${esc(t('فك القفل'))}</button>
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''
@@ -5061,6 +5192,14 @@ function renderSellers() {
   if (!staffBound) {
     staffBound = true;
   on($('#app'), 'click', '[data-pin]', (e, t) => resetPinSheet(state.accounts.find((a) => a.id === t.dataset.pin)));
+  on($('#app'), 'click', '[data-unlock]', async (e, el) => {
+    const acc = state.accounts.find((a) => a.id === el.dataset.unlock);
+    if (!acc) return;
+    await pinLockSet(acc.id, null);
+    await logEvent(`فك قفل الرقم السري عن ${acc.name}`, { kind: 'account', targetId: acc.id });
+    toast(t('اتفك القفل'));
+    renderSellers();
+  });
   on($('#app'), 'click', '[data-off]', async (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.off);
     if (!acc) return;
@@ -6078,6 +6217,36 @@ function renderSellerReport() {
 
 // --- who brought the guests, what sold -------------------------------
 //
+// Money that came in today. Two parts, because they are two different things:
+// what was collected on any ticket today (a balance from last week included),
+// and what a ticket written today was paid at the desk. The trip-date figure
+// above stays what it is, so both readings are on the card and neither hides
+// the other.
+function cashToday() {
+  const day = todayISO();
+  const by = new Map();
+  const add = (cur, v, old) => {
+    const row = by.get(cur) || { cur, total: 0, old: false };
+    row.total = Math.round((row.total + v) * 100) / 100;
+    row.old = row.old || !!old;
+    by.set(cur, row);
+  };
+  for (const pay of state.payments || []) {
+    const at = String(pay.at || '').slice(0, 10);
+    if (at !== day) continue;
+    const bk = state.bookings.find((b) => b.id === pay.bookingId);
+    if (bk && bk.cancelled) continue;
+    add(pay.currency || currency(), Number(pay.amount || 0), bk && bk.tripDate !== day);
+  }
+  for (const b of state.bookings) {
+    if (b.cancelled) continue;
+    if (String(b.createdAt || '').slice(0, 10) !== day) continue;
+    const base = Number(b.amountPaid || 0) - (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
+    if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
+  }
+  return [...by.values()].filter((r) => r.total > 0).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+}
+
 // --- a ticket's own history ----------------------------------------------
 // Every change the app makes to a booking is written to the log with who did
 // it and when. This is that log, for one ticket, in one place. The manager
@@ -6146,9 +6315,21 @@ function collectSheet(bk) {
     const amount = Math.round(Number(String(input.value || '').replace(',', '.')) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return toast(t('اكتب مبلغ أكبر من صفر'), 'err');
     if (amount > due + 0.004) return toast(`${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`, 'err');
-    const paid = Math.round((Number(bk.amountPaid || 0) + amount) * 100) / 100;
-    const left = Math.max(0, Math.round((Number(bk.price || 0) - paid) * 100) / 100);
-    await store.patch('booking', bk.id, { amountPaid: paid });
+    const left = Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0) - amount) * 100) / 100);
+    // Its own record, with its own id: two phones collecting at the same time
+    // write two rows and both are kept. The booking itself is not touched, so
+    // nothing here can overwrite a payment made somewhere else.
+    await store.put('payment', {
+      id: uid(),
+      bookingId: bk.id,
+      serial: bk.serial || '',
+      amount,
+      currency: cur,
+      at: new Date().toISOString(),
+      byId: (state.account && state.account.id) || '',
+      byName: (state.account && state.account.name) || '',
+      day: todayISO(),
+    });
     await logEvent(`تحصيل ${money(amount, cur)} — الباقي ${money(left, cur)}`, {
       kind: 'booking',
       targetId: bk.id,

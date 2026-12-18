@@ -124,6 +124,30 @@ function fitCells(root, probing) {
       }
       if (size < base) el.style.fontSize = size + 'px';
     });
+  // The hotel name is the one cell whose whole string has to sit on one line:
+  // "Grand Waterworld Makadi" wraps to two lines, every row on the sheet grows
+  // with it, and twenty guests then spill onto a second page. Every word fits
+  // on its own, so the pass above leaves it alone; this one measures the whole
+  // name and shrinks the type until the row is one line again. There is a floor,
+  // and a name too long even for that still wraps rather than being cut.
+  root.querySelectorAll('.bl-grid tbody td.bl-hotel').forEach((el) => {
+    const cs = getComputedStyle(el);
+    const pad = probing ? 4 : parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const inner = el.clientWidth - pad;
+    const base = parseFloat(el.style.fontSize || cs.fontSize);
+    const text = (el.textContent || '').trim();
+    if (!inner || !base || !text) return;
+    probe.font = `${cs.fontStyle} ${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+    const whole = probe.measureText(text).width;
+    if (whole <= inner - 1.5) return;
+    let size = base;
+    let guard = 0;
+    while (whole * (size / base) > inner - 1.5 && size > 6.4 && guard < 80) {
+      size = Math.round((size - 0.1) * 100) / 100;
+      guard++;
+    }
+    if (size < base) el.style.fontSize = size + 'px';
+  });
 }
 // A boat name for a printed field. A boat has one name now, so the field
 // prints exactly what he typed and nothing rides on a second line.
@@ -135,7 +159,16 @@ function boatField(name) {
 // name at the top of the sheet. The centre's own logo when he uploaded one,
 // the app's asset otherwise, sized so it prints inside the A4 margin.
 function brandHead(centre = {}) {
-  const src = centre.logo || 'assets/logo-scubaworld.png';
+  // On paper the mark has to be dark: the logo he approved is a white whale on
+  // a blue field, and printed as it is the white half disappears into the
+  // sheet. assets/logo-print.png is that mark lifted off the blue, drawn in the
+  // sheets' own navy, and cut down to the whale alone — at the 24px height the
+  // landscape sheets give it, the wordmark under the whale prints as a smudge,
+  // so it is not on the paper. A logo he uploads himself is used as it is,
+  // unless it is the blue one the app ships, which has this dark twin.
+  const uploaded = centre.logo || '';
+  const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
+  const src = !uploaded || shipped ? 'assets/logo-print.png' : uploaded;
   // The logo carries the wordmark. When the centre is Scubaworld itself there
   // is nothing to add; any other centre name prints once, beside the logo.
   const name = String(centre.name || '').trim();
@@ -178,8 +211,14 @@ function ageAt(dob, onISO) {
 // --- SW-DS-01 Daily Boat Sheet ----------------------------------------
 
 export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR' }) {
-  const block = (g, i) => {
-    const rows = [...g.rows].slice(0, 8);
+  const PER_BOAT = 8;
+  // A boat with more than eight bookings used to lose the rest silently: the
+  // sheet cut at eight and padded to eight. It now runs on to a continuation
+  // section for the same boat, marked, and the head of every section says how
+  // many guests the boat has in all, so nothing disappears without a trace.
+  const block = (g, i, part = 0, parts = 1) => {
+    const all = [...g.rows];
+    const rows = all.slice(part * PER_BOAT, part * PER_BOAT + PER_BOAT);
     const filled = rows.map((r) => {
       // One booking, one answer: rest is what is still owed, paid is what was
       // taken. Both are printed as numbers, so a row can never read "rest 80"
@@ -199,7 +238,7 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
         <td dir="auto"></td>
       </tr>`;
     });
-    while (filled.length < 8) filled.push('<tr><td dir="auto" class="c"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td></tr>');
+    while (filled.length < PER_BOAT) filled.push('<tr><td dir="auto" class="c"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td><td dir="auto"></td></tr>');
     filled.forEach((row, n) => {
       filled[n] = row.replace('<td dir="auto" class="c">', `<td dir="auto" class="c">${n + 1}`);
     });
@@ -212,6 +251,7 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
         <span class="ds-k">Boat</span> ${boatField(g.boatName)}
         <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b>
         <span class="ds-slot">${am} AM &nbsp;&nbsp; ${pm} PM</span>
+        <span class="ds-total">${all.length} pax${parts > 1 ? ` &nbsp;·&nbsp; ${part + 1}/${parts}` : ''}</span>
       </div>
       <table class="ds-table">
         <thead><tr>
@@ -230,16 +270,20 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
     </section>`;
   };
 
-  // The form holds four boats. A day with more prints another sheet, so a
-  // seventh boat is never dropped; the form's own layout is untouched.
-  const all = [...groups];
+  // The form holds four boats a page. A day with more prints another sheet, and
+  // a boat that needs a second section takes a slot of its own, so a seventh
+  // boat or a ninth guest is never dropped.
+  const sections = [];
+  for (const g of groups) {
+    const parts = Math.max(1, Math.ceil((g.rows || []).length / PER_BOAT));
+    for (let p = 0; p < parts; p++) sections.push({ g, p, parts });
+  }
   const pages = [];
-  for (let i = 0; i < all.length; i += 4) pages.push(all.slice(i, i + 4));
+  for (let i = 0; i < sections.length; i += 4) pages.push(sections.slice(i, i + 4));
   if (!pages.length) pages.push([]);
-  const pageHtml = (pageGroups, pageIndex) => {
-    const boats = [...pageGroups];
-    while (boats.length < 4) boats.push({ boatName: '', tripName: '', slot: '', rows: [] });
-    const start = pageIndex * 4;
+  const pageHtml = (pageSections, pageIndex) => {
+    const slots = [...pageSections];
+    while (slots.length < 4) slots.push(null);
     return `<div class="ds-page">
       ${brandHead(centre)}
       <div class="ds-title"><b>DAILY BOAT SHEET</b> &nbsp; Pick-up / Boats / Payments${
@@ -249,7 +293,13 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
         <td dir="auto" class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
         <td dir="auto" class="ds-meta-note">Pax = guests (adults) &nbsp;|&nbsp; Inf. = infants &nbsp;|&nbsp; Rest = balance to collect (write amount + currency: \u2066€ / ج.م / $\u2069)</td>
       </tr></table>
-      ${boats.map((g, i) => block(g, start + i)).join('')}
+      ${slots
+        .map((sl, i) =>
+          sl
+            ? block(sl.g, i, sl.p, sl.parts)
+            : block({ boatName: '', tripName: '', slot: '', rows: [] }, i, 0, 1),
+        )
+        .join('')}
       <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form SW-DS-01 &nbsp;|&nbsp; Rev. 01</div>
     </div>`;
   };
@@ -336,7 +386,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
       <td dir="auto" class="c ltr">${r ? (r.noPassport ? '<b class="npb">NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
-      <td dir="auto">${r ? esc(r.hotel || '') : ''}</td>
+      <td dir="auto" class="bl-hotel">${r ? esc(r.hotel || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
@@ -393,8 +443,12 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
 // --- manager sales report ---------------------------------------------
 
 export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
+  // The screen leaves a cancelled booking out of the total and prints «ملغي»
+  // in its money column; the paper has to say the same thing, or the manager
+  // signs a total he did not see on the screen.
+  const live = rows.filter((r) => !r.cancelled);
   const totals = new Map();
-  for (const r of rows) {
+  for (const r of live) {
     const cur = r.currency || currency;
     totals.set(cur, (totals.get(cur) || 0) + Number(r.amountPaid || 0));
   }
@@ -403,10 +457,10 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     .map(
       (r) => `<tr>
         <td dir="auto">${fmtDate(r.tripDate)}</td>
-        <td dir="auto">${esc(r.tripName)}</td>
+        <td dir="auto" class="${r.cancelled ? 'cancelled-row' : ''}">${esc(r.tripName)}</td>
         <td dir="auto">${esc(r.room)}</td>
         <td dir="auto">${esc(r.hotel)}</td>
-        <td dir="auto" class="num">${money(r.amountPaid, r.currency || currency)}</td>
+        <td dir="auto" class="num">${r.cancelled ? 'ملغي' : money(r.amountPaid, r.currency || currency)}</td>
       </tr>`,
     )
     .join('');
@@ -415,7 +469,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     <table class="doc-table">
       <thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th class="num">المبلغ</th></tr></thead>
       <tbody>${body || '<tr><td dir="auto" colspan="5" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
-      <tfoot><tr><td dir="auto" colspan="4">الإجمالي (${rows.length} حجز)</td><td dir="auto" class="num">${esc(totalText)}</td></tr></tfoot>
+      <tfoot><tr><td dir="auto" colspan="4">الإجمالي (${live.length} حجز)</td><td dir="auto" class="num">${esc(totalText)}</td></tr></tfoot>
     </table>
     <footer class="doc-foot">
       <div>طُبع في ${new Date().toLocaleString('ar-EG')}</div>

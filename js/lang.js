@@ -8,6 +8,18 @@
 
 export const DICT = {
   'اختار': 'Choose',
+  'الحساب مقفول مؤقتًا': 'Account locked for now',
+  'جرّب بعد': 'Try again in',
+  'دقيقة': 'min',
+  'محاولات فاضلة': 'tries left',
+  'محاولة واحدة فاضلة': 'one try left',
+  'دقايق': 'min',
+  'فك القفل': 'Clear the lock',
+  'اتفك القفل': 'Lock cleared',
+  'التكت ده مش بتاعك — بيتفتح لصاحبه أو للمدير بس': 'This ticket is not yours. Only its seller or the manager can open it',
+  'إيراد رحلات النهاردة': "Today's trips",
+  'تحصيل النهاردة': 'Collected today',
+  'منها باقي تكتات قديمة': 'includes older balances',
   'تحصيل': 'Collect',
   'الباقي على التكت': 'Still owed on this ticket',
   'السعر': 'Price',

@@ -21,7 +21,12 @@
        Portrait is the one left switched on: if the script never runs, the
        ticket still comes out A4 and upright. -->
   <style id="pg-portrait">@page { size: A4 portrait; margin: 8mm; }</style>
-  <style id="pg-landscape" disabled>@page { size: A4 landscape; margin: 8mm; }</style>
+  <style id="pg-landscape" media="not all">@page { size: A4 landscape; margin: 8mm; }</style>
+  <!-- The disabled attribute on a <style> is not honoured by the browser: the
+       landscape rule would be live from the first paint and, being second, it
+       would win. It is switched off here, at the top of the page, so a print
+       started from the browser's own menu is portrait before any script runs. -->
+  <script>document.getElementById('pg-landscape').disabled = true;</script>
 </head>
 <body>
   <div class="topstrip" id="topstrip">

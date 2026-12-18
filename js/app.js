@@ -5362,6 +5362,10 @@ function splitGuestName(r) {
   return { first: bits[0] || '', last: bits.slice(1).join(' ') };
 }
 
+// The boat list paper's own columns, plus one: Dive / Snorkel, which is the one
+// thing the paper cannot say and the notice has to. The certification columns
+// that used to follow them are gone — he wants the file to read like the paper,
+// and a snorkel trip has nothing to put in them anyway.
 const CDWS_COLS = [
   '# Nr.',
   'First Name',
@@ -5376,18 +5380,14 @@ const CDWS_COLS = [
   'S1',
   'S2',
   'S3',
-  'Cert level',
-  'Cert org',
-  'Logged dives',
-  'Last dive',
 ];
 // Widths in characters, read against the printed sheet: the two name columns
 // carry the width so a name is never cut, the hotel gets room for "Three
 // Corners", and the tick columns stay narrow because they hold one mark.
-const CDWS_WIDTHS = [6, 17, 19, 12, 9, 6, 15, 25, 8, 12, 5, 5, 5, 13, 10, 9, 11];
+const CDWS_WIDTHS = [6, 17, 19, 12, 9, 6, 15, 25, 8, 12, 5, 5, 5];
 // Everything short and factual is centred; names, hotels and certificates read
 // from the left.
-const CDWS_CENTER = [0, 3, 4, 5, 6, 8, 9, 10, 11, 12, 15, 16];
+const CDWS_CENTER = [0, 3, 4, 5, 6, 8, 9, 10, 11, 12];
 
 function cdwsSheet({ date, boatName, tripName, setup, rows }) {
   const divers = rows.filter((r) => !r.snorkelOnly);
@@ -5437,10 +5437,6 @@ function cdwsSheet({ date, boatName, tripName, setup, rows }) {
       '',
       '',
       '',
-      r.snorkelOnly ? '—' : r.certLevel || '—',
-      r.snorkelOnly ? '—' : r.certOrg || '—',
-      r.snorkelOnly ? '—' : r.loggedDives == null ? '—' : r.loggedDives,
-      r.snorkelOnly ? '—' : r.lastDiveDate ? fmtDate(r.lastDiveDate) : '—',
     ]);
   });
   return {

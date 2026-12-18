@@ -762,7 +762,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
    read in the order they are written and "AM" cannot jump to the front. The
    Latin name of a boat or hotel is its own line, never a bracket. */
 @media print {
-  .a4 b, .a4 .line, .doc-table td, #print-area td { direction: ltr; unicode-bidi: isolate; }
+  /* A value on the sheet keeps its own direction. The forced ltr was also being
+     applied to every <b>, and on his phone that broke an Arabic seller name
+     into detached letters on the guest's ticket. plaintext takes the direction
+     from the first strong character instead: a serial, a time and a price stay
+     left to right, and an Arabic name stays one joined word. */
+  .a4 b, .a4 .line { direction: ltr; unicode-bidi: plaintext; }
+  .doc-table td, #print-area td { direction: ltr; unicode-bidi: isolate; }
   .a4 .ben { display: block; direction: ltr; unicode-bidi: isolate; }
 }
 

@@ -791,6 +791,8 @@ function route(hash) {
     sellerreport: renderSellerReport,
     log: renderLog,
     rank: renderRank,
+    owed: renderOwed,
+    search: renderSearch,
     sellers: renderSellers,
     lists: renderLists,
     noshow: renderNoShow,
@@ -1484,7 +1486,11 @@ function renderHome() {
   const owedToday = moneyTotals(dueOf(today), 'amountPaid');
   // «حجز جديد» is the big button under the trip list, so it is not repeated
   // here, and «مسح QR للصعود» is here and not in the row below.
+  // What is still owed, with a count only when somebody owes something, and
+  // one search that reaches tickets from any month.
+  const owedCount = owedBookings().length;
   if (isSeller()) job.push(['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
+  if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('باقي فلوس')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
@@ -1640,6 +1646,7 @@ function bindCancelQueue(root = $('#app')) {
       e.stopPropagation();
       const bk = state.bookings.find((x) => x.id === btn.dataset.cancelOk);
       if (!bk || !isManager()) return;
+      if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       if (!confirm(`تلغي حجز ${bk.firstName} ${bk.lastName}؟`)) return;
       const ask = bk.cancelAsk || {};
       await store.patch('booking', bk.id, {
@@ -2633,10 +2640,36 @@ async function dropDraft() {
 // The guest's WhatsApp: a dialling code box and the number, kept in the one
 // field the rest of the app already reads. The code starts from the passport's
 // nationality and is his to change; the number is never rewritten behind him.
+// The phone's own address book, where the browser offers it (Chrome on
+// Android). He picks the guest he just met instead of typing a number at the
+// desk. Where it is missing the button is not drawn at all.
+function contactsSupported() {
+  return typeof navigator !== 'undefined' && !!(navigator.contacts && navigator.contacts.select);
+}
+
+async function pickContactNumber() {
+  const out = await navigator.contacts.select(['tel'], { multiple: false });
+  const tel = out && out[0] && (out[0].tel || [])[0];
+  return String(tel || '').trim();
+}
+
 function bindGuestPhone(form) {
   const cc = $('#guest-cc');
   const phone = form.querySelector('[name="guestPhone"]');
   if (!cc || !phone) return;
+  const pick = $('#pick-contact');
+  if (pick)
+    pick.onclick = async () => {
+      try {
+        const tel = await pickContactNumber();
+        if (!tel) return;
+        phone.value = tel;
+        phone.dispatchEvent(new Event('input', { bubbles: true }));
+        phone.dispatchEvent(new Event('change', { bubbles: true }));
+      } catch (e) {
+        toast(t('مقدرتش أفتح جهات الاتصال'), 'err');
+      }
+    };
   const codeOf = () => String(cc.value || '').replace(/[^\d+]/g, '');
   const digitsOf = (v) => String(v || '').replace(/[^\d]/g, '');
   const nat = String((state.draft && state.draft.nationality) || '').trim().toUpperCase();
@@ -2950,6 +2983,7 @@ function renderTrip() {
               <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+49" aria-label="كود الدولة">
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
+            ${contactsSupported() ? `<button type="button" class="link" id="pick-contact">${esc(t('اختار من جهات الاتصال'))}</button>` : ''}
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
@@ -3716,9 +3750,12 @@ function ticketPanel(bk) {
         state.waBlocked === bk.id
           ? `<div class="warn">المتصفح منع فتح واتساب لوحده — اضغط الزر ده عشان يفتح.</div>`
           : '';
-      return `${nudge}<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ابعت التكت على واتساب العميل</button>
+      return `${nudge}<button class="cyan" id="wa-send"${blocked ? ' disabled' : ''}>${icon('chat')} ابعت التكت على واتساب العميل</button>${
+        blocked && contactsSupported() ? `<button class="ghost" id="wa-contact">${esc(t('اختار رقم من جهات الاتصال'))}</button>` : ''
+      }
         ${blocked ? `<div class="hint center">${esc(why)}</div>` : ''}`;
     })()}
+    ${canCollect(bk) ? `<button class="primary" id="collect"> ${esc(t('تحصيل'))}</button>` : ''}
     ${sendable ? `<button class="cyan" id="send-ticket">${icon('chat')} إرسال صورة التكت</button>` : ''}
     ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
 }
@@ -3812,6 +3849,8 @@ function customerMessage(b) {
     `Date: ${fmtDate(b.tripDate)}`,
     `Guests (${names.length}): ${names.join(', ')}`,
     `Total: ${total}   Paid: ${paid}   Balance: ${left}`,
+    '',
+    'Thank you for diving with us.',
   ].join('\n');
 }
 
@@ -3846,6 +3885,12 @@ const CANCEL_REASONS = [
   ['passport', 'مشكلة في الباسبور'],
   ['other', 'سبب تاني'],
 ];
+
+// A trip that already sailed is a record of what happened and of what the
+// centre took that day. Once its date has passed nobody cancels it, the manager
+// included: the ticket stays as it was written.
+const isPastBooking = (b) => !!b && String(b.tripDate || '') < todayISO();
+const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);
 
 function cancelReasonSheet(onSend) {
   const s = sheet(`<div class="pad form">
@@ -3898,6 +3943,7 @@ function renderBooking(id) {
       <button class="seg-item" data-tab="boat">البوت لست</button>
     </div>
     <div id="doc-panel"></div>
+    ${historyBlock(bk)}
     ${bk.noPassport
       ? `<div class="warn">الضيف ده محجوز من غير باسبور — الاسم مكتوب بالإيد. الباسبور مش متشيك.
           ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسبور دلوقتي</button>' : ''}
@@ -3987,7 +4033,9 @@ function renderBooking(id) {
     }
     ${
       isManager() && !bk.cancelled
-        ? `<div class="btn-row" style="margin-top:14px">
+        ? isPastBooking(bk)
+          ? `<p class="hint center closed-line">${esc(t('التكت ده فات — الإلغاء مقفول'))}</p>`
+          : `<div class="btn-row" style="margin-top:14px">
             ${
               bk.cancelAsk
                 ? `<button class="ghost" id="cancel-ok"> موافقة على الإلغاء</button><button class="ghost" id="cancel-no"> رفض الطلب</button>`
@@ -3999,7 +4047,9 @@ function renderBooking(id) {
         : editable && !bk.cancelled
           ? bk.cancelAsk
             ? `<p class="hint center">طلب الإلغاء اتبعت للمدير ومستني موافقته.</p>`
-            : `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="ask-cancel"> طلب إلغاء</button></div>
+            : isPastBooking(bk)
+              ? `<p class="hint center closed-line">${esc(t('التكت ده فات — الإلغاء مقفول'))}</p>`
+              : `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="ask-cancel"> طلب إلغاء</button></div>
                <p class="hint center">الإلغاء أو استرجاع الفلوس محتاج موافقة المدير.</p>`
           : ''
     }`,
@@ -4027,6 +4077,21 @@ function renderBooking(id) {
         card.setAttribute('dir', 'ltr');
       }
     }
+    const collect = $('#collect');
+    if (collect) collect.onclick = () => collectSheet(bk);
+    const waPick = $('#wa-contact');
+    if (waPick)
+      waPick.onclick = async () => {
+        try {
+          const tel = await pickContactNumber();
+          if (!tel) return;
+          const digits = waDigits(tel);
+          if (!digits) return toast('الرقم ده مش صالح', 'err');
+          window.open(waComposeLink(digits, customerMessage(bk)), '_blank');
+        } catch (e) {
+          toast(t('مقدرتش أفتح جهات الاتصال'), 'err');
+        }
+      };
     const waBtn = $('#wa-send');
     if (waBtn)
       waBtn.onclick = () => {
@@ -4076,6 +4141,7 @@ function renderBooking(id) {
       const i = Number(btn.dataset.guestPax);
       const gs = guestList(bk);
       const nowChild = !(gs[i] && gs[i].paxType === 'child');
+      const who = guestName(gs[i]) || '—';
       if (i === 0) {
         await store.patch('booking', bk.id, { paxType: nowChild ? 'child' : 'adult' });
       } else {
@@ -4085,6 +4151,7 @@ function renderBooking(id) {
         at.paxType = nowChild ? 'child' : 'adult';
         await store.patch('booking', bk.id, { guests: extra });
       }
+      await logEvent(`${who} بقى ${nowChild ? 'طفل' : 'كبير'} على تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       renderBooking(bk.id);
@@ -4142,6 +4209,10 @@ function renderBooking(id) {
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {
     const a = ask || {};
+    if (isPastBooking(bk)) {
+      toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
+      return;
+    }
     await store.patch('booking', bk.id, {
       cancelled: {
         at: stampLocal(),
@@ -4161,7 +4232,11 @@ function renderBooking(id) {
   };
   const askCancel = $('#ask-cancel');
   if (askCancel)
-    askCancel.onclick = () =>
+    askCancel.onclick = () => {
+      if (!mayCancelBooking(bk)) {
+        toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
+        return;
+      }
       cancelReasonSheet(async (ask) => {
         await store.patch('booking', bk.id, {
           cancelAsk: {
@@ -4179,6 +4254,7 @@ function renderBooking(id) {
         toast('الطلب اتبعت للمدير');
         renderBooking(bk.id);
       });
+    };
   const noShowBtn = $('#noshow-btn');
   if (noShowBtn)
     noShowBtn.onclick = async () => {
@@ -4906,7 +4982,7 @@ function renderNoShow() {
       rows.length
         ? rows
             .map(
-              (b) => `<a class="row" href="#/booking/${esc(b.id)}">
+              (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
           <span class="row-main">
             <span class="row-title">${esc(partyLabel(b))}</span>
             <span class="row-sub" dir="ltr">${esc(b.guestPhone || '—')}</span>
@@ -6002,6 +6078,197 @@ function renderSellerReport() {
 
 // --- who brought the guests, what sold -------------------------------
 //
+// --- a ticket's own history ----------------------------------------------
+// Every change the app makes to a booking is written to the log with who did
+// it and when. This is that log, for one ticket, in one place. The manager
+// sees every entry; a seller sees the history of his own tickets, not another
+// seller's.
+function bookingHistory(bk) {
+  if (!bk) return [];
+  return state.logs
+    .filter((l) => l.targetId === bk.id)
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+}
+
+function historyBlock(bk) {
+  if (!isManager() && !isAssistant() && bk.sellerId !== (state.account && state.account.id)) return '';
+  const rows = bookingHistory(bk);
+  return `<h2 class="section">${esc(t('تاريخ التكت'))}</h2>
+    <div class="card hist">
+      ${
+        rows.length
+          ? rows
+              .map(
+                (l) => `<div class="hist-row">
+                  <span class="hist-text">${esc(l.text || '')}</span>
+                  <span class="hist-who">${esc(l.byName || '—')} · ${esc(histStamp(l.at))}</span>
+                </div>`,
+              )
+              .join('')
+          : `<div class="empty">${esc(t('مفيش تغييرات على التكت ده'))}</div>`
+      }
+    </div>`;
+}
+
+// 18/12 14:20 — the way he reads a date and a time, not an ISO stamp.
+function histStamp(at) {
+  const d = new Date(String(at || ''));
+  if (isNaN(d.getTime())) return '';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${dd}/${mm} ${hh}:${mi}`;
+}
+
+// Taking money on a saved ticket: the seller on his own, the manager on any.
+// A cancelled ticket takes nothing, and a ticket with nothing left to pay has
+// no button at all.
+function canCollect(b) {
+  return !!b && !b.cancelled && dueOfBooking(b) > 0.004 && (isManager() || canEdit(b));
+}
+
+function collectSheet(bk) {
+  const due = dueOfBooking(bk);
+  const cur = bk.currency || currency();
+  const s = sheet(`<div class="pad form">
+    <h3>${esc(t('تحصيل'))}</h3>
+    <p class="hint">${esc(t('الباقي على التكت'))} ${esc(money(due, cur))} — ${esc(t('السعر'))} ${esc(money(bk.price, cur))} · ${esc(t('المدفوع'))} ${esc(money(bk.amountPaid, cur))}</p>
+    <label>${esc(t('المبلغ المحصّل'))} <span class="muted">(${esc(cur)})</span>
+      <input id="col-amount" type="number" inputmode="decimal" step="0.01" min="0" dir="ltr" autocomplete="off">
+    </label>
+    <button class="primary" id="col-go" type="button">${esc(t('سجّل التحصيل'))}</button>
+    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+  </div>`);
+  const input = s.el.querySelector('#col-amount');
+  setTimeout(() => input.focus(), 120);
+  s.el.querySelector('#col-go').onclick = async () => {
+    const amount = Math.round(Number(String(input.value || '').replace(',', '.')) * 100) / 100;
+    if (!isFinite(amount) || amount <= 0) return toast(t('اكتب مبلغ أكبر من صفر'), 'err');
+    if (amount > due + 0.004) return toast(`${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`, 'err');
+    const paid = Math.round((Number(bk.amountPaid || 0) + amount) * 100) / 100;
+    const left = Math.max(0, Math.round((Number(bk.price || 0) - paid) * 100) / 100);
+    await store.patch('booking', bk.id, { amountPaid: paid });
+    await logEvent(`تحصيل ${money(amount, cur)} — الباقي ${money(left, cur)}`, {
+      kind: 'booking',
+      targetId: bk.id,
+      collected: amount,
+      balanceAfter: left,
+    });
+    await reload();
+    syncNow();
+    s.close();
+    toast(t('اتسجل التحصيل'));
+    renderBooking(bk.id);
+  };
+}
+
+// --- what is still owed, before he closes the day -------------------------
+// One list of every ticket with a balance on it, newest trip first, and the
+// total at the top. A seller sees his own tickets only, like everywhere else.
+function dueOfBooking(b) {
+  return Number(b.price || 0) - Number(b.amountPaid || 0);
+}
+
+function owedBookings() {
+  return visibleBookings()
+    .filter((b) => !b.cancelled && dueOfBooking(b) > 0.004)
+    .sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || '')) || String(b.serial || '').localeCompare(String(a.serial || '')));
+}
+
+function renderOwed() {
+  if (!state.account) return goHome();
+  const rows = owedBookings();
+  const totals = new Map();
+  for (const b of rows) {
+    const cur = b.currency || currency();
+    totals.set(cur, (totals.get(cur) || 0) + dueOfBooking(b));
+  }
+  const totalLine = [...totals.entries()].map(([cur, v]) => money(v, cur)).join(' · ');
+  page(
+    `<h2 class="section">${esc(t('باقي فلوس'))}</h2>
+    <div class="card"><div class="list-total">${
+      rows.length ? `${countPhrase(rows.length, 'booking')} · ${esc(t('الباقي'))} ${esc(totalLine)}` : esc(t('مفيش حد عليه باقي'))
+    }</div></div>
+    <div class="card list">
+      ${
+        rows.length
+          ? rows
+              .map(
+                (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
+                  <span class="row-main">
+                    <span class="row-title">${esc(partyLabel(b))}</span>
+                    <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))}</span>
+                  </span>
+                  <span class="row-amount">${esc(money(dueOfBooking(b), b.currency))}</span>
+                </a>`,
+              )
+              .join('')
+          : `<div class="empty">${esc(t('مفيش حد عليه باقي'))}</div>`
+      }
+    </div>`,
+    { active: '', back: '#/home' },
+  );
+}
+
+// --- one search over every ticket, not just today's ----------------------
+// A guest from three months back is found by name or by passport number. The
+// list is the bookings already in memory, which is every ticket this device
+// holds, filtered to what this account may see.
+function renderSearch() {
+  if (!state.account) return goHome();
+  page(
+    `<h2 class="section">${esc(t('دوّر على تكت'))}</h2>
+    <div class="card form">
+      <input id="q" type="search" dir="auto" autocomplete="off" placeholder="${esc(t('الاسم أو رقم الباسبور'))}">
+      <p class="hint">${esc(t('بيدوّر في كل التكتات، مش في حجوزات النهارده بس'))}</p>
+    </div>
+    <div id="q-results"></div>`,
+    { active: '', back: '#/home' },
+  );
+  const input = $('#q');
+  const box = $('#q-results');
+  const paint = () => {
+    const q = normSearch(input.value);
+    if (!q) {
+      box.innerHTML = '';
+      return;
+    }
+    const digits = String(input.value || '').replace(/[^0-9]/g, '');
+    const rows = visibleBookings()
+      .filter((b) => {
+        const names = [b.firstName, b.lastName, `${b.firstName || ''} ${b.lastName || ''}`, ...guestList(b).map((g) => `${g.firstName || ''} ${g.lastName || ''}`)]
+          .map(normSearch)
+          .join(' ');
+        const pp = normSearch(b.passportNumber);
+        const serial = normSearch(b.serial);
+        if (names.includes(q) || (pp && pp.includes(q)) || (serial && serial.includes(q))) return true;
+        if (digits.length >= 4) {
+          const phone = String(b.guestPhone || '').replace(/[^0-9]/g, '');
+          if (phone && phone.includes(digits)) return true;
+        }
+        return false;
+      })
+      .sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || '')))
+      .slice(0, 60);
+    box.innerHTML = rows.length
+      ? `<div class="card list">${rows
+          .map(
+            (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
+              <span class="row-main">
+                <span class="row-title">${esc(partyLabel(b))}${b.cancelled ? ` <span class="chip st-chip off">${esc(t('ملغي'))}</span>` : ''}</span>
+                <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(b.hotel || '—')}</span>
+              </span>
+              <span class="row-amount">${esc(money(b.price, b.currency))}</span>
+            </a>`,
+          )
+          .join('')}</div>`
+      : `<div class="card"><div class="empty">${esc(t('مفيش تكت بالاسم ده'))}</div></div>`;
+  };
+  input.oninput = paint;
+  setTimeout(() => input.focus(), 120);
+}
+
 // Two ordered lists for one month: the hotels that brought the guests, and the
 // trips that sold. A list, not a chart: on a phone a row of numbers under a
 // name is read in a second, and it can be compared line by line.

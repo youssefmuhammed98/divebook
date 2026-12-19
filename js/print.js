@@ -625,6 +625,21 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
 
 // --- the ticket as an A4 sheet ----------------------------------------
 
+// A passport that has run out, or runs out inside six months, is marked on the
+// guest's own ticket as well as on the boat list: the paper he carries is the
+// one that gets checked at the gangway.
+function ticketExpiryTag(b) {
+  const all = [
+    { passportExpiry: b && b.passportExpiry },
+    ...(b && Array.isArray(b.guests) ? b.guests : []),
+    ...(b && Array.isArray(b.infantGuests) ? b.infantGuests : []),
+  ].filter(Boolean);
+  const tags = all.map((g) => expiryTag(g, b && b.tripDate)).filter(Boolean);
+  if (tags.some((x) => x.includes('EXPIRED'))) return ' <span class="u18">PASSPORT EXPIRED</span>';
+  if (tags.length) return ' <span class="u18">PASSPORT &lt; 6M</span>';
+  return '';
+}
+
 export function printTicketPlaceholder({ centre, b, currency }) {
   // The paper ticket is English whatever the app language is: it is the guest's
   // copy, and the guest is not reading the seller's screen.
@@ -642,7 +657,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div class="print-ticket-badge">${b.snorkelOnly ? 'SNORKEL' : 'DIVE'}</div>
       </div>
       <div class="print-ticket-grid">
-        <div><span>${party.length > 1 ? `Guests (${party.length})` : 'Name'}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}</b></div>
+        <div><span>${party.length > 1 ? `Guests (${party.length})` : 'Name'}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}${ticketExpiryTag(b)}</b></div>
         <div><span>Trip</span><b>${esc(b.tripName)}</b></div>
         <div><span>Boat</span>${boatField(b.boatName)}</div>
         <div><span>Date</span><b>${esc(fmtDate(b.tripDate))}</b></div>

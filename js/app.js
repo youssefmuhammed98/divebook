@@ -4235,6 +4235,22 @@ async function saveBooking(v) {
       record.priceAuto = Math.abs(Number(record.price) - auto.total) < 0.005;
     }
   }
+  // A passport that has run out is a stop with a question, not a warning that
+  // scrolls past: the ticket is what the guest carries to the gangway, and a
+  // guest with a dead passport is turned back there.
+  {
+    const all = [record, ...(record.guests || []), ...(record.infantGuests || [])];
+    const day = record.tripDate || todayISO();
+    const dead = all.filter((g) => {
+      const e = String(g.passportExpiry || '');
+      return /^\d{4}-\d{2}-\d{2}$/.test(e) && e < day;
+    });
+    if (dead.length) {
+      const who = dead.map((g) => `${g.firstName || ''} ${g.lastName || ''}`.trim() || '—').join(' · ');
+      const go = await askExpiredPassport(who);
+      if (!go) return null;
+    }
+  }
   const okToSave = await confirmDuplicates({
     date: record.tripDate,
     guests: [record, ...record.guests, ...record.infantGuests],
@@ -4661,6 +4677,25 @@ function askCancelMoney(amount, cur) {
     s.el.querySelector('#cm-kept').onclick = () => pick('kept');
     s.el.querySelector('#cm-credit').onclick = () => pick('credited');
     s.el.querySelector('#cm-cancel').onclick = () => pick('');
+  });
+}
+
+// The stop in front of an expired passport. It names the guest and it does not
+// save anything unless he says he knows.
+function askExpiredPassport(who) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(`<h2 class="section">باسبور منتهي</h2>
+      <div class="card form">
+        <p class="hint">الباسبور منتهي عند: ${esc(who)}. المركب مش بيقبل باسبور منتهي، والتكت هيتطبع وعليه علامة PASSPORT EXPIRED.</p>
+        <button class="primary" id="exp-go" type="button">أنا متأكد — كمّل التكت</button>
+        <button class="ghost" id="exp-back" type="button">رجوع — أصحح التاريخ</button>
+      </div>`,
+      { onClose: () => { if (!answered) resolve(false); } },
+    );
+    const pick = (v) => { answered = true; s.close(); resolve(v); };
+    s.el.querySelector('#exp-go').onclick = () => pick(true);
+    s.el.querySelector('#exp-back').onclick = () => pick(false);
   });
 }
 
@@ -5655,6 +5690,7 @@ async function renderSheets() {
         <div class="stat rev money inrow"><b class="rev-figs">${revFigs(rows, 'amountPaid')}</b><span>مدفوع</span></div>
         <div class="stat rev money inrow"><b class="rev-figs">${revFigs(dueOf(rows), 'amountPaid')}</b><span>متبقي</span></div>
       </div>
+      <p class="hint money-line">محصّل ${esc(moneyLine(totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }))))} · رجع ${esc(moneyLine(refundTotals(rows)))} · الصافي ${esc(moneyLine(netTotals(rows)))}</p>
       <div class="card sheet-rows">
         ${
           groups
@@ -6149,6 +6185,7 @@ function renderReport() {
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('المتبقي'))}</span></div>
       </div>
+      <p class="hint money-line">محصّل ${esc(moneyLine(totalsByCurrency(liveRows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }))))} · رجع ${esc(moneyLine(refundTotals(rows)))} · الصافي ${esc(moneyLine(netTotals(rows)))}</p>
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
@@ -7494,6 +7531,34 @@ function renderSellerReport() {
 // and what a ticket written today was paid at the desk. The trip-date figure
 // above stays what it is, so both readings are on the card and neither hides
 // the other.
+// What came in, what went back, and what stayed, for one set of tickets. The
+// three are printed together so a refund can never look like a missing sale.
+function refundTotals(rows) {
+  const map = new Map();
+  for (const b of rows) {
+    if (!b.cancelled || b.cancelled.money !== 'refunded') continue;
+    const cur = b.cancelled.moneyCurrency || b.currency || currency();
+    const row = map.get(cur) || { total: 0, count: 0 };
+    row.total += Number(b.cancelled.moneyAmount || 0);
+    row.count += 1;
+    map.set(cur, row);
+  }
+  return [...map.entries()].map(([cur, v]) => ({ cur, total: Math.round(v.total * 100) / 100, count: v.count })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+}
+function moneyLine(list, empty = '0') {
+  return list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : empty;
+}
+function netTotals(rows) {
+  const paid = totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
+  const back = refundTotals(rows);
+  const curs = [...new Set([...paid.map((r) => r.cur), ...back.map((r) => r.cur)])];
+  return curs
+    .map((cur) => ({
+      cur,
+      total: Math.round(((paid.find((r) => r.cur === cur) || { total: 0 }).total - (back.find((r) => r.cur === cur) || { total: 0 }).total) * 100) / 100,
+    }))
+    .filter((r) => r.total !== 0);
+}
 function cashToday() {
   const day = todayISO();
   const by = new Map();
@@ -7514,10 +7579,17 @@ function cashToday() {
     add(pay.currency || currency(), Number(pay.amount || 0), bk && bk.tripDate !== day);
   }
   for (const b of state.bookings) {
-    // Only money that went back to the guest is out of the drawer.
-    if (b.cancelled && (!b.cancelled.money || b.cancelled.money === 'refunded')) continue;
+    const mine = (state.payments || []).filter((x) => x.bookingId === b.id);
+    const refunded = b.cancelled && b.cancelled.money === 'refunded';
+    // A refunded ticket is two facts about today's drawer, and both must be
+    // counted once: the money that came in with the ticket, and the row that
+    // took it back out. Skipping the ticket while also counting the refund row
+    // took the same fifty pounds out twice — a fifty-pound ticket moved the day
+    // by a hundred.
+    if (b.cancelled && !refunded) continue; // kept or credited: the money stayed
     if (String(b.createdAt || '').slice(0, 10) !== day) continue;
-    const base = Number(b.amountPaid || 0) - (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
+    const inRows = mine.filter((x) => !x.refund).reduce((a, x) => a + Number(x.amount || 0), 0);
+    const base = Number(b.amountPaid || 0) - inRows;
     if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
   }
   return [...by.values()].filter((r) => r.total > 0).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));

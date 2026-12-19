@@ -423,7 +423,7 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .sheet-row { padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
 .sheet-row:last-child { border-bottom: 0; }
 .sr-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.sr-main b { font-size: 15.5px; font-weight: 700; color: var(--text); }
+.sr-main b { font-size: 15.5px; font-weight: 700; color: var(--text); min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
 .sr-main span { font-size: 13px; color: #b9d3e3; text-align: left; }
 .sr-nums { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; color: var(--muted-2); }
 .sr-nums .sr-none { color: var(--amber); font-size: 12px; }

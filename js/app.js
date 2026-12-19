@@ -5590,7 +5590,41 @@ async function renderSheets() {
 
     const boatFilter = boatSel.value;
     const rows = dayRows.filter((b) => !boatFilter || b.boatName === boatFilter);
-    const groups = groupDayRows(rows);
+    // One row per departure. A ticket written without a time belongs to the
+    // trip's scheduled departure, not to a second trip of its own, so an untimed
+    // group is folded into the timed one instead of doubling the row.
+    const groups = [];
+    for (const g of groupDayRows(rows)) {
+      const twin = groups.find((x) => x.boatName === g.boatName && x.tripName === g.tripName && (!x.time || !g.time));
+      if (twin) {
+        twin.rows.push(...g.rows);
+        if (!twin.time) twin.time = g.time;
+        continue;
+      }
+      groups.push({ ...g });
+    }
+    // A trip on the day's schedule is a trip of the day even before the first
+    // ticket is sold: the boat master fills the guides and the photographer in
+    // the morning, and the blank boat list is printed before the guests arrive.
+    for (const e of scheduleOn(date)) {
+      if (boatFilter && e.boatName !== boatFilter) continue;
+      const time = String(e.time || '').trim();
+      const twin = groups.find((x) => x.boatName === e.boatName && x.tripName === e.tripName);
+      if (twin) {
+        if (!twin.time) twin.time = time;
+        continue;
+      }
+      groups.push({
+        key: `${e.boatName} || ${e.tripName} || ${time}`,
+        boatName: e.boatName,
+        tripName: e.tripName,
+        time,
+        slot: String(e.slot || '').toUpperCase(),
+        rows: [],
+        scheduled: true,
+      });
+    }
+    groups.sort((a, b) => (a.time || '').localeCompare(b.time || '') || String(a.boatName).localeCompare(String(b.boatName)));
     // A chosen boat always has its papers, even with nobody on it yet: the
     // boat master still needs the blank list, and the trip setup for that
     // boat and day is still his to fill in.
@@ -5618,19 +5652,23 @@ async function renderSheets() {
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
         <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countNoun(rows.filter((r) => !r.cancelled).length, 'booking')}</span></div>
-        <div class="stat rev"><b>${esc(paid)}</b><span>مدفوع</span></div>
-        <div class="stat rev"><b>${esc(due)}</b><span>متبقي</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(rows, 'amountPaid')}</b><span>مدفوع</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(dueOf(rows), 'amountPaid')}</b><span>متبقي</span></div>
       </div>
       <div class="card sheet-rows">
         ${
           groups
             .map(
               (g) => `<div class="sheet-row">
-            <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}</span></div>
+            <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${g.time ? ` · ${esc(g.time)}` : ''}</span></div>
             <div class="sr-nums">
-              <span>ضيوف <b>${g.rows.reduce((n, r) => n + partySize(r), 0)}</b></span>
+              ${
+                g.rows.length
+                  ? `<span>ضيوف <b>${g.rows.reduce((n, r) => n + partySize(r), 0)}</b></span>
               <span>صعدوا <b>${g.rows.reduce((n, r) => n + boardedOn(r), 0)}</b></span>
-              <span>متبقي <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>
+              <span>متبقي <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>`
+                  : `<span class="sr-none">مفيش حجوزات — الرحلة مجدولة، والإعداد والورقة شغالين</span>`
+              }
             </div>
             <div class="sr-acts">
               <button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
@@ -5653,7 +5691,10 @@ async function renderSheets() {
               // trip name alone: the boat prefix only comes back when two boats
               // share a trip name on the same day, and then it sits in brackets.
               const twin = groups.filter((x) => (x.tripName || '') === (g.tripName || '')).length > 1;
-              const label = twin ? `${g.tripName || '—'} (${g.boatName || '—'})` : g.tripName || '—';
+              const base = twin ? `${g.tripName || '—'} (${g.boatName || '—'})` : g.tripName || '—';
+              // Two departures of the same trip on the same boat differ only by
+              // their time, so the time is what the option says.
+              const label = g.time ? `${base} · ${g.time}` : base;
               return `<option value="${esc(g.key)}" ${g.key === selTrip ? 'selected' : ''}>${esc(label)}</option>`;
             })
             .join('')}</select>
@@ -5706,7 +5747,9 @@ async function renderSheets() {
     // do nothing at all, which left whatever was last in the print area as the
     // thing the browser printed: a guide could walk off with yesterday's list.
     const liveRows = rows.filter((r) => !r.cancelled);
-    const nothingToPrint = liveRows.length === 0;
+    // A scheduled trip has papers even with nobody on it: the blank boat list is
+    // what the boat master carries before the first guest arrives.
+    const nothingToPrint = liveRows.length === 0 && groups.length === 0;
     for (const id of ['#p-ds', '#p-bl']) {
       const btn = $(id);
       if (!btn) continue;

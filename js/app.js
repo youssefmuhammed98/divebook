@@ -1696,7 +1696,36 @@ function syncLine() {
 // One sync state, one line. The home draws it in one place and a sync that
 // fails while he is looking at the home rewrites that same line, so the screen
 // can never hold two messages about the same thing.
+// The strip at the top of every screen. A sync that has stopped is the one thing
+// he must not have to go looking for: it used to be written on the home screen
+// only, so a phone that stopped sending said nothing at all on any other screen.
+function paintStripSync() {
+  const el = document.getElementById('ts-sync');
+  if (!el) return;
+  const broken = syncBroken();
+  el.hidden = !broken;
+  if (!broken) {
+    el.textContent = '';
+    el.onclick = null;
+    return;
+  }
+  el.dataset.state = state.syncEverOk ? 'bad' : 'quiet';
+  el.textContent = state.syncEverOk ? 'مش متزامن' : 'لسه متزامنش';
+  el.title = 'البيانات مش بتتزامن — دوس تحاول تاني';
+  const retry = async () => {
+    el.textContent = 'بيزامن…';
+    const r = await syncNow({ force: true });
+    paintStripSync();
+    toast(r && r.error ? 'لسه مش متزامن — جرّب لما النت يرجع' : 'تمام، اتزامن', r && r.error ? 'err' : 'ok');
+  };
+  el.onclick = retry;
+  el.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') retry();
+  };
+}
+
 function paintSync() {
+  paintStripSync();
   if ((location.hash || '#/home').split('?')[0] !== '#/home') return;
   const scr = document.querySelector('#app .screen');
   if (!scr) return;

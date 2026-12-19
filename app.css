@@ -581,6 +581,12 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .print-ticket-card { border: 2px solid #0d2b47; border-radius: 6px; padding: 12px; }
   /* Two tickets to the sheet: each half is a whole ticket with its own QR, and
      the dashed line between them is where the scissors go. */
+  /* The seller's report is eleven columns on one landscape sheet: the type is
+     small and the padding tight so a line never wraps into two. */
+  .report-lines { font-size: 7.4pt; }
+  .report-lines th, .report-lines td { padding: 2.5px 3px; }
+  .report-lines .nowrap { white-space: nowrap; }
+  .report-lines tfoot td { font-weight: 700; background: #f2f6f9; }
   .ticket-pair { display: flex; flex-direction: column; }
   .ticket-pair .print-ticket-card { padding: 10px; }
   .ticket-pair .print-ticket-grid { font-size: 10pt; }

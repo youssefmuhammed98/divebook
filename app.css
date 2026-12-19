@@ -682,6 +682,9 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .bl-name { display: flex; align-items: center; gap: .8mm; flex-wrap: wrap; }
   .bl-first { min-width: 0; }
   .bl-tags { display: flex; align-items: center; gap: .6mm; flex: 0 0 auto; }
+  /* The flags column: the chips stack, so two of them still fit the row. */
+  .bl-flags { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1mm; line-height: 1.05; }
+  .bl-flags .u18 { font-size: 4.6pt; line-height: 1.15; padding: 0 .3mm; }
   /* NO PASSPORT stays on one line, and the tags never sit on the name. */
   .grid td .u18 { display: inline-block; white-space: nowrap; font-size: 5pt; line-height: 1.35; padding: 0 .4mm; }
   .grid td .npb { white-space: nowrap; font-size: 5pt; letter-spacing: -.1px; }

@@ -521,6 +521,41 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
 
 // --- manager sales report ---------------------------------------------
 
+// A name stored as one unbroken run of letters — a boat typed as
+// "MakadiExplorerRoyalMarineDivingCenterBoat" — cannot wrap and gets clipped by
+// the column edge. Break points are added for the paper only: the record keeps
+// exactly what was typed, and the sheet reads in two lines instead of losing
+// half the name.
+function softBreak(text, every = 12) {
+  const s = String(text || '');
+  return s
+    .split(/(\s+)/)
+    .map((word) => {
+      if (word.length <= 18 || !/^[A-Za-z0-9._-]+$/.test(word)) return word;
+      // Break where the words were fused: before every capital that follows a
+      // lower-case letter, so "…DivingCenterBoat" reads as "…Diving|Center|Boat"
+      // rather than being cut mid-syllable. A run with no capitals falls back to
+      // an even split.
+      const marks = [];
+      for (let i = 1; i < word.length; i++) {
+        if (/[A-Z]/.test(word[i]) && /[a-z]/.test(word[i - 1])) marks.push(i);
+      }
+      if (marks.length >= 1) {
+        let out = '';
+        let last = 0;
+        for (const m of marks) {
+          out += word.slice(last, m) + '\u200b';
+          last = m;
+        }
+        return out + word.slice(last);
+      }
+      const out = [];
+      for (let i = 0; i < word.length; i += every) out.push(word.slice(i, i + every));
+      return out.join('\u200b');
+    })
+    .join('');
+}
+
 export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
@@ -546,16 +581,20 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   const nameOf = (r) => partyOf(r).map(fullName).filter(Boolean).join(' · ') || '—';
   const body = rows
     .map(
+      // A cancelled ticket keeps every figure it was sold with and carries one
+      // clear mark next to its serial. Hiding the money made the line unreadable
+      // — he wants the detail, and the total is the only thing that leaves a
+      // cancelled ticket out.
       (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
-        <td dir="ltr" class="num nowrap">${esc(r.serial || '—')}</td>
+        <td dir="ltr" class="num nowrap">${esc(r.serial || '—')}${r.cancelled ? ' <span class="cxl-tag">ملغي</span>' : ''}</td>
         <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
-        <td dir="auto">${esc(boatPair(r.boatName) || '—')}</td>
+        <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
         <td dir="auto" class="cell-main">${esc(nameOf(r))}</td>
-        <td dir="auto" class="num nowrap">${r.cancelled ? '—' : money(r.price, curOf(r))}</td>
-        <td dir="auto" class="num nowrap">${r.cancelled ? 'ملغي' : money(r.amountPaid, curOf(r))}</td>
-        <td dir="auto" class="num nowrap">${r.cancelled ? '—' : money(Number(r.price || 0) - Number(r.amountPaid || 0), curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${money(Number(r.price || 0) - Number(r.amountPaid || 0), curOf(r))}</td>
         <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`,
@@ -564,6 +603,10 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   printDoc(`
     ${header(centre, 'تقرير مبيعات بائع', `${sellerName || 'كل البائعين'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`)}
     <table class="doc-table rf-grid report-lines">
+      <colgroup>
+        <col style="width:13%"><col style="width:7%"><col style="width:10%"><col style="width:11%"><col style="width:4%">
+        <col style="width:16%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:6%">
+      </colgroup>
       <thead><tr>
         <th class="num">السيريال</th><th>التاريخ</th><th>الرحلة</th><th>المركب</th><th class="num">أفراد</th>
         <th>اسم الضيف</th><th class="num">السعر</th><th class="num">المدفوع</th><th class="num">المتبقي</th>

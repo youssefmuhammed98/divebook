@@ -45,7 +45,12 @@ async function tx(store, mode, fn) {
       reject(e);
       return;
     }
-    t.oncomplete = () => resolve(out && out.result !== undefined ? out.result : out);
+    // A request resolves with its own result, and a request for a key that is
+    // not there has no result at all: undefined, not the request object. Handing
+    // back the request made a missing row look like a row, and the next put
+    // failed with "key path did not yield a value" — which is how a second
+    // phone's first write died with no message on screen.
+    t.oncomplete = () => resolve(out instanceof IDBRequest ? out.result : out);
     t.onerror = () => reject(t.error);
     t.onabort = () => reject(t.error);
   });
@@ -290,7 +295,9 @@ export const store = {
     if (!id) return null;
     if (!opts.revive && (await isDeleted(id))) return null;
     const row = await tx('records', 'readonly', (s) => s.get(id));
-    if (!row || row.deleted) return null; // gone: a late edit cannot bring it back
+    // gone, or never here: a late edit cannot bring a record back, and a record
+    // this device has never seen is a create, not a patch.
+    if (!row || typeof row !== 'object' || row.deleted || !row.id) return null;
     let cur = {};
     try {
       cur = await decryptJson({ iv: row.iv, ct: row.ct });

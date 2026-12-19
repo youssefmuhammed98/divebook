@@ -1130,37 +1130,98 @@ function renderRecovery(centreKey, recoverySecret) {
 }
 
 async function renderJoin() {
+  // A stored empty address is not an address: the field has to show the one the
+  // app will actually use, or he reads an empty box and cannot tell whether the
+  // screen is ready.
+  const savedUrl = String((await meta.get('syncUrl', '')) || '').trim();
+  const url = savedUrl || DEFAULT_SYNC_URL;
   bare(`<h1 class="brand">جهاز جديد</h1>
     <p class="muted">اكتب كود السنتر اللي ظهر على تليفون البيع.</p>
     <form id="join-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>كود السنتر<input name="code" required autocomplete="off" placeholder="XXXX-XXXX-XXXX-…"></label>
-      <label>عنوان المزامنة<input name="url" dir="ltr" value="${esc(await meta.get('syncUrl', DEFAULT_SYNC_URL))}"></label>
-      <button class="primary" type="submit">افتح البيانات</button>
+      <label>كود السنتر<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…"></label>
+      <label>عنوان المزامنة<input name="url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(url)}"></label>
+      <button class="primary" type="submit" id="join-go">افتح البيانات</button>
+      <div class="hint center" id="join-msg" role="status" aria-live="polite"></div>
     </form>`);
-  $('#join-form').addEventListener('submit', async (e) => {
+  const form = $('#join-form');
+  const go = $('#join-go');
+  const msgEl = $('#join-msg');
+  // This screen never goes quiet. From the tap on it is either working, done, or
+  // saying in Arabic what is wrong: a tap that produces nothing is what he was
+  // looking at on the second phone, and it told him nothing at all.
+  const say = (text, kind) => {
+    if (msgEl) {
+      msgEl.textContent = text;
+      msgEl.dataset.kind = kind || '';
+    }
+    if (kind === 'err') toast(text, 'err');
+  };
+  const busy = (on, text) => {
+    if (go) {
+      go.disabled = !!on;
+      go.textContent = on ? 'بيفتح…' : 'افتح البيانات';
+    }
+    if (on) say(text || 'بيدوّر على بيانات السنتر…', 'wait');
+  };
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const form = new FormData(e.target);
-    const key = codeToKey(form.get('code'));
-    if (!key) return toast('الكود مش مظبوط', 'err');
-    await setSyncUrl(form.get('url') || '');
-    await meta.set('centreKey', key);
-    await setCentreKey(key);
-    // The centre code is the only thing this device has, so the staff list comes
-    // from the join endpoint; the records arrive after the person signs in.
-    const r = await fetchAccounts(key);
-    if (r.error) {
-      const why = r.error === 'network' ? 'مفيش نت' : r.error === 401 ? 'الكود مش مظبوط' : 'السيرفر رد ' + r.error;
-      return toast('مقدرتش أفتح البيانات — ' + why, 'err');
+    if (go && go.disabled) return;
+    const data = new FormData(form);
+    const key = codeToKey(data.get('code'));
+    if (!key) {
+      // A code that cannot be a code is said out loud, and the two reasons are
+      // different mistakes: too short (a group was missed), or a character that
+      // is not in the alphabet at all — there is no 0, no 1, no O and no I.
+      const typed = String(data.get('code') || '').toUpperCase();
+      const badChar = /[01OI]/.test(typed);
+      say(
+        badChar
+          ? 'الكود فيه 0 أو 1 أو O أو I — الحروف دي مش موجودة في كود السنتر. انسخه من الإعدادات على التليفون الأول'
+          : 'الكود ناقص — انسخه كله من الإعدادات على التليفون الأول (٨ مجموعات من ٤)',
+        'err',
+      );
+      return;
     }
-    if (!r.accounts.length) return toast('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير الأول', 'err');
-    // Store the staff list so the login screen has names to show.
-    for (const a of r.accounts) {
-      const id = a.id;
-      await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
+    busy(true);
+    const slow = setTimeout(() => say('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'wait'), 6000);
+    try {
+      await setSyncUrl(String(data.get('url') || '').trim() || DEFAULT_SYNC_URL);
+      await meta.set('centreKey', key);
+      await setCentreKey(key);
+      // The centre code is the only thing this device has, so the staff list
+      // comes from the join endpoint; the records arrive after the person signs
+      // in.
+      const r = await fetchAccounts(key);
+      clearTimeout(slow);
+      if (r.error) {
+        const why =
+          r.error === 'network'
+            ? 'مفيش نت على التليفون'
+            : r.error === 401 || r.error === 403
+              ? 'الكود مش مظبوط'
+              : 'السيرفر رد ' + r.error;
+        busy(false);
+        say('مقدرتش أفتح البيانات — ' + why, 'err');
+        return;
+      }
+      if (!r.accounts.length) {
+        busy(false);
+        say('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'err');
+        return;
+      }
+      for (const a of r.accounts) {
+        const id = a.id;
+        await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
+      }
+      await reload();
+      say('تمام — اختار اسمك واكتب رقمك', 'ok');
+      location.hash = '#/login';
+    } catch (err) {
+      clearTimeout(slow);
+      busy(false);
+      say('حصلت مشكلة وأنا بفتح البيانات — جرّب تاني', 'err');
+      logError('join', err).catch(() => {});
     }
-    await reload();
-    location.hash = '#/login';
-    toast('تمام — اختار اسمك واكتب رقمك', 'ok');
   });
 }
 

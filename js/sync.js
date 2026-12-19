@@ -164,6 +164,9 @@ export async function fetchAccounts(centreKeyB64) {
   }
 }
 
+// Rows per push. Small enough that a bad connection can still get one through.
+const PUSH_CHUNK = 25;
+
 let running = null;
 let runningSince = 0;
 
@@ -223,6 +226,12 @@ async function run(force) {
   const overlap = 5 * 60 * 1000;
   const since = new Date(new Date(lastSync).getTime() - overlap).toISOString();
   const dirty = await store.dirty();
+  // A phone that sold for a week with no signal comes back with hundreds of
+  // rows. Posting all of them in one request with a twelve-second timeout is how
+  // a weak connection retries the same oversized batch forever: the rows stay
+  // dirty and nothing ever leaves. The batch is bounded, and the rest stays in
+  // the queue for the next tick, which this one schedules straight away.
+  const chunk = dirty.slice(0, PUSH_CHUNK);
 
   const body = {
     centre,
@@ -230,7 +239,7 @@ async function run(force) {
     ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
     since,
     sinceSeq: lastSeq,
-    changes: dirty.map((r) => ({
+    changes: chunk.map((r) => ({
       id: r.id,
       kind: r.kind,
       updatedAt: r.updatedAt,
@@ -257,14 +266,17 @@ async function run(force) {
     return { error: res.status };
   }
   const json = await res.json();
-  await store.markClean(dirty.map((r) => r.id));
+  await store.markClean(chunk.map((r) => r.id));
   const changed = await store.applyRemote(json.changes || []);
   // Only forward to a version we were actually handed rows for.
   if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) await meta.set('lastSeq', json.cursor);
   await meta.set('lastSync', json.now || new Date().toISOString());
   await meta.set('lastSyncError', null);
   await meta.set('lastSyncAt', new Date().toISOString());
-  return { pushed: dirty.length, pulled: (json.changes || []).length, changed, cursor: json.cursor };
+  const queued = Math.max(0, dirty.length - chunk.length);
+  // More waiting: keep going rather than wait a whole tick for each batch.
+  if (queued) setTimeout(() => { syncNow().catch(() => {}); }, 800);
+  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, queued };
 }
 
 let started = false;

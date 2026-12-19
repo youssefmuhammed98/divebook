@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
 import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
@@ -815,6 +815,11 @@ export async function boot() {
 // tick after he is done, or the moment he moves to another screen.
 function screenBusy() {
   if (state.formTouched) return true;
+  // A cancellation writes two records that only make sense together: the
+  // ticket's cancelled block, and the negative payment row when the money went
+  // back. A sync tick landing between them would draw the day's cash from half
+  // the story. Nothing redraws until both are in.
+  if (state.moneyWrite) return true;
   const a = document.activeElement;
   if (a && a.closest && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
   return false;
@@ -3893,18 +3898,18 @@ async function nextSerial(tripDate) {
   const day = (tripDate || todayISO()).slice(2).replace(/-/g, '');
   const key = `${SERIAL_PREFIX}-${day}`;
   const tag = await deviceTag();
-  const counters = { ...(state.centre.serials || {}) };
   const sameDay = state.bookings.filter((x) => (x.serial || '').startsWith(`${key}-`)).length;
-  let n = Math.max(Number(counters[key] || 0), sameDay) + 1;
+  // The number comes out of the database, one transaction at a time, so a second
+  // tab and a second device cannot land on the number this page is about to use.
+  // The old counter lived in this page's memory and was written back whole: two
+  // tickets made in the same second got one serial, on the paper and on the list.
+  let n = await nextSeq(`serial:${key}`);
+  while (n < sameDay + 1) n = await nextSeq(`serial:${key}`);
   let serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
   while (state.bookings.some((x) => x.serial === serial)) {
-    n++;
+    n = await nextSeq(`serial:${key}`);
     serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
   }
-  counters[key] = n;
-  state.centre = { ...state.centre, serials: counters };
-  await meta.set('centre', state.centre).catch(() => {});
-  await store.put('centre', state.centre, 'centre').catch(() => {});
   return serial;
 }
 
@@ -4499,6 +4504,37 @@ function cancelReasonSheet(onSend) {
 }
 
 // One line naming the reason, in the language the screen is in.
+// What happened to the money, in his words, everywhere it is written.
+function moneyWord(kind) {
+  if (kind === 'refunded') return 'اترجعت للضيف';
+  if (kind === 'credited') return 'اتحولت لتكت تاني';
+  if (kind === 'kept') return 'فضلت مع السنتر';
+  return '';
+}
+
+// The question the manager answers before a cancellation is written. It is not
+// a confirmation: it decides what the ledger records.
+function askCancelMoney(amount, cur) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(`<h2 class="section">فلوس التكت</h2>
+      <div class="card form">
+        <p class="hint">${esc('التكت ده عليه ' + money(amount, cur) + '. الفلوس دي راحت فين؟')}</p>
+        <button class="primary" id="cm-refund" type="button">${esc('اترجعت للضيف')}</button>
+        <button class="ghost" id="cm-kept" type="button">${esc('فضلت مع السنتر')}</button>
+        <button class="ghost" id="cm-credit" type="button">${esc('اتحولت لتكت تاني')}</button>
+        <button class="link" id="cm-cancel" type="button">${esc('رجوع — مش هلغيه')}</button>
+      </div>`,
+      { onClose: () => { if (!answered) resolve(''); } },
+    );
+    const pick = (v) => { answered = true; s.close(); resolve(v); };
+    s.el.querySelector('#cm-refund').onclick = () => pick('refunded');
+    s.el.querySelector('#cm-kept').onclick = () => pick('kept');
+    s.el.querySelector('#cm-credit').onclick = () => pick('credited');
+    s.el.querySelector('#cm-cancel').onclick = () => pick('');
+  });
+}
+
 function cancelReasonLine(c) {
   if (!c) return '';
   const label = c.reasonCode ? t(c.reasonLabel || '') : '';
@@ -4545,8 +4581,11 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب، والفلوس مش في حساب اليوم.${
+    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب. ${
+      bk.cancelled.money === 'kept' ? 'الفلوس فضلت مع السنتر، وهي في حساب اليوم.' : bk.cancelled.money === 'credited' ? 'الفلوس اتحولت لتكت تاني.' : 'الفلوس مش في حساب اليوم.'
+    }${
       cancelReasonLine(bk.cancelled) ? `<br><b>${esc(t('السبب'))}:</b> ${esc(cancelReasonLine(bk.cancelled))}` : ''
+    }${bk.cancelled.money ? `<br><b>الفلوس:</b> ${esc(moneyWord(bk.cancelled.money))}${bk.cancelled.moneyAmount ? ' — ' + esc(money(bk.cancelled.moneyAmount, bk.cancelled.moneyCurrency || bk.currency)) : ''}` : ''
     }</div>` : ''}
     <div class="seg s4" id="doc-tabs">
       <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
@@ -4835,18 +4874,60 @@ function renderBooking(id) {
       toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       return;
     }
-    await store.patch('booking', bk.id, {
-      cancelled: {
-        at: stampLocal(),
-        byId: by.id,
-        byName: by.name,
-        reasonCode: a.reasonCode || '',
-        reasonLabel: a.reasonLabel || '',
-        reason: a.reason || '',
-      },
-      cancelAsk: null,
-    });
-    await logEvent(`لغى حجز ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}`, { kind: 'booking', targetId: bk.id });
+    // Cancelling a ticket that has money on it is also a money decision: the
+    // guest either gets it back, or the centre keeps it. Leaving it unrecorded
+    // took the money off every piece of paper — the ticket left the day sheet,
+    // the collected total skipped it, and the cash in the drawer no longer had
+    // a line saying where it went.
+    const paid = Math.round(Number(bk.amountPaid || 0) * 100) / 100;
+    const cur = bk.currency || currency();
+    let moneyKind = '';
+    if (paid > 0) {
+      moneyKind = await askCancelMoney(paid, cur);
+      if (!moneyKind) return; // he backed out: nothing is cancelled
+    }
+    state.moneyWrite = true;
+    try {
+      await store.patch('booking', bk.id, {
+        cancelled: {
+          at: stampLocal(),
+          byId: by.id,
+          byName: by.name,
+          reasonCode: a.reasonCode || '',
+          reasonLabel: a.reasonLabel || '',
+          reason: a.reason || '',
+          money: moneyKind,
+          moneyAmount: moneyKind ? paid : 0,
+          moneyCurrency: cur,
+        },
+        cancelAsk: null,
+      });
+      if (moneyKind === 'refunded' && paid > 0) {
+        // A refund is money going out, and the ledger is append-only: a negative
+        // payment row is the honest record of it. Nothing is edited away.
+        await store.put('payment', {
+          id: uid(),
+          bookingId: bk.id,
+          serial: bk.serial || '',
+          amount: -paid,
+          currency: cur,
+          at: new Date().toISOString(),
+          byId: by.id,
+          byName: by.name,
+          day: todayISO(),
+          refund: true,
+        });
+        await logEvent(`رجّع ${money(paid, cur)} للضيف — إلغاء ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
+      }
+    } finally {
+      state.moneyWrite = false;
+    }
+    await logEvent(
+      `لغى حجز ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}${
+        paid > 0 ? ` · الفلوس: ${moneyWord(moneyKind)}` : ''
+      }`,
+      { kind: 'booking', targetId: bk.id },
+    );
     await reload();
     syncNow();
     toast('اتلغى');
@@ -7182,11 +7263,15 @@ function cashToday() {
     const at = String(pay.at || '').slice(0, 10);
     if (at !== day) continue;
     const bk = state.bookings.find((b) => b.id === pay.bookingId);
-    if (bk && bk.cancelled) continue;
+    // A cancelled ticket's money still moved today. A refund is a negative row
+    // and nets itself out; money that was kept or credited is still in the
+    // drawer. Skipping every cancelled ticket took real cash out of the day's
+    // total and left it on no paper at all.
     add(pay.currency || currency(), Number(pay.amount || 0), bk && bk.tripDate !== day);
   }
   for (const b of state.bookings) {
-    if (b.cancelled) continue;
+    // Only money that went back to the guest is out of the drawer.
+    if (b.cancelled && (!b.cancelled.money || b.cancelled.money === 'refunded')) continue;
     if (String(b.createdAt || '').slice(0, 10) !== day) continue;
     const base = Number(b.amountPaid || 0) - (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
     if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);

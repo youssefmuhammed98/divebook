@@ -264,6 +264,29 @@ function uuid() {
   return crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now();
 }
 
+// A counter that is handed out once, across every tab on this phone. The read
+// and the write happen inside one read-write transaction on the meta store, so
+// two tabs cannot both read 4 and both write 5 — which is how two tickets made
+// in the same second got one serial. Nothing here is a secret: a sequence number
+// does not need the record key, so it can live in the clear.
+export async function nextSeq(key) {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction('meta', 'readwrite');
+    const st = t.objectStore('meta');
+    let out = 0;
+    const g = st.get(key);
+    g.onsuccess = () => {
+      const row = g.result;
+      out = Math.max(Number(row ? row.v : 0) || 0, 0) + 1;
+      st.put({ k: key, v: out });
+    };
+    t.oncomplete = () => resolve(out);
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+  });
+}
+
 export const store = {
   async put(kind, data, id = null, opts = {}) {
     const key = id || data.id || uuid();
@@ -418,7 +441,17 @@ export const store = {
         const g = s.get(r.id);
         g.onsuccess = () => {
           const local = g.result;
-          if (!r.deleted && local && local.dirty && local.updatedAt >= r.updatedAt) return; // keep the local edit
+          // Which copy is newer is the server's call, not this phone's: every row
+          // here came back above the last version this phone saw, in the server's
+          // own order. Comparing the two phones' clocks instead is what split two
+          // devices for good: a phone running two hours behind could never win the
+          // comparison, so its edit stayed dirty, the other phone's copy arrived
+          // with a later clock and took the row every time, and the two never
+          // agreed on what the ticket said.
+          // So an edit this phone has not pushed yet keeps its place — it goes up
+          // with the next push and takes the server's next version — and anything
+          // already pushed takes the server's copy.
+          if (!r.deleted && local && local.dirty) return;
           s.put({ id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, iv: r.iv, ct: r.ct });
           changed++;
         };

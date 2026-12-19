@@ -579,6 +579,14 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ticket-grid-print span { color: #555; display: block; font-size: 9pt; }
   .ticket-grid-print b { font-size: 12pt; }
   .print-ticket-card { border: 2px solid #0d2b47; border-radius: 6px; padding: 12px; }
+  /* Two tickets to the sheet: each half is a whole ticket with its own QR, and
+     the dashed line between them is where the scissors go. */
+  .ticket-pair { display: flex; flex-direction: column; }
+  .ticket-pair .print-ticket-card { padding: 10px; }
+  .ticket-pair .print-ticket-grid { font-size: 10pt; }
+  .ticket-pair .print-ticket-head { padding-bottom: 6px; margin-bottom: 8px; }
+  .ticket-cut { border-top: 1px dashed #7a8b99; margin: 7mm 0 6mm; text-align: center; }
+  .ticket-cut span { position: relative; top: -9px; background: #fff; padding: 0 8px; font-size: 8pt; color: #7a8b99; letter-spacing: 1px; }
   /* The screen's own tab strip is app chrome: it never goes on the paper, even
      when the print is started from the browser's menu rather than the app's
      own print button. Those two boxes on his screenshot were the screen's
@@ -829,6 +837,16 @@ input[type="time"] { direction: ltr; text-align: right; }
   background: #3a1b1b; color: #ff9a90; cursor: pointer;
 }
 .topstrip .ts-sync::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* A chip that is not being shown must not be drawn at all. display:inline-flex
+   above beats the browser's own [hidden] rule, so an empty pill with its dot
+   stayed on the strip for good — which is the red dot he kept seeing. */
+.topstrip .ts-sync[hidden] { display: none !important; }
+/* The waiting state is a dot and nothing else: no pill, no word. */
+.topstrip .ts-sync[data-dot='1'] {
+  width: 9px; height: 9px; padding: 0; border-radius: 50%;
+  background: #ff5a4d; box-shadow: 0 0 0 3px rgba(255, 90, 77, .18);
+}
+.topstrip .ts-sync[data-dot='1']::before { display: none; }
 .topstrip .ts-sync[data-state='quiet'] { background: #26303a; color: var(--muted); }
 .topstrip .ts-date { font-weight: 600; }
 .topstrip .ts-clock { font-variant-numeric: tabular-nums; letter-spacing: .3px; }

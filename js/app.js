@@ -1196,7 +1196,7 @@ function renderLogin() {
           (a, i) => `<button class="account" data-account="${esc(a.id)}">
             <span class="avatar" style="--av:${avatarColour(i)}">${esc(String(a.name || '?').slice(0, 1))}</span>
             <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(roleLabel(a.role))}</span></span>
-            <span class="chev">‹</span>
+            <span class="chev" aria-hidden="true"></span>
           </button>`,
         )
         .join('') || '<div class="empty">مفيش حسابات على الجهاز ده</div>'}

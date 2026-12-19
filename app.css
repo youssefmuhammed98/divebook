@@ -41,7 +41,7 @@ html, body {
   line-height: 1.45;
 }
 
-body { padding-bottom: max(calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)), var(--nav-clear, 0px)); }
+body { padding-bottom: max(calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 24px), calc(var(--nav-clear, 0px) + 40px)); }
 body.no-nav { padding-bottom: 24px; }
 /* The bar floats above the bottom edge, so the strip of page behind that gap is
    covered by a backdrop in the page colour. Without it the ticket shows through
@@ -825,7 +825,7 @@ input[type="time"] { direction: ltr; text-align: right; }
 }
 /* Nothing sits under the bar: every screen keeps the nav height plus its gap at
    the bottom, even when the content is shorter than the viewport. */
-.screen { padding-bottom: max(calc(var(--nav-h) + 48px), var(--nav-clear, 0px)); }
+.screen { padding-bottom: max(calc(var(--nav-h) + 96px), calc(var(--nav-clear, 0px) + 40px)); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 
 /* A currency left out of the euro total is said out loud, not hidden. */
@@ -1236,7 +1236,8 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-meta b { color: #0d2b47; font-weight: 700; }
 .dc-rule { height: 1.8mm; border-top: 1.6pt solid #0d2b47; border-bottom: .7pt solid #b08a2e; margin-bottom: 3mm; }
 
-.dc-band { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.8mm; margin-bottom: 3.5mm; }
+.dc-band { display: flex; flex-wrap: nowrap; gap: 1.8mm; margin-bottom: 3.5mm; }
+.dc-band > .dc-box { flex: 1 1 0; min-width: 0; }
 .dc-box { border: .5pt solid #c3cdd4; border-top: 1.4pt solid #0d2b47; border-radius: 1.5mm; padding: 1.4mm 1.2mm; text-align: center; background: #f7fafb; }
 .dc-box b { display: block; font-size: 13pt; color: #0d2b47; line-height: 1.1; }
 .dc-box-money b { font-size: 9.6pt; }

@@ -5660,7 +5660,7 @@ async function renderSheets() {
           groups
             .map(
               (g) => `<div class="sheet-row">
-            <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${g.time ? ` · ${esc(g.time)}` : ''}</span></div>
+            <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}</span></div>
             <div class="sr-nums">
               ${
                 g.rows.length
@@ -5691,10 +5691,13 @@ async function renderSheets() {
               // trip name alone: the boat prefix only comes back when two boats
               // share a trip name on the same day, and then it sits in brackets.
               const twin = groups.filter((x) => (x.tripName || '') === (g.tripName || '')).length > 1;
-              const base = twin ? `${g.tripName || '—'} (${g.boatName || '—'})` : g.tripName || '—';
-              // Two departures of the same trip on the same boat differ only by
-              // their time, so the time is what the option says.
-              const label = g.time ? `${base} · ${g.time}` : base;
+              // He picks a trip, not a clock. The boat comes back only when two
+              // boats run a trip of the same name that day, and a plain counter
+              // separates two departures of the same trip on the same boat, so
+              // no two options ever read the same.
+              let label = twin ? `${g.tripName || '—'} (${g.boatName || '—'})` : g.tripName || '—';
+              const same = groups.filter((x) => (twin ? `${x.tripName || '—'} (${x.boatName || '—'})` : x.tripName || '—') === label);
+              if (same.length > 1) label += ` (${arDigits(same.indexOf(g) + 1)})`;
               return `<option value="${esc(g.key)}" ${g.key === selTrip ? 'selected' : ''}>${esc(label)}</option>`;
             })
             .join('')}</select>
@@ -5709,6 +5712,7 @@ async function renderSheets() {
           ${textField('t-s3', 'موقع ٣', setup.site3 || '')}
         </div>
         <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
+        <div class="btn-row" style="margin-top:10px"><button class="primary" id="t-print-bl"> اطبع البوت لست</button></div>
         <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
       </div>`
         : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
@@ -5741,8 +5745,17 @@ async function renderSheets() {
         site2: $('[name="t-s2"]').value.trim(),
         site3: $('[name="t-s3"]').value.trim(),
       });
-      toast('إعداد الرحلة اتحفظ');
+      toast('إعداد الرحلة اتحفظ — اطبع البوت لست من الزرار اللي تحت');
+      const printNow = $('#t-print-bl');
+      if (printNow) printNow.classList.add('armed');
     };
+    const tPrint = $('#t-print-bl');
+    if (tPrint)
+      tPrint.onclick = () => {
+        if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
+        printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
+        logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
+      };
     // A day with nobody on it has no sheet to print. Pressing the button used to
     // do nothing at all, which left whatever was last in the print area as the
     // thing the browser printed: a guide could walk off with yesterday's list.

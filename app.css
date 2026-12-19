@@ -66,6 +66,12 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .muted { color: var(--muted); }
 .center { text-align: center; }
 .hint { color: var(--muted-2); font-size: 12.5px; margin-top: 8px; display: block; line-height: 1.5; }
+/* The line under «افتح البيانات» on the new-device screen: what it is doing, or
+   why it did not work. It keeps its height so the button does not jump. */
+#join-msg { min-height: 2.6em; }
+#join-msg[data-kind='wait'] { color: var(--amber); }
+#join-msg[data-kind='err'] { color: #ff7b72; }
+#join-msg[data-kind='ok'] { color: #35c28a; }
 .ltr { direction: ltr; text-align: left; }
 
 /* --- top bar ---------------------------------------------------------- */

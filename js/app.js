@@ -25,6 +25,7 @@ import {
   printDayClose,
   printMorningPack,
   printCdwsNotice,
+  tripIsSnorkel,
   printTicketPlaceholder,
   clearPrintArea,
   shareTicket,
@@ -128,6 +129,9 @@ async function reload() {
   // reads amountPaid keeps reading the truth. Nothing writes this folded value
   // back: the stored amountPaid stays what was taken at the desk.
   state.payments = await store.list('payment').catch(() => []);
+  // The days that were closed, for the history screen and for the warning when
+  // the same seller closes the same day twice.
+  state.daycloses = await store.list('dayclose').catch(() => []);
   const paidBy = new Map();
   for (const pay of state.payments) {
     if (!pay || !pay.bookingId) continue;
@@ -922,6 +926,7 @@ function route(hash) {
     rank: renderRank,
     owed: renderOwed,
     search: renderSearch,
+    closes: renderCloses,
     sellers: renderSellers,
     lists: renderLists,
     noshow: renderNoShow,
@@ -1030,6 +1035,36 @@ function countPhrase(n, kind) {
   return `${Math.abs(Number(n) || 0)} ${countNoun(n, kind)}`;
 }
 
+// Who counts as a seller, for every screen that picks one: a seller account, an
+// assistant account (he sells too), and a name that only exists on an old
+// ticket, kept so those sales stay reachable and marked as removed. One list for
+// the close, تقرير مبيعات and تقرير البائعين, or a name is pickable on one screen
+// and missing on the next.
+function sellerChoices() {
+  const map = new Map();
+  for (const a of state.accounts) {
+    if (a.role === 'seller' || a.role === 'assistant') map.set(a.id, a.name || '—');
+  }
+  for (const b of state.bookings) {
+    if (b.sellerId && !map.has(b.sellerId)) map.set(b.sellerId, (b.sellerName || b.sellerId) + ' (محذوف)');
+  }
+  return [...map.entries()]
+    .map(([id, name]) => ({ id, name }))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+}
+
+// How many sheets of one kind came out, in the words the staffer reads:
+// «إشعاران» and «قائمتان» for two, never «2 إشعار».
+function packCount(n, kind) {
+  const v = Math.abs(Number(n) || 0);
+  if (kind === 'notice') {
+    if (v === 0) return 'مفيش إشعار';
+    return v === 1 ? 'إشعار واحد' : v === 2 ? 'إشعاران' : v <= 10 ? `${v} إشعارات` : `${v} إشعار`;
+  }
+  if (v === 0) return 'مفيش قائمة';
+  return v === 1 ? 'قائمة واحدة' : v === 2 ? 'قائمتان' : v <= 10 ? `${v} قوائم` : `${v} قائمة`;
+}
+
 // The two words that carry a count in a line of its own. They sit beside the
 // nouns so that a line with a count in it is written in one place too, and not
 // half in Arabic and half in English.
@@ -1114,7 +1149,7 @@ function renderSetup() {
         </select>
       </label>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
-      <label>رقم سري للمدير (٤ أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
+      <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
       <button class="primary" type="submit">ابدأ</button>
     </form>
     <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
@@ -1122,7 +1157,7 @@ function renderSetup() {
     e.preventDefault();
     const f = new FormData(e.target);
     if (!isPin(f.get('mpin'))) {
-      toast('الرقم السري ٤ أرقام بالظبط', 'err');
+      toast('الرقم السري 4 أرقام بالظبط', 'err');
       return;
     }
     const centreKey = randomB64(20);
@@ -1235,7 +1270,7 @@ async function renderJoin() {
       say(
         badChar
           ? 'الكود فيه 0 أو 1 أو O أو I — الحروف دي مش موجودة في كود السنتر. انسخه من الإعدادات على التليفون الأول'
-          : 'الكود ناقص — انسخه كله من الإعدادات على التليفون الأول (٨ مجموعات من ٤)',
+          : 'الكود ناقص — انسخه كله من الإعدادات على التليفون الأول (8 مجموعات من 4)',
         'err',
       );
       return;
@@ -1388,7 +1423,7 @@ function managerRecoverySheet() {
   sheet(`<h2 class="section">استرجاع حساب المدير</h2>
     <div class="card form">
       <label>كود استرجاع المدير<input id="rec-code" dir="ltr" autocomplete="off"></label>
-      <label>رقم سري جديد (٤ أرقام)<input id="rec-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
+      <label>رقم سري جديد (4 أرقام)<input id="rec-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
       <button class="primary" id="rec-go">استرجع الحساب</button>
       <div class="err" id="rec-err"></div>
       <p class="hint">الكود ده ظهر مرة واحدة وقت إنشاء السنتر، ومحدش غير المدير معاه.</p>
@@ -1403,7 +1438,7 @@ function managerRecoverySheet() {
       return;
     }
     if (!isPin(pin)) {
-      err.textContent = 'الرقم السري ٤ أرقام بالظبط';
+      err.textContent = 'الرقم السري 4 أرقام بالظبط';
       return;
     }
     const mgr = state.accounts.find((a) => a.role === 'manager');
@@ -1466,7 +1501,7 @@ function pinSheet(account) {
     <div class="pin-person">
       <button class="pin-back" id="pin-back" aria-label="رجوع">‹</button>
       <b>${esc(account.name)}</b>
-      <span>${esc(t('اكتب الرمز (٤ أرقام)'))}</span>
+      <span>${esc(t('اكتب الرمز (4 أرقام)'))}</span>
     </div>
     <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
     <div class="keypad" id="keypad">
@@ -1514,7 +1549,7 @@ function pinSheet(account) {
       return;
     }
     if (!isPin(pin)) {
-      toast(t('اكتب ٤ أرقام'), 'err');
+      toast(t('اكتب 4 أرقام'), 'err');
       return;
     }
     const k = 'ok';
@@ -1727,7 +1762,10 @@ function groupTrips(list) {
     const key = `${b.tripName} || ${b.boatName}`;
     const row = map.get(key) || { tripName: b.tripName, boatName: b.boatName, count: 0, dive: false, snorkel: false };
     row.count += 1;
-    if (b.snorkelOnly) row.snorkel = true;
+    // The badge comes from the trip itself, not from a flag the ticket may not
+    // carry: every trip on the home screen was badged «غوص», snorkel trips
+    // included, because the flag was the only thing asked.
+    if (b.snorkelOnly || tripIsSnorkel(b.tripName)) row.snorkel = true;
     else row.dive = true;
     map.set(key, row);
   }
@@ -1904,13 +1942,13 @@ function renderHome() {
   // one search that reaches tickets from any month.
   const owedCount = owedBookings().length;
   if (isSeller()) job.push(['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
-  if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('باقي فلوس')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
+  if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
-    if (today.length) job.push(['#/list', ` متبقي للتحصيل ${owedToday}`]);
+    if (owedCount) job.push(['#/owed', ` ${t('الباقي')}`]);
     job.push(['#/close', ' تقفيل اليوم']);
     if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
@@ -1924,14 +1962,11 @@ function renderHome() {
   }
   if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
 
+  // The day's numbers live on the manager's dashboard, not here: this screen is
+  // the work in front of him — which trips go out, and what he has to do about
+  // them. Two copies of the same figure on two screens read like two sources.
   page(
-    `<h2 class="section">${esc(t('تكتات النهاردة'))}</h2>
-    <div class="stat-grid">
-      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
-      <div class="stat"><b>${today.length}</b><span>${countNoun(today.length, 'booking')}</span></div>
-      ${showMoney() && cashToday().length ? `<div class="stat rev money inrow"><b class="rev-figs">${cashToday().map((r, i) => `<span class="rev-fig${i ? ' sub' : ''}">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}${cashToday().some((r) => r.old) ? ` · ${esc(t('منها باقي تكتات قديمة'))}` : ''}</span></div>` : ''}
-      ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
-    </div>
+    `<h2 class="section">رحلات النهارده</h2>
     <div class="trip-card">
       ${trips.length
         ? trips
@@ -2192,7 +2227,7 @@ function renderNew() {
         ${fakeField('ينتهي في', 'YYYY-MM-DD')}
       </div>
     </div>
-    <p class="hint">السطرين اللي تحت في صفحة الباسبور — ٤٤ حرف كل سطر.</p>
+    <p class="hint">السطرين اللي تحت في صفحة الباسبور — 44 حرف كل سطر.</p>
     <input type="file" id="file-input" accept="image/*" hidden>`,
     { active: 'new', back: '#/home' },
   );
@@ -2470,7 +2505,7 @@ function renderReview() {
     ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسبور.</div>' : ''}
     ${failed.length ? `<div class="warn">${esc(failedLine())}</div>` : ''}
     ${expirySoon === 'expired' ? '<div class="warn">الباسبور ده منتهي — مش المفروض يتقبل. راجعه قبل ما تكمّل.</div>' : ''}
-    ${expirySoon === 'soon' ? '<div class="warn">الباسبور بينتهي خلال ٦ شهور — راجع التاريخ مع الضيف.</div>' : ''}
+    ${expirySoon === 'soon' ? '<div class="warn">الباسبور بينتهي خلال 6 شهور — راجع التاريخ مع الضيف.</div>' : ''}
     <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
@@ -2478,7 +2513,7 @@ function renderReview() {
           ${textField('lastName', 'اسم العائلة', f.lastName, { ltr: true, required: true })}
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر'], ['F', 'أنثى'], ['X', 'غير محدد']])}
-          ${textField('nationality', 'الدولة (٣ حروف)', f.nationality, { ltr: true, maxlength: 3 })}
+          ${textField('nationality', 'الدولة (3 حروف)', f.nationality, { ltr: true, maxlength: 3 })}
           ${textField('passportNumber', 'رقم الباسبور', f.passportNumber, { ltr: true, required: true })}
           ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date' })}
           ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
@@ -3032,8 +3067,8 @@ function askDevicePin() {
   wrap.className = 'lock-screen';
   wrap.innerHTML = `<div class="lock-card">
       <div class="lock-title">اختار رقم سري للجهاز</div>
-      <div class="hint">٤ أرقام بيفتحوا التطبيق على الجهاز ده. الباسورد بتاع الحساب لسه بتاع الخروج بس.</div>
-      <input id="set-pin" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="٤ أرقام">
+      <div class="hint">4 أرقام بيفتحوا التطبيق على الجهاز ده. الباسورد بتاع الحساب لسه بتاع الخروج بس.</div>
+      <input id="set-pin" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="4 أرقام">
       <input id="set-pin2" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="نفس الأربعة تاني">
       <button class="primary" id="set-pin-go" type="button">احفظ الرقم</button>
       <div class="lock-err" id="set-pin-err"></div>
@@ -3044,7 +3079,7 @@ function askDevicePin() {
     const a = wrap.querySelector('#set-pin').value.trim();
     const b2 = wrap.querySelector('#set-pin2').value.trim();
     const err = wrap.querySelector('#set-pin-err');
-    if (!/^\d{4}$/.test(a)) return (err.textContent = '٤ أرقام بالظبط');
+    if (!/^\d{4}$/.test(a)) return (err.textContent = '4 أرقام بالظبط');
     if (a !== b2) return (err.textContent = 'الرقمين مش زي بعض');
     const salt = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('');
     await meta.set('devicePin', { salt, hash: await hashPin(a, salt) });
@@ -4486,7 +4521,7 @@ function ticketPanel(bk) {
         <div class="ticket-price">
           <div class="tp-row"><span class="tlabel">السعر</span><b>${esc(cash(hasMoney ? bk.price : null))}</b></div>
           <div class="tp-row"><span class="tlabel">المدفوع</span><b>${esc(cash(hasMoney ? bk.amountPaid : null))}</b></div>
-          <div class="tp-row due"><span class="tlabel">المتبقي</span><b>${esc(cash(due))}</b></div>
+          <div class="tp-row due"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>
           <div class="ticket-serial"><span dir="ltr">${esc(bk.serial)}</span>${
             showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
@@ -4518,7 +4553,7 @@ function dailyPanel(bk) {
   return `<div class="card">
       <div class="list-total">${countPhrase(rows.length, 'booking')} ${countWord('inDate')} ${esc(fmtDate(bk.tripDate))} · ${countPhrase(groups.length, 'boat')}</div>
       <table class="mini">
-        <thead><tr><th>المركب</th><th>الرحلة</th><th>حجوزات</th><th>متبقي</th></tr></thead>
+        <thead><tr><th>المركب</th><th>الرحلة</th><th>حجوزات</th><th>الباقي</th></tr></thead>
         <tbody>
           ${groups
             .map(
@@ -4557,7 +4592,7 @@ function guestBlock(g, i, extra = '') {
     <div class="bg-name">
       <span class="bg-n">${i + 1}</span>
       <span class="bg-who" dir="auto">${esc(guestName(g) || '—')}</span>
-      ${isMinor(g) ? '<span class="bg-tag">تحت ١٨</span>' : ''}
+      ${isMinor(g) ? '<span class="bg-tag">تحت 18</span>' : ''}
       ${g.paxType ? `<span class="bg-tag pax-${esc(g.paxType)}">${esc(g.paxType === 'child' ? t('طفل') : t('كبير'))}</span>` : ''}
       ${g.noPassport ? '<span class="bg-tag">بدون باسبور</span>' : ''}
       ${extra}
@@ -4632,7 +4667,7 @@ function boatPanel(bk) {
       <div class="boat-guests">${guests.map((g, i) => guestBlock(g, i)).join('') || '<p class="hint">مفيش ضيوف</p>'}</div>
     </div>
     ${canPrint ? '<button class="primary" id="print-bl"> SW-BL-01 — قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
-    <p class="hint center">٢٠ سطر في الصفحة، ولو الضيوف أكتر بتكمّل في صفحة تانية.<br>
+    <p class="hint center">20 سطر في الصفحة، ولو الضيوف أكتر بتكمّل في صفحة تانية.<br>
       الأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
 }
 
@@ -4834,7 +4869,7 @@ function renderBooking(id) {
       const gs = guestList(bk);
       if (gs.length < 2) return '';
       const boarded = gs.filter((g) => g.boardedAt).length;
-      const at = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '—');
+      const at = (v) => (v ? fmtTime(v) : '—');
       // A guest added by mistake can be taken off again; the party's price and
       // what was paid stay exactly as they are, and pax follows the party.
       const canDrop = !bk.cancelled && gs.length > 1 && (editable || isManager());
@@ -5331,7 +5366,7 @@ function renderEditBooking(id) {
         <div class="kv">
           ${kv('السعر', money(bk.price, bk.currency))}
           ${kv('المدفوع', money(bk.amountPaid, bk.currency))}
-          ${kv('الباقي', money(due, bk.currency))}
+          ${kv(t('الباقي'), money(due, bk.currency))}
         </div>
         <p class="hint">${esc(t('السعر والمدفوع مش بيتغيروا من هنا — التحصيل من زرار التحصيل على التكت.'))}</p>
       </div>
@@ -5721,27 +5756,23 @@ async function renderSheets() {
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
         <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countNoun(rows.filter((r) => !r.cancelled).length, 'booking')}</span></div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(rows, 'amountPaid')}</b><span>مدفوع</span></div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(dueOf(rows), 'amountPaid')}</b><span>متبقي</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(dueOf(rows), 'amountPaid')}</b><span>${esc(t('الباقي'))}</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="card sheet-rows">
         ${
           groups
             .map(
-              (g) => `<div class="sheet-row">
+              (g) => `<div class="sheet-row" data-setup="${esc(g.key)}" role="button" tabindex="0">
             <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}</span></div>
             <div class="sr-nums">
               ${
                 g.rows.length
                   ? `<span>ضيوف <b>${g.rows.reduce((n, r) => n + partySize(r), 0)}</b></span>
               <span>صعدوا <b>${g.rows.reduce((n, r) => n + boardedOn(r), 0)}</b></span>
-              <span>متبقي <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>`
+              <span>${esc(t('الباقي'))} <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>`
                   : `<span class="sr-none">مفيش حجوزات — الرحلة مجدولة، والإعداد والورقة شغالين</span>`
               }
-            </div>
-            <div class="sr-acts">
-              <button class="chip-btn" data-setup="${esc(g.key)}">إعداد الرحلة</button>
             </div>
           </div>`,
             )
@@ -5752,6 +5783,7 @@ async function renderSheets() {
         }
       </div>
       <h2 class="section">إعداد الرحلة</h2>
+      <p class="hint">اضغط على سطر الرحلة فوق تختارها هنا — أو اختارها من القايمة.</p>
       ${groups.length
         ? `<div class="card form" id="trip-setup-card">
         <label>الرحلة
@@ -5773,13 +5805,13 @@ async function renderSheets() {
             .join('')}</select>
         </label>
         <div class="field-grid">
-          ${textField('t-g1', 'مرشد ١', setup.guide1 || '')}
-          ${textField('t-g2', 'مرشد ٢', setup.guide2 || '')}
-          ${textField('t-g3', 'مرشد ٣', setup.guide3 || '')}
+          ${textField('t-g1', 'مرشد 1', setup.guide1 || '')}
+          ${textField('t-g2', 'مرشد 2', setup.guide2 || '')}
+          ${textField('t-g3', 'مرشد 3', setup.guide3 || '')}
           ${textField('t-cam', 'المصوّر', setup.cameraMan || '')}
-          ${textField('t-s1', 'موقع ١', setup.site1 || '')}
-          ${textField('t-s2', 'موقع ٢', setup.site2 || '')}
-          ${textField('t-s3', 'موقع ٣', setup.site3 || '')}
+          ${textField('t-s1', 'موقع 1', setup.site1 || '')}
+          ${textField('t-s2', 'موقع 2', setup.site2 || '')}
+          ${textField('t-s3', 'موقع 3', setup.site3 || '')}
         </div>
         <button class="primary" id="t-save">احفظ إعداد الرحلة واطبع البوت لست</button>
         ${
@@ -5794,14 +5826,15 @@ async function renderSheets() {
       <h2 class="section">حزمة الصبح</h2>
       <div class="stack">
         <button class="primary" id="p-pack"> اطبع كل ورق الصبح — ورقة اليوم + بوت لست وإشعار لكل مركب</button>
+        <p class="hint pack-status" id="pack-status" aria-live="polite"></p>
       </div>
       <p class="hint">كله بيطلع في مرة واحدة، مستند واحد: ورقة اليوم، وبعدها قائمة كل مركب عليه ضيوف، وبعدها إشعار CDWS لكل مركب من دول — مش للمركب المختار بس.</p>
       <h2 class="section">الطباعة</h2>
       <div class="stack">
         <button class="ghost" id="p-ds"> SW-DS-01 — ورقة اليوم لوحدها</button>
       </div>
-      <p class="hint center">ورقة اليوم بتطلع A4 طولي، وفيها ٤ مراكب في الورقة ولو أكتر من ٤ بيطلع ورقة تانية.<br>
-        قائمة المركب بتطلع A4 عرضي، ٢٠ سطر في الصفحة — وبتطلع من «إعداد الرحلة» فوق.</p>
+      <p class="hint center">ورقة اليوم بتطلع A4 طولي، وفيها 4 مراكب في الورقة ولو أكتر من 4 بيطلع ورقة تانية.<br>
+        قائمة المركب بتطلع A4 عرضي، 20 سطر في الصفحة — وبتطلع من «إعداد الرحلة» فوق.</p>
       <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
 
     // The cards were just rebuilt; the page must not jump under his thumb while
@@ -5868,12 +5901,19 @@ async function renderSheets() {
     // boats. Built as a single document and printed once — four dialogs 1.6
     // seconds apart let one sheet land on another, and the notice for the second
     // boat was never printed at all.
+    // What came out of the printer, in words, on the screen: the button used to
+    // just toggle and a staffer pressed it again into a second copy of the pack.
+    const setPackStatus = (txt) => {
+      const el = $('#pack-status');
+      if (el) el.textContent = txt;
+    };
     const packBtn = $('#p-pack');
     if (packBtn)
       packBtn.onclick = async () => {
         if (nothingToPrint) return noGuests();
         const withGuests = groups.filter((g) => g.rows.filter((r) => !r.cancelled).length);
         packBtn.disabled = true;
+        setPackStatus('بيطبع…');
         try {
           const boats = [];
           const notices = [];
@@ -5883,13 +5923,24 @@ async function renderSheets() {
             boats.push({ boatName: g.boatName, tripName: g.tripName, setup: st, rows });
             notices.push({ boatName: g.boatName, tripName: g.tripName, setup: st, rows });
           }
-          printMorningPack({ centre: state.centre, date, groups, currency: currency(), boats, notices });
+          printMorningPack({
+            centre: state.centre,
+            date,
+            groups,
+            currency: currency(),
+            boats,
+            notices,
+            onFinished: () => {
+              packBtn.disabled = false;
+              setPackStatus(`اتطبع: ورقة اليوم + ${packCount(notices.length, 'notice')} + ${packCount(boats.length, 'list')}`);
+            },
+          });
           logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: liveRows.length });
           for (const b of boats) logFormPrint('SW-BL-01', { date, boatName: b.boatName, tripName: b.tripName, count: b.rows.length });
-          const sheets = 1 + boats.length + notices.length;
-          toast(`اتطبع ${arDigits(sheets)} ورقة — ورقة اليوم + ${arDigits(boats.length)} بوت لست + ${arDigits(notices.length)} إشعار CDWS`);
-        } finally {
+        } catch (e) {
           packBtn.disabled = false;
+          setPackStatus('الطبع وقف — مفيش ورقة اتطبع. جرّب تاني.');
+          throw e;
         }
       };
     // A re-print of a saved setup, and only a saved one: the link exists only
@@ -5944,7 +5995,7 @@ let closeDate = '';
 // sees his own and never this picker.
 let closeSeller = 'all';
 
-// The date as he reads it, with its weekday: «الأربعاء ١٦ ديسمبر ٢٠٢٦». The
+// The date as he reads it, with its weekday: «الأربعاء 16 ديسمبر 2026». The
 // paper is Arabic whatever the app language is set to, so this does not follow
 // the interface language the way the top bar does.
 function arabicDateLong(iso) {
@@ -6037,7 +6088,7 @@ function closeTableHtml(d) {
         <td class="ct-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
         <td class="ct-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
         <td class="ct-money" dir="ltr">${esc(money(r.due, r.cur))}</td>
-        <td class="ct-method">${esc(payMethodLabel(r.method) || '—')}</td>
+        <td class="ct-method">${esc(payMethodLabel(r.method) || t('مش مسجّل'))}</td>
       </tr>`,
     )
     .join('');
@@ -6075,7 +6126,7 @@ function renderClose() {
   // A seller closes his own day and only his own. The manager closes whoever he
   // picks, or everybody — summing every seller's tickets under the manager's own
   // name is how an argument starts over the cash box.
-  const sellers = state.accounts.filter((a) => a.role === 'seller' || a.role === 'assistant');
+  const sellers = sellerChoices();
   const picked = isSeller() ? me.id : closeSeller;
   const sellerId = picked === 'all' ? null : picked;
   const pickedName = picked === 'all' ? 'كل البائعين' : (sellers.find((a) => a.id === picked) || {}).name || me.name;
@@ -6107,7 +6158,7 @@ function renderClose() {
       <div class="cf"><b>${esc(arDigits(f.cancelled))}</b><span>ملغي</span></div>
       <div class="cf cf-money"><b>${closeFigHtml(f.paid)}</b><span>محصّل</span></div>
       <div class="cf cf-money"><b>${closeFigHtml(f.back)}</b><span>استرجاع</span></div>
-      <div class="cf cf-money"><b>${closeFigHtml(f.due)}</b><span>باقي على الناس</span></div>
+      <div class="cf cf-money"><b>${closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
     <h2 class="section">تفصيل التكتات</h2>
     <div class="card close-card">${closeTableHtml(d)}</div>
@@ -6137,7 +6188,7 @@ function renderClose() {
             <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
             <td class="ct-guest">${esc(r.guest || '—')}</td>
             <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
-            <td class="ct-method">${esc(payMethodLabel(r.method) || '—')}</td>
+            <td class="ct-method">${esc(payMethodLabel(r.method) || t('مش مسجّل'))}</td>
             <td>${esc(r.reason || '—')}</td>
           </tr>`,
         )
@@ -6146,10 +6197,11 @@ function renderClose() {
     )}
     <p class="hint">${
       sellerId ? `الأرقام دي على تكتات النهاردة اللي عليها اسم ${esc(pickedName)}.` : 'الأرقام دي على تكتات النهاردة لكل البائعين.'
-    } الاسترجاع بيتشال من المحصّل، والباقي على الناس هو اللي لسه ما اتدفعش.</p>
+    } الاسترجاع بيتشال من المحصّل، والالباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
       <button class="ghost" id="cl-save"> احفظ في السجل</button>
+      <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
     { active: '', back: '#/home' },
   );
@@ -6157,6 +6209,8 @@ function renderClose() {
     closeDate = e.target.value || todayISO();
     renderClose();
   };
+  const historyBtn = $('#cl-history');
+  if (historyBtn) historyBtn.onclick = () => (location.hash = '#/closes');
   const sellerSel = $('#cl-seller');
   if (sellerSel)
     sellerSel.onchange = (e) => {
@@ -6178,6 +6232,16 @@ function renderClose() {
     logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
   };
   $('#cl-save').onclick = async () => {
+    // Closing the same seller's same day twice is allowed, but never silently:
+    // two rows for one day is how the cash box stops reconciling with the paper.
+    const already = (state.daycloses || []).filter((r) => r.date === date && r.sellerId === me.id);
+    if (already.length) {
+      const last = already.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
+      const ok = confirm(
+        `اليوم ${arabicDateLong(date)} اتقفل قبل كده لـ ${last.sellerName || me.name} — ${arDigits(last.tickets || 0)} تكت، محصّل ${moneyLine(last.paid || [])}، رجع ${moneyLine(last.refunded || [])}.\n\nتحفظ تقفيل تاني؟`,
+      );
+      if (!ok) return;
+    }
     await store.put('dayclose', {
       id: uid(),
       date,
@@ -6195,6 +6259,48 @@ function renderClose() {
     syncNow();
     toast('اتحفظ في السجل');
   };
+}
+
+// --- close history ------------------------------------------------------
+//
+// Every day a seller closed, as he closed it: the date, who closed it, how many
+// tickets, what was collected, what went back and what was still owed. «احفظ في
+// السجل» used to leave no trace he could look at, so a second close of the same
+// day was invisible and a lost paper was the only record.
+// Each figure on its own, unbreakable: «€ 75 · $ 0» must never come apart with
+// the dollar stranded on the next line, which is what a plain join did on a
+// narrow phone.
+function figsHtml(list) {
+  if (!list || !list.length) return esc(money(0, currency()));
+  return list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+}
+
+function renderCloses() {
+  if (!(isSeller() || isManager())) return goHome();
+  const rows = (state.daycloses || [])
+    .slice()
+    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
+    .filter((r) => isManager() || r.sellerId === state.account.id);
+  page(
+    `<h2 class="section">سجل تقفيل الأيام</h2>
+    ${
+      rows.length
+        ? `<div class="card list">${rows
+            .map(
+              (r) => `<div class="row stack">
+                <span class="row-main">
+                  <span class="row-title">${esc(arabicDateLong(r.date))}</span>
+                  <span class="row-sub">${esc(r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
+                  <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span><span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
+                  <span class="row-sub">اتحفظ ${esc(fmtDate(String(r.at || '').slice(0, 10)))} ${esc(fmtTime(r.at))}</span>
+                </span>
+              </div>`,
+            )
+            .join('')}</div>`
+        : `<div class="card"><div class="empty">لسه مفيش يوم اتقفل</div></div>`
+    }`,
+    { active: '', back: '#/close' },
+  );
 }
 
 // --- seller month (seller only) ---------------------------------------
@@ -6479,17 +6585,11 @@ function renderReport() {
   // The picker is the staff list, not the bookings: a seller he added this
   // morning shows up before he has sold anything, and a seller with no sales
   // still gets his own (empty) report.
-  const sellerAccounts = state.accounts.filter((a) => a.role === 'seller');
-  const sellers = sellerAccounts.map((a) => [a.id, a.name]);
+  // The same people the close offers: a seller, an assistant, and a name that
+  // only survives on an old ticket. Ali was pickable on تقفيل اليوم and missing
+  // from تقرير مبيعات, so his sales could not be read at all.
+  const sellers = sellerChoices().map((a) => [a.id, a.name]);
   const known = new Map(sellers);
-  // A booking can carry a seller whose account is gone: it keeps its own row in
-  // the picker so his old sales are still reachable, marked as removed.
-  for (const b of state.bookings) {
-    if (b.sellerId && !known.has(b.sellerId)) {
-      known.set(b.sellerId, b.sellerName || b.sellerId);
-      sellers.push([b.sellerId, (b.sellerName || b.sellerId) + ' (محذوف)']);
-    }
-  }
   const first = thisMonth() + '-01';
   page(
     `<h2 class="section">تقرير مبيعات</h2>
@@ -6534,7 +6634,7 @@ function renderReport() {
       <div class="stat-grid">
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}</span></div>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('المتبقي'))}</span></div>
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
@@ -6654,7 +6754,7 @@ function renderSellers() {
       <div class="field-grid">
         ${textField('n-name', 'الاسم', '', { span2: true })}
         ${selectField('n-role', 'الدور', 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
-        ${textField('n-pin', t('الرقم السري (٤ أرقام)'), '', { span2: true, type: 'password', pin: true })}
+        ${textField('n-pin', t('الرقم السري (4 أرقام)'), '', { span2: true, type: 'password', pin: true })}
       </div>
       <button class="primary" id="n-add">＋ أضف الموظف</button>
     </div>
@@ -6705,7 +6805,7 @@ function renderSellers() {
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
     if (!name) return toast('اكتب الاسم', 'err');
-    if (!isPin(pin)) return toast('الرقم السري ٤ أرقام بالظبط', 'err');
+    if (!isPin(pin)) return toast('الرقم السري 4 أرقام بالظبط', 'err');
     const rec = await newPinRecord(String(pin));
     const id = uid();
     const centreKey = await meta.get('centreKey');
@@ -6729,12 +6829,12 @@ function resetPinSheet(account) {
   const s = sheet(`<div class="pad form">
     <h3>رقم سري جديد — ${esc(account.name)}</h3>
     <p class="muted">الرقم القديم مش بيتعرض. اكتب رقم جديد واديهوله.</p>
-    <label>الرقم الجديد (٤ أرقام)<input id="r-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
+    <label>الرقم الجديد (4 أرقام)<input id="r-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
     <button class="primary" id="r-save">احفظ</button>
   </div>`);
   $('#r-save', s.el).onclick = async () => {
     const pin = $('#r-pin', s.el).value;
-    if (!isPin(pin)) return toast('الرقم السري ٤ أرقام بالظبط', 'err');
+    if (!isPin(pin)) return toast('الرقم السري 4 أرقام بالظبط', 'err');
     const rec = await newPinRecord(String(pin));
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
@@ -7068,7 +7168,7 @@ function scanResult(b, serial) {
   const mineOk = isManager() || isAssistant() || b.sellerId === state.account.id;
   const onToday = b.tripDate === today;
   const gs = guestList(b);
-  const at = (v) => (v ? new Date(v).toLocaleTimeString('ar-EG', { hour: '2-digit', minute: '2-digit' }) : '');
+  const at = (v) => (v ? fmtTime(v) : '');
   const next = gs.findIndex((g) => !g.boardedAt);
   const boarded = at(b.boardedAt);
   const due = Number(b.price || 0) - Number(b.amountPaid || 0);
@@ -7099,7 +7199,7 @@ function scanResult(b, serial) {
       ${kv('التاريخ', fmtDate(b.tripDate))}
       ${kv('الفندق / الغرفة', `${b.hotel || '—'} · ${b.room || '—'}`)}
       ${kv('ضيوف / رضع', `${b.pax || 1} / ${b.infants || 0}`)}
-      ${kv('المتبقي', money(due, b.currency))}
+      ${kv(t('الباقي'), money(due, b.currency))}
       ${kv('السريل', b.serial || '—')}
     </div>
     ${ok && next >= 0 ? `<button class="primary" id="board-now" data-bid="${esc(b.id)}">${boardLabel}</button>` : ''}
@@ -7224,7 +7324,7 @@ const EXCEL_COLS = [
   'العملة',
   'السعر',
   'المدفوع',
-  'المتبقي',
+  'الباقي',
   'نوع',
   'ملاحظات',
 ];
@@ -7263,7 +7363,7 @@ function totalsRows(rows) {
     t.count += 1;
     by.set(cur, t);
   }
-  const out = [['الإجمالي', '', '', '', '', '', '', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'المتبقي', 'عدد', '']];
+  const out = [['الإجمالي', '', '', '', '', '', '', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'عدد', '']];
   for (const [cur, t] of by) out.push(['', '', '', '', '', '', '', '', '', '', '', '', cur, t.price, t.paid, t.due, t.count, '']);
   return out;
 }
@@ -7340,7 +7440,12 @@ function renderExcel() {
 
 const AR_WEEKDAY = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const AR_MONTH = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const arDigits = (s) => String(s).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+// One digit system, screen and paper: Latin digits everywhere. The date used to
+// print Arabic-Indic while the print time printed Latin in the same header, and
+// the cancelled cell read «0 ملغي» on the screen against «0 ملغي» on the paper.
+// Money, serials and the phone keyboard are Latin already, so Latin is the one
+// system that cannot disagree with itself.
+const arDigits = (s) => String(s == null ? '' : s);
 
 // What day is the manager looking at: the weekday and the date, or "today" when
 // that is the day. It is a label, not a button: the date field does the picking.
@@ -7352,7 +7457,7 @@ const EN_WEEKDAY = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Fri
 const EN_MONTH = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
 // The top bar's date is one narrow cell he reads at a glance: short weekday,
-// day, short month — "Wed 16 Dec" in English, "الأربعاء ١٦ ديسمبر" in Arabic.
+// day, short month — "Wed 16 Dec" in English, "الأربعاء 16 ديسمبر" in Arabic.
 // The year stays out because the cell is small.
 const EN_WEEKDAY_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const EN_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -7574,9 +7679,9 @@ function renderLists() {
             ${textField(`l-price-${type}`, 'سعر الكبير', '', { type: 'number', step: '0.01' })}
             ${textField(`l-price-child-${type}`, 'سعر الطفل', '', { type: 'number', step: '0.01', hint: 'فاضي = زي الكبير' })}
             ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
-            ${textField(`l-s1-${type}`, 'موقع ١', '')}
-            ${textField(`l-s2-${type}`, 'موقع ٢', '')}
-            ${textField(`l-s3-${type}`, 'موقع ٣', '')}
+            ${textField(`l-s1-${type}`, 'موقع 1', '')}
+            ${textField(`l-s2-${type}`, 'موقع 2', '')}
+            ${textField(`l-s3-${type}`, 'موقع 3', '')}
           </div>`
         : type === 'boat'
           ? textField(`l-name-${type}`, 'اسم المركب', '', { span2: true })
@@ -7828,7 +7933,10 @@ function renderSellerReport() {
     return !!d && d >= from && d <= to;
   });
   const people = new Map();
-  for (const a of state.accounts) people.set(a.id, { id: a.id, name: a.name, role: a.role, rows: [], cancelled: 0 });
+  for (const a of state.accounts) {
+    if (a.role !== 'seller' && a.role !== 'assistant') continue;
+    people.set(a.id, { id: a.id, name: a.name, role: a.role, rows: [], cancelled: 0 });
+  }
   for (const b of inRange) {
     const k = b.sellerId || 'unknown';
     if (!people.has(k)) people.set(k, { id: k, name: b.sellerName || '—', role: '', rows: [], cancelled: 0 });
@@ -7839,7 +7947,7 @@ function renderSellerReport() {
   // A seller with nothing in the range still gets a line: an empty row is the
   // answer to "what did he do this month", not a name that quietly disappears.
   const list = [...people.values()]
-    .filter((p) => p.rows.length || p.cancelled || p.role === 'seller')
+    .filter((p) => p.rows.length || p.cancelled || p.role === 'seller' || p.role === 'assistant')
     .sort((a, b) => b.rows.length - a.rows.length || String(a.name).localeCompare(String(b.name)));
   const live = inRange.filter((b) => !b.cancelled);
   const booked = live.length;
@@ -7858,7 +7966,7 @@ function renderSellerReport() {
       ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyTotals(live, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>` : ''}
     </div>
     <h2 class="section">${esc(t('لكل بائع'))}</h2>
-    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>${esc(t('البائع'))}</th><th>${esc(t('حجوزات'))}</th><th>${esc(t('حصّل'))}</th><th>${esc(t('متبقي'))}</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>${esc(t('البائع'))}</th><th>${esc(t('حجوزات'))}</th><th>${esc(t('محصّل'))}</th><th>${esc(t('الباقي'))}</th></tr></thead><tbody>
       ${
         list
           .map(
@@ -7872,7 +7980,7 @@ function renderSellerReport() {
     </tbody>
     <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${moneyCell(live)}</th><th class="money-cell">${moneyCell(dueOf(live))}</th></tr></tfoot>
     </table></div>
-    <div class="hint">${esc(t('حصّل'))} ${esc(moneyTotals(live, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
+    <div class="hint">${esc(t('محصّل'))} ${esc(moneyTotals(live, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
     <p class="hint">${esc(t('قراءة بس — مفيش حجز بيتغير من هنا.'))}</p>`,
     { active: 'manager', back: '#/manager' },
   );
@@ -8103,7 +8211,7 @@ function renderOwed() {
   }
   const totalLine = [...totals.entries()].map(([cur, v]) => money(v, cur)).join(' · ');
   page(
-    `<h2 class="section">${esc(t('باقي فلوس'))}</h2>
+    `<h2 class="section">${esc(t('الباقي'))}</h2>
     <div class="card"><div class="list-total">${
       rows.length ? `${countPhrase(rows.length, 'booking')} · ${esc(t('الباقي'))} ${esc(totalLine)}` : esc(t('مفيش حد عليه باقي'))
     }</div></div>
@@ -8145,10 +8253,37 @@ function renderSearch() {
   );
   const input = $('#q');
   const box = $('#q-results');
+  const rowHtml = (b) => {
+    // The name and the party size are two pieces, never one string: «+2» glued
+    // to an Arabic name came out as the number sitting inside the name.
+    const first = guestList(b)[0] || {};
+    const name = [first.firstName, first.lastName].map((v) => String(v || '').trim()).filter(Boolean).join(' ') || '—';
+    const pax = partySize(b);
+    return `<a class="row stack" href="#/booking/${esc(b.id)}">
+      <span class="row-main">
+        <span class="row-title">${esc(name)}${b.cancelled ? ` <span class="chip st-chip off">${esc(t('ملغي'))}</span>` : ''}${
+          pax > 1 ? ` <span class="chip nw" dir="ltr">+${esc(pax - 1)}</span>` : ''
+        }</span>
+        <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(b.hotel || '—')}</span>
+      </span>
+      <span class="row-amount">${esc(money(b.price, b.currency))}</span>
+    </a>`;
+  };
+  // An empty search box is not an empty screen: a seller who opens it sees the
+  // last tickets written, so he can tell at a glance that it works and reach one
+  // he wrote this morning without typing a name.
+  const recent = () =>
+    visibleBookings()
+      .slice()
+      .sort((a, b) => String(b.createdAt || b.tripDate || '').localeCompare(String(a.createdAt || a.tripDate || '')))
+      .slice(0, 12);
   const paint = () => {
     const q = normSearch(input.value);
     if (!q) {
-      box.innerHTML = '';
+      const rows = recent();
+      box.innerHTML = rows.length
+        ? `<p class="hint">آخر التكتات</p><div class="card list">${rows.map(rowHtml).join('')}</div>`
+        : `<div class="card"><div class="empty">${esc(t('لسه مفيش تكتات'))}</div></div>`;
       return;
     }
     const digits = String(input.value || '').replace(/[^0-9]/g, '');
@@ -8169,20 +8304,11 @@ function renderSearch() {
       .sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || '')))
       .slice(0, 60);
     box.innerHTML = rows.length
-      ? `<div class="card list">${rows
-          .map(
-            (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
-              <span class="row-main">
-                <span class="row-title">${esc(partyLabel(b))}${b.cancelled ? ` <span class="chip st-chip off">${esc(t('ملغي'))}</span>` : ''}</span>
-                <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(b.hotel || '—')}</span>
-              </span>
-              <span class="row-amount">${esc(money(b.price, b.currency))}</span>
-            </a>`,
-          )
-          .join('')}</div>`
+      ? `<div class="card list">${rows.map(rowHtml).join('')}</div>`
       : `<div class="card"><div class="empty">${esc(t('مفيش تكت بالاسم ده'))}</div></div>`;
   };
   input.oninput = paint;
+  paint();
   setTimeout(() => input.focus(), 120);
 }
 

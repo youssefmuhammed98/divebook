@@ -339,9 +339,11 @@ function ageAt(dob, onISO) {
 // the frame lives here once and every sheet calls it.
 const AR_WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const AR_MO = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
-const arD = (v) => String(v == null ? '' : v).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+// Latin digits on the paper too, for the reason arDigits gives in app.js: one
+// system on the screen and on the sheet.
+const arD = (v) => String(v == null ? '' : v);
 
-// «السبت ١٩ ديسمبر ٢٠٢٦» — the paper is Arabic whatever the app language is.
+// «السبت 19 ديسمبر 2026» — the paper is Arabic whatever the app language is.
 export function arabicDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
@@ -354,7 +356,7 @@ function clockNow() {
 }
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
-function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '٠١', body = '', pages = 1 }) {
+function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1 }) {
   const centreName = String(centre.name || 'Scubaworld');
   return `<div class="sf">
     <div class="sf-head">
@@ -417,7 +419,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const pad = Math.min(PER_BOAT, Math.max(rows.length, MIN_ROWS));
     while (filled.length < pad) filled.push('<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
     // The number runs on across a continuation block: page two of a boat starts
-    // at ١٣, not at ١ again.
+    // at 13, not at 1 again.
     filled.forEach((row, n) => {
       if (n < rows.length) filled[n] = row.replace('<td class="c">', `<td class="c">${arD(part * PER_BOAT + n + 1)}</td>`);
     });
@@ -497,7 +499,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         pages: pages.length,
         body: `<table class="ds-meta"><tr>
           <td class="ds-meta-date"><b>التاريخ</b> ${esc(fmtDate(date))}</td>
-          <td class="ds-meta-note">أفراد = الضيوف الكبار &nbsp;|&nbsp; رضّع = أطفال رضع &nbsp;|&nbsp; الباقي = المتبقي للتحصيل (اكتب المبلغ والعملة: \u2066€ / ج.م / $\u2069)</td>
+          <td class="ds-meta-note">أفراد = الضيوف الكبار &nbsp;|&nbsp; رضّع = أطفال رضع &nbsp;|&nbsp; الباقي = اللي لسه ما اتدفعش (اكتب المبلغ والعملة: \u2066€ / ج.م / $\u2069)</td>
         </tr></table>
         ${slots.map((sl, i) => (sl ? block(sl.g, i, sl.p, sl.parts) : '')).join('')}`,
       })}
@@ -740,7 +742,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       </colgroup>
       <thead><tr>
         <th class="num">السيريال</th><th>التاريخ</th><th>الرحلة</th><th>المركب</th><th class="num">أفراد</th>
-        <th>اسم الضيف</th><th class="num">السعر</th><th class="num">المدفوع</th><th class="num">المتبقي</th>
+        <th>اسم الضيف</th><th class="num">السعر</th><th class="num">المدفوع</th><th class="num">الباقي</th>
         <th>الفندق / الغرفة</th><th>البائع</th>
       </tr></thead>
       <tbody>${body || '<tr><td dir="auto" colspan="11" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
@@ -782,11 +784,18 @@ export function printTextPage(opts) {
 // listed what the app does not know was a debug readout printed onto a paper
 // that goes to an inspector. A field the app does not hold is an empty ruled
 // cell he writes in with a pen, never the word "—" and never an instruction.
+// Is this trip a snorkel trip? The trip's own name says so, and a guest can
+// also be marked snorkel on his own line. One rule, used by the notice and by
+// the badge on the home screen, so the two can never disagree.
+export function tripIsSnorkel(tripName) {
+  return /سنوركل|snorkel/i.test(String(tripName || ''));
+}
+
 function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
   // Dive or snorkel comes from the trip and from the guest's own line. The old
   // sheet defaulted everything to Dive, so a snorkel boat went out with
   // «Divers: 5» on its notice.
-  const tripSnorkel = /سنوركل|snorkel/i.test(String(tripName || ''));
+  const tripSnorkel = tripIsSnorkel(tripName);
   const isSnorkel = (r) => !!r.snorkelOnly || tripSnorkel;
   const divers = rows.filter((r) => !isSnorkel(r)).length;
   const snork = rows.filter((r) => isSnorkel(r)).length;
@@ -862,7 +871,7 @@ export function printCdwsNotice(opts) {
 // list is A4 landscape — carried in the same document by CSS named pages: every
 // section names the page rule it belongs to and the print service switches
 // paper between them. Proved on the rendered PDF, not assumed.
-export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [] }) {
+export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
   // Two documents, not one. A single document carrying both papers does not lay
   // out: Chrome gives every page its own sheet size but lays the whole document
   // out at the width of the first page rule, so a landscape boat list inside a
@@ -880,12 +889,16 @@ export function printMorningPack({ centre = {}, date, groups = [], currency = 'E
     portrait.push(`<section class="a4 page-cdws" dir="rtl">${cdwsNoticeHtml({ centre, date, ...n })}</section>`);
   }
   const landscape = boats.map((b) => `<section class="a4 page-bl">${boatListHtml({ centre, date, ...b })}</section>`);
+  // The last paper of the pack is the one that reports back: the screen says
+  // what came out only when the browser is finished with both documents, so a
+  // staffer cannot press the button again while the dialog is still open.
+  const finished = typeof onFinished === 'function' ? onFinished : null;
   printDoc(portrait.join(''), {
     page: 'page-pack',
     paper: 'portrait',
     onDone: landscape.length
-      ? () => printDoc(landscape.join(''), { page: 'page-pack', paper: 'landscape', landscape: true })
-      : null,
+      ? () => printDoc(landscape.join(''), { page: 'page-pack', paper: 'landscape', landscape: true, onDone: finished })
+      : finished,
   });
 }
 
@@ -899,7 +912,7 @@ export function printMorningPack({ centre = {}, date, groups = [], currency = 'E
 // is. Nothing is shrunk to squeeze the last line in: the type is the paper's
 // own and a long day is a second page.
 const DC_METHOD = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
-const dcAr = (s) => String(s).replace(/[0-9]/g, (d) => '٠١٢٣٤٥٦٧٨٩'[Number(d)]);
+const dcAr = (s) => String(s == null ? '' : s);
 const dcMethod = (v) => DC_METHOD[v] || '';
 
 // One figure per currency, each on its own line: euros and dollars are never
@@ -907,127 +920,6 @@ const dcMethod = (v) => DC_METHOD[v] || '';
 function dcFigs(list, empty = '') {
   if (!list || !list.length) return `<div class="dc-fig dc-fig-zero">${esc(empty || money(0, 'EUR'))}</div>`;
   return list.map((r) => `<div class="dc-fig">${esc(money(r.total, r.cur))}</div>`).join('');
-}
-
-// The page box the paginator fills: A4 (297mm) less the 8mm page margins, less
-// a few millimetres of slack so a printer with wider margins never pushes the
-// last line of a page onto a blank one.
-const DC_PAGE_MM = 277;
-
-function dcPaginate(area) {
-  const flow = area.querySelector('.dc-flow');
-  if (!flow) return;
-  const head = flow.querySelector('.dc-head');
-  const rule = flow.querySelector('.dc-rule');
-  const band = flow.querySelector('.dc-band');
-  const table = flow.querySelector('table.dc-table');
-  const thead = table && table.querySelector('thead');
-  const tfoot = table && table.querySelector('tfoot');
-  const rows = table ? [...table.querySelectorAll('tbody tr')] : [];
-  const blocks = [...flow.querySelectorAll('.dc-block')];
-  const mark = flow.dataset.mark || '';
-
-  const pages = document.createElement('div');
-  pages.className = 'dc-pages';
-  // In the document before anything is measured: a detached page has no layout
-  // box, and every height would read zero.
-  flow.parentNode.insertBefore(pages, flow);
-  const made = [];
-  const newPage = () => {
-    const page = document.createElement('div');
-    page.className = 'dc-page';
-    const body = document.createElement('div');
-    body.className = 'dc-pg-body';
-    const foot = document.createElement('div');
-    foot.className = 'dc-pg-foot';
-    page.append(body, foot);
-    pages.append(page);
-    const rec = { page, body, foot, table: null, tbody: null };
-    made.push(rec);
-    // A continuation page says whose day it belongs to: two sheets on a desk
-    // are told apart by the name at the top, not by the page number.
-    if (made.length > 1 && mark) {
-      const m = document.createElement('div');
-      m.className = 'dc-pg-mark';
-      m.innerHTML = mark;
-      body.appendChild(m);
-    }
-    return rec;
-  };
-  // The page is a fixed-height box that hides its overflow, so content past the
-  // bottom is what scrollHeight adds beyond clientHeight.
-  const steps = [];
-  const over = (rec) => {
-    const sh = rec.body.scrollHeight;
-    const ch = rec.body.clientHeight;
-    const box = rec.body.getBoundingClientRect();
-    const last = rec.body.lastElementChild;
-    const lb = last ? last.getBoundingClientRect().bottom - box.top : 0;
-    steps.push({ sh, ch, lb: Math.round(lb), last: last ? last.className : '' });
-    return sh > ch + 1;
-  };
-  const startTable = (rec) => {
-    const t = document.createElement('table');
-    t.className = 'dc-table';
-    const cols = table.querySelector('colgroup');
-    if (cols) t.appendChild(cols.cloneNode(true));
-    t.appendChild(thead.cloneNode(true));
-    const tb = document.createElement('tbody');
-    t.appendChild(tb);
-    rec.body.appendChild(t);
-    rec.table = t;
-    rec.tbody = tb;
-  };
-
-  let cur = newPage();
-  if (head) cur.body.appendChild(head);
-  if (rule) cur.body.appendChild(rule);
-  if (band) cur.body.appendChild(band);
-
-  if (thead && (rows.length || tfoot)) {
-    startTable(cur);
-    for (const r of rows) {
-      cur.tbody.appendChild(r);
-      if (over(cur)) {
-        cur.tbody.removeChild(r);
-        cur = newPage();
-        startTable(cur);
-        cur.tbody.appendChild(r);
-      }
-    }
-    if (tfoot) {
-      cur.table.appendChild(tfoot);
-      if (over(cur)) {
-        cur.table.removeChild(tfoot);
-        cur = newPage();
-        startTable(cur);
-        cur.table.appendChild(tfoot);
-      }
-    }
-  }
-  for (const b of blocks) {
-    cur.body.appendChild(b);
-    if (over(cur)) {
-      cur.body.removeChild(b);
-      cur = newPage();
-      cur.body.appendChild(b);
-    }
-  }
-  // What the cut came out as, for the harness that proves the paper: pages and
-  // how full each one is. Read-only, and it never touches the sheet.
-  if (typeof window !== 'undefined') {
-    window.__dcDebug = {
-      steps,
-      pages: made.length,
-      rows: made.map((r) => (r.tbody ? r.tbody.children.length : 0)),
-      over: made.map((r) => ({ sh: r.body.scrollHeight, ch: r.body.clientHeight })),
-    };
-  }
-  const centreName = flow.dataset.centre || '';
-  made.forEach((rec, i) => {
-    rec.foot.innerHTML = `<span class="dc-foot-l">${esc(centreName)} — تقفيل اليوم</span><span class="dc-foot-r">صفحة ${dcAr(i + 1)} من ${dcAr(made.length)}</span>`;
-  });
-  flow.remove();
 }
 
 // The sheet itself. Every figure is handed in already worked out by the screen
@@ -1040,13 +932,13 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-ser" dir="ltr">${esc(r.serial || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td>${esc(r.trip || '—')}</td>
-        <td class="dc-boat">${esc(softBreak(r.boat || '—'))}</td>
+        <td class="dc-boat">${esc(r.boat || '—')}</td>
         <td>${esc(r.place || '—')}</td>
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.due, r.cur))}</td>
-        <td class="dc-method">${esc(dcMethod(r.method) || '—')}</td>
+        <td class="dc-method">${esc(dcMethod(r.method) || 'مش مسجّل')}</td>
       </tr>`,
     )
     .join('');
@@ -1070,7 +962,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-ser" dir="ltr">${esc(r.serial || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
-        <td class="dc-method">${esc(dcMethod(r.method) || '—')}</td>
+        <td class="dc-method">${esc(dcMethod(r.method) || 'مش مسجّل')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
         )
@@ -1098,11 +990,11 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <div class="dc-box"><b>${esc(sums.cancelled || 0)}</b><span>ملغي</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money(0, currency))}</b><span>محصّل</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>استرجاع</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>باقي على الناس</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>الباقي</span></div>
     </div>
     <table class="dc-table">
       <colgroup>
-        <col style="width:14%"><col style="width:15%"><col style="width:12%"><col style="width:8.5%"><col style="width:11.5%">
+        <col style="width:14%"><col style="width:14.5%"><col style="width:11.5%"><col style="width:10.5%"><col style="width:10.5%">
         <col style="width:4.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:9%">
       </colgroup>
       <thead><tr>
@@ -1110,14 +1002,19 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <th class="dc-num">أفراد</th><th class="dc-money">الإجمالي</th><th class="dc-money">المدفوع</th><th class="dc-money">الباقي</th><th class="dc-method">طريقة الدفع</th>
       </tr></thead>
       <tbody>${body || '<tr><td colspan="10" class="dc-empty">مفيش تكتات على اسمه في اليوم ده</td></tr>'}</tbody>
-      <tfoot><tr>
+      <tfoot>
+      <tr>
         <td colspan="5">الإجمالي — ${esc(live.length)} تذكرة</td>
         <td class="dc-num" dir="ltr">${esc(live.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
         ${moneyCells(sums.total)}
         ${moneyCells(sums.paid)}
         ${moneyCells(sums.due)}
         <td></td>
-      </tr></tfoot>
+      </tr>
+      <tr class="dc-foot-row">
+        <td colspan="10"><div class="dc-foot-in"><span>${esc(centreName)} — تقفيل اليوم</span><span>${esc(sellerName || '—')} · ${esc(dateLabel || '—')}</span></div></td>
+      </tr>
+      </tfoot>
     </table>
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
@@ -1142,7 +1039,12 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <div class="dc-sign-box dc-cash"><span>الفرق النقدي</span><i></i></div>
     </div>
   </div>`;
-  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: 'rtl', after: dcPaginate });
+  // The browser paginates this sheet. A JS height model cut page 1 after nine
+  // tickets and left 40% of it white, then pushed the notes and signatures onto
+  // a page of their own. The table head repeats, a row never splits, and the
+  // notes-with-signatures block stays in one piece after the last line of
+  // content — CSS does the cutting, and it cuts where the paper actually ends.
+  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: 'rtl' });
 }
 
 // --- the ticket as an A4 sheet ----------------------------------------

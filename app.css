@@ -655,7 +655,7 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .grid th { background: #e8eef3; font-weight: 700; line-height: 1.25; word-break: normal; overflow-wrap: normal; hyphens: manual; }
   .grid .c { text-align: center; }
   .form-note { font-size: 6.6pt; margin-top: 1.5mm; }
-  .ds-total { margin-left: auto; font-size: 8pt; font-weight: 700; color: #0d2b47; }
+  .ds-total { margin-inline-start: auto; margin-left: auto; font-size: 8pt; font-weight: 700; color: #0d2b47; }
   /* The footer belongs to the sheet above it: never a page of its own. */
   .form-foot { break-before: avoid; break-inside: avoid; }
   .form-foot { margin-top: 1.1mm; font-size: 7pt; text-align: center; border-top: 1px solid #000; padding-top: 1mm; }
@@ -668,11 +668,18 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ds-boat { margin-bottom: 0.8mm; }
   .ds-boat-head {
     border: 1px solid #000; background: #e8eef3; padding: 1mm 1.5mm; font-size: 8.5pt;
-    display: flex; align-items: center; gap: 2mm;
+    display: flex; align-items: center; gap: 2mm; flex-wrap: wrap; row-gap: .4mm;
   }
+  /* The name takes the room it needs and the rest of the head keeps its place:
+     without this a wrapped name printed over the trip beside it. */
+  .ds-boat-head .bfit { flex: 1 1 auto; min-width: 0; max-width: none; overflow: visible; }
   /* A boat name carries Arabic and English. One line only; the English bracket
      is dropped by script when the line will not fit, never by shrinking type. */
-  .bfit { white-space: nowrap; overflow: hidden; max-width: 62mm; }
+  /* A boat name is never cut. It stays on one line if it can, the type comes
+     down a little if it must, and if it still does not fit it wraps — «Makadi
+     Explorer II — Royal Marine Di» was a boat the sheet had clipped the end off. */
+  /* A name wraps rather than being cut or printed over the trip beside it. */
+  .bfit { white-space: normal; overflow-wrap: anywhere; max-width: 62mm; line-height: 1.1; }
   .boarded { font-size: 6.6pt; }
   .ben { font-weight: 400; }
   .ds-num {
@@ -680,13 +687,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
     border: 1px solid #000; font-weight: 700; background: #fff; font-size: 7.5pt;
   }
   .ds-k { font-size: 7pt; color: #222; }
-  .ds-slot { margin-inline-start: auto; font-size: 9pt; }
+  .ds-slot { font-size: 9pt; }
   .ds-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   /* The day sheet is portrait again, so it has 281mm of height after the 8mm
      margins: four boats of nine rows fit with the form number under them, and
      the row keeps the room it had on paper. A cell's height is its line box, so
      the height and the line-height are asked for together. */
-  .ds-table th, .ds-table td { border: 1px solid #000; padding: .5mm 1mm; font-size: 6.8pt; line-height: 1.2; height: 4.2mm; }
+  .ds-table th, .ds-table td { border: 1px solid #000; padding: .45mm 1mm; font-size: 6.8pt; line-height: 1.15; height: 4mm; }
   .ds-table th { background: #e8eef3; font-weight: 700; font-size: 6.4pt; }
   .ds-table .c { text-align: center; }
   .ds-table .num { text-align: left; direction: ltr; }
@@ -724,23 +731,23 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      man) plus twenty rows and a tagged guest left the notes and the form number
      with nowhere to go and they printed on a second page. Three tenths of a
      millimetre a row is six millimetres over a full boat. */
-  #print-area.page-bl .bl-grid td { height: 5.6mm; font-size: 12px; }
-  #print-area.page-bl .bl-grid th { font-size: 7.6pt; padding: .8mm .7mm; }
-  #print-area.page-bl .doc-brand-head { margin-bottom: 5px; }
-  #print-area.page-bl .doc-brand-head .doc-logo { height: 30px; }
+  .a4.page-bl .bl-grid td { height: 5.6mm; font-size: 12px; }
+  .a4.page-bl .bl-grid th { font-size: 7.6pt; padding: .8mm .7mm; }
+  .a4.page-bl .doc-brand-head { margin-bottom: 5px; }
+  .a4.page-bl .doc-brand-head .doc-logo { height: 30px; }
   /* The two titles sit on one line in landscape: the sheet is wide, and the
      height they give back is a row of guests. */
-  #print-area.page-bl .form-title {
+  .a4.page-bl .form-title {
     display: flex; align-items: baseline; justify-content: center; gap: 6mm;
     margin-bottom: 1.2mm; padding-bottom: .6mm;
   }
-  #print-area.page-bl .form-title .ft-sub { margin: 0; }
-  #print-area.page-bl .hdr td { padding: .3mm 1.4mm; }
-  #print-area.page-bl .hdr b { min-height: 3.2mm; font-size: 9.4pt; }
-  #print-area.page-bl .hdr span { font-size: 6.4pt; }
-  #print-area.page-bl .hdr i { font-size: 5.8pt; }
-  #print-area.page-bl .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
-  #print-area.page-bl .form-foot { font-size: 6.4pt; }
+  .a4.page-bl .form-title .ft-sub { margin: 0; }
+  .a4.page-bl .hdr td { padding: .3mm 1.4mm; }
+  .a4.page-bl .hdr b { min-height: 3.2mm; font-size: 9.4pt; }
+  .a4.page-bl .hdr span { font-size: 6.4pt; }
+  .a4.page-bl .hdr i { font-size: 5.8pt; }
+  .a4.page-bl .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
+  .a4.page-bl .form-foot { font-size: 6.4pt; }
   /* A cell never spills into the one beside it, and a word is never cut in
      half to make it fit: the text wraps between words, and a single long word
      shrinks its own cell's type instead (fitCells in print.js). */
@@ -1181,3 +1188,169 @@ html[dir='rtl'] .account .chev::before { transform: rotate(-135deg); }
    pieces inline for the boat list, so these say it themselves. */
 .row.stack .row-main > span { display: block; }
 .row.stack .row-amount { align-self: center; }
+
+/* The day's money in two clean lines: what came in, then what went back and
+   what stayed. Each figure keeps itself whole. */
+p.money-line { margin: 2px 0 12px; font-size: 12px; line-height: 1.7; color: var(--muted-2); }
+p.money-line .ml-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+p.money-line .ml-lb { flex: none; }
+p.money-line .ml-figs { direction: ltr; unicode-bidi: isolate; text-align: left; }
+p.money-line .ml-fig { white-space: nowrap; }
+
+@media print {
+  /* The CDWS notice as paper: monospaced and small enough that a full boat
+     fits one portrait sheet. */
+  .cdws-text { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 8pt; line-height: 1.35; white-space: pre-wrap; direction: ltr; text-align: left; margin: 6px 0 0; }
+}
+
+/* --- the day-close sheet -----------------------------------------------
+   One A4 portrait with the seller's whole day on it: a summary band, then a
+   line per ticket, then what was cancelled and what went back, then the two
+   signatures and the cash count. The sheet cuts its own pages in print.js
+   (dcPaginate), so these rules live outside @media print and measure the same
+   way in the probe as they do on paper. Everything is sized in pt for that
+   reason: a size in px would be measured at one width and printed at another. */
+.a4.page-dc, #print-area.page-dc { width: 194mm; max-width: 100%; color: #12222e; }
+.dc-pages { display: block; }
+.dc-page { width: 100%; height: 277mm; display: flex; flex-direction: column; overflow: hidden; break-after: page; page-break-after: always; }
+.dc-page:last-child { break-after: auto; page-break-after: auto; }
+.dc-pg-body { flex: 1 1 auto; min-height: 0; overflow: hidden; padding-bottom: 2mm; }
+.dc-pg-foot { flex: none; height: 7mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 7pt; color: #55636e; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; }
+.dc-pg-mark { font-size: 8pt; color: #55636e; border-bottom: .5pt solid #b08a2e; padding-bottom: 1mm; margin-bottom: 2.5mm; }
+
+.dc-head { display: flex; align-items: center; gap: 4mm; padding-bottom: 2.5mm; }
+.dc-head .doc-logo { flex: none; height: 14mm; width: auto; }
+.dc-titles { flex: 1 1 auto; text-align: center; }
+.dc-title { font-size: 19pt; font-weight: 800; color: #0d2b47; line-height: 1.1; }
+.dc-centre { font-size: 8.5pt; color: #a8801f; letter-spacing: 1.1pt; margin-top: .8mm; text-transform: uppercase; }
+.dc-meta { flex: none; min-width: 46mm; display: grid; gap: .9mm; font-size: 8pt; }
+.dc-meta div { display: flex; justify-content: space-between; gap: 3mm; border-bottom: .4pt dotted #c3cdd4; padding-bottom: .4mm; }
+.dc-meta span { color: #55636e; }
+.dc-meta b { color: #0d2b47; font-weight: 700; }
+.dc-rule { height: 1.8mm; border-top: 1.6pt solid #0d2b47; border-bottom: .7pt solid #b08a2e; margin-bottom: 3mm; }
+
+.dc-band { display: grid; grid-template-columns: repeat(6, 1fr); gap: 1.8mm; margin-bottom: 3.5mm; }
+.dc-box { border: .5pt solid #c3cdd4; border-top: 1.4pt solid #0d2b47; border-radius: 1.5mm; padding: 1.4mm 1.2mm; text-align: center; background: #f7fafb; }
+.dc-box b { display: block; font-size: 13pt; color: #0d2b47; line-height: 1.1; }
+.dc-box-money b { font-size: 9.6pt; }
+.dc-box span { display: block; font-size: 6.8pt; color: #55636e; margin-top: .9mm; }
+.dc-fig { white-space: nowrap; line-height: 1.25; }
+
+.dc-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; }
+.dc-table th, .dc-table td { border: .4pt solid #c3cdd4; padding: 1.05mm .7mm; vertical-align: middle; text-align: right; line-height: 1.22; }
+.dc-table thead th { background: #e8eef3; color: #0d2b47; font-weight: 700; font-size: 7.1pt; line-height: 1.2; }
+.dc-table tbody tr:nth-child(even) td { background: #fafcfd; }
+.dc-table tfoot td { background: #eef3f6; font-weight: 700; border-top: .9pt solid #0d2b47; }
+.dc-table .dc-money { text-align: left; white-space: nowrap; direction: ltr; }
+.dc-table .dc-num { text-align: center; }
+.dc-table .dc-ser { white-space: nowrap; font-size: 6.5pt; letter-spacing: -.1pt; }
+.dc-table .dc-guest { font-weight: 600; line-height: 1.2; }
+.dc-table .dc-boat { line-height: 1.15; word-break: break-word; }
+.dc-table .dc-method { text-align: center; }
+.dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
+
+.dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }
+.dc-mini th, .dc-mini td { border: .4pt solid #c3cdd4; padding: 1.1mm .7mm; text-align: right; vertical-align: middle; }
+.dc-mini .dc-mini-head { background: #0d2b47; color: #fff; font-size: 8pt; letter-spacing: .3pt; border-color: #0d2b47; }
+.dc-mini thead + thead th { background: #e8eef3; color: #0d2b47; font-size: 7.1pt; }
+.dc-mini .dc-money { text-align: left; white-space: nowrap; direction: ltr; }
+.dc-mini .dc-ser { white-space: nowrap; font-size: 7pt; }
+.dc-mini .dc-guest { font-weight: 600; }
+.dc-mini .dc-empty { text-align: center; color: #66757f; }
+
+.dc-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7mm; margin-top: 1.5mm; }
+.dc-sign-box span { display: block; font-size: 8pt; color: #0d2b47; font-weight: 700; }
+.dc-sign-box i { display: block; border-bottom: .8pt solid #0d2b47; height: 8mm; }
+
+/* --- the day close on the phone ----------------------------------------
+   The same six figures and the same lines the A4 prints, in the space a phone
+   has: the table scrolls sideways rather than losing a column, so what he
+   checks is what the paper will say. */
+.close-band { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 4px; }
+.close-band .cf { background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--amber); border-radius: 14px; padding: 9px 6px; text-align: center; }
+.close-band .cf b { display: block; font-size: 19px; color: var(--text); line-height: 1.15; }
+.close-band .cf span { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+.close-band .cf.cf-money b { font-size: 12px; }
+.close-band .cf .cf-fig { display: block; white-space: nowrap; }
+.close-card { padding: 0; overflow: hidden; }
+.close-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.close-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 11.5px; }
+.close-table th, .close-table td { padding: 7px 6px; text-align: right; border-bottom: 1px solid var(--line-soft); white-space: nowrap; }
+.close-table th { font-size: 10.5px; color: var(--muted); font-weight: 600; background: var(--card-2); }
+.close-table tfoot td { font-weight: 700; border-top: 1px solid var(--line); border-bottom: none; }
+.close-table .ct-money { text-align: left; direction: ltr; }
+.close-table .ct-num, .close-table .ct-method { text-align: center; }
+.close-table .ct-guest { white-space: normal; min-width: 96px; }
+.close-table .ct-empty { text-align: center; color: var(--muted-2); padding: 14px; }
+.close-mini { padding: 10px 0 4px; }
+.close-mini-head { font-size: 12.5px; color: var(--muted); margin: 0 12px 8px; font-weight: 600; }
+.close-mini-table { min-width: 420px; }
+
+/* The setup card he was just sent to, marked for a moment so he knows which one
+   opened when the day sheet has several trips on it. */
+.card.form.setup-open { box-shadow: 0 0 0 2px var(--cyan); }
+
+/* The lines a seller writes on when something needs saying: the sheet is what
+   the manager reads at the door, and a note on it beats a phone call later. */
+.dc-notes { margin-top: 4mm; }
+.dc-notes-head { font-size: 8pt; font-weight: 700; color: #0d2b47; margin-bottom: 1.5mm; }
+.dc-notes-line { border-bottom: .4pt solid #c3cdd4; height: 4.5mm; }
+
+/* --- the morning pack: one document, two papers ------------------------- */
+@media print {
+  /* The pack carries both papers, so the area is as wide as the widest one and
+     every section states its own width in millimetres. max-width is off: a
+     section capped at the parent's width is a landscape table laid out in a
+     portrait box, which is exactly how its header came out clipped on the
+     left and its cells shifted. */
+  #print-area.page-pack { width: auto; max-width: none; }
+  /* Every sheet in a pack document starts its own page: without the break the
+     four boat lists ran on as one column and each one was cut at the page edge
+     — the header of the next list disappeared above the top of the paper. */
+  #print-area.page-pack > section { break-after: page; page-break-after: always; }
+  #print-area.page-pack > section:last-child { break-after: auto; page-break-after: auto; }
+}
+
+/* --- the shared sheet frame --------------------------------------------
+   One shape for every printed sheet: the mark, the Arabic title, the centre,
+   the date with its weekday, the print time and a gold rule, then the sheet's
+   own body, then the footer that names the centre, the form and the page. The
+   day close was built this way first; the rest now match it. */
+.sf { display: block; }
+.sf-head { display: flex; align-items: center; gap: 4mm; padding-bottom: 2mm; }
+.sf-head .doc-logo { flex: none; height: 12mm; width: auto; }
+.sf-titles { flex: 1 1 auto; text-align: center; }
+.sf-title { font-size: 17pt; font-weight: 800; color: #0d2b47; line-height: 1.15; }
+.sf-sub { font-size: 8pt; color: #55636e; margin-top: .6mm; }
+.sf-centre { font-size: 8pt; color: #a8801f; letter-spacing: 1pt; margin-top: .8mm; text-transform: uppercase; }
+.sf-meta { flex: none; min-width: 46mm; display: grid; gap: .9mm; font-size: 8pt; }
+.sf-meta div { display: flex; justify-content: space-between; gap: 3mm; border-bottom: .4pt dotted #c3cdd4; padding-bottom: .4mm; }
+.sf-meta span { color: #55636e; }
+.sf-meta b { color: #0d2b47; font-weight: 700; }
+.sf-rule { height: 1.6mm; border-top: 1.4pt solid #0d2b47; border-bottom: .7pt solid #b08a2e; margin-bottom: 2.5mm; }
+.sf-foot { display: flex; justify-content: space-between; align-items: center; font-size: 7pt; color: #55636e; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+
+.sf-info { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 2mm; }
+.sf-info td { border: .4pt solid #c3cdd4; padding: 1.2mm 1.4mm; vertical-align: top; }
+.sf-info span { display: block; font-size: 6.6pt; color: #55636e; }
+.sf-info b { display: block; font-size: 9pt; color: #0d2b47; min-height: 4mm; }
+.sf-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2mm; margin-bottom: 2.5mm; }
+.sf-count { border: .5pt solid #c3cdd4; border-top: 1.4pt solid #0d2b47; border-radius: 1.5mm; padding: 1.2mm; text-align: center; background: #f7fafb; }
+.sf-count b { display: block; font-size: 12pt; color: #0d2b47; line-height: 1.1; }
+.sf-count span { display: block; font-size: 7pt; color: #55636e; margin-top: .6mm; }
+
+.sf-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.6pt; }
+.sf-table th, .sf-table td { border: .4pt solid #c3cdd4; padding: 1.2mm .8mm; text-align: right; vertical-align: middle; }
+.sf-table thead th { background: #e8eef3; color: #0d2b47; font-weight: 700; font-size: 7pt; line-height: 1.2; }
+.sf-table tbody tr:nth-child(even) td { background: #fafcfd; }
+.sf-table .c { text-align: center; }
+.sf-table .ltr { direction: ltr; }
+.sf-name { font-weight: 600; }
+/* A field the app does not hold is a line to write on, not a dash. */
+.sf-blank { display: block; border-bottom: .4pt dotted #9aa7b1; height: 3.4mm; }
+
+/* The ص / م pair in a boat head: each box with its own letter, in order, and
+   each pair its own run so bidi cannot swap them or strand the «ص». */
+.ds-slot { display: inline-flex; gap: 4mm; align-items: center; margin-inline-start: 0; }
+.ds-box { display: inline-flex; gap: .8mm; align-items: center; white-space: nowrap; unicode-bidi: isolate; }
+.ds-num.ds-cont { width: auto; padding: 0 1.5mm; font-size: 6.6pt; }

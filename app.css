@@ -818,6 +818,15 @@ input[type="time"] { direction: ltr; text-align: right; }
   direction: rtl;
 }
 .topstrip > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* A phone that has stopped sending says so here, on every screen, and a tap
+   tries again. Nothing is drawn while sync is working. */
+.topstrip .ts-sync {
+  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+  background: #3a1b1b; color: #ff9a90; cursor: pointer;
+}
+.topstrip .ts-sync::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.topstrip .ts-sync[data-state='quiet'] { background: #26303a; color: var(--muted); }
 .topstrip .ts-date { font-weight: 600; }
 .topstrip .ts-clock { font-variant-numeric: tabular-nums; letter-spacing: .3px; }
 .topstrip .ts-wx { opacity: .92; font-variant-numeric: tabular-nums; }

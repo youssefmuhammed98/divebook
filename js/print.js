@@ -522,33 +522,57 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
 // --- manager sales report ---------------------------------------------
 
 export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
-  // The screen leaves a cancelled booking out of the total and prints «ملغي»
-  // in its money column; the paper has to say the same thing, or the manager
-  // signs a total he did not see on the screen.
+  // One line per ticket, the way the manager reads a seller's day: the serial he
+  // can find the ticket by, who the guest was, what the trip and boat were, and
+  // the three money figures side by side. A cancelled ticket keeps its line and
+  // says so, so the paper and the screen agree about what was sold.
   const live = rows.filter((r) => !r.cancelled);
-  const totals = new Map();
+  const curOf = (r) => r.currency || currency;
+  const sums = new Map();
+  const addTo = (cur, k, v) => {
+    const row = sums.get(cur) || { rev: 0, paid: 0, due: 0 };
+    row[k] = Math.round((row[k] + Number(v || 0)) * 100) / 100;
+    sums.set(cur, row);
+  };
   for (const r of live) {
-    const cur = r.currency || currency;
-    totals.set(cur, (totals.get(cur) || 0) + Number(r.amountPaid || 0));
+    const cur = curOf(r);
+    const price = Number(r.price || 0);
+    const paid = Number(r.amountPaid || 0);
+    addTo(cur, 'rev', price);
+    addTo(cur, 'paid', paid);
+    addTo(cur, 'due', price - paid);
   }
-  const totalText = [...totals.entries()].map(([cur, t]) => money(t, cur)).join(' · ') || money(0, currency);
+  const moneyList = (k) => ([...sums.entries()].length ? [...sums.entries()].map(([cur, v]) => money(v[k], cur)).join(' · ') : money(0, currency));
+  const nameOf = (r) => partyOf(r).map(fullName).filter(Boolean).join(' · ') || '—';
   const body = rows
     .map(
-      (r) => `<tr>
-        <td dir="auto">${fmtDate(r.tripDate)}</td>
-        <td dir="auto" class="${r.cancelled ? 'cancelled-row' : ''}">${esc(r.tripName)}</td>
-        <td dir="auto">${esc(r.room)}</td>
-        <td dir="auto">${esc(r.hotel)}</td>
-        <td dir="auto" class="num">${r.cancelled ? 'ملغي' : money(r.amountPaid, r.currency || currency)}</td>
+      (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
+        <td dir="ltr" class="num nowrap">${esc(r.serial || '—')}</td>
+        <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
+        <td dir="auto">${esc(r.tripName || '—')}</td>
+        <td dir="auto">${esc(boatPair(r.boatName) || '—')}</td>
+        <td dir="auto" class="num">${esc(r.pax || 1)}</td>
+        <td dir="auto" class="cell-main">${esc(nameOf(r))}</td>
+        <td dir="auto" class="num nowrap">${r.cancelled ? '—' : money(r.price, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${r.cancelled ? 'ملغي' : money(r.amountPaid, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${r.cancelled ? '—' : money(Number(r.price || 0) - Number(r.amountPaid || 0), curOf(r))}</td>
+        <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
+        <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`,
     )
     .join('');
   printDoc(`
-    ${header(centre, 'تقرير مبيعات', `${sellerName} — من ${fmtDate(from)} إلى ${fmtDate(to)}`)}
-    <table class="doc-table">
-      <thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>الفندق</th><th class="num">المبلغ</th></tr></thead>
-      <tbody>${body || '<tr><td dir="auto" colspan="5" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
-      <tfoot><tr><td dir="auto" colspan="4">الإجمالي (${live.length} حجز)</td><td dir="auto" class="num">${esc(totalText)}</td></tr></tfoot>
+    ${header(centre, 'تقرير مبيعات بائع', `${sellerName || 'كل البائعين'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`)}
+    <table class="doc-table rf-grid report-lines">
+      <thead><tr>
+        <th class="num">السيريال</th><th>التاريخ</th><th>الرحلة</th><th>المركب</th><th class="num">أفراد</th>
+        <th>اسم الضيف</th><th class="num">السعر</th><th class="num">المدفوع</th><th class="num">المتبقي</th>
+        <th>الفندق / الغرفة</th><th>البائع</th>
+      </tr></thead>
+      <tbody>${body || '<tr><td dir="auto" colspan="11" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
+      <tfoot>
+        <tr><td dir="auto" colspan="6">الإجمالي (${live.length} تذكرة)</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" colspan="2"></td></tr>
+      </tfoot>
     </table>
     <footer class="doc-foot">
       <div>طُبع في ${new Date().toLocaleString('ar-EG')}</div>

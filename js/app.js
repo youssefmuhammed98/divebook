@@ -1215,7 +1215,44 @@ async function renderJoin() {
       }
       await reload();
       say('تمام — اختار اسمك واكتب رقمك', 'ok');
-      location.hash = '#/login';
+      // The hash is how the app moves between screens, but a hash change is a
+      // browser event: if it does not arrive, the screen sits on «جهاز جديد»
+      // with a green line and nothing to tap. So the accounts screen is drawn
+      // here as well, and if it still is not on screen the line says so and
+      // offers the tap that opens it — a finish that is not a finish is worse
+      // than an error.
+      const openAccounts = () => {
+        location.hash = '#/login';
+        route('#/login');
+      };
+      try {
+        openAccounts();
+        await new Promise((r) => setTimeout(r, 120));
+        if (!state.account && !document.querySelector('#app .account')) {
+          openAccounts();
+          await new Promise((r) => setTimeout(r, 120));
+        }
+        if (!state.account && !document.querySelector('#app .account')) {
+          say('البيانات اتفتحت واتحفظت، بس شاشة الأسماء مش ظاهرة — دوس الزرار ده', 'err');
+          if (msgEl) {
+            const again = document.createElement('button');
+            again.type = 'button';
+            again.className = 'primary';
+            again.id = 'join-again';
+            again.textContent = 'افتح شاشة الأسماء';
+            again.onclick = () => {
+              openAccounts();
+              setTimeout(() => {
+                if (!document.querySelector('#app .account')) say('لسه مش ظاهرة — اقفل التطبيق وافتحه تاني، الحسابات اتحفظت خلاص', 'err');
+              }, 400);
+            };
+            msgEl.insertAdjacentElement('afterend', again);
+          }
+        }
+      } catch (err) {
+        logError('join navigate', err).catch(() => {});
+        say('البيانات اتفتحت واتحفظت، بس مش عارف أفتح شاشة الأسماء — اقفل التطبيق وافتحه تاني', 'err');
+      }
     } catch (err) {
       clearTimeout(slow);
       busy(false);

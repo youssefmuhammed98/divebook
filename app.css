@@ -587,6 +587,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .report-lines th, .report-lines td { padding: 2.5px 3px; }
   .report-lines .nowrap { white-space: nowrap; }
   .report-lines tfoot td { font-weight: 700; background: #f2f6f9; }
+  /* The boat column wraps instead of being cut: a two-line boat name is still a
+     boat name, a clipped one is a guess. */
+  .report-lines .boat-cell { white-space: normal; word-break: break-word; line-height: 1.15; }
+  .report-lines .cxl-tag { display: inline-block; margin-inline-start: 4px; padding: 0 4px; border: 1px solid #b3261e; border-radius: 3px; color: #b3261e; font-size: 6.4pt; vertical-align: middle; }
   .ticket-pair { display: flex; flex-direction: column; }
   .ticket-pair .print-ticket-card { padding: 10px; }
   .ticket-pair .print-ticket-grid { font-size: 10pt; }

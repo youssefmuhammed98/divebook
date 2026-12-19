@@ -957,6 +957,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // native input keeps the value and draws nothing of its own (its text is
   // transparent), so without this a date he picks never appears.
   bindDates($('#app'));
+  measureNav();
   paintStripSync();
   window.scrollTo(0, keepY);
 }
@@ -1725,6 +1726,27 @@ function syncLine() {
 // One sync state, one line. The home draws it in one place and a sync that
 // fails while he is looking at the home rewrites that same line, so the screen
 // can never hold two messages about the same thing.
+// How much room the floating nav bar actually takes at the bottom of this
+// device. The stylesheet reserves a fixed amount, which is right on the phones
+// it was measured on and short on one with a taller gesture bar — the last line
+// then sits behind the bar with no way to scroll it clear. The bar is measured
+// from the page itself, and the page's own bottom padding is set from that
+// number plus a margin, so whatever the device reserves the last line clears it.
+function measureNav() {
+  const nav = document.querySelector('.bottom-nav');
+  const root = document.documentElement;
+  if (!nav) {
+    root.style.removeProperty('--nav-clear');
+    return;
+  }
+  const r = nav.getBoundingClientRect();
+  if (!r.height) return;
+  const below = Math.max(0, window.innerHeight - r.bottom);
+  root.style.setProperty('--nav-clear', Math.ceil(r.height + below + 20) + 'px');
+}
+window.addEventListener('resize', () => measureNav());
+window.addEventListener('orientationchange', () => measureNav());
+
 // The strip at the top of every screen. A sync that has stopped is the one thing
 // he must not have to go looking for: it used to be written on the home screen
 // only, so a phone that stopped sending said nothing at all on any other screen.
@@ -1876,9 +1898,9 @@ function renderHome() {
   page(
     `<h2 class="section">${esc(t('تكتات النهاردة'))}</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${today.length}</b><span>${countNoun(today.length, 'booking')}</span></div>
       <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
-      ${showMoney() && cashToday().length ? `<div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${cashToday().map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}${cashToday().some((r) => r.old) ? ` · ${esc(t('منها باقي تكتات قديمة'))}` : ''}</span></div>` : ''}
+      <div class="stat"><b>${today.length}</b><span>${countNoun(today.length, 'booking')}</span></div>
+      ${showMoney() && cashToday().length ? `<div class="stat rev money inrow"><b class="rev-figs">${cashToday().map((r, i) => `<span class="rev-fig${i ? ' sub' : ''}">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}${cashToday().some((r) => r.old) ? ` · ${esc(t('منها باقي تكتات قديمة'))}` : ''}</span></div>` : ''}
       ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
     </div>
     <div class="trip-card">

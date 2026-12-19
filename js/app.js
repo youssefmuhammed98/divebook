@@ -19,8 +19,12 @@ import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
 import {
   printSalesReport,
+  printTextPage,
   printDailyBoatSheet,
   printBoatList,
+  printDayClose,
+  printMorningPack,
+  printCdwsNotice,
   printTicketPlaceholder,
   clearPrintArea,
   shareTicket,
@@ -69,6 +73,10 @@ const currency = () => state.centre.currency || 'EUR';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
 const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
+// How the money was taken, as a code on the record and a word on the screen and
+// the paper. The day close prints it against every ticket.
+const PAY_METHODS = [['cash', 'كاش'], ['transfer', 'تحويل'], ['card', 'فيزا']];
+const payMethodLabel = (v) => (PAY_METHODS.find(([k]) => k === v) || [])[1] || '';
 const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'بائع');
 
 // Every passport ticket saved before the leader test was fixed carries its
@@ -133,6 +141,15 @@ async function reload() {
   registerHotels(state.lists.filter((l) => l.type === 'hotel'));
 }
 
+// One order for money everywhere: EUR first, then USD, then the rest. Two
+// screens that list the same two currencies in different orders read like two
+// different numbers.
+const CUR_ORDER = ['EUR', 'USD', 'EGP', 'GBP'];
+const curRank = (cur) => {
+  const i = CUR_ORDER.indexOf(String(cur || '').toUpperCase());
+  return i < 0 ? CUR_ORDER.length : i;
+};
+const byCur = (a, b) => curRank(a.cur) - curRank(b.cur) || String(a.cur).localeCompare(String(b.cur));
 // Money never adds two currencies together: totals come back per currency.
 function totalsByCurrency(list, field = 'amountPaid') {
   const map = new Map();
@@ -147,7 +164,7 @@ function totalsByCurrency(list, field = 'amountPaid') {
   }
   // One order everywhere: a currency sits in the same place in every row and on
   // every card, so the eye can compare two rows without hunting for the symbol.
-  return [...map.entries()].map(([cur, v]) => ({ cur, total: v.total, count: v.count })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+  return [...map.entries()].map(([cur, v]) => ({ cur, total: v.total, count: v.count })).sort(byCur);
 }
 
 // Exchange rates belong to the centre and are written against the euro: 1 EUR
@@ -838,7 +855,9 @@ function onSyncStatus(r) {
     // arrives. When rows land, the screen in front of him is drawn again.
     if (!r.error && !r.offline && ((r.pulled || 0) > 0 || (r.pushed || 0) > 0) && !screenBusy()) {
       const here = location.hash || '#/home';
-      if (['#/home', '#/list', '#/manager', '#/sheets'].includes(here.split('?')[0])) route(here);
+      // The day sheet is not redrawn by a sync: it holds a form he is filling
+      // in, and it repaints itself when he changes the date or the boat.
+      if (['#/home', '#/list', '#/manager'].includes(here.split('?')[0])) route(here);
     }
     // The row speaks in its own words: a status word here would overwrite the
     // sentence the row was drawn with and make a failure sound like an alarm.
@@ -893,6 +912,7 @@ function route(hash) {
     edit: (id) => renderEditBooking(id),
     list: renderList,
     sheets: renderSheets,
+    close: renderClose,
     mysales: renderMySales,
     manager: renderManager,
     today: renderToday,
@@ -959,7 +979,15 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   bindDates($('#app'));
   measureNav();
   paintStripSync();
+  // The screen is drawn in two steps on several pages — the frame first, its
+  // cards a moment later — so putting the scroll back in the same tick lands on
+  // a page that is still short and the browser clamps it to the top. It goes
+  // back after the frame has laid out, and again a frame later for the cards.
   window.scrollTo(0, keepY);
+  requestAnimationFrame(() => {
+    window.scrollTo(0, keepY);
+    requestAnimationFrame(() => window.scrollTo(0, keepY));
+  });
 }
 
 // --- counts ---------------------------------------------------------------
@@ -1883,6 +1911,7 @@ function renderHome() {
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
     if (today.length) job.push(['#/list', ` متبقي للتحصيل ${owedToday}`]);
+    job.push(['#/close', ' تقفيل اليوم']);
     if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
   }
@@ -3393,6 +3422,7 @@ function renderTrip() {
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
           ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
+          ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="span2 pay-line" id="pay-line"></div>
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
             <div class="counter">
@@ -4148,6 +4178,9 @@ async function saveBooking(v) {
     // Paid defaults to the price: a seller who leaves it empty has taken the
     // whole amount, and the ticket must not read "paid 0" against a price.
     amountPaid: paidOf(v),
+    // How the money was taken. The day close prints it against every ticket, so
+    // it is recorded with the ticket rather than guessed at closing time.
+    payMethod: String(v.payMethod || '').trim() || 'cash',
     currency: v.currency || currency(),
     // The party is the pax, counted from the guest rows that actually carry a
     // person: guest 1 is the booking's own name fields, plus every extra row
@@ -5684,13 +5717,14 @@ async function renderSheets() {
     const paid = moneyTotals(rows, 'amountPaid');
     const due = moneyTotals(dueOf(rows), 'amountPaid');
 
+    const keepScroll = window.scrollY;
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
         <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countNoun(rows.filter((r) => !r.cancelled).length, 'booking')}</span></div>
         <div class="stat rev money inrow"><b class="rev-figs">${revFigs(rows, 'amountPaid')}</b><span>مدفوع</span></div>
         <div class="stat rev money inrow"><b class="rev-figs">${revFigs(dueOf(rows), 'amountPaid')}</b><span>متبقي</span></div>
       </div>
-      <p class="hint money-line">محصّل ${esc(moneyLine(totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }))))} · رجع ${esc(moneyLine(refundTotals(rows)))} · الصافي ${esc(moneyLine(netTotals(rows)))}</p>
+      ${moneySummary(rows)}
       <div class="card sheet-rows">
         ${
           groups
@@ -5707,7 +5741,7 @@ async function renderSheets() {
               }
             </div>
             <div class="sr-acts">
-              <button class="chip-btn" data-bl="${esc(g.key)}">البوت لست</button>
+              <button class="chip-btn" data-setup="${esc(g.key)}">إعداد الرحلة</button>
             </div>
           </div>`,
             )
@@ -5719,7 +5753,7 @@ async function renderSheets() {
       </div>
       <h2 class="section">إعداد الرحلة</h2>
       ${groups.length
-        ? `<div class="card form">
+        ? `<div class="card form" id="trip-setup-card">
         <label>الرحلة
           <select id="s-trip">${groups
             .map((g) => {
@@ -5747,21 +5781,35 @@ async function renderSheets() {
           ${textField('t-s2', 'موقع ٢', setup.site2 || '')}
           ${textField('t-s3', 'موقع ٣', setup.site3 || '')}
         </div>
-        <button class="ghost" id="t-save">احفظ إعداد الرحلة</button>
-        <div class="btn-row" style="margin-top:10px"><button class="primary" id="t-print-bl"> اطبع البوت لست</button></div>
-        <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01. بتتحفظ للتاريخ والمركب والرحلة دول.</div>
+        <button class="primary" id="t-save">احفظ إعداد الرحلة واطبع البوت لست</button>
+        ${
+          Object.values(setup).some((v) => String(v || '').trim())
+            ? `<div class="btn-row" style="margin-top:8px"><button class="link" id="t-reprint">اطبع البوت لست تاني — الإعداد محفوظ</button></div>`
+            : ''
+        }
+        <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01، وبتتحفظ للتاريخ والمركب والرحلة دول. أول ما تحفظ، البوت لست بيطلع على طول. زرار الطباعة التاني بيظهر بعد ما الإعداد يتحفظ بس — عشان محدش يطبع بإعداد لسه ما اتحفظش.</div>
       </div>`
         : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
             اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
+      <h2 class="section">حزمة الصبح</h2>
+      <div class="stack">
+        <button class="primary" id="p-pack"> اطبع كل ورق الصبح — ورقة اليوم + بوت لست وإشعار لكل مركب</button>
+      </div>
+      <p class="hint">كله بيطلع في مرة واحدة، مستند واحد: ورقة اليوم، وبعدها قائمة كل مركب عليه ضيوف، وبعدها إشعار CDWS لكل مركب من دول — مش للمركب المختار بس.</p>
       <h2 class="section">الطباعة</h2>
       <div class="stack">
-        <button class="primary" id="p-ds"> SW-DS-01 — ورقة اليوم</button>
-        <button class="ghost" id="p-bl"> SW-BL-01 — قائمة المركب · A4 عرضي</button>
+        <button class="ghost" id="p-ds"> SW-DS-01 — ورقة اليوم لوحدها</button>
       </div>
       <p class="hint center">ورقة اليوم بتطلع A4 طولي، وفيها ٤ مراكب في الورقة ولو أكتر من ٤ بيطلع ورقة تانية.<br>
-        قائمة المركب بتطلع A4 عرضي، ٢٠ سطر في الصفحة، ولو الضيوف أكتر بتكمّل في صفحة تانية.</p>
+        قائمة المركب بتطلع A4 عرضي، ٢٠ سطر في الصفحة — وبتطلع من «إعداد الرحلة» فوق.</p>
       <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
 
+    // The cards were just rebuilt; the page must not jump under his thumb while
+    // he is filling the guides in.
+    requestAnimationFrame(() => {
+      window.scrollTo(0, keepScroll);
+      requestAnimationFrame(() => window.scrollTo(0, keepScroll));
+    });
     const tripSel = $('#s-trip');
     if (tripSel)
       tripSel.onchange = (e) => {
@@ -5781,17 +5829,16 @@ async function renderSheets() {
         site2: $('[name="t-s2"]').value.trim(),
         site3: $('[name="t-s3"]').value.trim(),
       });
-      toast('إعداد الرحلة اتحفظ — اطبع البوت لست من الزرار اللي تحت');
-      const printNow = $('#t-print-bl');
-      if (printNow) printNow.classList.add('armed');
+      // Saving the setup is the first half of the flow: the numbers are what the
+      // boat list carries, so the list prints straight after the save, with the
+      // setup that was just written and not the one the screen was drawn from.
+      const saved = await tripSetupFor(date, sel.boatName, sel.tripName);
+      // The save is confirmed on its own line before the paper starts: a hurry
+      // press must never look like it printed something it did not save.
+      toast('إعداد الرحلة اتحفظ ✓ — بيطبع البوت لست');
+      printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup: saved, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
+      logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
-    const tPrint = $('#t-print-bl');
-    if (tPrint)
-      tPrint.onclick = () => {
-        if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
-        printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
-        logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
-      };
     // A day with nobody on it has no sheet to print. Pressing the button used to
     // do nothing at all, which left whatever was last in the print area as the
     // thing the browser printed: a guide could walk off with yesterday's list.
@@ -5799,7 +5846,7 @@ async function renderSheets() {
     // A scheduled trip has papers even with nobody on it: the blank boat list is
     // what the boat master carries before the first guest arrives.
     const nothingToPrint = liveRows.length === 0 && groups.length === 0;
-    for (const id of ['#p-ds', '#p-bl']) {
+    for (const id of ['#p-ds']) {
       const btn = $(id);
       if (!btn) continue;
       btn.disabled = nothingToPrint;
@@ -5816,21 +5863,62 @@ async function renderSheets() {
       printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
       logFormPrint('SW-DS-01', { date, boatName: boatFilter, tripName: '', count: liveRows.length });
     };
-    $('#p-bl').onclick = () => {
-      if (nothingToPrint) return noGuests();
-      if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
-      printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
-      logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
-    };
-    // Any boat in the day's list opens its own papers, for whatever date is
-    // picked, without going back to the trip dropdown.
-    document.querySelectorAll('[data-bl]').forEach((btn) => {
+    // One button, one print job for the whole morning: the day sheet, a boat
+    // list for every boat with guests, and a CDWS notice for every one of those
+    // boats. Built as a single document and printed once — four dialogs 1.6
+    // seconds apart let one sheet land on another, and the notice for the second
+    // boat was never printed at all.
+    const packBtn = $('#p-pack');
+    if (packBtn)
+      packBtn.onclick = async () => {
+        if (nothingToPrint) return noGuests();
+        const withGuests = groups.filter((g) => g.rows.filter((r) => !r.cancelled).length);
+        packBtn.disabled = true;
+        try {
+          const boats = [];
+          const notices = [];
+          for (const g of withGuests) {
+            const st = await tripSetupFor(date, g.boatName, g.tripName);
+            const rows = boatRows(g.rows.filter((r) => !r.cancelled));
+            boats.push({ boatName: g.boatName, tripName: g.tripName, setup: st, rows });
+            notices.push({ boatName: g.boatName, tripName: g.tripName, setup: st, rows });
+          }
+          printMorningPack({ centre: state.centre, date, groups, currency: currency(), boats, notices });
+          logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: liveRows.length });
+          for (const b of boats) logFormPrint('SW-BL-01', { date, boatName: b.boatName, tripName: b.tripName, count: b.rows.length });
+          const sheets = 1 + boats.length + notices.length;
+          toast(`اتطبع ${arDigits(sheets)} ورقة — ورقة اليوم + ${arDigits(boats.length)} بوت لست + ${arDigits(notices.length)} إشعار CDWS`);
+        } finally {
+          packBtn.disabled = false;
+        }
+      };
+    // A re-print of a saved setup, and only a saved one: the link exists only
+    // when this trip already has numbers on it, so it can never print a sheet
+    // built from a form he has not saved.
+    const reprint = $('#t-reprint');
+    if (reprint)
+      reprint.onclick = () => {
+        if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
+        printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
+        logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
+      };
+    // A trip card is the way into its own setup: the button under the trip opens
+    // إعداد الرحلة for that trip, and the boat list prints when he saves it.
+    document.querySelectorAll('[data-setup]').forEach((btn) => {
       btn.onclick = async () => {
-        const g = groups.find((x) => x.key === btn.dataset.bl);
-        if (!g) return;
-        const st = await tripSetupFor(date, g.boatName, g.tripName);
-        printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: st, rows: boatRows(g.rows.filter((r) => !r.cancelled)) });
-        logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
+        selTrip = btn.dataset.setup;
+        await paint();
+        // The card is rebuilt a frame later than the call returns; wait for it
+        // before putting him in front of it.
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const card = $('#trip-setup-card');
+        if (card) {
+          card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+          card.classList.add('setup-open');
+          setTimeout(() => card.classList.remove('setup-open'), 1600);
+        }
+        const first = $('[name="t-g1"]');
+        if (first) first.focus({ preventScroll: true });
       };
     });
   };
@@ -5844,6 +5932,269 @@ async function renderSheets() {
     paint();
   };
   await paint();
+}
+
+// --- the end of the seller's day --------------------------------------
+// What he did today, with the detail in it: the tickets themselves line by
+// line, what was cancelled, what went back, and the numbers the office asks him
+// for at the door. The screen and the A4 print are drawn from the same figures,
+// so what he checks on the phone is what he hands over on paper.
+let closeDate = '';
+// Whose day the manager is closing: 'all' or a seller's id. A seller always
+// sees his own and never this picker.
+let closeSeller = 'all';
+
+// The date as he reads it, with its weekday: «الأربعاء ١٦ ديسمبر ٢٠٢٦». The
+// paper is Arabic whatever the app language is set to, so this does not follow
+// the interface language the way the top bar does.
+function arabicDateLong(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const wd = new Date(y, m - 1, d).getDay();
+  return `${AR_WEEKDAY[wd]} ${arDigits(d)} ${AR_MONTH[m - 1]} ${arDigits(y)}`;
+}
+
+// Everything the day close shows and prints, worked out once.
+function closeData(date, sellerId) {
+  const rows = visibleBookings().filter((b) => b.tripDate === date && (!sellerId || b.sellerId === sellerId));
+  const live = rows.filter((b) => !b.cancelled);
+  const dead = rows.filter((b) => b.cancelled);
+  const payments = state.payments || [];
+  // How the money was taken: the method written with the last collection on the
+  // ticket, or the one recorded when the ticket was written. Nothing is guessed
+  // — a ticket with neither prints a dash.
+  const methodOf = (b) => {
+    const mine = payments.filter((p) => p.bookingId === b.id && !p.refund && p.method);
+    return mine.length ? mine[mine.length - 1].method : b.payMethod || '';
+  };
+  const liveRows = live.map((b) => ({
+    serial: b.serial || '',
+    guest: partyLabel(b),
+    trip: b.tripName || '',
+    boat: boatPair(b.boatName) || b.boatName || '',
+    place: [b.hotel, b.room].filter(Boolean).join(' / '),
+    pax: partySize(b),
+    total: Number(b.price || 0),
+    paid: Number(b.amountPaid || 0),
+    due: Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100,
+    cur: b.currency || currency(),
+    method: methodOf(b),
+  }));
+  const cxlRows = dead.map((b) => {
+    const c = b.cancelled || {};
+    return {
+      serial: b.serial || '',
+      guest: partyLabel(b),
+      amount: Number(c.moneyAmount || 0),
+      cur: c.moneyCurrency || b.currency || currency(),
+      by: c.byName || '',
+      reason: c.reasonLabel || c.reason || moneyWord(c.money) || '',
+    };
+  });
+  const backRows = dead
+    .filter((b) => b.cancelled && b.cancelled.money === 'refunded')
+    .map((b) => {
+      const c = b.cancelled || {};
+      const back = payments.find((p) => p.bookingId === b.id && p.refund);
+      return {
+        serial: b.serial || '',
+        guest: partyLabel(b),
+        amount: Number(c.moneyAmount || 0),
+        cur: c.moneyCurrency || b.currency || currency(),
+        method: (back && back.method) || '',
+        reason: c.reasonLabel || c.reason || '',
+      };
+    });
+  const sums = {
+    bookings: live.length,
+    guests: live.reduce((n, b) => n + partySize(b), 0),
+    cancelled: dead.length,
+    paid: totalsByCurrency(live, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    back: refundTotals(rows),
+    due: totalsByCurrency(dueOf(live), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    total: totalsByCurrency(live, 'price').map((r) => ({ cur: r.cur, total: r.total })),
+  };
+  return { rows, live, dead, liveRows, cxlRows, backRows, sums };
+}
+
+// A figure per currency on its own line: two currencies are never added
+// together and one figure is never broken across a line.
+function closeFigHtml(list) {
+  if (!list.length) return `<span class="cf-fig">${esc(money(0, currency()))}</span>`;
+  return list.map((r) => `<span class="cf-fig">${esc(money(r.total, r.cur))}</span>`).join('');
+}
+
+function closeTableHtml(d) {
+  const body = d.liveRows
+    .map(
+      (r) => `<tr>
+        <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
+        <td class="ct-guest">${esc(r.guest || '—')}</td>
+        <td>${esc(r.trip || '—')}</td>
+        <td>${esc(r.boat || '—')}</td>
+        <td>${esc(r.place || '—')}</td>
+        <td class="ct-num" dir="ltr">${esc(r.pax)}</td>
+        <td class="ct-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
+        <td class="ct-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
+        <td class="ct-money" dir="ltr">${esc(money(r.due, r.cur))}</td>
+        <td class="ct-method">${esc(payMethodLabel(r.method) || '—')}</td>
+      </tr>`,
+    )
+    .join('');
+  return `<div class="close-scroll"><table class="close-table">
+    <thead><tr>
+      <th>السيريال</th><th>اسم الضيف</th><th>الرحلة</th><th>المركب</th><th>الفندق / الأوضة</th>
+      <th class="ct-num">أفراد</th><th class="ct-money">الإجمالي</th><th class="ct-money">المدفوع</th><th class="ct-money">الباقي</th><th class="ct-method">الدفع</th>
+    </tr></thead>
+    <tbody>${body || '<tr><td colspan="10" class="ct-empty">مفيش تكتات على اسمك في اليوم ده</td></tr>'}</tbody>
+    <tfoot><tr>
+      <td colspan="5">الإجمالي — ${esc(arDigits(d.liveRows.length))} تذكرة</td>
+      <td class="ct-num" dir="ltr">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
+      <td class="ct-money" dir="ltr">${esc(moneyLine(d.sums.total))}</td>
+      <td class="ct-money" dir="ltr">${esc(moneyLine(d.sums.paid))}</td>
+      <td class="ct-money" dir="ltr">${esc(moneyLine(d.sums.due))}</td>
+      <td></td>
+    </tr></tfoot>
+  </table></div>`;
+}
+
+function closeMiniHtml(title, head, rows, empty) {
+  return `<div class="card close-mini">
+    <h3 class="close-mini-head">${esc(title)}</h3>
+    <div class="close-scroll"><table class="close-table close-mini-table">
+      <thead><tr>${head.map(([label, cls]) => `<th class="${cls || ''}">${esc(label)}</th>`).join('')}</tr></thead>
+      <tbody>${rows || `<tr><td colspan="${head.length}" class="ct-empty">${esc(empty)}</td></tr>`}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function renderClose() {
+  if (!(isSeller() || isManager())) return goHome();
+  const date = closeDate || todayISO();
+  const me = state.account;
+  // A seller closes his own day and only his own. The manager closes whoever he
+  // picks, or everybody — summing every seller's tickets under the manager's own
+  // name is how an argument starts over the cash box.
+  const sellers = state.accounts.filter((a) => a.role === 'seller' || a.role === 'assistant');
+  const picked = isSeller() ? me.id : closeSeller;
+  const sellerId = picked === 'all' ? null : picked;
+  const pickedName = picked === 'all' ? 'كل البائعين' : (sellers.find((a) => a.id === picked) || {}).name || me.name;
+  const d = closeData(date, sellerId);
+  const f = d.sums;
+  page(
+    `<h2 class="section">تقفيل اليوم</h2>
+    <div class="filters">
+      <input type="date" id="cl-date" value="${esc(date)}">
+      ${
+        isManager()
+          ? `<select id="cl-seller">
+        <option value="all" ${picked === 'all' ? 'selected' : ''}>كل البائعين</option>
+        ${sellers.map((a) => `<option value="${esc(a.id)}" ${picked === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
+      </select>`
+          : ''
+      }
+    </div>
+    <div class="card">
+      <div class="kv">
+        ${kv('البائع', pickedName)}
+        ${kv('التاريخ', arabicDateLong(date))}
+        ${kv('وقت الطباعة', fmtTime(new Date().toISOString()))}
+      </div>
+    </div>
+    <div class="close-band">
+      <div class="cf"><b>${esc(arDigits(f.bookings))}</b><span>حجوزات</span></div>
+      <div class="cf"><b>${esc(arDigits(f.guests))}</b><span>ضيوف</span></div>
+      <div class="cf"><b>${esc(arDigits(f.cancelled))}</b><span>ملغي</span></div>
+      <div class="cf cf-money"><b>${closeFigHtml(f.paid)}</b><span>محصّل</span></div>
+      <div class="cf cf-money"><b>${closeFigHtml(f.back)}</b><span>استرجاع</span></div>
+      <div class="cf cf-money"><b>${closeFigHtml(f.due)}</b><span>باقي على الناس</span></div>
+    </div>
+    <h2 class="section">تفصيل التكتات</h2>
+    <div class="card close-card">${closeTableHtml(d)}</div>
+    <h2 class="section">الملغي والاسترجاع</h2>
+    ${closeMiniHtml(
+      `الملغي — ${arDigits(d.cxlRows.length)}`,
+      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['اللي لغى'], ['السبب']],
+      d.cxlRows
+        .map(
+          (r) => `<tr>
+            <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
+            <td class="ct-guest">${esc(r.guest || '—')}</td>
+            <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
+            <td>${esc(r.by || '—')}</td>
+            <td>${esc(r.reason || '—')}</td>
+          </tr>`,
+        )
+        .join(''),
+      'مفيش إلغاء في اليوم ده',
+    )}
+    ${closeMiniHtml(
+      `الاسترجاع — ${arDigits(d.backRows.length)}`,
+      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['الطريقة', 'ct-method'], ['السبب']],
+      d.backRows
+        .map(
+          (r) => `<tr>
+            <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
+            <td class="ct-guest">${esc(r.guest || '—')}</td>
+            <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
+            <td class="ct-method">${esc(payMethodLabel(r.method) || '—')}</td>
+            <td>${esc(r.reason || '—')}</td>
+          </tr>`,
+        )
+        .join(''),
+      'مفيش استرجاع في اليوم ده',
+    )}
+    <p class="hint">${
+      sellerId ? `الأرقام دي على تكتات النهاردة اللي عليها اسم ${esc(pickedName)}.` : 'الأرقام دي على تكتات النهاردة لكل البائعين.'
+    } الاسترجاع بيتشال من المحصّل، والباقي على الناس هو اللي لسه ما اتدفعش.</p>
+    <div class="stack">
+      <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
+      <button class="ghost" id="cl-save"> احفظ في السجل</button>
+    </div>`,
+    { active: '', back: '#/home' },
+  );
+  $('#cl-date').onchange = (e) => {
+    closeDate = e.target.value || todayISO();
+    renderClose();
+  };
+  const sellerSel = $('#cl-seller');
+  if (sellerSel)
+    sellerSel.onchange = (e) => {
+      closeSeller = e.target.value || 'all';
+      renderClose();
+    };
+  $('#cl-print').onclick = () => {
+    printDayClose({
+      centre: state.centre,
+      dateLabel: arabicDateLong(date),
+      sellerName: pickedName,
+      printTime: fmtTime(new Date().toISOString()),
+      live: d.liveRows,
+      cancelled: d.cxlRows,
+      refunds: d.backRows,
+      sums: d.sums,
+      currency: currency(),
+    });
+    logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
+  };
+  $('#cl-save').onclick = async () => {
+    await store.put('dayclose', {
+      id: uid(),
+      date,
+      sellerId: me.id,
+      sellerName: me.name,
+      tickets: f.bookings,
+      guests: f.guests,
+      paid: f.paid,
+      refunded: f.back,
+      due: f.due,
+      at: new Date().toISOString(),
+    });
+    await logEvent(`قفل يومه: ${f.bookings} تكت · ${moneyLine(f.paid)} محصّل · ${moneyLine(f.back)} رجع`, { kind: 'dayclose', targetId: date });
+    await reload();
+    syncNow();
+    toast('اتحفظ في السجل');
+  };
 }
 
 // --- seller month (seller only) ---------------------------------------
@@ -6185,7 +6536,7 @@ function renderReport() {
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('المتبقي'))}</span></div>
       </div>
-      <p class="hint money-line">محصّل ${esc(moneyLine(totalsByCurrency(liveRows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }))))} · رجع ${esc(moneyLine(refundTotals(rows)))} · الصافي ${esc(moneyLine(netTotals(rows)))}</p>
+      ${moneySummary(rows)}
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
@@ -6628,7 +6979,8 @@ function renderNotify() {
       <p class="hint" id="n-count"></p>
       <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
       <div class="btn-row notify-actions">
-        <button class="primary" id="n-copy">${icon('doc')} انسخ النص</button>
+        <button class="primary" id="n-print"> اطبع الإشعار (A4)</button>
+        <button class="ghost" id="n-copy">${icon('doc')} انسخ النص</button>
         <button class="ghost" id="n-xlsx">${icon('chart')} ملف Excel</button>
       </div>
       <p class="hint">${g.rows.length} ضيف — ${g.rows.filter((r) => !r.snorkelOnly).length} غوص و${g.rows.filter((r) => r.snorkelOnly).length} سنوركل.</p>`;
@@ -6643,6 +6995,16 @@ function renderNotify() {
     };
     fitBox();
     box.oninput = fitBox;
+    // The paper version of this notice, on the same frame as every other sheet:
+    // the text box above is for copying, this is the paper for the clipboard the
+    // coast guard asks for.
+    const printBtn = $('#n-print');
+    if (printBtn)
+      printBtn.onclick = () => {
+        if (!g) return toast('اختار رحلة الأول', 'err');
+        printCdwsNotice({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
+        logFormPrint('CDWS', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
+      };
 
     $('#n-copy').onclick = async () => {
       const box = $('#n-text');
@@ -7543,10 +7905,23 @@ function refundTotals(rows) {
     row.count += 1;
     map.set(cur, row);
   }
-  return [...map.entries()].map(([cur, v]) => ({ cur, total: Math.round(v.total * 100) / 100, count: v.count })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+  return [...map.entries()].map(([cur, v]) => ({ cur, total: Math.round(v.total * 100) / 100, count: v.count })).sort(byCur);
 }
-function moneyLine(list, empty = '0') {
+function moneyLine(list, empty = money(0, currency())) {
   return list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : empty;
+}
+// The three figures on two lines, each label with its own money, and no figure
+// ever broken across a line: one line for what came in, one for what went back
+// and what stayed.
+function moneySummary(rows) {
+  const paid = totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
+  const back = refundTotals(rows);
+  const net = netTotals(rows);
+  const fig = (list) => (list.length ? list.map((r) => `<span class="ml-fig">${esc(money(r.total, r.cur))}</span>`).join(' · ') : `<span class="ml-fig">${esc(money(0, currency()))}</span>`);
+  // Label on the right, money on the left, each figure unbroken: the Arabic
+  // label and the Latin money are two separate runs, so neither one flips.
+  const row = (label, moneyHtml) => `<span class="ml-row"><span class="ml-lb">${esc(label)}</span><span class="ml-figs" dir="ltr">${moneyHtml}</span></span>`;
+  return `<p class="hint money-line">${row('محصّل', fig(paid))}${row('رجع', fig(back))}${row('الصافي', fig(net))}</p>`;
 }
 function netTotals(rows) {
   const paid = totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
@@ -7592,7 +7967,7 @@ function cashToday() {
     const base = Number(b.amountPaid || 0) - inRows;
     if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
   }
-  return [...by.values()].filter((r) => r.total > 0).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+  return [...by.values()].filter((r) => r.total > 0).sort(byCur);
 }
 
 // --- a ticket's own history ----------------------------------------------
@@ -7654,11 +8029,23 @@ function collectSheet(bk) {
     <label>${esc(t('المبلغ المحصّل'))} <span class="muted">(${esc(cur)})</span>
       <input id="col-amount" type="number" inputmode="decimal" step="0.01" min="0" dir="ltr" autocomplete="off">
     </label>
+    <div class="field-block"><span class="lbl-row">طريقة الدفع</span>
+      <div class="seg s3" id="col-method">
+        ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="seg-item${i === 0 ? ' on' : ''}" data-method="${esc(k)}">${esc(label)}</button>`).join('')}
+      </div>
+    </div>
     <button class="primary" id="col-go" type="button">${esc(t('سجّل التحصيل'))}</button>
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
   const input = s.el.querySelector('#col-amount');
   setTimeout(() => input.focus(), 120);
+  let method = (PAY_METHODS[0] || ['cash'])[0];
+  s.el.querySelectorAll('[data-method]').forEach((b) => {
+    b.onclick = () => {
+      method = b.dataset.method;
+      s.el.querySelectorAll('[data-method]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
   s.el.querySelector('#col-go').onclick = async () => {
     const amount = Math.round(Number(String(input.value || '').replace(',', '.')) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return toast(t('اكتب مبلغ أكبر من صفر'), 'err');
@@ -7677,6 +8064,7 @@ function collectSheet(bk) {
       byId: (state.account && state.account.id) || '',
       byName: (state.account && state.account.name) || '',
       day: todayISO(),
+      method,
     });
     await logEvent(`تحصيل ${money(amount, cur)} — الباقي ${money(left, cur)}`, {
       kind: 'booking',

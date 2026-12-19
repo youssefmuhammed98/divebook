@@ -1008,13 +1008,19 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
 // Capitalisation, one rule for every screen: an English count noun is
 // capitalised. It is a label wherever it appears — a stat card, a total line, a
 // chip, a column header — and the same word never changes case between screens.
+// One form per count, and the number agrees with the word: 1 «رحلة واحدة»,
+// 2 «رحلتان», 3-10 «4 رحلات», 11+ «21 رحلة». The old table wrote «1 رحلات»,
+// which nobody says.
+// ar: the phrase a sentence reads («رحلة واحدة», «4 رحلات», «21 رحلة»).
+// card: the word under a big numeral, which is always both numeral and noun:
+// «1» over «رحلة», «2» over «رحلتان», «26» over «حجزاً». Never the number twice.
 const COUNT_NOUNS = {
-  booking: { ar: ['حجز', 'حجزين', 'حجوزات', 'حجز'], en: ['Booking', 'Bookings'] },
-  trip: { ar: ['رحلة', 'رحلتين', 'رحلات', 'رحلة'], en: ['Trip', 'Trips'] },
-  guest: { ar: ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'], en: ['Guest', 'Guests'] },
-  room: { ar: ['غرفة', 'غرفتين', 'غرف', 'غرفة'], en: ['Room', 'Rooms'] },
-  boat: { ar: ['مركب', 'مركبين', 'مراكب', 'مركب'], en: ['Boat', 'Boats'] },
-  day: { ar: ['يوم', 'يومين', 'أيام', 'يوم'], en: ['Day', 'Days'] },
+  booking: { ar: ['حجز واحد', 'حجزان', 'حجوزات', 'حجزاً'], card: ['حجز', 'حجزان', 'حجوزات', 'حجزاً'], en: ['Booking', 'Bookings'] },
+  trip: { ar: ['رحلة واحدة', 'رحلتان', 'رحلات', 'رحلة'], card: ['رحلة', 'رحلتان', 'رحلات', 'رحلة'], en: ['Trip', 'Trips'] },
+  guest: { ar: ['ضيف واحد', 'ضيفان', 'ضيوف', 'ضيفاً'], card: ['ضيف', 'ضيفان', 'ضيوف', 'ضيفاً'], en: ['Guest', 'Guests'] },
+  room: { ar: ['غرفة واحدة', 'غرفتان', 'غرف', 'غرفة'], card: ['غرفة', 'غرفتان', 'غرف', 'غرفة'], en: ['Room', 'Rooms'] },
+  boat: { ar: ['مركب واحد', 'مركبان', 'مراكب', 'مركباً'], card: ['مركب', 'مركبان', 'مراكب', 'مركباً'], en: ['Boat', 'Boats'] },
+  day: { ar: ['يوم واحد', 'يومان', 'أيام', 'يوماً'], card: ['يوم', 'يومان', 'أيام', 'يوماً'], en: ['Day', 'Days'] },
 };
 
 // The noun alone, for a label that already prints the number beside it: a stat
@@ -1032,7 +1038,32 @@ function countNoun(n, kind) {
 
 // The number and its noun together: "2 حجزين" / "2 Bookings".
 function countPhrase(n, kind) {
-  return `${Math.abs(Number(n) || 0)} ${countNoun(n, kind)}`;
+  const v = Math.abs(Number(n) || 0);
+  const forms = COUNT_NOUNS[kind];
+  if (!forms) throw new Error('no count noun for: ' + kind);
+  if (getLang() === 'en') return `${v} ${v === 1 ? forms.en[0] : forms.en[1]}`;
+  // One and two are written without a numeral: «رحلة واحدة», «رحلتان».
+  if (v === 1) return forms.ar[0];
+  if (v === 2) return forms.ar[1];
+  if (v >= 3 && v <= 10) return `${v} ${forms.ar[2]}`;
+  return `${v} ${forms.ar[3]}`;
+}
+
+// A stat card is a big figure with a word under it. When the phrase already
+// carries its number («4 حجوزات», «21 رحلة») the figure is split out; when it
+// does not («رحلة واحدة», «رحلتان») the phrase is the figure and there is no
+// second line, because «1 رحلة واحدة» says the number twice.
+// Every count card has the same shape: the numeral large, its word small under
+// it, both always — so a card that reads «1» is the same card as one that reads
+// «26», and neither turns into a sentence in the numeral's slot.
+function statCard(n, kind) {
+  const v = Math.abs(Number(n) || 0);
+  const forms = COUNT_NOUNS[kind];
+  if (!forms) throw new Error('no count noun for: ' + kind);
+  if (getLang() === 'en') return `<b>${v}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}</span>`;
+  const f = forms.card;
+  const noun = v === 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
+  return `<b>${v}</b><span>${esc(noun)}</span>`;
 }
 
 // Who counts as a seller, for every screen that picks one: a seller account, an
@@ -1986,9 +2017,17 @@ function renderHome() {
             .join('')
         : '<div class="empty">مفيش رحلات متسجلة النهاردة</div>'}
     </div>
-    ${isSeller() ? '<button class="primary" data-go="#/new"> مسح باسبور وحجز جديد</button>' : ''}
+    ${isSeller() ? `<div class="stat-grid home-band">
+      <div class="stat">${statCard(trips.length, 'trip')}</div>
+      <div class="stat">${statCard(guests, 'guest')}</div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>مبيعات النهاردة</span></div>
+    </div>` : ''}
     ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
-    ${isManager() ? '<button class="primary" data-go="#/manager"> تقارير البائعين</button>' : ''}
+    ${isManager() ? `<div class="stat-grid home-band">
+      <div class="stat">${statCard(trips.length, 'trip')}</div>
+      <div class="stat">${statCard(guests, 'guest')}</div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>التحصيل</span></div>
+    </div>` : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
     <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}">${label}</button>`).join('')}</div>` : ''}
@@ -5637,7 +5676,21 @@ function groupDayRows(rows) {
   return [...map.values()].sort((a, b) => (a.time || '').localeCompare(b.time || '') || String(a.boatName).localeCompare(String(b.boatName)));
 }
 
-const dueOf = (rows) => rows.map((r) => ({ ...r, amountPaid: Number(r.price || 0) - Number(r.amountPaid || 0) }));
+// Money taken above the price: not a balance, and not something to hide. Two
+// phones collecting the same balance offline is the way this app can produce it.
+const overOf = (rows) =>
+  rows.map((r) => ({
+    ...r,
+    amountPaid: Math.max(0, Math.round((Number(r.amountPaid || 0) - Number(r.price || 0)) * 100) / 100),
+  }));
+
+const dueOf = (rows) =>
+  rows.map((r) => ({
+    ...r,
+    // Still owed is never negative: a ticket that took in more than its price
+    // owes nothing, and a minus on a cash screen is a number nobody can act on.
+    amountPaid: Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100),
+  }));
 
 // Heads on the boat, not rows on the screen: a ticket with three guests is
 // three people, and it is guests who board, one tap each. A ticket written
@@ -5755,8 +5808,9 @@ async function renderSheets() {
     const keepScroll = window.scrollY;
     $('#sheet-body').innerHTML = `
       <div class="stat-grid">
-        <div class="stat"><b>${rows.filter((r) => !r.cancelled).length}</b><span>${countNoun(rows.filter((r) => !r.cancelled).length, 'booking')}</span></div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(dueOf(rows), 'amountPaid')}</b><span>${esc(t('الباقي'))}</span></div>
+        <div class="stat">${statCard(rows.filter((r) => !r.cancelled).length, 'booking')}</div>
+        <div class="stat">${statCard(groups.filter((g) => g.rows.some((r) => !r.cancelled)).length, 'trip')}</div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(rows, 'amountPaid')}</b><span>التحصيل</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="card sheet-rows">
@@ -5768,9 +5822,14 @@ async function renderSheets() {
             <div class="sr-nums">
               ${
                 g.rows.length
-                  ? `<span>ضيوف <b>${g.rows.reduce((n, r) => n + partySize(r), 0)}</b></span>
+                  ? `<span>${esc(countPhrase(g.rows.reduce((n, r) => n + partySize(r), 0), 'guest'))}</span>
               <span>صعدوا <b>${g.rows.reduce((n, r) => n + boardedOn(r), 0)}</b></span>
-              <span>${esc(t('الباقي'))} <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>`
+              <span>${esc(t('الباقي'))} <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>
+              ${
+                moneyTotals(overOf(g.rows), 'amountPaid') === money(0, currency())
+                  ? ''
+                  : `<span class="over">زيادة <b>${esc(moneyTotals(overOf(g.rows), 'amountPaid'))}</b></span>`
+              }`
                   : `<span class="sr-none">مفيش حجوزات — الرحلة مجدولة، والإعداد والورقة شغالين</span>`
               }
             </div>
@@ -5956,7 +6015,18 @@ async function renderSheets() {
     // A trip card is the way into its own setup: the button under the trip opens
     // إعداد الرحلة for that trip, and the boat list prints when he saves it.
     document.querySelectorAll('[data-setup]').forEach((btn) => {
+      // A finger that is scrolling starts on the row and ends on it. Only a
+      // press that did not travel is a tap; anything else keeps the scroll
+      // exactly where his thumb put it.
+      let from = null;
+      let moved = false;
+      btn.addEventListener('pointerdown', (e) => { from = { x: e.clientX, y: e.clientY }; moved = false; }, { passive: true });
+      btn.addEventListener('pointermove', (e) => {
+        if (!from) return;
+        if (Math.abs(e.clientX - from.x) > 10 || Math.abs(e.clientY - from.y) > 10) moved = true;
+      }, { passive: true });
       btn.onclick = async () => {
+        if (moved) { moved = false; return; }
         selTrip = btn.dataset.setup;
         await paint();
         // The card is rebuilt a frame later than the call returns; wait for it
@@ -6027,7 +6097,9 @@ function closeData(date, sellerId) {
     pax: partySize(b),
     total: Number(b.price || 0),
     paid: Number(b.amountPaid || 0),
-    due: Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100,
+    // Still owed is never negative on the paper either: a ticket that took in
+    // more than its price owes nothing, and the surplus has its own box.
+    due: Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100),
     cur: b.currency || currency(),
     method: methodOf(b),
   }));
@@ -6332,8 +6404,8 @@ function renderMySales() {
       <label>${esc(t('الشهر'))}<input type="month" id="ms-month" value="${esc(month)}"></label>
     </div>
     <div class="stat-grid">
-      <div class="stat"><b>${trips.length}</b><span>${countNoun(trips.length, 'trip')}</span></div>
-      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      <div class="stat">${statCard(trips.length, 'trip')}</div>
+      <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money"><b>${esc(moneyTotals(mine, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>
     </div>
     <h2 class="section">${esc(t('رحلاتي'))}</h2>
@@ -6431,8 +6503,8 @@ function renderToday() {
   page(
     `<h2 class="section">${esc(t('تكتات النهاردة'))} — ${esc(fmtDate(day))}</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${live.length}</b><span>${countNoun(live.length, 'booking')}</span></div>
-      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      <div class="stat">${statCard(live.length, 'booking')}</div>
+      <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(live, 'price')}</b><span>${esc(t('محجوز النهاردة'))}</span></div>
       <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(allMoney, 'amount')}</b><span>${esc(t('تحصيل النهاردة'))}</span></div>
     </div>
@@ -6496,8 +6568,8 @@ function renderManager() {
   page(
     `<h2 class="section">لوحة المدير</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${groupTrips(today).length}</b><span>${countNoun(groupTrips(today).length, 'trip')} ${countWord('today')}</span></div>
-      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')} ${countWord('today')}</span></div>
+      <div class="stat">${statCard(groupTrips(today).length, 'trip')}</div>
+      <div class="stat">${statCard(guests, 'guest')}</div>
       ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>الإيرادات</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
     <h2 class="section">${esc(t('الشهر'))} — ${esc(monthLabel(m))}</h2>
@@ -7961,8 +8033,8 @@ function renderSellerReport() {
       <div class="hint">${esc(t('بالتاريخ اللي اتعمل فيه الحجز. الحجز الملغي مش محسوب في الفلوس.'))}</div>
     </div>
     <div class="stat-grid">
-      <div class="stat"><b>${booked}</b><span>${countNoun(booked, 'booking')}</span></div>
-      <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
+      <div class="stat">${statCard(booked, 'booking')}</div>
+      <div class="stat">${statCard(guests, 'guest')}</div>
       ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyTotals(live, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>` : ''}
     </div>
     <h2 class="section">${esc(t('لكل بائع'))}</h2>
@@ -8029,7 +8101,8 @@ function moneySummary(rows) {
   // Label on the right, money on the left, each figure unbroken: the Arabic
   // label and the Latin money are two separate runs, so neither one flips.
   const row = (label, moneyHtml) => `<span class="ml-row"><span class="ml-lb">${esc(label)}</span><span class="ml-figs" dir="ltr">${moneyHtml}</span></span>`;
-  return `<p class="hint money-line">${row('محصّل', fig(paid))}${row('رجع', fig(back))}${row('الصافي', fig(net))}</p>`;
+  const over = overOf(rows).filter((r) => Number(r.amountPaid) > 0).map((r) => ({ cur: r.currency || currency(), total: r.amountPaid }));
+  return `<p class="hint money-line">${row('رجع', fig(back))}${row('الصافي', fig(net))}${over.length ? row('زيادة', fig(over)) : ''}</p>`;
 }
 function netTotals(rows) {
   const paid = totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
@@ -8359,8 +8432,8 @@ function renderRank() {
       <div class="hint">${esc(t('الحجوزات اللي رحلتها في الشهر ده، والملغي مش محسوب.'))}</div>
     </div>
     <div class="stat-grid">
-      <div class="stat"><b>${rows.length}</b><span>${countNoun(rows.length, 'booking')}</span></div>
-      <div class="stat"><b>${sum(rows, guestsOf)}</b><span>${countNoun(sum(rows, guestsOf), 'guest')}</span></div>
+      <div class="stat">${statCard(rows.length, 'booking')}</div>
+      <div class="stat">${statCard(sum(rows, guestsOf), 'guest')}</div>
       <div class="stat"><b>${hotels.length}</b><span>${esc(t('فنادق'))}</span></div>
     </div>
     <h2 class="section">${esc(t('الفنادق بعدد الضيوف'))}</h2>
@@ -8370,7 +8443,7 @@ function renderRank() {
         (h, n) => `<div class="rank-row">
           <span class="rank-n">${n}</span>
           <span class="rank-main"><b>${esc(h.name)}</b><span class="rank-sub">${esc(countPhrase(h.rows.length, 'booking'))}</span></span>
-          <span class="rank-fig"><b>${h.guests}</b><span>${esc(countNoun(h.guests, 'guest'))}</span></span>
+          <span class="rank-fig">${statCard(h.guests, 'guest')}</span>
         </div>`,
       )}
     </div>
@@ -8381,7 +8454,7 @@ function renderRank() {
         (tr, n) => `<div class="rank-row">
           <span class="rank-n">${n}</span>
           <span class="rank-main"><b>${esc(tr.name)}</b><span class="rank-sub">${esc(t('محصّل'))} ${esc(moneyTotals(tr.rows, 'amountPaid'))}</span></span>
-          <span class="rank-fig"><b>${tr.rows.length}</b><span>${esc(countNoun(tr.rows.length, 'booking'))}</span></span>
+          <span class="rank-fig">${statCard(tr.rows.length, 'booking')}</span>
         </div>`,
       )}
     </div>

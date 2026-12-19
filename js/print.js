@@ -436,7 +436,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <span class="ds-k">المركب</span> ${boatField(g.boatName)}
         <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b>
         ${slots}
-        <span class="ds-total">${arD(all.length)} حجز &nbsp;·&nbsp; ${arD(paxTotal)} ضيف</span>
+        <span class="ds-total">${esc(dcCount(all.length, 'booking'))} &nbsp;·&nbsp; ${esc(dcCount(paxTotal, 'guest'))}</span>
       </div>
       <table class="ds-table">
         <thead><tr>
@@ -912,6 +912,30 @@ export function printMorningPack({ centre = {}, date, groups = [], currency = 'E
 // is. Nothing is shrunk to squeeze the last line in: the type is the paper's
 // own and a long day is a second page.
 const DC_METHOD = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
+// The same agreement the screen uses: 1 «حجز واحد», 2 «حجزان», 3-10 «4 حجوزات»,
+// 11+ «21 حجزاً». The paper never writes «1 حجوزات».
+const DC_COUNT = {
+  booking: ['حجز', 'حجزان', 'حجوزات', 'حجزاً'],
+  trip: ['رحلة', 'رحلتان', 'رحلات', 'رحلة'],
+  guest: ['ضيف', 'ضيفان', 'ضيوف', 'ضيفاً'],
+  cancel: ['ملغي', 'ملغيان', 'ملغي', 'ملغي'],
+};
+function dcCount(n, kind) {
+  const v = Math.abs(Number(n) || 0);
+  const f = DC_COUNT[kind] || DC_COUNT.booking;
+  if (v === 1) return f[0];
+  if (v === 2) return f[1];
+  if (v >= 3 && v <= 10) return `${v} ${f[2]}`;
+  return `${v} ${f[3]}`;
+}
+// A band box is always the same shape: the numeral big, its word under it, both
+// of them, so «1» and «26» are the same card.
+function dcBox(n, kind) {
+  const v = Math.abs(Number(n) || 0);
+  const f = DC_COUNT[kind] || DC_COUNT.booking;
+  const noun = v === 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
+  return `<div class="dc-box"><b>${v}</b><span>${esc(noun)}</span></div>`;
+}
 const dcAr = (s) => String(s == null ? '' : s);
 const dcMethod = (v) => DC_METHOD[v] || '';
 
@@ -969,6 +993,22 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         .join('')
     : '<tr><td colspan="5" class="dc-empty">مفيش استرجاع في اليوم ده</td></tr>';
 
+  // Money taken above the ticket's price: two phones collecting the same balance
+  // offline is the one way this app can produce it. It is not a balance and it
+  // must not vanish, so it gets its own box, and only when it is there.
+  const surplus = (live || []).reduce((acc, r) => {
+    const over = Math.round((Number(r.paid || 0) - Number(r.total || 0)) * 100) / 100;
+    if (over > 0.004) {
+      const cur = r.cur || currency;
+      const hit = acc.find((x) => x.cur === cur);
+      if (hit) hit.total = Math.round((hit.total + over) * 100) / 100;
+      else acc.push({ cur, total: over });
+    }
+    return acc;
+  }, []);
+  const surplusBox = surplus.length
+    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money(0, currency))}</b><span>زيادة</span></div>`
+    : '';
   const centreName = String(centre.name || 'Scubaworld');
   const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`تقفيل اليوم — ${sellerName} — ${dateLabel}`)}">
     <div class="dc-head">
@@ -985,9 +1025,10 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     </div>
     <div class="dc-rule"></div>
     <div class="dc-band">
-      <div class="dc-box"><b>${esc(sums.bookings || 0)}</b><span>حجوزات</span></div>
-      <div class="dc-box"><b>${esc(sums.guests || 0)}</b><span>ضيوف</span></div>
-      <div class="dc-box"><b>${esc(sums.cancelled || 0)}</b><span>ملغي</span></div>
+      ${dcBox(sums.bookings || 0, 'booking')}
+      ${dcBox(sums.guests || 0, 'guest')}
+      ${dcBox(sums.cancelled || 0, 'cancel')}
+      ${surplusBox}
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money(0, currency))}</b><span>محصّل</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>استرجاع</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>الباقي</span></div>

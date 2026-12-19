@@ -41,7 +41,7 @@ html, body {
   line-height: 1.45;
 }
 
-body { padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); }
+body { padding-bottom: max(calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)), var(--nav-clear, 0px)); }
 body.no-nav { padding-bottom: 24px; }
 /* The bar floats above the bottom edge, so the strip of page behind that gap is
    covered by a backdrop in the page colour. Without it the ticket shows through
@@ -814,7 +814,7 @@ input[type="time"] { direction: ltr; text-align: right; }
 }
 /* Nothing sits under the bar: every screen keeps the nav height plus its gap at
    the bottom, even when the content is shorter than the viewport. */
-.screen { padding-bottom: calc(var(--nav-h) + 48px); }
+.screen { padding-bottom: max(calc(var(--nav-h) + 48px), var(--nav-clear, 0px)); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 
 /* A currency left out of the euro total is said out loud, not hidden. */
@@ -950,6 +950,13 @@ body { padding-top: 28px; }
 .stat.rev.money b.rev-figs .rev-fig.sub { font-size: 13px; color: var(--muted); margin-top: 1px; }
 .stat.rev.money[role="button"] { cursor: pointer; }
 .stat .tap-hint { font-size: 10.5px; color: var(--muted-2); margin-top: 2px; }
+/* Three boxes on one row: guests, bookings, collected. The collected figure is
+   money, so it steps down to fit its third of the row and keeps a second
+   currency on a second, smaller line rather than wrapping mid-number. */
+.stat.rev.money.inrow { padding: 14px 6px; }
+.stat.rev.money.inrow b.rev-figs .rev-fig { font-size: 20px; line-height: 1.2; }
+.stat.rev.money.inrow b.rev-figs .rev-fig.sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
+.stat.rev.money.inrow > span { font-size: 10.5px; line-height: 1.25; }
 
 /* Money in a table cell: one currency per line, aligned with the column, and
    never clipped. The table gives up its fixed layout for these two, so the

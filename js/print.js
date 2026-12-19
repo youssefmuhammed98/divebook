@@ -565,7 +565,10 @@ export function printTicketPlaceholder({ centre, b, currency }) {
   const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency || currency));
   const party = partyOf(b);
-  printDoc(`
+  // Two tickets on one sheet, cut down the middle: the guest takes one and the
+  // office keeps the other, and each carries its own QR so either can be
+  // scanned at the gangway without the pair being torn apart first.
+  const card = `
     <div class="print-ticket-card">
       <div class="print-ticket-head">
         ${brandHead(centre)}
@@ -591,7 +594,11 @@ export function printTicketPlaceholder({ centre, b, currency }) {
           <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
         </div>
       </div>
-    </div>`, { dir: 'ltr' });
+    </div>`;
+  printDoc(
+    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT / قص</span></div>${card}</div>`,
+    { dir: 'ltr', page: 'page-ticket-pair' },
+  );
 }
 
 // --- the guest ticket is bilingual: English and German on every ticket ----

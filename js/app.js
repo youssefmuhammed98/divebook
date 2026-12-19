@@ -1728,54 +1728,53 @@ function syncLine() {
 // The strip at the top of every screen. A sync that has stopped is the one thing
 // he must not have to go looking for: it used to be written on the home screen
 // only, so a phone that stopped sending said nothing at all on any other screen.
-function paintStripSync() {
+async function paintStripSync() {
   const el = document.getElementById('ts-sync');
   if (!el) return;
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  const broken = syncBroken();
-  if (!offline && !broken) {
+  // The dot is the queue, nothing else. It is red while there are rows on this
+  // phone that the server has not confirmed, and it goes away when the last one
+  // does. Before this it was red whenever the last attempt had failed, so a
+  // phone that had already sent everything kept a red dot for good, and a phone
+  // that had never had signal kept one too.
+  const rows = await store.dirty().catch(() => null);
+  const pending = Array.isArray(rows) ? rows.length : 0;
+  if (!offline && pending === 0) {
     el.hidden = true;
     el.textContent = '';
     el.onclick = null;
     return;
   }
   el.hidden = false;
+  const tickets = (rows || []).filter((r) => r && r.kind === 'booking').length;
   if (offline) {
-    // A phone with no signal has not failed: it is working, and the work is
-    // here. Say how much is waiting so he can see nothing is being lost.
+    delete el.dataset.dot;
     el.dataset.state = 'quiet';
-    el.textContent = getLang() === 'en' ? 'Offline' : 'بدون نت';
+    const n = getLang() === 'en' ? String(tickets) : arDigits(tickets);
+    el.textContent = tickets
+      ? getLang() === 'en'
+        ? `Offline — ${n} ticket${tickets === 1 ? '' : 's'} waiting`
+        : `بدون نت — ${n} ${tickets === 1 ? 'تكت مستني' : 'تكتات مستنية'}`
+      : pending
+        ? getLang() === 'en'
+          ? 'Offline — changes waiting'
+          : 'بدون نت — البيانات مستنية'
+        : getLang() === 'en'
+          ? 'Offline'
+          : 'بدون نت';
     el.title = getLang() === 'en' ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
     el.onclick = null;
-    store
-      .dirty()
-      .then((rows) => {
-        if (navigator.onLine !== false) return;
-        const tickets = (rows || []).filter((r) => r && r.kind === 'booking').length;
-        const all = (rows || []).length;
-        const n = getLang() === 'en' ? String(tickets) : arDigits(tickets);
-        el.textContent = tickets
-          ? getLang() === 'en'
-            ? `Offline — ${n} ticket${tickets === 1 ? '' : 's'} waiting`
-            : `بدون نت — ${n} ${tickets === 1 ? 'تكت مستني' : 'تكتات مستنية'}`
-          : all
-            ? getLang() === 'en'
-              ? 'Offline — changes waiting'
-              : 'بدون نت — البيانات مستنية'
-            : getLang() === 'en'
-              ? 'Offline'
-              : 'بدون نت';
-      })
-      .catch(() => {});
     return;
   }
-  el.dataset.state = state.syncEverOk ? 'bad' : 'quiet';
-  el.textContent = getLang() === 'en' ? 'Not synced' : state.syncEverOk ? 'مش متزامن' : 'لسه متزامنش';
-  el.title = getLang() === 'en' ? 'Not syncing — tap to try again' : 'البيانات مش بتتزامن — دوس تحاول تاني';
+  // A bare red dot, no words. He asked for the dot alone: it says "something is
+  // waiting" and nothing more, and it is gone the moment the queue is empty.
+  el.dataset.state = 'bad';
+  el.dataset.dot = '1';
+  el.textContent = '';
+  el.title = getLang() === 'en' ? 'Rows on this phone have not reached the server — tap to try again' : 'فيه صفوف لسه ما وصلتش للسيرفر — دوس تحاول تاني';
   const retry = async () => {
-    el.textContent = 'بيزامن…';
     const r = await syncNow({ force: true });
-    paintStripSync();
+    await paintStripSync();
     toast(
       r && r.error
         ? getLang() === 'en' ? 'Still not synced — try when the signal is back' : 'لسه مش متزامن — جرّب لما النت يرجع'
@@ -1794,6 +1793,10 @@ function paintStripSync() {
 // to say so on whatever screen is open.
 window.addEventListener('online', () => paintStripSync());
 window.addEventListener('offline', () => paintStripSync());
+// The strip follows the queue by itself: a row written a second ago is waiting
+// before the next sync tick, and the dot has to say so without waiting for one.
+// One indexed read every few seconds is nothing next to a sync request.
+setInterval(() => paintStripSync(), 4000);
 
 function paintSync() {
   paintStripSync();
@@ -1875,7 +1878,6 @@ function renderHome() {
     <div class="stat-grid">
       <div class="stat"><b>${today.length}</b><span>${countNoun(today.length, 'booking')}</span></div>
       <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
-      ${showMoney() ? `<div class="stat rev money"${revFigs.length > 1 ? ' style="grid-column:1/-1"' : ''}><b class="rev-figs">${revFigs.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('إيراد رحلات النهاردة'))}</span></div>` : ''}
       ${showMoney() && cashToday().length ? `<div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${cashToday().map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}${cashToday().some((r) => r.old) ? ` · ${esc(t('منها باقي تكتات قديمة'))}` : ''}</span></div>` : ''}
       ${isAssistant() ? `<div class="stat"><b>${today.filter((b) => !b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0).length}</b><span>ضيف لسه عليه فلوس</span></div>` : ''}
     </div>
@@ -2109,12 +2111,10 @@ document.addEventListener('click', (e) => {
     hidden.dispatchEvent(new Event('input', { bubbles: true }));
     hidden.dispatchEvent(new Event('change', { bubbles: true }));
   }
-  const tripName = form.querySelector('[name="tripName"]');
-  const trip = state.lists.find((l) => l.type === 'trip' && l.name === (tripName && tripName.value));
-  const priceEl = form.querySelector('[name="price"]');
-  if (!trip || !priceEl) return;
-  const val = kind === 'child' ? trip.priceChild : trip.price;
-  if (val != null && val !== '') priceEl.value = String(val);
+  // The price is the trip's two prices times the party, worked out in paintPay
+  // from the trip and this switch. Nothing here writes the box directly: that
+  // put the single child price on a two-head ticket and made the app's own sum
+  // look like a number the seller had typed.
 });
 
 function renderNew() {
@@ -3565,8 +3565,57 @@ function renderTrip() {
   // The total in front of the guest before the money changes hands: the price,
   // what has been paid and what is left, in the same money() the ticket uses.
   // An empty paid box means paid in full, exactly as the record is written.
+  // The party is the guest rows themselves, and nothing else. The stepper only
+  // adds and removes rows; it is not a second head count. A row with no name,
+  // no surname and no passport is nobody: it is not charged and it does not
+  // print. A row with a name and no passport — the «محجوز من غير باسبور» case —
+  // is a real guest and is charged like anyone else.
+  const rowVal = (el) => String((el && el.value) || '').trim();
+  const namedParty = () => {
+    const named = (first, last, pp) => !!(rowVal(first) || rowVal(last) || rowVal(pp));
+    const g1 = named(form.querySelector('[name="firstName"]'), form.querySelector('[name="lastName"]'), form.querySelector('[name="passportNumber"]'));
+    let heads = g1 ? 1 : 0;
+    let children = g1 && (form.querySelector('#pax-type-input') || {}).value === 'child' ? 1 : 0;
+    for (const row of partyBox ? partyBox.querySelectorAll('[data-row]') : []) {
+      if (!named(row.querySelector('[data-f="firstName"]'), row.querySelector('[data-f="lastName"]'), row.querySelector('[data-f="passportNumber"]'))) continue;
+      heads += 1;
+      if (row.querySelector('[data-f="paxType"]') && row.querySelector('[data-f="paxType"]').value === 'child') children += 1;
+    }
+    return { heads, children: Math.min(heads, children) };
+  };
   const payLine = $('#pay-line');
+  // A price the app works out for him: adults at the trip's adult price,
+  // children at its child price. It fills the box and never locks it — he sells
+  // to tourists who negotiate, so the moment he types his own number the app
+  // stops refilling it. A trip with no child price uses the adult price for a
+  // child and says so on the line, rather than inventing a number.
+  let autoLast = '';
+  let autoNote = '';
+  const autoPrice = () => {
+    const tripNameEl = form.querySelector('[name="tripName"]');
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === (tripNameEl && tripNameEl.value));
+    const priceEl = form.querySelector('[name="price"]');
+    if (!trip || !priceEl) return;
+    const adult = Number(trip.price);
+    if (!Number.isFinite(adult) || adult <= 0) return;
+    const childNum = Number(trip.priceChild);
+    const hasChild = trip.priceChild != null && String(trip.priceChild).trim() !== '' && Number.isFinite(childNum) && childNum > 0;
+    const child = hasChild ? childNum : adult;
+    const { heads, children } = namedParty();
+    const adults = Math.max(0, heads - children);
+    const total = Math.round((adults * adult + children * child) * 100) / 100;
+    const cur = (form.querySelector('[name="currency"]') || {}).value || 'EUR';
+    const typed = String(priceEl.value || '').trim();
+    if (typed === '' || typed === autoLast) {
+      priceEl.value = String(total);
+      autoLast = String(total);
+    }
+    const bits = [`${adults} × ${money(adult, cur)}`];
+    if (children) bits.push(`${children} × ${money(child, cur)}`);
+    autoNote = `${bits.join(' + ')}${children && !hasChild ? ' — ' + 'مفيش سعر طفل، حسبناه بسعر الكبير' : ''}`;
+  };
   const paintPay = () => {
+    autoPrice();
     if (!payLine) return;
     const priceEl = form.querySelector('[name="price"]');
     const paidEl = form.querySelector('[name="amountPaid"]');
@@ -3581,7 +3630,7 @@ function renderTrip() {
     const cur = (curEl && curEl.value) || 'EUR';
     const words =
       getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : ['الإجمالي', 'المدفوع', 'الباقي'];
-    payLine.textContent = `${words[0]} ${money(price, cur)} · ${words[1]} ${money(paid, cur)} · ${words[2]} ${money(price - paid, cur)}`;
+    payLine.textContent = `${words[0]} ${money(price, cur)} · ${words[1]} ${money(paid, cur)} · ${words[2]} ${money(price - paid, cur)}${autoNote ? ` · ${autoNote}` : ''}`;
   };
   paintPay();
   form.addEventListener('input', paintPay);
@@ -3917,6 +3966,40 @@ function priceOf(v) {
   return Number(v.price || 0) || 0;
 }
 
+// How the ticket's price was reached, in one line under it: the trip's two
+// prices times the party. A number the seller typed himself says so, so nobody
+// later mistakes it for the app's own sum.
+function priceWorkLine(bk) {
+  if (bk.priceAdult == null) return '';
+  const split = partySplit(bk);
+  const bits = [`${split.adults} × ${money(bk.priceAdult, bk.currency)}`];
+  if (split.children) bits.push(`${split.children} × ${money(bk.priceChild == null ? bk.priceAdult : bk.priceChild, bk.currency)}`);
+  let line = `${bits.join(' + ')}`;
+  if (bk.childFellBack && split.children) line += ` — ${t('مفيش سعر طفل، حسبناه بسعر الكبير')}`;
+  if (!bk.priceAuto) line += ` — ${t('السعر متعدل بإيد البائع')}`;
+  return `<div class="kv-row"><span>${esc(t('حساب السعر'))}</span><b dir="auto">${esc(line)}</b></div>`;
+}
+
+// Adults and children on a ticket, and what the trip's own two prices make of
+// them. A trip with no child price uses the adult price for the child and says
+// so, instead of inventing a number nobody set.
+function partySplit(b) {
+  const gs = guestList(b || {});
+  const children = gs.filter((g) => g && g.paxType === 'child').length;
+  return { adults: Math.max(0, gs.length - children), children };
+}
+function priceFromTrip(trip, split) {
+  if (!trip) return null;
+  const adult = Number(trip.price);
+  if (!Number.isFinite(adult) || adult <= 0) return null;
+  const raw = trip.priceChild;
+  const num = Number(raw);
+  const hasChild = raw != null && String(raw).trim() !== '' && Number.isFinite(num) && num > 0;
+  const child = hasChild ? num : adult;
+  const total = Math.round((split.adults * adult + split.children * child) * 100) / 100;
+  return { total, adult, child: hasChild ? child : null, fellBack: !hasChild };
+}
+
 function paidOf(v) {
   const typed = String(v.amountPaid == null ? '' : v.amountPaid).trim();
   if (typed === '') return priceOf(v);
@@ -4032,6 +4115,14 @@ async function saveBooking(v) {
     room: String(v.room || '').trim(),
     roomsCount: roomCount(v.room),
     price: priceOf(v),
+    // The trip's two prices and the party the price was worked out from, kept on
+    // the ticket so the paper can show the sum and the day sheet can be read
+    // back later. priceAuto says the seller took the computed number as it was;
+    // a number he typed over is his, and nothing recalculates it behind him.
+    priceAdult: null,
+    priceChild: null,
+    childFellBack: false,
+    priceAuto: false,
     // Paid defaults to the price: a seller who leaves it empty has taken the
     // whole amount, and the ticket must not read "paid 0" against a price.
     amountPaid: paidOf(v),
@@ -4046,7 +4137,10 @@ async function saveBooking(v) {
     blankRows,
     // Guest 1 is the booking's own fields; this holds the rest of the party.
     guests: partyRows.map((g) => ({
-      paxType: v.paxType === 'child' ? 'child' : 'adult',
+      // Each row carries its own kind. The adult/child switch on the form is
+      // guest 1's, and copying it onto every row made a party of one child and
+      // one adult read as two children on the ticket — and priced as two.
+      paxType: g.paxType === 'child' ? 'child' : 'adult',
       firstName: String(g.firstName || '').trim(),
       lastName: String(g.lastName || '').trim(),
       dob: g.dob || '',
@@ -4106,6 +4200,19 @@ async function saveBooking(v) {
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
   };
+  {
+    const tripRec = state.lists.find((l) => l.type === 'trip' && l.name === record.tripName);
+    // The saved party, not the counter: the price is charged for the rows the
+    // ticket prints, so the two can never disagree.
+    const split = partySplit(record);
+    const auto = priceFromTrip(tripRec, split);
+    if (auto) {
+      record.priceAdult = auto.adult;
+      record.priceChild = auto.child;
+      record.childFellBack = auto.fellBack;
+      record.priceAuto = Math.abs(Number(record.price) - auto.total) < 0.005;
+    }
+  }
   const okToSave = await confirmDuplicates({
     date: record.tripDate,
     guests: [record, ...record.guests, ...record.infantGuests],
@@ -4607,6 +4714,7 @@ function renderBooking(id) {
       ${kv('الفندق', bk.hotel)}
       ${kv('الغرفة', bk.room)}
       ${showMoney() && !bk.cancelled ? kv('السعر', money(bk.price, bk.currency)) : ''}
+      ${showMoney() && !bk.cancelled ? priceWorkLine(bk) : ''}
       ${bk.paxType === 'child' ? kv('الفئة', t('طفل')) : ''}
       ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
@@ -4803,14 +4911,25 @@ function renderBooking(id) {
       const gs = guestList(bk);
       const nowChild = !(gs[i] && gs[i].paxType === 'child');
       const who = guestName(gs[i]) || '—';
+      // The party changed, so the trip's sum changed with it: a ticket priced by
+      // the app is re-priced, and a price the seller typed stays exactly as he
+      // left it.
+      const reprice = (next) => {
+        if (!bk.priceAuto || bk.priceAdult == null) return {};
+        const split = partySplit(next);
+        const total = Math.round((split.adults * bk.priceAdult + split.children * (bk.priceChild == null ? bk.priceAdult : bk.priceChild)) * 100) / 100;
+        return { price: total };
+      };
       if (i === 0) {
-        await store.patch('booking', bk.id, { paxType: nowChild ? 'child' : 'adult' });
+        const next = { ...bk, paxType: nowChild ? 'child' : 'adult' };
+        await store.patch('booking', bk.id, { paxType: next.paxType, ...reprice(next) });
       } else {
         const extra = (bk.guests || []).map((g) => ({ ...g }));
         const at = extra[i - 1];
         if (!at) return;
         at.paxType = nowChild ? 'child' : 'adult';
-        await store.patch('booking', bk.id, { guests: extra });
+        const next = { ...bk, guests: extra };
+        await store.patch('booking', bk.id, { guests: extra, ...reprice(next) });
       }
       await logEvent(`${who} بقى ${nowChild ? 'طفل' : 'كبير'} على تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
@@ -5934,8 +6053,25 @@ function renderReport() {
       .filter((b) => !sellerId || b.sellerId === sellerId)
       .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
     const liveRows = rows.filter((r) => !r.cancelled);
+    // Three figures, the way he reads a range: what was sold, what came in, and
+    // what is still owed. Each keeps its own currency, so a day with euros and
+    // dollars never adds the two together.
+    const revT = totalsByCurrency(liveRows, 'price');
+    const paidT = totalsByCurrency(liveRows, 'amountPaid');
+    const curs = [...new Set([...revT, ...paidT].map((x) => x.cur))];
+    const figFor = (list, cur) => (list.find((x) => x.cur === cur) || { total: 0 }).total;
+    const owedT = curs
+      .map((cur) => ({ cur, total: Math.round((figFor(revT, cur) - figFor(paidT, cur)) * 100) / 100 }))
+      .filter((x) => x.total !== 0);
+    const figs = (list) =>
+      (list.length ? list : [{ cur: currency(), total: 0 }]).map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
     $('#r-preview').innerHTML = `
-      <div class="list-total">${countPhrase(liveRows.length, 'booking')} · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))}${
+      <div class="stat-grid">
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}</span></div>
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('المتبقي'))}</span></div>
+      </div>
+      <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
       ${eurBlock(rows)}
@@ -6184,6 +6320,36 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
       ].join(' | '),
     );
   });
+  // What the app could not fill in. The notice is written from what the app
+  // holds and nothing is guessed to fill a gap: a blank field stays blank on the
+  // paper, and he is told here exactly which ones to write in before he signs.
+  const headBlank = [];
+  if (!sites || sites === '—') headBlank.push('Sites');
+  if (!guides || guides === '—') headBlank.push('Guides');
+  if (time === '—') headBlank.push('Time');
+  const guestBlank = [];
+  rows.forEach((r, i) => {
+    const miss = [];
+    const name = `${r.firstName || ''} ${r.lastName || ''}`.trim() || '—';
+    if (!r.nationality) miss.push('nationality');
+    if (!r.passportNumber) miss.push(r.noPassport ? 'passport (NO PP)' : 'passport');
+    if (!r.hotel) miss.push('hotel');
+    if (!r.room) miss.push('room');
+    if (!r.snorkelOnly) {
+      if (!r.certLevel) miss.push('cert level');
+      if (!r.certOrg) miss.push('cert org');
+      if (r.loggedDives == null) miss.push('logged dives');
+      if (!r.lastDiveDate) miss.push('last dive');
+    }
+    if (miss.length) guestBlank.push(`- ${i + 1} ${name}: ${miss.join(', ')}`);
+  });
+  lines.push('');
+  lines.push('LEFT BLANK — fill before signing:');
+  if (!headBlank.length && !guestBlank.length) lines.push('- nothing: every field is filled');
+  else {
+    if (headBlank.length) lines.push(`- ${headBlank.join(', ')}`);
+    for (const g of guestBlank) lines.push(g);
+  }
   return lines.join('\n');
 }
 

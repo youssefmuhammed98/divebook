@@ -511,6 +511,8 @@ export const DICT = {
   "من قايمة الفنادق — أو اكتب اسم مش موجود وبيتضاف للقايمة": "From the hotel list — or type a name that is not there and it is added to the list",
   "عدد الضيوف على التكت": "Guests on the ticket",
   "الضيف الأول": "Guest 1",
+  "الرقم السري (٤ أرقام)": "PIN (4 digits)",
+  "مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.": "No phone number on this booking — the picture goes through the share sheet; pick the guest yourself.",
   "مسح الدولة — بدون": "Clear the country — none",
   "قائمة المركب ٢٠ سطر في الصفحة — لو الضيوف أكتر بتكمّل في صفحة تانية.": "The boat list takes twenty rows a page — more guests continue on a second page.",
   "أطفال رضع (Inf)": "Infants (Inf)",

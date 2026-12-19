@@ -395,9 +395,13 @@ const BL_COLS = [
   // squeezed the names. Their width went to the two name columns and to the
   // hotel, which is the one that used to wrap onto a second line.
   ['# Nr.', 'c', '3.2%'],
-  ['First Name<br>Vorname', '', '16.5%'],
-  ['Last Name<br>Nachname', '', '18.7%'],
-  ['Birth Date<br>Geburtsdat.', 'c', '10.0%'],
+  ['First Name<br>Vorname', '', '15.2%'],
+  ['Last Name<br>Nachname', '', '18.0%'],
+  // The flags had no column of their own and printed inside the first-name
+  // cell, jammed against the name: "U18NO PPLISA". They have a column now, and
+  // the width comes out of the columns whose data is short.
+  ['Flags<br>Hinweis', 'c', '4.4%'],
+  ['Birth Date<br>Geburtsdat.', 'c', '9.2%'],
   // Two headers had to say less to be read whole at 160mm: "Nationalität"
   // clipped to "Nationali" and "Geschl. M / W" was squeezed out of its cell.
   // The data is a three-letter country code and an M or an F, so the header
@@ -407,9 +411,9 @@ const BL_COLS = [
   // narrow because their data is an M or an F and a room number, so the width
   // they need for the heading comes from the hotel and passport columns, whose
   // data is also short.
-  ['Sex<br>Geschl.', 'c', '5.8%'],
+  ['Sex<br>Geschl.', 'c', '5.4%'],
   ['Passport No.<br>Reisepass-Nr.', 'c', '10.6%'],
-  ['Hotel Name<br>Hotel', '', '12.4%'],
+  ['Hotel Name<br>Hotel', '', '11.2%'],
   ['Room<br>Zimmer', 'c', '5.8%'],
   // "S1" in 2.4% of a 154mm sheet is 3.7mm, and the heading alone needs 2.1mm
   // of it after the cell's own padding: the site columns get a little more.
@@ -426,6 +430,9 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
   // the names carry on to the next sheet with the same columns, the same header
   // and the trip and date repeated, marked as a continuation, and every sheet
   // says which page it is.
+  // The sheet says what kind of trip it is: a dive boat with a snorkeling
+  // heading on it is a paper the guide has to explain at the gangway.
+  const snorkel = rows.length ? rows.every((r) => r && r.snorkelOnly) : false;
   const PER_SHEET = 20;
   const total = Math.max(1, Math.ceil(rows.length / PER_SHEET));
   // The sheet has a column for the first name and a column for the rest. A
@@ -442,16 +449,13 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
   };
   const rowHtml = (r, number) => `<tr>
       <td dir="auto" class="c">${number}</td>
-      <td dir="auto">${
-        r
-          ? `<span class="bl-name">${
-              r.infant || isMinor(r) || r.noPassport
-                ? `<span class="bl-tags">${r.infant ? '<span class="u18">INF</span> ' : ''}${isMinor(r) ? minorTag.trim() : ''}${r.noPassport ? noPpTag.trim() : ''}</span>`
-                : ''
-            }<span class="bl-first">${esc(nameParts(r).first)}</span></span>`
-          : ''
-      }</td>
+      <td dir="auto"><span class="bl-first">${r ? esc(nameParts(r).first) : ''}</span></td>
       <td dir="auto">${r ? esc(nameParts(r).last) : ''}</td>
+      <td dir="auto" class="c"><span class="bl-flags">${
+        r && (r.infant || isMinor(r) || r.noPassport)
+          ? `${r.infant ? '<span class="u18">INF</span>' : ''}${isMinor(r) ? '<span class="u18">U18</span>' : ''}${r.noPassport ? '<span class="u18">NO PP</span>' : ''}`
+          : ''
+      }</span></td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
@@ -466,7 +470,7 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       ${brandHead(centre)}
       <div class="form-title">
         <div class="ft-en">BOAT LIST</div><div class="ft-de">BOOTSLISTE</div>
-        <div class="ft-sub">Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug${
+        <div class="ft-sub">${snorkel ? 'Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug' : 'Diving Trip &nbsp;|&nbsp; Tauchausflug'}${
           total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total} — continued / Fortsetzung</b>` : ''
         }</div>
       </div>
@@ -609,7 +613,10 @@ const TICKET_TEXT = {
 function partyOf(b) {
   const own = { firstName: (b && b.firstName) || '', lastName: (b && b.lastName) || '' };
   const extra = (Array.isArray(b && b.guests) ? b.guests : []).filter((g) => g && (g.firstName || g.lastName));
-  return [own, ...extra];
+  // An infant is a person on the boat and on the guest's copy. Leaving them out
+  // printed "Guests (2)" for a ticket the screen counted as three.
+  const infants = (Array.isArray(b && b.infantGuests) ? b.infantGuests : []).filter((g) => g && (g.firstName || g.lastName));
+  return [own, ...extra, ...infants];
 }
 
 function fullName(g) {

@@ -71,9 +71,32 @@ const visibleBookings = () =>
 const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
 const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'بائع');
 
+// Every passport ticket saved before the leader test was fixed carries its
+// holder a second time in its own guest list. This takes that row off once, on
+// the phone that has it, and the fix travels to the other phones with the next
+// sync. It only ever removes a row whose name AND passport number are the
+// booking's own, which is the same person.
+async function migrateGuestLeader() {
+  const all = await store.list('booking');
+  const key = (x) => `${String(x.firstName || '').trim()} ${String(x.lastName || '').trim()}`.toLowerCase().replace(/\s+/g, ' ');
+  const pp = (x) => String(x || '').trim().toUpperCase();
+  let fixed = 0;
+  for (const b of all) {
+    const gs = Array.isArray(b.guests) ? b.guests : [];
+    const head = gs[0];
+    if (!head) continue;
+    if (key(head) !== key(b)) continue;
+    if (!pp(head.passportNumber) || pp(head.passportNumber) !== pp(b.passportNumber)) continue;
+    await store.patch('booking', b.id, { guests: gs.slice(1), pax: Math.max(1, gs.length) });
+    fixed++;
+  }
+  return fixed;
+}
+
 async function reload() {
   if (!reload.toppedUp) {
     reload.toppedUp = true;
+    await migrateGuestLeader().catch(() => 0);
     await migrateLists().catch(() => 0);
     await migrateCurrency().catch(() => 0);
     await migrateManagerPhone().catch(() => 0);
@@ -929,6 +952,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // native input keeps the value and draws nothing of its own (its text is
   // transparent), so without this a date he picks never appears.
   bindDates($('#app'));
+  paintStripSync();
   window.scrollTo(0, keepY);
 }
 
@@ -1702,27 +1726,69 @@ function syncLine() {
 function paintStripSync() {
   const el = document.getElementById('ts-sync');
   if (!el) return;
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
   const broken = syncBroken();
-  el.hidden = !broken;
-  if (!broken) {
+  if (!offline && !broken) {
+    el.hidden = true;
     el.textContent = '';
     el.onclick = null;
     return;
   }
+  el.hidden = false;
+  if (offline) {
+    // A phone with no signal has not failed: it is working, and the work is
+    // here. Say how much is waiting so he can see nothing is being lost.
+    el.dataset.state = 'quiet';
+    el.textContent = getLang() === 'en' ? 'Offline' : 'بدون نت';
+    el.title = getLang() === 'en' ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
+    el.onclick = null;
+    store
+      .dirty()
+      .then((rows) => {
+        if (navigator.onLine !== false) return;
+        const tickets = (rows || []).filter((r) => r && r.kind === 'booking').length;
+        const all = (rows || []).length;
+        const n = getLang() === 'en' ? String(tickets) : arDigits(tickets);
+        el.textContent = tickets
+          ? getLang() === 'en'
+            ? `Offline — ${n} ticket${tickets === 1 ? '' : 's'} waiting`
+            : `بدون نت — ${n} ${tickets === 1 ? 'تكت مستني' : 'تكتات مستنية'}`
+          : all
+            ? getLang() === 'en'
+              ? 'Offline — changes waiting'
+              : 'بدون نت — البيانات مستنية'
+            : getLang() === 'en'
+              ? 'Offline'
+              : 'بدون نت';
+      })
+      .catch(() => {});
+    return;
+  }
   el.dataset.state = state.syncEverOk ? 'bad' : 'quiet';
-  el.textContent = state.syncEverOk ? 'مش متزامن' : 'لسه متزامنش';
-  el.title = 'البيانات مش بتتزامن — دوس تحاول تاني';
+  el.textContent = getLang() === 'en' ? 'Not synced' : state.syncEverOk ? 'مش متزامن' : 'لسه متزامنش';
+  el.title = getLang() === 'en' ? 'Not syncing — tap to try again' : 'البيانات مش بتتزامن — دوس تحاول تاني';
   const retry = async () => {
     el.textContent = 'بيزامن…';
     const r = await syncNow({ force: true });
     paintStripSync();
-    toast(r && r.error ? 'لسه مش متزامن — جرّب لما النت يرجع' : 'تمام، اتزامن', r && r.error ? 'err' : 'ok');
+    toast(
+      r && r.error
+        ? getLang() === 'en' ? 'Still not synced — try when the signal is back' : 'لسه مش متزامن — جرّب لما النت يرجع'
+        : getLang() === 'en' ? 'Synced' : 'تمام، اتزامن',
+      r && r.error ? 'err' : 'ok',
+    );
   };
   el.onclick = retry;
   el.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') retry();
   };
 }
+
+// The strip has to follow the connection itself, not only a sync result: a phone
+// that loses signal on the boat may not have tried to sync yet, and it still has
+// to say so on whatever screen is open.
+window.addEventListener('online', () => paintStripSync());
+window.addEventListener('offline', () => paintStripSync());
 
 function paintSync() {
   paintStripSync();
@@ -1802,7 +1868,7 @@ function renderHome() {
   page(
     `<h2 class="section">${esc(t('تكتات النهاردة'))}</h2>
     <div class="stat-grid">
-      <div class="stat"><b>${trips.length}</b><span>${countNoun(trips.length, 'trip')}</span></div>
+      <div class="stat"><b>${today.length}</b><span>${countNoun(today.length, 'booking')}</span></div>
       <div class="stat"><b>${guests}</b><span>${countNoun(guests, 'guest')}</span></div>
       ${showMoney() ? `<div class="stat rev money"${revFigs.length > 1 ? ' style="grid-column:1/-1"' : ''}><b class="rev-figs">${revFigs.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('إيراد رحلات النهاردة'))}</span></div>` : ''}
       ${showMoney() && cashToday().length ? `<div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${cashToday().map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}${cashToday().some((r) => r.old) ? ` · ${esc(t('منها باقي تكتات قديمة'))}` : ''}</span></div>` : ''}
@@ -3882,10 +3948,22 @@ async function saveBooking(v) {
   // form's own name fields, and counting it again put a duplicate on the ticket
   // and a phantom line on the boat list.
   const leaderKey = (x) => `${String(x.firstName || '').trim()} ${String(x.lastName || '').trim()}`.toLowerCase().replace(/\s+/g, ' ');
-  const partyRows = named2.length && leaderKey(named2[0]) === leaderKey(v) && !String(named2[0].passportNumber || '').trim()
-    ? named2.slice(1)
-    : named2;
+  const ppKey = (x) => String(x || '').trim().toUpperCase();
+  const headRow = named2[0];
+  // The leader is the booking's own name fields. On a passport ticket that row
+  // also carries the same passport number, and the old test only dropped it when
+  // it had no number — so every passport ticket kept its holder twice: counted
+  // on the ticket, printed twice on the guest copy and twice on the boat list.
+  const isLeader =
+    !!headRow &&
+    leaderKey(headRow) === leaderKey(v) &&
+    (ppKey(headRow.passportNumber) === ppKey(v.passportNumber) ||
+      (!ppKey(headRow.passportNumber) && !ppKey(v.passportNumber)));
+  const partyRows = isLeader ? named2.slice(1) : named2;
   const partyCount = 1 + partyRows.length;
+  // An infant row he opened and left empty is not a baby: it must not reach the
+  // record, or the ticket counts a person who is not there.
+  const infantRows = (Array.isArray(v.infantGuests) ? v.infantGuests : []).filter(named);
   // How many blocks he opened and left empty. Kept on the booking: a toast is
   // gone the moment the ticket screen draws, and he would never see it.
   const blankRows = allRows.length - partyRows.length;
@@ -3930,7 +4008,7 @@ async function saveBooking(v) {
     })),
     // Infants are people on the boat list with their own row and their own data;
     // the count stays on the record because the money and the day sheet read it.
-    infantGuests: (Array.isArray(v.infantGuests) ? v.infantGuests : []).map((g) => ({
+    infantGuests: infantRows.map((g) => ({
       firstName: String(g.firstName || '').trim(),
       lastName: String(g.lastName || '').trim(),
       dob: g.dob || '',
@@ -3942,8 +4020,7 @@ async function saveBooking(v) {
       infant: true,
       boardedAt: g.boardedAt || null,
     })),
-    infants:
-      (Array.isArray(v.infantGuests) ? v.infantGuests.length : 0) || Number(v.infants || 0) || 0,
+    infants: infantRows.length || Number(v.infants || 0) || 0,
     // The meridiem is part of the time control now, not a second box.
     slot: String(v.tripTime || '').slice(0, 2) >= '12' ? 'PM' : 'AM',
     tripTime: String(v.tripTime || '').trim(),
@@ -4193,7 +4270,7 @@ function ticketPanel(bk) {
       const noNumber = !waDigits(bk.guestPhone);
       return `<button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت التكت على واتساب العميل'))}</button>${
         noNumber
-          ? `<div class="hint center">${esc('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.')}</div>`
+          ? `<div class="hint center">${esc(t('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.'))}</div>`
           : ''
       }`;
     })()}
@@ -5611,7 +5688,7 @@ function renderManager() {
           return `<i style="height:${Math.round((n / chartMax) * 100)}%" title="${d}: ${n}"></i>`;
         }).join('')}
       </div>
-      <div class="chart-axis"><span>١</span><span>١٠</span><span>٢٠</span><span>٣١</span></div>
+      <div class="chart-axis">${[1, 10, 20, 31].map((n) => `<span>${getLang() === 'en' ? n : arDigits(n)}</span>`).join('')}</div>
       <div class="hint">${esc(countPhrase(monthRows.filter((b) => !b.cancelled).length, 'booking'))} ${esc(t('الشهر ده'))}</div>
     </div>
     <h2 class="section">الرحلات النهاردة</h2>
@@ -5844,7 +5921,7 @@ function renderSellers() {
       <div class="field-grid">
         ${textField('n-name', 'الاسم', '', { span2: true })}
         ${selectField('n-role', 'الدور', 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
-        ${textField('n-pin', 'الرقم السري (٤ أرقام)', '', { span2: true, type: 'password', pin: true })}
+        ${textField('n-pin', t('الرقم السري (٤ أرقام)'), '', { span2: true, type: 'password', pin: true })}
       </div>
       <button class="primary" id="n-add">＋ أضف الموظف</button>
     </div>

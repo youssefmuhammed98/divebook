@@ -420,7 +420,7 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 /* The trip select holds one line and cannot wrap: smaller type is what keeps a
    long trip name whole instead of ending it in an ellipsis at 390. */
 #s-trip { font-size: 13px; }
-.sheet-row { padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
+.sheet-row { padding: 12px 0; border-bottom: 1px solid var(--line-soft); cursor: pointer; }
 .sheet-row:last-child { border-bottom: 0; }
 .sr-main { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .sr-main b { font-size: 15.5px; font-weight: 700; color: var(--text); min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
@@ -1211,11 +1211,18 @@ p.money-line .ml-fig { white-space: nowrap; }
    way in the probe as they do on paper. Everything is sized in pt for that
    reason: a size in px would be measured at one width and printed at another. */
 .a4.page-dc, #print-area.page-dc { width: 194mm; max-width: 100%; color: #12222e; }
-.dc-pages { display: block; }
-.dc-page { width: 100%; height: 277mm; display: flex; flex-direction: column; overflow: hidden; break-after: page; page-break-after: always; }
-.dc-page:last-child { break-after: auto; page-break-after: auto; }
-.dc-pg-body { flex: 1 1 auto; min-height: 0; overflow: hidden; padding-bottom: 2mm; }
-.dc-pg-foot { flex: none; height: 7mm; display: flex; justify-content: space-between; align-items: flex-end; font-size: 7pt; color: #55636e; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; }
+.dc-foot-row td { background: #fff; border: 0; padding: 1.6mm 0 0; }
+.dc-foot-in { display: flex; justify-content: space-between; font-size: 7pt; color: #55636e; }
+/* The browser paginates this sheet: the column heads repeat, a ticket never
+   splits across two pages, and the notes-and-signatures block stays whole at the
+   end of the content instead of being pushed onto a page of its own. */
+.dc-table thead { display: table-header-group; }
+.dc-table tr { break-inside: avoid; page-break-inside: avoid; }
+.dc-mini, .dc-notes, .dc-sign { break-inside: avoid; page-break-inside: avoid; }
+.dc-head, .dc-band, .dc-rule { break-after: avoid; page-break-after: avoid; }
+/* A table footer repeats at the bottom of every printed page: the totals and
+   whose day it is, on page two as well as page one. */
+.dc-table tfoot { display: table-footer-group; }
 .dc-pg-mark { font-size: 8pt; color: #55636e; border-bottom: .5pt solid #b08a2e; padding-bottom: 1mm; margin-bottom: 2.5mm; }
 
 .dc-head { display: flex; align-items: center; gap: 4mm; padding-bottom: 2.5mm; }
@@ -1245,7 +1252,11 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-table .dc-num { text-align: center; }
 .dc-table .dc-ser { white-space: nowrap; font-size: 6.5pt; letter-spacing: -.1pt; }
 .dc-table .dc-guest { font-weight: 600; line-height: 1.2; }
-.dc-table .dc-boat { line-height: 1.15; word-break: break-word; }
+.dc-table .dc-boat { line-height: 1.15; font-size: 7pt; letter-spacing: -.1pt;
+  /* A name breaks between words and never inside one: break-word cut
+     «Scubaworld» into «Scubaworl» + «d», and nowrap let a long name run over the
+     hotel column. */
+  white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; }
 .dc-table .dc-method { text-align: center; }
 .dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
 
@@ -1354,3 +1365,14 @@ p.money-line .ml-fig { white-space: nowrap; }
 .ds-slot { display: inline-flex; gap: 4mm; align-items: center; margin-inline-start: 0; }
 .ds-box { display: inline-flex; gap: .8mm; align-items: center; white-space: nowrap; unicode-bidi: isolate; }
 .ds-num.ds-cont { width: auto; padding: 0 1.5mm; font-size: 6.6pt; }
+
+/* A figure and its currency never break across a line. */
+.nw { white-space: nowrap; }
+
+/* A name is its own run: a number inside it can never reorder against the
+   party chip beside it. */
+.row-title { unicode-bidi: isolate; }
+
+/* One pair to a line in the close history: a label never leaves its figures and
+   no separator is left stranded at the start of a wrapped line. */
+.hist-money > .nw { display: block; }

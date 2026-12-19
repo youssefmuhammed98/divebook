@@ -426,6 +426,7 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .sr-main b { font-size: 15.5px; font-weight: 700; color: var(--text); }
 .sr-main span { font-size: 13px; color: #b9d3e3; text-align: left; }
 .sr-nums { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 12.5px; color: var(--muted-2); }
+.sr-nums .sr-none { color: var(--amber); font-size: 12px; }
 .sr-nums b { color: var(--text); font-weight: 700; }
 .sr-acts { display: flex; gap: 8px; margin-top: 10px; }
 .sr-acts .chip-btn { flex: 1; text-align: center; }

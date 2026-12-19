@@ -288,6 +288,10 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
   // many guests the boat has in all, so nothing disappears without a trace.
   const block = (g, i, part = 0, parts = 1) => {
     const all = [...g.rows];
+    // The head used to count tickets and call them pax: three tickets of 1, 1 and
+    // 25 guests read "3 pax" over a Pax column of 1, 1, 25, which at the gangway
+    // reads as three people aboard.
+    const paxTotal = all.reduce((n, r) => n + (Number(r.pax || 1) || 1) + (Number(r.infants || 0) || 0), 0);
     const rows = all.slice(part * PER_BOAT, part * PER_BOAT + PER_BOAT);
     const filled = rows.map((r) => {
       // One booking, one answer: rest is what is still owed, paid is what was
@@ -321,7 +325,9 @@ export function printDailyBoatSheet({ centre = {}, date, groups, currency = 'EUR
         <span class="ds-k">Boat</span> ${boatField(g.boatName)}
         <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b>
         <span class="ds-slot">${am} AM &nbsp;&nbsp; ${pm} PM</span>
-        <span class="ds-total">${all.length} pax${parts > 1 ? ` &nbsp;·&nbsp; ${part + 1}/${parts}` : ''}</span>
+        <span class="ds-total">${all.length} booking${all.length === 1 ? '' : 's'} &nbsp;·&nbsp; ${paxTotal} pax${
+          parts > 1 ? ` &nbsp;·&nbsp; ${part + 1}/${parts}` : ''
+        }</span>
       </div>
       <table class="ds-table">
         <thead><tr>
@@ -452,8 +458,8 @@ export function printBoatList({ centre = {}, date, boatName, tripName, setup = {
       <td dir="auto"><span class="bl-first">${r ? esc(nameParts(r).first) : ''}</span></td>
       <td dir="auto">${r ? esc(nameParts(r).last) : ''}</td>
       <td dir="auto" class="c"><span class="bl-flags">${
-        r && (r.infant || isMinor(r) || r.noPassport)
-          ? `${r.infant ? '<span class="u18">INF</span>' : ''}${isMinor(r) ? '<span class="u18">U18</span>' : ''}${r.noPassport ? '<span class="u18">NO PP</span>' : ''}`
+        r && (r.infant || isMinor(r) || r.noPassport || expiryTag(r, date))
+          ? `${r.infant ? '<span class="u18">INF</span>' : ''}${isMinor(r) ? '<span class="u18">U18</span>' : ''}${r.noPassport ? '<span class="u18">NO PP</span>' : ''}${expiryTag(r, date)}`
           : ''
       }</span></td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
@@ -630,6 +636,20 @@ function fullName(g) {
 export function isMinor(b) {
   const age = ageAt(b && b.dob, (b && b.tripDate) || new Date().toISOString().slice(0, 10));
   return age !== '' && Number(age) < 18;
+}
+
+// A passport that has run out, or runs out within six months of the trip, is
+// marked on the boat list: it is the one thing at a checkpoint that stops a
+// guest, and it was being printed as a plain date nobody compares.
+function expiryTag(r, tripDate) {
+  const e = String((r && r.passportExpiry) || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return '';
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(tripDate || '')) ? String(tripDate) : new Date().toISOString().slice(0, 10);
+  if (e < day) return '<span class="u18">EXPIRED</span>';
+  const d = new Date(day);
+  d.setMonth(d.getMonth() + 6);
+  const soon = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  return e < soon ? '<span class="u18">EXP 6M</span>' : '';
 }
 
 const minorTag = '<span class="u18">U18</span> ';

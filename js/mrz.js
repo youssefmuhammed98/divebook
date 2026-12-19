@@ -563,9 +563,18 @@ export function interpret(text) {
       if (!('Passport Number' in parsed)) continue;
       const check = verifyRaw(variant);
       if (check.error) continue;
+      // The MRZ pads the document number with '<'. Trailing padding is normal;
+      // a '<' in the middle means the field is not the number printed on the
+      // passport, and stripping it silently turns A12<4567 into A124567 — a
+      // number that is on no passport. The field is marked for the seller.
+      const docField = String(variant.split('\n')[1] || '').slice(5, 14);
+      const docFiller = docField.replace(/<+$/, '').includes('<');
       const result = {
         fields: {
-          firstName: titleCase(firstOf(parsed['Given Names'])),
+          // Every given name, not just the first: ANNA<MARIA is one person with
+          // two names, and a ticket that says "Anna" is a ticket the passport
+          // does not match at the gangway.
+          firstName: titleCase(String(parsed['Given Names'] || '').replace(/\s+/g, ' ').trim()),
           lastName: titleCase(parsed.Surname || ''),
           dob: mrzDate(parsed['Date of Birth']),
           passportExpiry: mrzDate(parsed['Expiration Date']),
@@ -577,9 +586,10 @@ export function interpret(text) {
         raw: variant,
         digits: check.digits,
         check,
+        docFiller,
         parsed,
       };
-      const allGood = check.docNumber && check.dob && check.expiry && check.composite;
+      const allGood = check.docNumber && check.dob && check.expiry && check.composite && !docFiller;
       if (allGood) return result;
       if (!best) best = result;
     }

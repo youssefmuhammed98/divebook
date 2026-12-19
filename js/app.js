@@ -2379,6 +2379,31 @@ function renderReview() {
     ['passportNumber', 'رقم الباسبور', f.passportNumber],
     ['dob', 'تاريخ الميلاد', f.dob],
   ].filter(([, , v]) => !String(v || '').trim()).map(([, label]) => label);
+  // The check digits the parser computes were being thrown away, so a wrong
+  // document-number digit or a bad composite reached the ticket with no sign of
+  // it. They are shown here, and the seller has to look at the passport and say
+  // so before the ticket can be made.
+  const ck = scan.check || {};
+  const failed = [];
+  if (ck.docNumber === false) failed.push('رقم الباسبور');
+  if (ck.dob === false) failed.push('تاريخ الميلاد');
+  if (ck.expiry === false) failed.push('تاريخ الانتهاء');
+  if (ck.composite === false) failed.push('السطر كله');
+  if (scan.docFiller) failed.push('رقم الباسبور (فيه علامة <)');
+  const expirySoon = (() => {
+    const e = String(f.expiry || f.passportExpiry || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return '';
+    const today = todayISO();
+    if (e < today) return 'expired';
+    const soon = new Date();
+    soon.setMonth(soon.getMonth() + 6);
+    const iso = `${soon.getFullYear()}-${String(soon.getMonth() + 1).padStart(2, '0')}-${String(soon.getDate()).padStart(2, '0')}`;
+    return e < iso ? 'soon' : '';
+  })();
+  const failedLine = () =>
+    getLang() === 'en'
+      ? `The read does not agree with the check digit on: ${failed.map((x) => t(x)).join(', ')}. Type it from the passport.`
+      : `القراءة مش متطابقة مع خانة التحقق في: ${failed.join('، ')} — اكتبها من الباسبور.`;
   const unreadLine = () =>
     getLang() === 'en'
       ? `Not read from the photo: ${unread.map((x) => t(x)).join(', ')}. Type it from the passport.`
@@ -2387,6 +2412,9 @@ function renderReview() {
   page(
     `${stepTabs('scan')}
     ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسبور.</div>' : ''}
+    ${failed.length ? `<div class="warn">${esc(failedLine())}</div>` : ''}
+    ${expirySoon === 'expired' ? '<div class="warn">الباسبور ده منتهي — مش المفروض يتقبل. راجعه قبل ما تكمّل.</div>' : ''}
+    ${expirySoon === 'soon' ? '<div class="warn">الباسبور بينتهي خلال ٦ شهور — راجع التاريخ مع الضيف.</div>' : ''}
     <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
@@ -2401,6 +2429,7 @@ function renderReview() {
         </div>
         <div class="hint">${esc(readLine())}</div>
         ${unread.length ? `<div class="hint">${esc(unreadLine())}</div>` : ''}
+        ${failed.length ? `<label class="check"><input type="checkbox" id="checked-pp"><span>راجعت ${esc(failed.join(' و '))} من الباسبور بنفسي</span></label>` : ''}
       </div>
       <button class="primary" type="submit">${
         state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسبور على الحجز' : 'التالي: الرحلة'
@@ -2427,6 +2456,16 @@ function renderReview() {
       ['passportNumber', 'رقم الباسبور'],
       ['dob', 'تاريخ الميلاد'],
     ].filter(([k]) => !String(v[k] || '').trim()).map(([, label]) => label);
+    // A read the check digits do not agree with is not a read until a person has
+    // compared it with the passport.
+    const tick = $('#checked-pp');
+    if (failed.length && tick && !tick.checked) {
+      const msg = getLang() === 'en' ? 'Tick the box to say you checked it against the passport.' : 'علّم على المربع إنك راجعت الرقم من الباسبور.';
+      const box = $('#review-err');
+      if (box) box.textContent = msg;
+      toast(msg, 'err');
+      return;
+    }
     if (missing.length) {
       const need =
         getLang() === 'en'
@@ -3716,6 +3755,17 @@ function renderTrip() {
     // still gets a ticket, and the ticket simply prints no hotel.
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'room', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
+    }
+    // What was taken can never be more than the ticket costs. A paid of 50
+    // against a price of 45.55 printed a balance of minus four forty-five in the
+    // guest's hand and put fifty into the day's takings against forty-five
+    // fifty-five of revenue: the drawer stops reconciling with the report. The
+    // change is handed over at the desk; the ticket records the price.
+    const priceNum = Math.round(Number(String(merged.price || '').replace(',', '.')) * 100) / 100;
+    const paidRaw = String(merged.amountPaid == null ? '' : merged.amountPaid).trim();
+    const paidNum = paidRaw === '' ? priceNum : Math.round(Number(paidRaw.replace(',', '.')) * 100) / 100;
+    if (Number.isFinite(priceNum) && Number.isFinite(paidNum) && paidNum > priceNum + 0.004) {
+      problems.push(`المدفوع ${money(paidNum, merged.currency || 'EUR')} أكبر من السعر ${money(priceNum, merged.currency || 'EUR')} — سجّل السعر، والباقي رجّعه للضيف.`);
     }
     if (v.isPrivate) {
       const others = boatBookingsOn(String(v.tripDate || ''), String(v.tripName ? v.boatName : '').trim());

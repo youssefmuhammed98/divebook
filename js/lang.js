@@ -17,7 +17,9 @@ export const DICT = {
   'فك القفل': 'Clear the lock',
   'اتفك القفل': 'Lock cleared',
   'التكت ده مش بتاعك — بيتفتح لصاحبه أو للمدير بس': 'This ticket is not yours. Only its seller or the manager can open it',
-  'إيراد رحلات النهاردة': "Today's trips",
+  // The tile is money, not a count: "Today's trips" over a euro figure read as
+  // a trip count with a price on it.
+  'إيراد رحلات النهاردة': "Today's revenue",
   'تحصيل النهاردة': 'Collected today',
   'منها باقي تكتات قديمة': 'includes older balances',
   'تحصيل': 'Collect',

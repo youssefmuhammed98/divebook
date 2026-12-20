@@ -933,7 +933,8 @@ function dcCount(n, kind) {
 function dcBox(n, kind) {
   const v = Math.abs(Number(n) || 0);
   const f = DC_COUNT[kind] || DC_COUNT.booking;
-  const noun = v === 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
+  // Zero takes the singular on the paper too: «0 حجز», not «0 حجزاً».
+  const noun = v <= 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
   return `<div class="dc-box"><b>${v}</b><span>${esc(noun)}</span></div>`;
 }
 const dcAr = (s) => String(s == null ? '' : s);

@@ -1021,6 +1021,7 @@ const COUNT_NOUNS = {
   room: { ar: ['غرفة واحدة', 'غرفتان', 'غرف', 'غرفة'], card: ['غرفة', 'غرفتان', 'غرف', 'غرفة'], en: ['Room', 'Rooms'] },
   boat: { ar: ['مركب واحد', 'مركبان', 'مراكب', 'مركباً'], card: ['مركب', 'مركبان', 'مراكب', 'مركباً'], en: ['Boat', 'Boats'] },
   day: { ar: ['يوم واحد', 'يومان', 'أيام', 'يوماً'], card: ['يوم', 'يومان', 'أيام', 'يوماً'], en: ['Day', 'Days'] },
+  cancel: { ar: ['ملغي واحد', 'ملغيان', 'ملغي', 'ملغي'], card: ['ملغي', 'ملغيان', 'ملغي', 'ملغي'], en: ['Cancelled', 'Cancelled'] },
 };
 
 // The noun alone, for a label that already prints the number beside it: a stat
@@ -1043,6 +1044,8 @@ function countPhrase(n, kind) {
   if (!forms) throw new Error('no count noun for: ' + kind);
   if (getLang() === 'en') return `${v} ${v === 1 ? forms.en[0] : forms.en[1]}`;
   // One and two are written without a numeral: «رحلة واحدة», «رحلتان».
+  // Zero takes the singular: «0 حجز», never «0 حجزاً».
+  if (v === 0) return `0 ${forms.card[0]}`;
   if (v === 1) return forms.ar[0];
   if (v === 2) return forms.ar[1];
   if (v >= 3 && v <= 10) return `${v} ${forms.ar[2]}`;
@@ -1062,7 +1065,7 @@ function statCard(n, kind) {
   if (!forms) throw new Error('no count noun for: ' + kind);
   if (getLang() === 'en') return `<b>${v}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}</span>`;
   const f = forms.card;
-  const noun = v === 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
+  const noun = v <= 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
   return `<b>${v}</b><span>${esc(noun)}</span>`;
 }
 
@@ -6225,9 +6228,9 @@ function renderClose() {
       </div>
     </div>
     <div class="close-band">
-      <div class="cf"><b>${esc(arDigits(f.bookings))}</b><span>حجوزات</span></div>
-      <div class="cf"><b>${esc(arDigits(f.guests))}</b><span>ضيوف</span></div>
-      <div class="cf"><b>${esc(arDigits(f.cancelled))}</b><span>ملغي</span></div>
+      <div class="cf">${statCard(f.bookings, 'booking')}</div>
+      <div class="cf">${statCard(f.guests, 'guest')}</div>
+      <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       <div class="cf cf-money"><b>${closeFigHtml(f.paid)}</b><span>محصّل</span></div>
       <div class="cf cf-money"><b>${closeFigHtml(f.back)}</b><span>استرجاع</span></div>
       <div class="cf cf-money"><b>${closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
@@ -6534,7 +6537,10 @@ function renderToday() {
 function renderManager() {
   if (!isManager()) return goHome();
   const all = state.bookings;
-  const today = all.filter((b) => b.tripDate === todayISO());
+  // A cancelled ticket is not a departure and not a guest on the boat. The
+  // revenue card already left its money out, so counting it here made the
+  // dashboard disagree with the rest of the app and with itself.
+  const today = all.filter((b) => b.tripDate === todayISO() && !b.cancelled);
   const m = thisMonth();
   const monthRows = all.filter((b) => (b.tripDate || '').startsWith(m));
   const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
@@ -6696,9 +6702,17 @@ function renderReport() {
     const revT = totalsByCurrency(liveRows, 'price');
     const paidT = totalsByCurrency(liveRows, 'amountPaid');
     const curs = [...new Set([...revT, ...paidT].map((x) => x.cur))];
+    // What is still owed is what each ticket still owes, added up: a ticket that
+    // took in more than its price owes nothing, and its surplus must never
+    // cancel another ticket's debt — that is how €30 of real money vanished
+    // from this report while the الباقي screen still showed it.
+    const dueByCur = (cur) =>
+      liveRows
+        .filter((b) => (b.currency || currency()) === cur)
+        .reduce((n, b) => n + Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100), 0);
     const figFor = (list, cur) => (list.find((x) => x.cur === cur) || { total: 0 }).total;
     const owedT = curs
-      .map((cur) => ({ cur, total: Math.round((figFor(revT, cur) - figFor(paidT, cur)) * 100) / 100 }))
+      .map((cur) => ({ cur, total: Math.round(dueByCur(cur) * 100) / 100 }))
       .filter((x) => x.total !== 0);
     const figs = (list) =>
       (list.length ? list : [{ cur: currency(), total: 0 }]).map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
@@ -8101,7 +8115,14 @@ function moneySummary(rows) {
   // Label on the right, money on the left, each figure unbroken: the Arabic
   // label and the Latin money are two separate runs, so neither one flips.
   const row = (label, moneyHtml) => `<span class="ml-row"><span class="ml-lb">${esc(label)}</span><span class="ml-figs" dir="ltr">${moneyHtml}</span></span>`;
-  const over = overOf(rows).filter((r) => Number(r.amountPaid) > 0).map((r) => ({ cur: r.currency || currency(), total: r.amountPaid }));
+  // One figure per currency, like رجع and الصافي: two €15 surpluses are €30.
+  const overMap = new Map();
+  for (const r of overOf(rows)) {
+    if (!(Number(r.amountPaid) > 0)) continue;
+    const cur = r.currency || currency();
+    overMap.set(cur, Math.round(((overMap.get(cur) || 0) + Number(r.amountPaid)) * 100) / 100);
+  }
+  const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
   return `<p class="hint money-line">${row('رجع', fig(back))}${row('الصافي', fig(net))}${over.length ? row('زيادة', fig(over)) : ''}</p>`;
 }
 function netTotals(rows) {

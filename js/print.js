@@ -705,7 +705,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   const curOf = (r) => r.currency || currency;
   const sums = new Map();
   const addTo = (cur, k, v) => {
-    const row = sums.get(cur) || { rev: 0, paid: 0, due: 0 };
+    const row = sums.get(cur) || { rev: 0, paid: 0, due: 0, over: 0 };
     row[k] = Math.round((row[k] + Number(v || 0)) * 100) / 100;
     sums.set(cur, row);
   };
@@ -715,9 +715,16 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     const paid = Number(r.amountPaid || 0);
     addTo(cur, 'rev', price);
     addTo(cur, 'paid', paid);
-    addTo(cur, 'due', price - paid);
+    addTo(cur, 'due', Math.max(0, Math.round((price - paid) * 100) / 100));
+    addTo(cur, 'over', Math.max(0, Math.round((paid - price) * 100) / 100));
   }
-  const moneyList = (k) => ([...sums.entries()].length ? [...sums.entries()].map(([cur, v]) => money(v[k], cur)).join(' · ') : money(0, currency));
+  const moneyList = (k) => {
+    // A zero surplus in a currency that never had one is not a figure: it prints
+    // as «زيادة $ 0» on a euro-only report.
+    const list = [...sums.entries()].filter(([, v]) => k !== 'over' || Number(v[k] || 0) !== 0);
+    if (!list.length) return k === 'over' ? '' : money(0, currency);
+    return list.map(([cur, v]) => money(v[k], cur)).join(' · ');
+  };
   const nameOf = (r) => partyOf(r).map(fullName).filter(Boolean).join(' · ') || '—';
   const body = rows
     .map(
@@ -734,7 +741,9 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto" class="cell-main">${esc(nameOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
-        <td dir="auto" class="num nowrap">${money(Number(r.price || 0) - Number(r.amountPaid || 0), curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${
+          r.cancelled ? '—' : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+        }</td>
         <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`,
@@ -753,7 +762,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       </tr></thead>
       <tbody>${body || '<tr><td dir="auto" colspan="11" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
       <tfoot>
-        <tr><td dir="auto" colspan="6">الإجمالي (${live.length} تذكرة)</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" colspan="2"></td></tr>
+        <tr><td dir="auto" colspan="6">الإجمالي (${live.length} تذكرة)</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? 'زيادة ' + moneyList('over') : '')}</td></tr>
       </tfoot>
     </table>
     `;

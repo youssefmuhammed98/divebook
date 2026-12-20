@@ -6284,6 +6284,23 @@ function renderClose() {
       <div class="cf cf-money"><b>${closeFigHtml(f.back)}</b><span>استرجاع</span></div>
       <div class="cf cf-money"><b>${closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
+    ${(() => {
+      // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
+      // ticket never touched it, so a seller could hand over cash the screen
+      // never mentioned. This card is the drawer: what came in today on any
+      // ticket, with the part that belongs to other days named out loud.
+      if (date !== todayISO()) return '';
+      const cash = cashToday(sellerId);
+      if (!cash.length) return '';
+      const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+      const older = cash.filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
+      return `<div class="card cash-card">
+      <div class="list-total">دخل النهاردة على أي تكت</div>
+      <div class="cash-figs">${figs(cash)}</div>
+      ${older.length ? `<p class="hint">منها ${figs(older)} على تكتات من أيام تانية.</p>` : ''}
+      <p class="hint">دي فلوس الدرج النهاردة — على تكتات النهاردة أو أيام تانية. «محصّل» فوق على تكتات النهاردة بس.</p>
+    </div>`;
+    })()}
     <h2 class="section">تفصيل التكتات</h2>
     <div class="card close-card">${closeTableHtml(d)}</div>
     <h2 class="section">الملغي والاسترجاع</h2>
@@ -8187,18 +8204,22 @@ function netTotals(rows) {
     }))
     .filter((r) => r.total !== 0);
 }
-function cashToday() {
+function cashToday(sellerId) {
   const day = todayISO();
   const by = new Map();
+  // old is money that came in today on a ticket from another day: it is in the
+  // drawer, so it is in the total, and it is named separately so nobody thinks
+  // the trip figures above already carry it.
   const add = (cur, v, old) => {
-    const row = by.get(cur) || { cur, total: 0, old: false };
+    const row = by.get(cur) || { cur, total: 0, old: 0 };
     row.total = Math.round((row.total + v) * 100) / 100;
-    row.old = row.old || !!old;
+    if (old) row.old = Math.round((row.old + v) * 100) / 100;
     by.set(cur, row);
   };
   for (const pay of state.payments || []) {
     const at = dayOf(pay.at);
     if (at !== day) continue;
+    if (sellerId && pay.byId !== sellerId) continue;
     const bk = state.bookings.find((b) => b.id === pay.bookingId);
     // A cancelled ticket's money still moved today. A refund is a negative row
     // and nets itself out; money that was kept or credited is still in the
@@ -8207,6 +8228,7 @@ function cashToday() {
     add(pay.currency || currency(), Number(pay.amount || 0), bk && bk.tripDate !== day);
   }
   for (const b of state.bookings) {
+    if (sellerId && b.sellerId !== sellerId) continue;
     const mine = (state.payments || []).filter((x) => x.bookingId === b.id);
     const refunded = b.cancelled && b.cancelled.money === 'refunded';
     // A refunded ticket is two facts about today's drawer, and both must be

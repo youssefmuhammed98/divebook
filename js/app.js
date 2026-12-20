@@ -73,6 +73,20 @@ const showMoney = () => !isAssistant();
 const currency = () => state.centre.currency || 'EUR';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
+// A stored instant is read in the phone's own day. `new Date().toISOString()
+// .slice(0, 10)` is the UTC day, and in Cairo that is the day before until 2am:
+// a ticket written at half past midnight landed on yesterday's list and out of
+// today's takings. A plain 'YYYY-MM-DD' (a trip date) is already a local day and
+// is returned untouched.
+function dayOf(v) {
+  const s = String(v == null ? '' : v);
+  if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return '';
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
 // How the money was taken, as a code on the record and a word on the screen and
 // the paper. The day close prints it against every ticket.
@@ -249,7 +263,7 @@ function eurBlock(rows, field = 'amountPaid') {
         .join(' · ')}</div>`
     : '';
   const rs = rateSet();
-  const when = rs && rs.at ? fmtDate(new Date(Number(rs.at)).toISOString().slice(0, 10)) : '';
+  const when = rs && rs.at ? fmtDate(dayOf(Number(rs.at))) : '';
   // With no rate for any of it there is no euro figure to print: a € 0 card
   // would say the takings were nothing. The line below says what is missing.
   const card =
@@ -274,6 +288,38 @@ function moneyTotals(list, field = 'amountPaid') {
 // The cell is as wide as its widest line (CSS) instead of wrapping a figure.
 // The figures inside a revenue card: one span per currency, never added
 // together and never converted.
+// What came in for these tickets, cancelled ones included. A ticket that was
+// refunded still brought its money to the desk first, and one cancelled with the
+// money kept left it there — subtracting a refund from a total that never
+// included it is how the drawer and the paper came apart by the refund amount.
+function cashIn(list, field = 'amountPaid') {
+  const map = new Map();
+  for (const r of list) {
+    const cur = r.currency || currency();
+    const row = map.get(cur) || { cur, total: 0, count: 0 };
+    row.total = Math.round((row.total + grossPaid(r, field)) * 100) / 100;
+    row.count += 1;
+    map.set(cur, row);
+  }
+  return [...map.values()].sort(byCur);
+}
+
+// What this ticket actually brought in before anything went back. A refund is
+// folded into amountPaid as a negative payment at load, so a refunded ticket
+// reads 0 there — the money that came in is that plus the refund itself.
+function grossPaid(r, field = 'amountPaid') {
+  const base = Number(r[field] || 0);
+  if (field !== 'amountPaid') return base;
+  const c = r.cancelled;
+  if (c && c.money === 'refunded') return base + Number(c.moneyAmount || 0);
+  return base;
+}
+
+function revFigsOf(totals) {
+  const rows = totals.length ? totals : [{ cur: currency(), total: 0 }];
+  return rows.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
+}
+
 function revFigs(list, field = 'amountPaid') {
   const rows = totalsByCurrency(list, field);
   return (rows.length ? rows : [{ cur: currency(), total: 0 }])
@@ -4543,7 +4589,7 @@ function ticketPanel(bk) {
         ${tcell('الغرفة', bk.room)}
         ${tcell('الفندق', hotelPair(bk.hotel))}
       </div>
-      <p class="hint center">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. مفيش مبلغ ولا تكت.</p>
+      <p class="hint center">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(dayOf(bk.cancelled.at)))}. مفيش مبلغ ولا تكت.</p>
     </div>`;
   }
   return `<div class="ticket-card">
@@ -4858,7 +4904,7 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(String(bk.cancelled.at || '').slice(0, 10)))}. الضيف مش على المركب. ${
+    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(dayOf(bk.cancelled.at)))}. الضيف مش على المركب. ${
       bk.cancelled.money === 'kept' ? 'الفلوس فضلت مع السنتر، وهي في حساب اليوم.' : bk.cancelled.money === 'credited' ? 'الفلوس اتحولت لتكت تاني.' : 'الفلوس مش في حساب اليوم.'
     }${
       cancelReasonLine(bk.cancelled) ? `<br><b>${esc(t('السبب'))}:</b> ${esc(cancelReasonLine(bk.cancelled))}` : ''
@@ -5816,7 +5862,7 @@ async function renderSheets() {
       <div class="stat-grid">
         <div class="stat">${statCard(rows.filter((r) => !r.cancelled).length, 'booking')}</div>
         <div class="stat">${statCard(groups.filter((g) => g.rows.some((r) => !r.cancelled)).length, 'trip')}</div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigs(rows, 'amountPaid')}</b><span>التحصيل</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>التحصيل</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="card sheet-rows">
@@ -6138,7 +6184,7 @@ function closeData(date, sellerId) {
     bookings: live.length,
     guests: live.reduce((n, b) => n + partySize(b), 0),
     cancelled: dead.length,
-    paid: totalsByCurrency(live, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    paid: cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     back: refundTotals(rows),
     due: totalsByCurrency(dueOf(live), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     total: totalsByCurrency(live, 'price').map((r) => ({ cur: r.cur, total: r.total })),
@@ -6370,7 +6416,7 @@ function renderCloses() {
                   <span class="row-title">${esc(arabicDateLong(r.date))}</span>
                   <span class="row-sub">${esc(r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span><span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
-                  <span class="row-sub">اتحفظ ${esc(fmtDate(String(r.at || '').slice(0, 10)))} ${esc(fmtTime(r.at))}</span>
+                  <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}</span>
                 </span>
               </div>`,
             )
@@ -6458,12 +6504,12 @@ function renderToday() {
   if (!isManager()) return goHome();
   const day = todayISO();
   const made = state.bookings
-    .filter((b) => String(b.createdAt || '').slice(0, 10) === day)
+    .filter((b) => dayOf(b.createdAt) === day)
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const live = made.filter((b) => !b.cancelled);
   const guests = sum(live, (b) => Number(b.pax || 1) + Number(b.infants || 0));
   const paymentsToday = (state.payments || []).filter((p) => {
-    if (String(p.at || '').slice(0, 10) !== day) return false;
+    if (dayOf(p.at) !== day) return false;
     const bk = state.bookings.find((b) => b.id === p.bookingId);
     return !(bk && bk.cancelled);
   });
@@ -6703,6 +6749,9 @@ function renderReport() {
     // what is still owed. Each keeps its own currency, so a day with euros and
     // dollars never adds the two together.
     const revT = totalsByCurrency(liveRows, 'price');
+    // تقرير مبيعات stays a SALES report: what was collected on the tickets it
+    // counts, not a cash statement. The refund line under it is a cash line and
+    // is flagged as such rather than netted into a sales figure.
     const paidT = totalsByCurrency(liveRows, 'amountPaid');
     const curs = [...new Set([...revT, ...paidT].map((x) => x.cur))];
     // What is still owed is what each ticket still owes, added up: a ticket that
@@ -7968,7 +8017,7 @@ function renderLog() {
   const rows = state.logs.slice(0, 300);
   const groups = [];
   for (const r of rows) {
-    const day = String(r.at || '').slice(0, 10);
+    const day = dayOf(r.at);
     let g = groups[groups.length - 1];
     if (!g || g.day !== day) {
       g = { day, rows: [] };
@@ -8015,7 +8064,7 @@ function srRange() {
 function renderSellerReport() {
   if (!isManager()) return goHome();
   const { from, to } = srRange();
-  const day = (b) => String(b.createdAt || b.tripDate || '').slice(0, 10);
+  const day = (b) => dayOf(b.createdAt || b.tripDate);
   const inRange = state.bookings.filter((b) => {
     const d = day(b);
     return !!d && d >= from && d <= to;
@@ -8110,7 +8159,7 @@ function moneyLine(list, empty = money(0, currency())) {
 // ever broken across a line: one line for what came in, one for what went back
 // and what stayed.
 function moneySummary(rows) {
-  const paid = totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
+  const paid = cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
   const back = refundTotals(rows);
   const net = netTotals(rows);
   const fig = (list) => (list.length ? list.map((r) => `<span class="ml-fig">${esc(money(r.total, r.cur))}</span>`).join(' · ') : `<span class="ml-fig">${esc(money(0, currency()))}</span>`);
@@ -8128,7 +8177,7 @@ function moneySummary(rows) {
   return `<p class="hint money-line">${row('رجع', fig(back))}${row('الصافي', fig(net))}${over.length ? row('زيادة', fig(over)) : ''}</p>`;
 }
 function netTotals(rows) {
-  const paid = totalsByCurrency(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
+  const paid = cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
   const back = refundTotals(rows);
   const curs = [...new Set([...paid.map((r) => r.cur), ...back.map((r) => r.cur)])];
   return curs
@@ -8148,7 +8197,7 @@ function cashToday() {
     by.set(cur, row);
   };
   for (const pay of state.payments || []) {
-    const at = String(pay.at || '').slice(0, 10);
+    const at = dayOf(pay.at);
     if (at !== day) continue;
     const bk = state.bookings.find((b) => b.id === pay.bookingId);
     // A cancelled ticket's money still moved today. A refund is a negative row
@@ -8166,7 +8215,7 @@ function cashToday() {
     // took the same fifty pounds out twice — a fifty-pound ticket moved the day
     // by a hundred.
     if (b.cancelled && !refunded) continue; // kept or credited: the money stayed
-    if (String(b.createdAt || '').slice(0, 10) !== day) continue;
+    if (dayOf(b.createdAt) !== day) continue;
     const inRows = mine.filter((x) => !x.refund).reduce((a, x) => a + Number(x.amount || 0), 0);
     const base = Number(b.amountPaid || 0) - inRows;
     if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
@@ -8636,7 +8685,7 @@ async function renderSettings() {
     el.innerHTML = `<details class="card"><summary class="muted">آخر الأخطاء على الجهاز ده (${list.length})</summary>
       <div class="hint">${list
         .slice(0, 4)
-        .map((e) => `${esc(fmtDate(String(e.at || '').slice(0, 10)))} ${esc(fmtTime(e.at))} — ${esc(where[e.where] || e.where)}`)
+        .map((e) => `${esc(fmtDate(dayOf(e.at)))} ${esc(fmtTime(e.at))} — ${esc(where[e.where] || e.where)}`)
         .join('<br>')}</div></details>`;
   });
   storageEstimate().then((est) => {
@@ -8704,7 +8753,7 @@ async function restoreBackup(file) {
   const recs = data.records.filter((r) => r && r.id);
   const live = recs.filter((r) => !r.deleted).length;
   const bookings = recs.filter((r) => r.kind === 'booking' && !r.deleted).length;
-  const when = data.at ? fmtDate(String(data.at).slice(0, 10)) : '';
+  const when = data.at ? fmtDate(dayOf(data.at)) : '';
   const centreName = (data.centre && data.centre.name) || '—';
   const here = state.bookings.length;
   const ok = confirm(

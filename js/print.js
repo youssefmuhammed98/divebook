@@ -350,6 +350,12 @@ export function arabicDay(iso) {
   return `${AR_WD[new Date(y, m - 1, d).getDay()]} ${arD(d)} ${AR_MO[m - 1]} ${arD(y)}`;
 }
 
+// The phone's own day, never the UTC one: see dayOf() in app.js.
+function todayLocal() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function clockNow() {
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
@@ -1189,7 +1195,7 @@ function fullName(g) {
 
 // Under 18 on the trip date: a parent or guardian must sign. A flag, not a block.
 export function isMinor(b) {
-  const age = ageAt(b && b.dob, (b && b.tripDate) || new Date().toISOString().slice(0, 10));
+  const age = ageAt(b && b.dob, (b && b.tripDate) || todayLocal());
   return age !== '' && Number(age) < 18;
 }
 
@@ -1199,7 +1205,7 @@ export function isMinor(b) {
 function expiryTag(r, tripDate) {
   const e = String((r && r.passportExpiry) || '');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return '';
-  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(tripDate || '')) ? String(tripDate) : new Date().toISOString().slice(0, 10);
+  const day = /^\d{4}-\d{2}-\d{2}$/.test(String(tripDate || '')) ? String(tripDate) : todayLocal();
   if (e < day) return '<span class="u18">EXPIRED</span>';
   const d = new Date(day);
   d.setMonth(d.getMonth() + 6);

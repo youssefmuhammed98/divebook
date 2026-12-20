@@ -1975,14 +1975,15 @@ function renderHome() {
   // What is still owed, with a count only when somebody owes something, and
   // one search that reaches tickets from any month.
   const owedCount = owedBookings().length;
-  if (isSeller()) job.push(['#/list', ' البوت لست'], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
+  // A seller closes his own day, so his row carries تقفيل اليوم like the
+  // manager's. البوت لست is not repeated here: his nav tab already opens it.
+  if (isSeller()) job.push(['#/close', ' تقفيل اليوم'], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
-    if (owedCount) job.push(['#/owed', ` ${t('الباقي')}`]);
     job.push(['#/close', ' تقفيل اليوم']);
     if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
@@ -1992,7 +1993,9 @@ function renderHome() {
   // scan from his own row above, and he has no Excel export at all.
   if (isManager()) quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
-    quick.push(['#/today', ' تكتات النهاردة'], ['#/manager', ' لوحة المدير'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
+    // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same
+    // screen, and two doors to one room read as two different rooms.
+    quick.push(['#/today', ' تكتات النهاردة'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
   if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
 
@@ -5895,7 +5898,7 @@ async function renderSheets() {
       <div class="stack">
         <button class="ghost" id="p-ds"> SW-DS-01 — ورقة اليوم لوحدها</button>
       </div>
-      <p class="hint center">ورقة اليوم بتطلع A4 طولي، وفيها 4 مراكب في الورقة ولو أكتر من 4 بيطلع ورقة تانية.<br>
+      <p class="hint center">ورقة اليوم بتطلع A4 طولي، وبتتملى لآخر الصفحة: لو المراكب أكتر من اللي الورقة تشيله، الباقي بيكمل على ورقة تانية بنفس رؤوس الأعمدة.<br>
         قائمة المركب بتطلع A4 عرضي، 20 سطر في الصفحة — وبتطلع من «إعداد الرحلة» فوق.</p>
       <div class="btn-row"><button class="ghost" data-go="#/notify">${icon('doc')} إشعار CDWS للنص</button></div>`;
 
@@ -6176,9 +6179,9 @@ function closeTableHtml(d) {
     <tfoot><tr>
       <td colspan="5">الإجمالي — ${esc(arDigits(d.liveRows.length))} تذكرة</td>
       <td class="ct-num" dir="ltr">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
-      <td class="ct-money" dir="ltr">${esc(moneyLine(d.sums.total))}</td>
-      <td class="ct-money" dir="ltr">${esc(moneyLine(d.sums.paid))}</td>
-      <td class="ct-money" dir="ltr">${esc(moneyLine(d.sums.due))}</td>
+      <td class="ct-money"></td>
+      <td class="ct-money"></td>
+      <td class="ct-money"></td>
       <td></td>
     </tr></tfoot>
   </table></div>`;
@@ -6272,7 +6275,7 @@ function renderClose() {
     )}
     <p class="hint">${
       sellerId ? `الأرقام دي على تكتات النهاردة اللي عليها اسم ${esc(pickedName)}.` : 'الأرقام دي على تكتات النهاردة لكل البائعين.'
-    } الاسترجاع بيتشال من المحصّل، والالباقي هو اللي لسه ما اتدفعش.</p>
+    } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
       <button class="ghost" id="cl-save"> احفظ في السجل</button>
@@ -6726,7 +6729,6 @@ function renderReport() {
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
-      ${eurBlock(rows)}
       <div class="table-wrap"><table class="mini report-table"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>المبلغ</th></tr></thead><tbody>
         ${rows
           .map(

@@ -2023,14 +2023,14 @@ function renderHome() {
   const owedCount = owedBookings().length;
   // A seller closes his own day, so his row carries تقفيل اليوم like the
   // manager's. البوت لست is not repeated here: his nav tab already opens it.
-  if (isSeller()) job.push(['#/close', ' تقفيل اليوم'], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
+  if (isSeller()) job.push(['#/close', ' ' + t('تقفيل اليوم')], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
-    job.push(['#/close', ' تقفيل اليوم']);
+    job.push(['#/close', ' ' + t('تقفيل اليوم')]);
     if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
   }
@@ -2072,13 +2072,13 @@ function renderHome() {
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>مبيعات النهاردة</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('مبيعات النهاردة'))}</span></div>
     </div>` : ''}
     ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>التحصيل</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('التحصيل'))}</span></div>
     </div>` : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
@@ -5862,7 +5862,7 @@ async function renderSheets() {
       <div class="stat-grid">
         <div class="stat">${statCard(rows.filter((r) => !r.cancelled).length, 'booking')}</div>
         <div class="stat">${statCard(groups.filter((g) => g.rows.some((r) => !r.cancelled)).length, 'trip')}</div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>التحصيل</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>${esc(t('التحصيل'))}</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="card sheet-rows">
@@ -5880,7 +5880,7 @@ async function renderSheets() {
               ${
                 moneyTotals(overOf(g.rows), 'amountPaid') === money(0, currency())
                   ? ''
-                  : `<span class="over">زيادة <b>${esc(moneyTotals(overOf(g.rows), 'amountPaid'))}</b></span>`
+                  : `<span class="over">${esc(t('زيادة'))} <b>${esc(moneyTotals(overOf(g.rows), 'amountPaid'))}</b></span>`
               }`
                   : `<span class="sr-none">مفيش حجوزات — الرحلة مجدولة، والإعداد والورقة شغالين</span>`
               }
@@ -8174,7 +8174,7 @@ function moneySummary(rows) {
     overMap.set(cur, Math.round(((overMap.get(cur) || 0) + Number(r.amountPaid)) * 100) / 100);
   }
   const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
-  return `<p class="hint money-line">${row('رجع', fig(back))}${row('الصافي', fig(net))}${over.length ? row('زيادة', fig(over)) : ''}</p>`;
+  return `<p class="hint money-line">${row(t('رجع'), fig(back))}${row(t('الصافي'), fig(net))}${over.length ? row(t('زيادة'), fig(over)) : ''}</p>`;
 }
 function netTotals(rows) {
   const paid = cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));

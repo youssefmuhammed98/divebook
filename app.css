@@ -1242,6 +1242,23 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-box b { display: block; font-size: 13pt; color: #0d2b47; line-height: 1.1; }
 .dc-box-money b { font-size: 9.6pt; }
 .dc-box span { display: block; font-size: 6.8pt; color: #55636e; margin-top: .9mm; }
+.dc-cashline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2.4mm; border: .5pt solid #c3cdd4; border-right: 2pt solid #0d2b47; border-radius: 1.2mm; padding: 1.3mm 2mm; margin: 0 0 3mm; background: #f7fafb; break-inside: avoid; page-break-inside: avoid; }
+.dc-cash-lb { font-size: 7.6pt; color: #0d2b47; font-weight: 700; }
+.dc-cash-figs b { font-size: 9.4pt; color: #0d2b47; }
+.dc-cash-old { font-size: 7pt; color: #55636e; }
+.dc-cash-old b { font-size: 7.6pt; color: #0d2b47; }
+.sr-band { margin: 0 0 2.5mm; }
+.sr-band .dc-box b { display: inline; font-size: 9.6pt; white-space: nowrap; }
+.sr-band .dc-box { padding: 1.8mm 1.2mm; }
+@media print { .report-lines tfoot td.num { white-space: nowrap; } }
+.sr-note { font-size: 7.6pt; color: #55636e; margin: 0 0 2.5mm; }
+.sr-note b { color: #0d2b47; }
+@media print {
+  /* A report that fills two pages left its footer alone on a third, blank sheet.
+     Fixed in the print flow it costs no room, so it rides at the foot of the
+     page it belongs to and the empty sheet is gone. */
+  .sf.sr .sf-foot { position: fixed; bottom: 3mm; left: 4mm; right: 4mm; margin: 0; }
+}
 .dc-fig { white-space: nowrap; line-height: 1.25; }
 
 .dc-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; }

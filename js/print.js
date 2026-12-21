@@ -362,9 +362,9 @@ function clockNow() {
 }
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
-function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1 }) {
+function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, extraClass = '' }) {
   const centreName = String(centre.name || 'Scubaworld');
-  return `<div class="sf">
+  return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
       <img class="doc-logo" src="${esc(printLogoData || centre.logo || 'assets/logo-print.png')}" alt="Scubaworld" decoding="sync" width="150" height="50">
       <div class="sf-titles">
@@ -381,7 +381,7 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
     ${body}
     <div class="sf-foot">
       <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; مراجعة ${esc(rev)}` : ''}</span>
-      <span>صفحة ${arD(1)} من ${arD(pages)}</span>
+      ${pages ? `<span>صفحة ${arD(1)} من ${arD(pages)}</span>` : ''}
     </div>
   </div>`;
 }
@@ -721,7 +721,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   const moneyList = (k) => {
     // A zero surplus in a currency that never had one is not a figure: it prints
     // as «زيادة $ 0» on a euro-only report.
-    const list = [...sums.entries()].filter(([, v]) => k !== 'over' || Number(v[k] || 0) !== 0);
+    const list = [...sums.entries()].filter(([, v]) => (k !== 'over' && k !== 'due') || Number(v[k] || 0) !== 0);
     if (!list.length) return k === 'over' ? '' : money(0, currency);
     return list.map(([cur, v]) => money(v[k], cur)).join(' · ');
   };
@@ -749,6 +749,31 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       </tr>`,
     )
     .join('');
+  // The three figures the manager reads first, printed on the sheet instead of
+  // only on the screen. Sales basis: a cancelled ticket is out of all three.
+  const figList = (k) => [...sums.entries()].map(([cur, v]) => ({ cur, total: v[k] }));
+  const refunds = new Map();
+  for (const r of rows) {
+    const c = r.cancelled || {};
+    if (!c || c.money !== 'refunded') continue;
+    const cur = c.moneyCurrency || curOf(r);
+    refunds.set(cur, Math.round(((refunds.get(cur) || 0) + Number(c.moneyAmount || 0)) * 100) / 100);
+  }
+  const backList = [...refunds.entries()].map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+  const figs = (list) => {
+    // A currency with nothing in it is not a figure: «$ 0» next to a real euro
+    // balance reads as a dollar debt.
+    const use = list.filter((r) => Number(r.total || 0) !== 0);
+    const show = use.length ? use : list.length ? [list[0]] : [{ cur: currency, total: 0 }];
+    return show.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
+  };
+  const head = `
+    <div class="dc-band sr-band">
+      <div class="dc-box dc-box-money"><b>${figs(figList('rev'))}</b><span>إيراد الرحلات</span></div>
+      <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>المحصل</span></div>
+      <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>الباقي</span></div>
+    </div>
+    ${backList.length ? `<div class="sr-note">رجع (نقدي): <b dir="ltr">${figs(backList)}</b> — مش جزء من إيراد الرحلات.</div>` : ''}`;
   const table = `
     <table class="doc-table rf-grid report-lines">
       <colgroup>
@@ -774,7 +799,11 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       dateLabel: arabicDay(to),
       printTime: clockNow(),
       form: 'SW-SR-01',
-      body: table,
+      // This sheet paginates by the browser and cannot count its own pages, so
+      // it prints no page number instead of a false «1 من 1».
+      pages: 0,
+      extraClass: 'sr',
+      body: head + table,
     }),
     { landscape: true, paper: 'landscape', dir: 'rtl' },
   );
@@ -964,7 +993,7 @@ function dcFigs(list, empty = '') {
 
 // The sheet itself. Every figure is handed in already worked out by the screen
 // that shows the same day, so the paper and the screen cannot disagree.
-export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, cash = [], currency = 'EUR' }) {
   const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money(0, currency))}</td>`;
   const body = live
     .map(
@@ -1025,6 +1054,16 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const surplusBox = surplus.length
     ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money(0, currency))}</b><span>زيادة</span></div>`
     : '';
+  // What came in today on any ticket, and how much of it belongs to another
+  // day's ticket. The band above counts today's trips; this is the drawer, and
+  // the sheet is signed against the cash he hands over, so it has to be here.
+  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
+  const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
+  const cashLine = cash && cash.length
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">دخل النهاردة على أي تكت</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
+        cashOlder.length ? `<span class="dc-cash-old">منها <span dir="ltr">${cashFigs(cashOlder)}</span> على تكتات من أيام تانية</span>` : ''
+      }</div>`
+    : '';
   const centreName = String(centre.name || 'Scubaworld');
   const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`تقفيل اليوم — ${sellerName} — ${dateLabel}`)}">
     <div class="dc-head">
@@ -1049,6 +1088,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>استرجاع</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>الباقي</span></div>
     </div>
+    ${cashLine}
     <table class="dc-table">
       <colgroup>
         <col style="width:14%"><col style="width:14.5%"><col style="width:11.5%"><col style="width:10.5%"><col style="width:10.5%">

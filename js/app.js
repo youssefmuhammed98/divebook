@@ -6368,6 +6368,9 @@ function renderClose() {
       cancelled: d.cxlRows,
       refunds: d.backRows,
       sums: d.sums,
+      // The drawer, on the paper he signs: today's cash only, for the same
+      // seller the sheet is closed for.
+      cash: date === todayISO() ? cashToday(sellerId) : [],
       currency: currency(),
     });
     logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
@@ -6791,7 +6794,7 @@ function renderReport() {
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
       </div>
-      ${moneySummary(rows)}
+      ${reportCashNote(rows)}
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
@@ -8192,6 +8195,24 @@ function moneySummary(rows) {
   }
   const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
   return `<p class="hint money-line">${row(t('رجع'), fig(back))}${row(t('الصافي'), fig(net))}${over.length ? row(t('زيادة'), fig(over)) : ''}</p>`;
+}
+// تقرير مبيعات is a sales report. The only cash figures it carries are the
+// refund, named as cash so it can never be read as part of إيراد الرحلات, and
+// the surplus that explains why الباقي is not simply price minus paid. الصافي
+// lives on the cash screens — تقفيل اليوم — where the drawer is.
+function reportCashNote(rows) {
+  const back = refundTotals(rows);
+  const overMap = new Map();
+  for (const r of overOf(rows)) {
+    if (!(Number(r.amountPaid) > 0)) continue;
+    const cur = r.currency || currency();
+    overMap.set(cur, Math.round(((overMap.get(cur) || 0) + Number(r.amountPaid)) * 100) / 100);
+  }
+  const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  const bits = [];
+  if (back.length) bits.push(`<span class="nw">${esc(t('رجع'))} (${esc(t('نقدي'))}) ${esc(moneyLine(back))}</span>`);
+  if (over.length) bits.push(`<span class="nw">${esc(t('زيادة'))} ${esc(moneyLine(over))}</span>`);
+  return bits.length ? `<p class="hint money-note">${bits.join(' · ')}</p>` : '';
 }
 function netTotals(rows) {
   const paid = cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));

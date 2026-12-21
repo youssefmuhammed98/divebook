@@ -42,6 +42,7 @@ export const DICT = {
   'تقفيل اليوم': 'Day close',
   'رجع': 'Refund',
   'الصافي': 'Net',
+  'نقدي': 'cash',
   'الباقي': 'Balance',
   'مفيش حد عليه باقي': 'Nobody owes anything',
   'دوّر على تكت': 'Find a ticket',

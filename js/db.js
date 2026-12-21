@@ -7,6 +7,9 @@
 
 const DB_NAME = 'divebook';
 const DB_VERSION = 1;
+// Rows of this kind are not records: each one is the list of fields somebody
+// changed on another record, and it is applied field by field on arrival.
+const PATCH_KIND = '__patch';
 const textEnc = new TextEncoder();
 const textDec = new TextDecoder();
 
@@ -314,6 +317,12 @@ export const store = {
   // and that is how a deleted or cancelled booking came back. So a screen says
   // which fields it touched and the store reads the rest fresh, inside the
   // same transaction.
+  // An edit does not travel as the whole record. Two phones editing one ticket
+  // used to send two whole copies and the later one took everything, including
+  // the field the other person had just changed. What goes up now is the list of
+  // fields this person touched, as its own small row: two edits to different
+  // fields both survive, and two edits to the same field resolve by the server's
+  // order with a line on the ticket instead of a silent loss.
   async patch(kind, id, changes, opts = {}) {
     if (!id) return null;
     if (!opts.revive && (await isDeleted(id))) return null;
@@ -327,11 +336,68 @@ export const store = {
     } catch (e) {
       cur = {};
     }
-    const enc = await encryptJson({ ...cur, ...changes });
-    await tx('records', 'readwrite', (s) =>
-      s.put({ ...row, updatedAt: new Date().toISOString(), dirty: 1, iv: enc.iv, ct: enc.ct }),
-    );
+    const fields = Object.keys(changes || {});
+    if (!fields.length) return id;
+    const at = new Date().toISOString();
+    // The fields this edit settles stop being in doubt.
+    const conflicts = { ...(cur._conflicts || {}) };
+    for (const f of fields) delete conflicts[f];
+    const enc = await encryptJson({
+      ...cur,
+      ...changes,
+      _editedAt: at,
+      _conflicts: Object.keys(conflicts).length ? conflicts : undefined,
+    });
+    const patchId = 'patch-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
+    const patchEnc = await encryptJson({ target: id, targetKind: kind, fields: changes, base: row.updatedAt || '', at });
+    await tx('records', 'readwrite', (s) => {
+      // the record itself is changed here and stays clean: what leaves this
+      // phone is the patch row below, not the copy
+      s.put({ ...row, updatedAt: at, dirty: 0, iv: enc.iv, ct: enc.ct });
+      s.put({ id: patchId, kind: PATCH_KIND, updatedAt: at, deleted: 0, dirty: 1, iv: patchEnc.iv, ct: patchEnc.ct });
+    });
     return id;
+  },
+
+  // Patches still waiting to go up, newest last: used to keep a field this phone
+  // has just changed from being overwritten by a slower phone's edit.
+  async pendingPatches() {
+    const db = await openDb();
+    const rows = await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readonly');
+      const req = t.objectStore('records').index('kind').getAll(PATCH_KIND);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    const out = [];
+    for (const r of rows) {
+      if (!r.dirty) continue;
+      try {
+        out.push(await decryptJson({ iv: r.iv, ct: r.ct }));
+      } catch (e) {
+        /* an unreadable patch is not a reason to stop */
+      }
+    }
+    return out;
+  },
+
+  // Old patches are dropped once they are up: they have done their work, and a
+  // phone that keeps every edit forever grows a second database.
+  async dropCleanPatches(olderThanMs = 86400000) {
+    const db = await openDb();
+    const cut = new Date(Date.now() - olderThanMs).toISOString();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      const req = s.index('kind').getAll(PATCH_KIND);
+      req.onsuccess = () => {
+        for (const r of req.result) {
+          if (!r.dirty && String(r.updatedAt || '') < cut) s.delete(r.id);
+        }
+      };
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
   },
 
   async get(id) {
@@ -427,11 +493,25 @@ export const store = {
     let changed = 0;
     const deletedNow = [];
     const reassert = [];
+    // A field this phone has changed and not yet sent wins over a slower phone's
+    // edit of the same field; the phone that loses it shows the line.
+    const pending = new Map();
+    for (const p of await this.pendingPatches()) {
+      if (!p || !p.target) continue;
+      const set = pending.get(p.target) || new Set();
+      for (const f of Object.keys(p.fields || {})) set.add(f);
+      pending.set(p.target, set);
+    }
+    const patchRows = [];
     await new Promise((resolve, reject) => {
       const t = db.transaction('records', 'readwrite');
       const s = t.objectStore('records');
       for (const r of rows) {
         if (!r || !r.id) continue;
+        if (r.kind === PATCH_KIND) {
+          patchRows.push(r);
+          continue;
+        }
         if (!r.deleted && tom[r.id]) {
           // The old copy of something deleted, arriving live.
           reassert.push(r.id);
@@ -459,6 +539,57 @@ export const store = {
       t.oncomplete = resolve;
       t.onerror = () => reject(t.error);
     });
+    // Each patch is applied field by field onto the copy this phone holds. Two
+    // people editing two fields of one ticket both keep their work; two people
+    // editing the same field end with the server's later patch, and the phone
+    // that lost it says so on the ticket instead of quietly dropping it.
+    for (const pr of patchRows) {
+      let p = null;
+      try {
+        p = await decryptJson({ iv: pr.iv, ct: pr.ct });
+      } catch (e) {
+        continue;
+      }
+      if (!p || !p.target || !p.fields) continue;
+      const row = await tx('records', 'readonly', (s) => s.get(p.target));
+      if (!row || row.deleted || !row.iv) continue;
+      let cur = null;
+      try {
+        cur = await decryptJson({ iv: row.iv, ct: row.ct });
+      } catch (e) {
+        continue;
+      }
+      const held = pending.get(p.target) || new Set();
+      const conflicts = { ...(cur._conflicts || {}) };
+      const next = { ...cur };
+      let touched = false;
+      let flagged = false;
+      for (const [f, v] of Object.entries(p.fields)) {
+        if (held.has(f)) {
+          // this phone changed the same field and has not sent it yet: ours goes
+          // up next with a later version, so it stands, and the other phone will
+          // be the one to show the line
+          conflicts[f] = p.at || new Date().toISOString();
+          flagged = true;
+          continue;
+        }
+        const same = JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v === undefined ? null : v);
+        if (same) continue;
+        // Was this phone's copy of the field newer than the patch's base? Then
+        // somebody changed it here too, and this arrival is the winner.
+        if (p.base && String(cur._editedAt || '') > String(p.base)) {
+          conflicts[f] = p.at || new Date().toISOString();
+          flagged = true;
+        }
+        next[f] = v;
+        touched = true;
+      }
+      if (!touched && !flagged) continue;
+      if (flagged) next._conflicts = conflicts;
+      const enc = await encryptJson(next);
+      await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: new Date().toISOString(), dirty: 0, iv: enc.iv, ct: enc.ct }));
+      changed++;
+    }
     for (const id of deletedNow) await rememberDeleted(id);
     // Put the delete back on the server: the next push carries it again.
     for (const id of reassert) {

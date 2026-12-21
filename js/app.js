@@ -902,6 +902,10 @@ function onSyncStatus(r) {
     if (!r.error && !r.offline && !r.skipped) {
       if (!state.syncEverOk) meta.set('syncOkOnce', '1').catch(() => {});
       state.syncEverOk = true;
+      // The accounts are on the server once a sync has gone through, so this is
+      // the first moment the centre can answer for numbers. It is a no-op after
+      // the day's blocks are here.
+      ensureSerialBlocks();
     }
     // A phone that just joined paints an empty home before the first pull
     // arrives. When rows land, the screen in front of him is drawn again.
@@ -4182,6 +4186,9 @@ async function saveBlocks(b) {
   await meta.set('serialBlocks', b).catch(() => {});
 }
 
+// The centre names a day as YYYY-MM-DD; the serial carries it as YYMMDD.
+const isoFromDayKey = (k) => (k && k.length === 6 ? `20${k.slice(0, 2)}-${k.slice(2, 4)}-${k.slice(4, 6)}` : String(k || ''));
+
 async function takeBlockNumber(dayKey, floor) {
   const b = await serialBlocks();
   const cur = b[dayKey];
@@ -4191,8 +4198,9 @@ async function takeBlockNumber(dayKey, floor) {
     await saveBlocks(b);
     return n;
   }
-  let got = await reserveSerials({ day: dayKey, size: SERIAL_BLOCK, floor });
-  if (!got || got.error) got = await reserveSerials({ day: dayKey, size: SERIAL_BLOCK, floor });
+  const isoDay = isoFromDayKey(dayKey);
+  let got = await reserveSerials({ day: isoDay, size: SERIAL_BLOCK, floor });
+  if (!got || got.error) got = await reserveSerials({ day: isoDay, size: SERIAL_BLOCK, floor });
   if (!got || got.error) return null;
   const fresh = { from: got.from, to: got.to, next: got.from + 1 };
   const b2 = await serialBlocks();
@@ -4233,10 +4241,24 @@ async function nextSerial(tripDate) {
 // Blocks for the days he is likely to sell into, fetched once a day while there
 // is a connection: a phone that loses signal in the morning can still number
 // every ticket it writes.
+let serialBlocksBusy = false;
 async function ensureSerialBlocks() {
+  // Sign-in and the first finished sync can both land in the same second. One
+  // pass is enough, and a second would spend a whole block for nothing.
+  if (serialBlocksBusy) return;
+  serialBlocksBusy = true;
   try {
     const today = todayISO();
-    if ((await meta.get('serialBlocksFor')) === today) return;
+    // A phone that asked while the route did not exist yet must not wait for
+    // tomorrow: the answer is remembered for a quarter of an hour, not for the
+    // day, so the next time the app is opened after the server learns the route
+    // the blocks arrive by themselves. A real block (any day of it) skips the
+    // whole pass for the rest of the day, which is what keeps it at one request
+    // per day per phone.
+    const tried = Number((await meta.get('serialBlocksTried')) || 0);
+    if (tried && Date.now() - tried < 15 * 60 * 1000) return;
+    const haveAny = Object.keys(await serialBlocks()).length > 0;
+    if (haveAny && (await meta.get('serialBlocksFor')) === today) return;
     const blocks = await serialBlocks();
     let touched = false;
     for (let i = 0; i < 8; i++) {
@@ -4251,15 +4273,18 @@ async function ensureSerialBlocks() {
         const n = Number(String(x.serial).slice(SERIAL_PREFIX.length + 1 + dayKey.length + 1).split('-')[0]);
         return Number.isFinite(n) ? Math.max(m, n) : m;
       }, 0);
-      const got = await reserveSerials({ day: dayKey, size: SERIAL_BLOCK, floor });
+      const got = await reserveSerials({ day: iso, size: SERIAL_BLOCK, floor });
       if (!got || got.error) {
         // A server that does not know this route says so once: stop asking for
-        // the rest of the day and sell the way the phone used to. A network
-        // error is not an answer, so the blocks are tried again later.
+        // the rest of the day and sell the way the phone used to. Anything else
+        // (a 500 while the centre is being set up, a bad minute on the network)
+        // is not an answer about the route, so the other days are still asked
+        // for and the whole pass is tried again in a quarter of an hour.
         if (got && (got.error === 404 || got.error === 400 || got.error === 401 || got.error === 403)) {
-          await meta.set('serialBlocksFor', today).catch(() => {});
+          await meta.set('serialBlocksTried', Date.now()).catch(() => {});
+          return;
         }
-        return;
+        continue;
       }
       blocks[dayKey] = { from: got.from, to: got.to, next: got.from };
       touched = true;
@@ -4268,6 +4293,8 @@ async function ensureSerialBlocks() {
     await meta.set('serialBlocksFor', today).catch(() => {});
   } catch (e) {
     /* numbering still works from whatever block is on the phone */
+  } finally {
+    serialBlocksBusy = false;
   }
 }
 
@@ -5128,6 +5155,17 @@ function renderBooking(id) {
           ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسبور دلوقتي</button>' : ''}
         </div>`
       : ''}
+    ${(() => {
+      // Two phones can edit one ticket. When both touched the same field, the
+      // later edit stands and this line says so: the ticket is the paper the
+      // guest carries, so a change nobody was told about is worse than a
+      // change that did not happen.
+      const conf = bk._conflicts || {};
+      const keys = Object.keys(conf);
+      if (!keys.length) return '';
+      const labels = keys.map((k) => fieldLabel(k)).filter(Boolean).join(' · ');
+      return `<div class="warn conflict-line">${esc(t('اتغيرت على جهاز تاني'))}: ${esc(labels)} — ${esc(t('راجعها'))}</div>`;
+    })()}
     <h2 class="section">بيانات الحجز</h2>
     <div class="kv">
       ${kv('التاريخ', fmtDate(bk.tripDate))}

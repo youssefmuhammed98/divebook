@@ -267,6 +267,9 @@ async function run(force) {
   }
   const json = await res.json();
   await store.markClean(chunk.map((r) => r.id));
+  // Patches that are up have done their work: they are kept for a day in case a
+  // phone that was off asks for them again, then dropped.
+  store.dropCleanPatches().catch(() => {});
   const changed = await store.applyRemote(json.changes || []);
   // Only forward to a version we were actually handed rows for.
   if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) await meta.set('lastSeq', json.cursor);

@@ -6186,7 +6186,7 @@ function closeData(date, sellerId) {
     cancelled: dead.length,
     paid: cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     back: refundTotals(rows),
-    due: totalsByCurrency(dueOf(live), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    due: totalsByCurrency(dueOf(live.filter((b) => !b.writtenOff)), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     total: totalsByCurrency(live, 'price').map((r) => ({ cur: r.cur, total: r.total })),
   };
   return { rows, live, dead, liveRows, cxlRows, backRows, sums };
@@ -7516,7 +7516,7 @@ function totalsRows(rows) {
     const t = by.get(cur) || { price: 0, paid: 0, due: 0, count: 0 };
     t.price += Number(b.price || 0);
     t.paid += Number(b.amountPaid || 0);
-    t.due += Number(b.price || 0) - Number(b.amountPaid || 0);
+    t.due += Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
     t.count += 1;
     by.set(cur, t);
   }
@@ -7552,6 +7552,44 @@ async function exportExcel({ from, to, perSeller }) {
       });
     }
   }
+  // A second sheet of money movement: the bookings sheet answers what was
+  // sold, never what came in. Refunds are their own rows, negative, so the
+  // net per currency is a sum and not a guess.
+  const pays = (state.payments || [])
+    .filter((p) => {
+      const d = p.day || dayOf(p.at);
+      return d >= from && d <= to;
+    })
+    .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  const guestOf = (p) => {
+    const b = state.bookings.find((x) => x.id === p.bookingId);
+    return b ? partyLabel(b) : '—';
+  };
+  const cashCols = ['التاريخ', 'السريل', 'الاسم', 'العملة', 'المبلغ', 'الطريقة', 'النوع', 'البائع'];
+  const cashRows = pays.map((p) => [
+    p.day || dayOf(p.at),
+    p.serial || '',
+    guestOf(p),
+    p.currency || currency(),
+    Number(p.amount || 0),
+    payMethodLabel(p.method) || '',
+    p.refund ? 'استرجاع' : 'تحصيل',
+    p.byName || '',
+  ]);
+  const cashBy = new Map();
+  for (const p of pays) {
+    const cur = p.currency || currency();
+    const t = cashBy.get(cur) || { in: 0, out: 0 };
+    const v = Number(p.amount || 0);
+    if (v < 0) t.out += -v;
+    else t.in += v;
+    cashBy.set(cur, t);
+  }
+  const cashTotals = [['الإجمالي', '', '', 'العملة', 'الصافي', 'داخل', 'خارج', '']];
+  for (const [cur, t] of cashBy) {
+    cashTotals.push(['', '', '', cur, Math.round((t.in - t.out) * 100) / 100, Math.round(t.in * 100) / 100, Math.round(t.out * 100) / 100, '']);
+  }
+  if (cashRows.length) sheets.push({ name: 'الفلوس', rows: [cashCols, ...cashRows, [], ...cashTotals] });
   const blob = buildXlsx(sheets);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -8385,7 +8423,7 @@ function dueOfBooking(b) {
 
 function owedBookings() {
   return visibleBookings()
-    .filter((b) => !b.cancelled && dueOfBooking(b) > 0.004)
+    .filter((b) => !b.cancelled && !b.writtenOff && dueOfBooking(b) > 0.004)
     .sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || '')) || String(b.serial || '').localeCompare(String(a.serial || '')));
 }
 
@@ -8398,30 +8436,120 @@ function renderOwed() {
     totals.set(cur, (totals.get(cur) || 0) + dueOfBooking(b));
   }
   const totalLine = [...totals.entries()].map(([cur, v]) => money(v, cur)).join(' · ');
+  // How old the debt is, because a balance from last week is not the same
+  // problem as one from today: three days he will still collect it, a week he
+  // has to chase, older than that it is a decision, not a reminder.
+  const ageOf = (b) => {
+    const d = new Date(String(b.tripDate || '') + 'T00:00:00');
+    if (isNaN(d.getTime())) return 0;
+    return Math.max(0, Math.round((new Date(todayISO() + 'T00:00:00') - d) / 86400000));
+  };
+  const BUCKETS = [
+    { key: 'd3', label: 'من ٣ أيام', test: (n) => n <= 3 },
+    { key: 'w1', label: 'أسبوع', test: (n) => n > 3 && n <= 7 },
+    { key: 'old', label: 'أقدم', test: (n) => n > 7 },
+  ];
+  const groups = BUCKETS.map((g) => {
+    const mine = rows.filter((b) => g.test(ageOf(b)));
+    const by = new Map();
+    for (const b of mine) {
+      const cur = b.currency || currency();
+      by.set(cur, Math.round(((by.get(cur) || 0) + dueOfBooking(b)) * 100) / 100);
+    }
+    return { ...g, rows: mine, line: [...by.entries()].map(([cur, v]) => money(v, cur)).join(' · ') };
+  }).filter((g) => g.rows.length);
+  const writtenOff = visibleBookings().filter((b) => b.writtenOff);
+  // The row keeps the app's own row layout, and the write-off chip rides inside
+  // it the way the cancellation answers already do.
+  const rowHtml = (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
+      <span class="row-main">
+        <span class="row-title">${esc(partyLabel(b))}</span>
+        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc(arDigits(ageOf(b)))} ${esc(t('يوم'))}</span>
+      </span>
+      <span class="row-amount">${esc(money(dueOfBooking(b), b.currency))}</span>
+      ${isManager() ? `<span class="row-cancel"><button class="chip-btn" type="button" data-wo="${esc(b.id)}">${esc(t('شطب'))}</button></span>` : ''}
+    </a>`;
   page(
     `<h2 class="section">${esc(t('الباقي'))}</h2>
     <div class="card"><div class="list-total">${
       rows.length ? `${countPhrase(rows.length, 'booking')} · ${esc(t('الباقي'))} ${esc(totalLine)}` : esc(t('مفيش حد عليه باقي'))
-    }</div></div>
-    <div class="card list">
-      ${
-        rows.length
-          ? rows
-              .map(
-                (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
-                  <span class="row-main">
-                    <span class="row-title">${esc(partyLabel(b))}</span>
-                    <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))}</span>
-                  </span>
-                  <span class="row-amount">${esc(money(dueOfBooking(b), b.currency))}</span>
-                </a>`,
-              )
-              .join('')
-          : `<div class="empty">${esc(t('مفيش حد عليه باقي'))}</div>`
-      }
-    </div>`,
+    }</div>
+    ${
+      groups.length > 1
+        ? `<div class="owed-ages">${groups
+            .map((g) => `<span class="nw">${esc(g.label)}: ${esc(arDigits(g.rows.length))} · ${esc(g.line)}</span>`)
+            .join('')}</div>`
+        : ''
+    }</div>
+    ${
+      groups.length
+        ? groups
+            .map(
+              (g) => `<h2 class="section">${esc(g.label)} — ${esc(g.line)}</h2>
+      <div class="card list">${g.rows.map(rowHtml).join('')}</div>`,
+            )
+            .join('')
+        : `<div class="card list"><div class="empty">${esc(t('مفيش حد عليه باقي'))}</div></div>`
+    }
+    ${
+      writtenOff.length
+        ? `<h2 class="section">${esc(t('مشطوب'))}</h2>
+      <div class="card list">${writtenOff
+        .map(
+          (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
+        <span class="row-main"><span class="row-title">${esc(partyLabel(b))}</span>
+        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc((b.writtenOff && b.writtenOff.byName) || '—')}</span></span>
+        <span class="row-amount">${esc(money((b.writtenOff && b.writtenOff.amount) || 0, (b.writtenOff && b.writtenOff.currency) || b.currency))}</span>
+      </a>`,
+        )
+        .join('')}</div>`
+        : ''
+    }`,
     { active: '', back: '#/home' },
   );
+  document.querySelectorAll('[data-wo]').forEach((btn) => {
+    btn.onclick = (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      writeOffSheet(state.bookings.find((b) => b.id === btn.dataset.wo));
+    };
+  });
+}
+
+// Writing off a balance is the manager's call and it is recorded, never erased:
+// the ticket keeps the amount, the reason and who signed it off, and it leaves
+// الباقي. A seller never sees the button.
+function writeOffSheet(bk) {
+  if (!bk || !isManager()) return;
+  const due = dueOfBooking(bk);
+  const cur = bk.currency || currency();
+  const s = sheet(`<div class="pad form">
+    <h3>${esc(t('شطب'))}</h3>
+    <p class="hint">${esc(partyLabel(bk))} · ${esc(bk.tripName || '—')} · ${esc(money(due, cur))}</p>
+    <label>${esc(t('السبب'))}<input id="wo-reason" type="text" autocomplete="off"></label>
+    <button class="primary" id="wo-go" type="button">${esc(t('اشطب الباقي'))}</button>
+    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+  </div>`);
+  s.el.querySelector('#wo-go').onclick = async () => {
+    const reason = String((s.el.querySelector('#wo-reason') || {}).value || '').trim();
+    if (!reason) return toast(t('اكتب سبب الشطب'), 'err');
+    await store.patch('booking', bk.id, {
+      writtenOff: {
+        at: stampLocal(),
+        byId: (state.account && state.account.id) || '',
+        byName: (state.account && state.account.name) || '',
+        reason,
+        amount: due,
+        currency: cur,
+      },
+    });
+    await logEvent(`شطب الباقي ${money(due, cur)} — ${reason}`, { kind: 'booking', targetId: bk.id, writtenOff: due });
+    await reload();
+    syncNow();
+    s.close();
+    toast(t('اتشطب'));
+    renderOwed();
+  };
 }
 
 // --- one search over every ticket, not just today's ----------------------

@@ -300,3 +300,50 @@ export function startAutoSync(onStatus) {
   setTimeout(tick, 1500);
   return () => clearInterval(timer);
 }
+
+// --- the day's ticket numbers -----------------------------------------
+//
+// A serial used to come from a counter on the phone. Two phones selling in the
+// same minute both issued 001, and only the three-letter device tag told the two
+// tickets apart: on paper, «تكت 001» was two tickets. The number now comes from
+// the centre, which hands out a block of numbers to a device in one answer, so
+// a phone that is offline can keep selling from its own block and still never
+// meet another phone's numbers.
+//
+// The contract with the server, one request:
+//   POST {url}/v1/serial  {centre, auth, token, accountId, day, size, floor}
+//   → {from, to}            inclusive, reserved for this caller, never reused
+// `floor` is the highest number this device has already seen for that day, so a
+// server that has never counted before (a new deploy, an old centre) cannot hand
+// out a number that is already on a ticket. size 1 is a single number, size 25 a
+// block for the day. Nothing secret is in the request and the answer is two
+// integers.
+export async function reserveSerials({ day, size = 1, floor = 0 }) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey) return { error: 'no-url' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { error: 'offline' };
+  const body = {
+    centre: await centreIdFor(centreKey),
+    auth: await authFor(centreKey),
+    ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
+    day: String(day || ''),
+    size: Math.max(1, Math.min(200, Number(size) || 1)),
+    floor: Math.max(0, Math.floor(Number(floor) || 0)),
+  };
+  try {
+    const res = await fetchT(url + '/v1/serial', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }, 8000);
+    if (!res.ok) return { error: res.status };
+    const j = await res.json();
+    const from = Number(j && j.from);
+    const to = Number(j && j.to);
+    if (!Number.isFinite(from) || !Number.isFinite(to) || from < 1 || to < from) return { error: 'bad-answer' };
+    return { from, to };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}

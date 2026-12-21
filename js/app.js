@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
+import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -870,6 +870,7 @@ export async function boot() {
     if (acc) {
       state.account = acc;
       setSession({ accountId: acc.id, accountKey: savedSession.accountKey });
+      ensureSerialBlocks();
     }
   }
   const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
@@ -1723,6 +1724,9 @@ function pinSheet(account) {
       // A sign-in is also the moment to catch up: whoever just signed in wants
       // the rows the others added while this phone was closed.
       startAutoSync(onSyncStatus);
+      // The day's ticket numbers are taken at sign-in, before the first sale:
+      // a phone that reaches the desk with no signal already holds its block.
+      ensureSerialBlocks();
       // A sign-in on this device starts the idle clock: five quiet minutes and
       // the app locks, with the PIN set on the first lock.
       installLock();
@@ -4163,23 +4167,108 @@ async function deviceTag() {
   return tag;
 }
 
+// The day's numbers, from the centre. A block of them arrives in one answer and
+// is kept on the phone, so a phone with no signal sells from its own block and
+// still cannot land on another phone's number. A device that has never reached
+// the server has no block: it falls back to its own counter and the device tag,
+// which keeps the whole serial unique but not the number inside it.
+const SERIAL_BLOCK = 25;
+
+async function serialBlocks() {
+  return (await meta.get('serialBlocks').catch(() => null)) || {};
+}
+
+async function saveBlocks(b) {
+  await meta.set('serialBlocks', b).catch(() => {});
+}
+
+async function takeBlockNumber(dayKey, floor) {
+  const b = await serialBlocks();
+  const cur = b[dayKey];
+  if (cur && Number(cur.next) <= Number(cur.to)) {
+    const n = Number(cur.next);
+    b[dayKey] = { ...cur, next: n + 1 };
+    await saveBlocks(b);
+    return n;
+  }
+  let got = await reserveSerials({ day: dayKey, size: SERIAL_BLOCK, floor });
+  if (!got || got.error) got = await reserveSerials({ day: dayKey, size: SERIAL_BLOCK, floor });
+  if (!got || got.error) return null;
+  const fresh = { from: got.from, to: got.to, next: got.from + 1 };
+  const b2 = await serialBlocks();
+  b2[dayKey] = fresh;
+  await saveBlocks(b2);
+  return got.from;
+}
+
 async function nextSerial(tripDate) {
   const day = (tripDate || todayISO()).slice(2).replace(/-/g, '');
   const key = `${SERIAL_PREFIX}-${day}`;
   const tag = await deviceTag();
-  const sameDay = state.bookings.filter((x) => (x.serial || '').startsWith(`${key}-`)).length;
-  // The number comes out of the database, one transaction at a time, so a second
-  // tab and a second device cannot land on the number this page is about to use.
-  // The old counter lived in this page's memory and was written back whole: two
-  // tickets made in the same second got one serial, on the paper and on the list.
-  let n = await nextSeq(`serial:${key}`);
-  while (n < sameDay + 1) n = await nextSeq(`serial:${key}`);
-  let serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
-  while (state.bookings.some((x) => x.serial === serial)) {
-    n = await nextSeq(`serial:${key}`);
+  const mine = state.bookings.filter((x) => (x.serial || '').startsWith(`${key}-`));
+  const sameDay = mine.length;
+  const floor = mine.reduce((m, x) => {
+    const n = Number(String(x.serial || '').slice(key.length + 1).split('-')[0]);
+    return Number.isFinite(n) ? Math.max(m, n) : m;
+  }, 0);
+  let serial = '';
+  for (let i = 0; i < 4 && !serial; i++) {
+    const n = await takeBlockNumber(day, Math.max(floor, sameDay));
+    if (n == null) break;
+    const candidate = `${key}-${String(n).padStart(3, '0')}-${tag}`;
+    if (!state.bookings.some((x) => x.serial === candidate)) serial = candidate;
+  }
+  if (!serial) {
+    let n = await nextSeq(`serial:${key}`);
+    while (n < sameDay + 1) n = await nextSeq(`serial:${key}`);
     serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
+    while (state.bookings.some((x) => x.serial === serial)) {
+      n = await nextSeq(`serial:${key}`);
+      serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
+    }
   }
   return serial;
+}
+
+// Blocks for the days he is likely to sell into, fetched once a day while there
+// is a connection: a phone that loses signal in the morning can still number
+// every ticket it writes.
+async function ensureSerialBlocks() {
+  try {
+    const today = todayISO();
+    if ((await meta.get('serialBlocksFor')) === today) return;
+    const blocks = await serialBlocks();
+    let touched = false;
+    for (let i = 0; i < 8; i++) {
+      const d = new Date(today + 'T12:00:00');
+      d.setDate(d.getDate() + i);
+      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const dayKey = iso.slice(2).replace(/-/g, '');
+      const cur = blocks[dayKey];
+      if (cur && Number(cur.next) <= Number(cur.to)) continue;
+      const floor = state.bookings.reduce((m, x) => {
+        if (!String(x.serial || '').startsWith(`${SERIAL_PREFIX}-${dayKey}-`)) return m;
+        const n = Number(String(x.serial).slice(SERIAL_PREFIX.length + 1 + dayKey.length + 1).split('-')[0]);
+        return Number.isFinite(n) ? Math.max(m, n) : m;
+      }, 0);
+      const got = await reserveSerials({ day: dayKey, size: SERIAL_BLOCK, floor });
+      if (!got || got.error) {
+        // A server that does not know this route says so once: stop asking for
+        // the rest of the day and sell the way the phone used to. A network
+        // error is not an answer, so the blocks are tried again later.
+        if (got && (got.error === 404 || got.error === 400 || got.error === 401 || got.error === 403)) {
+          await meta.set('serialBlocksFor', today).catch(() => {});
+        }
+        return;
+      }
+      blocks[dayKey] = { from: got.from, to: got.to, next: got.from };
+      touched = true;
+    }
+    if (touched) await saveBlocks(blocks);
+    await meta.set('serialBlocksFor', today).catch(() => {});
+  } catch (e) {
+    /* numbering still works from whatever block is on the phone */
+  }
 }
 
 function priceOf(v) {

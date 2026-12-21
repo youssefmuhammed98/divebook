@@ -12,7 +12,7 @@
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor } from './sync.js';
-import { MrzScanner, interpret, verifyRaw, checkField } from './mrz.js';
+import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
@@ -22,6 +22,7 @@ import {
   printTextPage,
   printDailyBoatSheet,
   printBoatList,
+  printBoatLists,
   printDayClose,
   printMorningPack,
   printCdwsNotice,
@@ -2038,7 +2039,13 @@ function renderHome() {
   const owedCount = owedBookings().length;
   // A seller closes his own day, so his row carries تقفيل اليوم like the
   // manager's. البوت لست is not repeated here: his nav tab already opens it.
-  if (isSeller()) job.push(['#/close', ' ' + t('تقفيل اليوم')], ['#/scan', ' مسح QR للصعود'], ['#/mysales', ' مبيعاتي الشهرية']);
+  if (isSeller())
+    job.push(
+      ['#/close', ' ' + t('تقفيل اليوم')],
+      ['#/closes', ' ' + t('سجل تقفيل الأيام')],
+      ['#/scan', ' مسح QR للصعود'],
+      ['#/mysales', ' مبيعاتي الشهرية'],
+    );
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
   if (isManager()) {
@@ -2518,7 +2525,13 @@ function manualMrzSheet() {
     location.hash = '#/trip';
   };
   $('#mrz-go', s.el).onclick = () => {
-    const out = interpret($('#mrz-text', s.el).value);
+    const typedText = $('#mrz-text', s.el).value;
+    const strict = interpret(typedText);
+    // A passport the parser refuses is not a dead end: the fields are read by
+    // position, every one of them flagged, and the seller confirms them on the
+    // next screen. Safe because nothing is trusted — and faster than a blank
+    // form at the desk.
+    const out = strict || interpretLoose(typedText);
     const box = $('#mrz-out', s.el);
     if (!out || !out.fields) {
       box.innerHTML = '<div class="err">السطرين مش مفهومين. اتأكد إن كل سطر 44 حرف.</div>';
@@ -2680,6 +2693,8 @@ function renderReview() {
       toast(need);
       return;
     }
+    const ticked = !!($('#checked-pp') && $('#checked-pp').checked);
+    if (ticked && state.scan) state.scan = { ...state.scan, ppCheckedAt: new Date().toISOString() };
     const attach = state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? state.attachTo : null;
     if (attach) {
       const bk = state.bookings.find((x) => x.id === attach.id);
@@ -2693,6 +2708,7 @@ function renderReview() {
           mrzRaw: scanNow.raw || bk.mrzRaw || '',
           mrzDigits: scanNow.digits || bk.mrzDigits || null,
           check: scanNow.check || bk.check || null,
+          ppCheckedAt: ticked ? new Date().toISOString() : bk.ppCheckedAt || null,
           source: scanNow.source || bk.source || 'typed',
         };
         delete merged.namesVerified;
@@ -4391,6 +4407,7 @@ async function saveBooking(v) {
     mrzRaw: (scan && scan.raw) || '',
     mrzDigits: (scan && scan.digits) || null,
     check: (scan && scan.check) || null,
+    ppCheckedAt: (scan && scan.ppCheckedAt) || v.ppCheckedAt || null,
     namesVerified: !!v.namesVerified,
     noPassport: !!v.noPassport,
     paxType: v.paxType === 'child' ? 'child' : 'adult',
@@ -4669,6 +4686,16 @@ function ticketPanel(bk) {
         : ''
     }
     ${canCollect(bk) ? `<button class="primary" id="collect"> ${esc(t('تحصيل'))}</button>` : ''}
+    ${(() => {
+      // A number the check digit disagrees with is not a number until somebody
+      // has held the passport next to it. The ticket says so, and it will not
+      // print until he says he looked.
+      const c = bk.check || null;
+      const doubtful = c && (c.docNumber === false || c.composite === false);
+      if (!doubtful || bk.ppCheckedAt) return '';
+      return `<div class="warn">${esc(t('رقم الباسبور مش متأكد منه — راجعه من الباسبور قبل الطباعة.'))}</div>
+        <button class="cyan" id="pp-ok">${esc(t('راجعت الرقم من الباسبور'))}</button>`;
+    })()}
     ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
 }
 
@@ -5145,8 +5172,24 @@ function renderBooking(id) {
           send.disabled = false;
         }
       };
+    const ppOk = $('#pp-ok');
+    if (ppOk)
+      ppOk.onclick = async () => {
+        await store.patch('booking', bk.id, { ppCheckedAt: new Date().toISOString() });
+        await logEvent('راجع رقم الباسبور من الباسبور', { kind: 'booking', targetId: bk.id });
+        await reload();
+        syncNow();
+        toast(t('اتسجل إنك راجعت الرقم'));
+        renderBooking(bk.id);
+      };
     const pt = $('#print-ticket');
-    if (pt) pt.onclick = () => printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+    if (pt)
+      pt.onclick = () => {
+        const c = bk.check || null;
+        const doubtful = c && (c.docNumber === false || c.composite === false);
+        if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+      };
     const pds = $('#print-ds');
     if (pds)
       pds.onclick = () => {
@@ -5746,6 +5789,27 @@ function renderList(arg, query) {
     const pb = $('#print-bl');
     if (pb)
       pb.onclick = async () => {
+        // No boat chosen: every boat of the filtered rows gets its own list in
+        // the same document. Printing the first one and dropping the rest left
+        // guests off the paper with nothing saying so.
+        if (!boat) {
+          const dated = rows.filter((b) => b.tripDate && !b.cancelled);
+          if (!dated.length) return toast(t('مفيش حجوزات في الفلتر'), 'err');
+          const pairs = [];
+          for (const b of dated) {
+            const k = `${b.tripDate}||${b.boatName}||${b.tripName}`;
+            if (!pairs.some((x) => x.k === k)) pairs.push({ k, date: b.tripDate, boatName: b.boatName, tripName: b.tripName });
+          }
+          const sheets = [];
+          for (const q of pairs) {
+            const setup = await tripSetupFor(q.date, q.boatName, q.tripName);
+            sheets.push({ setup, date: q.date, boatName: q.boatName, tripName: q.tripName, rows: boatRows(dated.filter((b) => b.tripDate === q.date && b.boatName === q.boatName && b.tripName === q.tripName)) });
+          }
+          printBoatLists({ centre: state.centre, sheets });
+          logFormPrint('SW-BL-01', { date: '', boatName: '', tripName: '', count: dated.length });
+          toast(`${t('قائمة المركب')}: ${sheets.length}`, 'ok');
+          return;
+        }
         const first = rows.find((b) => b.tripDate);
         const d = date || (first && first.tripDate) || todayISO();
         const bn = boat || (first && first.boatName) || '—';
@@ -6500,25 +6564,51 @@ function figsHtml(list) {
 
 function renderCloses() {
   if (!(isSeller() || isManager())) return goHome();
-  const rows = (state.daycloses || [])
-    .slice()
-    .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))
-    .filter((r) => isManager() || r.sellerId === state.account.id);
+  const mine = (state.daycloses || []).slice().filter((r) => isManager() || r.sellerId === state.account.id);
+  // One row per day and seller. A day closed twice used to print two identical
+  // rows and leave him guessing which was the last word: the later ones are
+  // «تعديل» now, and they carry what changed since the close before them.
+  const byKey = new Map();
+  for (const r of mine) {
+    const k = `${r.date || ''}||${r.sellerId || ''}`;
+    const list = byKey.get(k) || [];
+    list.push(r);
+    byKey.set(k, list);
+  }
+  const groups = [...byKey.entries()]
+    .map(([k, list]) => {
+      const sorted = list.slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+      const last = sorted[sorted.length - 1];
+      const first = sorted[0];
+      const moneyOf = (x) => (Array.isArray(x) ? x : []);
+      const diff = (field) => {
+        const a = moneyOf(first[field]).map((x) => Number(x.total || 0)).reduce((n, v) => n + v, 0);
+        const b = moneyOf(last[field]).map((x) => Number(x.total || 0)).reduce((n, v) => n + v, 0);
+        return Math.round((b - a) * 100) / 100;
+      };
+      return { key: k, date: last.date, last, first, count: sorted.length, dPaid: diff('paid'), dBack: diff('refunded'), dDue: diff('due') };
+    })
+    .sort((a, b) => String(b.last.at || '').localeCompare(String(a.last.at || '')));
+  const signed = (v, cur) => (v > 0 ? '+' : v < 0 ? '−' : '') + money(Math.abs(v), cur || currency());
   page(
     `<h2 class="section">سجل تقفيل الأيام</h2>
     ${
-      rows.length
-        ? `<div class="card list">${rows
-            .map(
-              (r) => `<div class="row stack">
+      groups.length
+        ? `<div class="card list">${groups
+            .map((g) => {
+              const r = g.last;
+              const cur = (Array.isArray(r.paid) && r.paid[0] && r.paid[0].cur) || currency();
+              const rev = g.count > 1;
+              return `<div class="row stack">
                 <span class="row-main">
-                  <span class="row-title">${esc(arabicDateLong(r.date))}</span>
+                  <span class="row-title">${esc(arabicDateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
                   <span class="row-sub">${esc(r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span><span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
+                  ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
                   <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}</span>
                 </span>
-              </div>`,
-            )
+              </div>`;
+            })
             .join('')}</div>`
         : `<div class="card"><div class="empty">لسه مفيش يوم اتقفل</div></div>`
     }`,
@@ -6859,7 +6949,7 @@ function renderReport() {
     // from this report while the الباقي screen still showed it.
     const dueByCur = (cur) =>
       liveRows
-        .filter((b) => (b.currency || currency()) === cur)
+        .filter((b) => !b.writtenOff && (b.currency || currency()) === cur)
         .reduce((n, b) => n + Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100), 0);
     const figFor = (list, cur) => (list.find((x) => x.cur === cur) || { total: 0 }).total;
     const owedT = curs
@@ -6874,6 +6964,20 @@ function renderReport() {
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
       </div>
       ${reportCashNote(rows)}
+      ${(() => {
+        // A balance the manager wrote off is not owed any more, and the report
+        // said it was: €170 against the الباقي screen's €125 on the same month.
+        // It keeps its own line so the money he decided to drop is still seen.
+        const wo = new Map();
+        for (const b of rows) {
+          if (!b.writtenOff) continue;
+          const cur = (b.writtenOff && b.writtenOff.currency) || b.currency || currency();
+          wo.set(cur, Math.round(((wo.get(cur) || 0) + Number((b.writtenOff && b.writtenOff.amount) || 0)) * 100) / 100);
+        }
+        const list = [...wo.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+        if (!list.length) return '';
+        return `<p class="hint money-note"><span class="nw">${esc(t('مشطوب'))} ${esc(moneyLine(list))}</span></p>`;
+      })()}
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>

@@ -108,9 +108,15 @@ export function checkField(field, value, digits) {
 const CONFUSIONS = { O: '0', Q: '0', D: '0', I: '1', L: '1', B: '8', S: '5', Z: '2', G: '6', T: '7' };
 
 function repairNumeric(body) {
-  // numeric positions in a TD3 line 2: 0-9, 13-20, 21-28, 28-43
+  // Numeric positions in a TD3 line 2: the dates and the personal number.
+  //
+  // The document number (0-9) is deliberately NOT here. It is alphanumeric, so
+  // a letter in it is not an OCR error — repairing L to 1 turned L898902C3 into
+  // 1898902C3, the check digit then agreed with the wrong number, and a number
+  // that is on no passport reached the ticket and the boat list. A field that
+  // is left alone either passes its check digit or fails it, and a failure is
+  // what asks the seller to look at the passport.
   const numericRanges = [
-    [0, 10],
     [13, 20],
     [21, 28],
     [28, 43],
@@ -219,6 +225,7 @@ export class MrzScanner {
   }
 
   async sweepImage(img, attempts, deg, regions, onProgress) {
+    let lastText = '';
     const tag = deg ? `r${deg}:` : '';
     // First pass: find the two MRZ lines by their ink profile and crop tight,
     // which is what makes small or angled photos readable.
@@ -228,6 +235,7 @@ export class MrzScanner {
       const canvas = renderBand(img, located, 6);
       const { text, ms } = await this.ocrCanvas(canvas);
       const parsed = interpret(text);
+      lastText = text;
       attempts.push({ region: tag + 'band', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) });
       if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
     }
@@ -236,9 +244,12 @@ export class MrzScanner {
       const canvas = prepRegion(img, region);
       const { text, ms } = await this.ocrCanvas(canvas);
       const parsed = interpret(text);
+      lastText = text;
       attempts.push({ region: tag + region.name, ms, text: text.slice(0, 160), ok: !!(parsed && parsed.fields) });
       if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
     }
+    const loose = interpretLoose(lastText);
+    if (loose) return { ...loose, attempts, image: null };
     return null;
   }
 
@@ -250,6 +261,7 @@ export class MrzScanner {
     const canvas = cropGuide(video, guide);
     const { text, ms } = await this.ocrCanvas(canvas);
     const parsed = interpret(text);
+    let lastText = text;
     const attempts = [{ region: 'camera', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) }];
     if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
     // The page can be held any of the four ways against the frame: a quarter
@@ -258,6 +270,7 @@ export class MrzScanner {
       const turned = rotateImage(canvas, deg);
       const r = await this.ocrCanvas(turned);
       const p2 = interpret(r.text);
+      lastText = r.text;
       attempts.push({ region: `camera-${deg}`, ms: r.ms, ok: !!(p2 && p2.fields), text: r.text.slice(0, 160) });
       if (p2 && p2.fields) return { ...p2, attempts, image: turned };
     }
@@ -278,6 +291,8 @@ export class MrzScanner {
       if (score >= 6) break;
     }
     if (best) return { ...best, attempts, image: best.image };
+    const loose = interpretLoose(lastText || text || '');
+    if (loose) return { ...loose, attempts, image: canvas };
     return { ...(parsed || { fields: null, raw: '', text }), attempts, image: canvas };
   }
 
@@ -547,6 +562,48 @@ function contrastStretch(ctx, w, h) {
 // The check digits decide: slide a 44-character window over each line, and
 // accept the first alignment whose check digits all pass. A wrong alignment
 // cannot pass, so this never quietly invents a value.
+// The last resort: read the two lines by position, with no check digits, so a
+// desk with a strange passport starts with the fields filled in and every one
+// of them flagged for the seller's eyes. Never used when a real parse works.
+export function interpretLoose(text) {
+  const cleaned = repairLine(String(text || ''));
+  const lines = normaliseLines(cleaned);
+  if (!lines || !lines.length) return null;
+  const l1 = lines[0] || '';
+  const l2 = lines[1] || '';
+  if (l1.length < 30 && l2.length < 30) return null;
+  const namePart = l1.slice(5).replace(/<+$/, '');
+  const [sur, given] = namePart.split('<<');
+  const fields = {
+    firstName: titleCaseLoose(String(given || '').replace(/</g, ' ').trim()),
+    lastName: titleCaseLoose(String(sur || '').replace(/</g, ' ').trim()),
+    dob: mrzDate(l2.slice(13, 19)),
+    passportExpiry: mrzDate(l2.slice(21, 27)),
+    nationality: String(l2.slice(10, 13) || '').replace(/</g, ''),
+    issuingCountry: String(l1.slice(2, 5) || '').replace(/</g, ''),
+    sex: l2[20] === 'M' ? 'M' : l2[20] === 'F' ? 'F' : 'X',
+    passportNumber: String(l2.slice(0, 9) || '').replace(/</g, ''),
+  };
+  const any = Object.values(fields).some((v) => String(v || '').trim());
+  if (!any) return null;
+  return {
+    fields,
+    raw: lines.join('\n'),
+    digits: null,
+    check: { docNumber: false, dob: false, expiry: false, composite: false },
+    docFiller: false,
+    parsed: null,
+    loose: true,
+  };
+}
+
+function titleCaseLoose(v) {
+  return String(v || '')
+    .toLowerCase()
+    .replace(/(^|[\s'-])([a-z])/g, (m, a, b) => a + b.toUpperCase())
+    .trim();
+}
+
 export function interpret(text) {
   if (!text) return null;
   const cleaned = repairLine(text);
@@ -699,9 +756,20 @@ function titleCase(s) {
 // MRZ dates are YYMMDD. A birth year more than five years in the future can
 // only be 19xx; everything else is 20xx.
 export function mrzDate(yymmdd) {
-  if (!yymmdd || yymmdd.length !== 6) return '';
-  const yy = Number(yymmdd.slice(0, 2));
+  // A field of fillers is not a date, and neither is month 00 or day 00. The
+  // old version returned «NaN-<<-<<» for a blank expiry and «2000-00-00» for
+  // zeros, and both would print on a ticket and a boat list.
+  const raw = String(yymmdd || '');
+  if (!/^\d{6}$/.test(raw)) return '';
+  const yy = Number(raw.slice(0, 2));
+  const mm = Number(raw.slice(2, 4));
+  const dd = Number(raw.slice(4, 6));
+  if (!(mm >= 1 && mm <= 12) || !(dd >= 1 && dd <= 31)) return '';
   const nowYY = new Date().getFullYear() % 100;
   const century = yy > nowYY + 5 ? 1900 : 2000;
-  return `${century + yy}-${yymmdd.slice(2, 4)}-${yymmdd.slice(4, 6)}`;
+  const out = `${century + yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  // 31 February is not a date either.
+  const d = new Date(out + 'T00:00:00');
+  if (isNaN(d.getTime()) || d.getMonth() + 1 !== mm || d.getDate() !== dd) return '';
+  return out;
 }

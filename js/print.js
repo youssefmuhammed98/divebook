@@ -576,7 +576,11 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   // heading on it is a paper the guide has to explain at the gangway.
   const snorkel = rows.length ? rows.every((r) => r && r.snorkelOnly) : false;
   const PER_SHEET = 20;
-  const total = Math.max(1, Math.ceil(rows.length / PER_SHEET));
+  // The paper ends at the next ten above the last guest, not at a full sheet:
+  // 61 guests used to print a fourth page carrying one name and nineteen empty
+  // numbered rows.
+  const padded = Math.max(10, Math.ceil(Math.max(rows.length, 1) / 10) * 10);
+  const total = Math.max(1, Math.ceil(padded / PER_SHEET));
   // The sheet has a column for the first name and a column for the rest. A
   // guest written into one box ("Ahmed Mohamed Hassan") is split here: the
   // first word goes in the first column, everything after it in the second, so
@@ -601,7 +605,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
-      <td dir="auto" class="c ltr">${r ? (r.noPassport ? '<b class="npb">NO PASSPORT</b>' : esc(r.passportNumber || '')) : ''}</td>
+      <td dir="auto" class="c ltr">${ppCell(r)}</td>
       <td dir="auto" class="bl-hotel">${r ? esc(r.hotel || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="c">${tick}</td>
@@ -642,7 +646,8 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
     const body = [];
-    for (let i = 0; i < PER_SHEET; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
+    const onThisSheet = p === total - 1 ? padded - p * PER_SHEET : PER_SHEET;
+    for (let i = 0; i < onThisSheet; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
     sheets.push(`<div class="bl bl-sheet">
       ${headHtml(p + 1)}
       <table class="grid bl-grid">
@@ -657,6 +662,16 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
 
 export function printBoatList(opts) {
   printDoc(boatListHtml(opts), { page: 'page-bl', landscape: true, paper: 'landscape' });
+}
+
+// One document, one list per boat: what «قائمة المركب» prints when no boat has
+// been chosen. Printing the first boat and dropping the rest put guests on no
+// paper at all.
+export function printBoatLists({ centre = {}, sheets = [] }) {
+  const html = (sheets || [])
+    .map((s) => `<div class="bl-doc">${boatListHtml({ centre, date: s.date, boatName: s.boatName, tripName: s.tripName, setup: s.setup, rows: s.rows })}</div>`)
+    .join('');
+  printDoc(html, { page: 'page-bl', landscape: true, paper: 'landscape' });
 }
 
 // --- manager sales report ---------------------------------------------
@@ -856,7 +871,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
         <td class="c">${arD(i + 1)}</td>
         <td class="sf-name">${cell(name)}</td>
         <td class="c">${cell(r.nationality)}</td>
-        <td class="c ltr">${cell(r.passportNumber || (r.noPassport ? '' : ''))}</td>
+        <td class="c ltr">${ppCell(r)}</td>
         <td>${cell(r.hotel)}</td>
         <td class="c">${cell(r.room)}</td>
         <td class="c">${sn ? 'سنوركل' : 'غوص'}</td>
@@ -993,6 +1008,19 @@ function dcFigs(list, empty = '') {
 
 // The sheet itself. Every figure is handed in already worked out by the screen
 // that shows the same day, so the paper and the screen cannot disagree.
+// A passport number the reader could not stand behind, and that no person has
+// confirmed against the passport, is not printed: the paper carries «— ?» and
+// the footer explains it. A number that is on no passport is worse than a blank.
+function ppCell(r) {
+  if (!r) return '';
+  if (r.noPassport) return '<b class="npb">NO PASSPORT</b>';
+  const c = r.check || null;
+  const doubtful = c && (c.docNumber === false || c.composite === false) && !r.ppCheckedAt;
+  const num = String(r.passportNumber || '').trim();
+  if (doubtful) return '<b class="npb">— ?</b>';
+  return esc(num);
+}
+
 export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, cash = [], currency = 'EUR' }) {
   const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money(0, currency))}</td>`;
   const body = live

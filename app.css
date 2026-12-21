@@ -1251,6 +1251,13 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sr-band .dc-box b { display: inline; font-size: 9.6pt; white-space: nowrap; }
 .sr-band .dc-box { padding: 1.8mm 1.2mm; }
 @media print { .report-lines tfoot td.num { white-space: nowrap; } }
+@media print { .bl-doc + .bl-doc { break-before: page; page-break-before: always; } }
+@media (max-width: 340px) {
+  /* A 320 screen cut the trip name to «Orange Bay - سنور…»: let it take two
+     lines instead of clipping it. */
+  .report-table td, .report-table th { white-space: normal; word-break: break-word; }
+  .report-table { table-layout: fixed; }
+}
 .sr-note { font-size: 7.6pt; color: #55636e; margin: 0 0 2.5mm; }
 .sr-note b { color: #0d2b47; }
 .owed-ages { display: flex; flex-wrap: wrap; gap: 1.6mm 3mm; margin-top: 1.8mm; font-size: 11.5px; color: #55636e; }

@@ -111,7 +111,7 @@ async function migrateGuestLeader() {
     if (!head) continue;
     if (key(head) !== key(b)) continue;
     if (!pp(head.passportNumber) || pp(head.passportNumber) !== pp(b.passportNumber)) continue;
-    await store.patch('booking', b.id, { guests: gs.slice(1), pax: Math.max(1, gs.length) });
+    await patchBk(b.id, { guests: gs.slice(1), pax: Math.max(1, gs.length) });
     fixed++;
   }
   return fixed;
@@ -460,7 +460,7 @@ async function migrateNames() {
     const boat = NAME_EN.boat[b.boatName];
     const trip = NAME_EN.trip[b.tripName];
     if (!boat && !trip) continue;
-    await store.patch('booking', b.id, { boatName: boat || b.boatName, tripName: trip || b.tripName });
+    await patchBk(b.id, { boatName: boat || b.boatName, tripName: trip || b.tripName });
     n++;
   }
   const schedule = await store.list('schedule').catch(() => []);
@@ -611,7 +611,7 @@ async function latiniseHotelsNow() {
   const moveBookings = async (from, to) => {
     const hits = bookings.filter((b) => normName(b.hotel) === normName(from) && b.hotel !== to);
     for (const b of hits) {
-      await store.patch('booking', b.id, { hotel: to }).catch(() => null);
+      await patchBk(b.id, { hotel: to }).catch(() => null);
       b.hotel = to;
     }
     out.bookingsMoved += hits.length;
@@ -657,7 +657,7 @@ async function latiniseHotelsNow() {
     if (!isArabicText(b.hotel)) continue;
     const latin = latinOf.get(normName(b.hotel));
     if (!latin) continue;
-    await store.patch('booking', b.id, { hotel: latin }).catch(() => null);
+    await patchBk(b.id, { hotel: latin }).catch(() => null);
     out.bookingsMoved += 1;
   }
 
@@ -705,7 +705,7 @@ async function migrateCurrency() {
   let fixed = 0;
   for (const b of rows) {
     if (!b.currency) {
-      await store.patch('booking', b.id, { currency: 'EUR' });
+      await patchBk(b.id, { currency: 'EUR' });
       fixed++;
     }
   }
@@ -2197,7 +2197,7 @@ function bindCancelQueue(root = $('#app')) {
       if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       if (!confirm(`تلغي حجز ${bk.firstName} ${bk.lastName}؟`)) return;
       const ask = bk.cancelAsk || {};
-      await store.patch('booking', bk.id, {
+      await patchBk(bk.id, {
         cancelled: {
           at: stampLocal(),
           byId: state.account.id,
@@ -2221,7 +2221,7 @@ function bindCancelQueue(root = $('#app')) {
       e.stopPropagation();
       const bk = state.bookings.find((x) => x.id === btn.dataset.cancelNo);
       if (!bk || !isManager()) return;
-      await store.patch('booking', bk.id, { cancelAsk: null });
+      await patchBk(bk.id, { cancelAsk: null });
       await logEvent(`رفض طلب إلغاء حجز ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
@@ -4054,7 +4054,10 @@ function renderTrip() {
     // but it must not happen by accident, because that booking never lands in
     // today's takings.
     const d = String(v.tripDate || '');
-    if (d && d < todayISO() && !confirm(`التاريخ ${fmtDate(d)} فات — تسجله زي ما هو؟`)) return;
+    if (d && d < todayISO()) {
+      const past = await askPastDate(d);
+      if (!past) return;
+    }
     if (saving) return;
     saving = true;
     // A draft write that was already queued must not land after the ticket is
@@ -4231,26 +4234,43 @@ function passportKey(v) {
   return String(v == null ? '' : v).trim().toUpperCase().replace(/\s+/g, '');
 }
 
+// The passport number is the one thing two tickets for one person share, so a
+// repeat guest was caught by it. A guest written in without a passport was not
+// looked for at all: the same person twice on the same day, two tickets, two
+// charges, and no word. The name is a weaker key, so it is only used when
+// neither side has a number, and the sheet says which one matched.
+function nameKeyOf(g) {
+  return String(((g && g.firstName) || '') + ' ' + ((g && g.lastName) || ''))
+    .replace(/[\u064B-\u0652\u0670]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
 function duplicatePassports({ date, guests, ignoreId }) {
-  const mine = (guests || []).filter((g) => g && !g.noPassport && passportKey(g.passportNumber));
-  if (!date || !mine.length) return [];
+  const all = (guests || []).filter((g) => g && nameKeyOf(g).length >= 2);
+  const byNum = all.filter((g) => !g.noPassport && passportKey(g.passportNumber));
+  const byName = all.filter((g) => !passportKey(g.passportNumber));
+  if (!date || (!byNum.length && !byName.length)) return [];
   const hits = [];
   for (const b of state.bookings) {
     if (b.cancelled || b.id === ignoreId || b.tripDate !== date) continue;
     for (const g of guestList(b)) {
-      // A guest written in without a passport is not a number, so two of them
-      // are not the same person.
-      if (g.noPassport) continue;
-      const k = passportKey(g.passportNumber);
-      if (!k) continue;
-      if (mine.some((m) => passportKey(m.passportNumber) === k)) hits.push({ booking: b, guest: g, passportNumber: k });
+      const k = g.noPassport ? '' : passportKey(g.passportNumber);
+      if (k) {
+        if (byNum.some((m) => passportKey(m.passportNumber) === k)) hits.push({ kind: 'passport', booking: b, guest: g, passportNumber: k, name: nameKeyOf(g) });
+        continue;
+      }
+      const nk = nameKeyOf(g);
+      if (!nk || nk.length < 2) continue;
+      if (byName.some((m) => nameKeyOf(m) === nk)) hits.push({ kind: 'name', booking: b, guest: g, passportNumber: '', name: nk });
     }
   }
   // One line per ticket: a ticket that carries the same number twice (the guest
   // row and an extra guest row) is still one ticket to go and look at.
   const seen = new Set();
   return hits.filter((h) => {
-    const k = `${h.booking.id}|${h.passportNumber}`;
+    const k = `${h.booking.id}|${h.kind}|${h.passportNumber || h.name}`;
     if (seen.has(k)) return false;
     seen.add(k);
     return true;
@@ -4264,12 +4284,12 @@ function confirmDuplicates({ date, guests, ignoreId }) {
   return new Promise((resolve) => {
     let answered = false;
     const s = sheet(
-      `<h2 class="section">${esc(t('الرقم ده متسجل قبل كده النهاردة'))}</h2>
+      `<h2 class="section">${esc(hits.some((h) => h.kind === 'passport') ? t('الرقم ده متسجل قبل كده النهاردة') : t('الاسم ده متسجل قبل كده النهاردة'))}</h2>
       <div class="card">
         ${hits
           .map(
             (h) => `<div class="staff-row"><div class="staff-main">
-              <div class="staff-name" dir="auto">${esc(guestName(h.guest) || '—')} · <span dir="ltr">${esc(h.passportNumber)}</span></div>
+              <div class="staff-name" dir="auto">${esc(guestName(h.guest) || '—')} · ${h.kind === 'passport' ? `<span dir="ltr">${esc(h.passportNumber)}</span>` : esc(t('من غير رقم باسبور'))}</div>
               <div class="staff-role" dir="auto">${esc(h.booking.serial || '—')} · ${esc(h.booking.sellerName || '—')} · ${esc(h.booking.tripName || '—')} · ${esc(boatPair(h.booking.boatName) || '—')}</div>
             </div></div>`,
           )
@@ -4449,6 +4469,10 @@ async function saveBooking(v) {
       const go = await askExpiredPassport(who);
       if (!go) return null;
     }
+  }
+  if (record.tripDate && record.tripDate < todayISO()) {
+    const past = await askPastDate(record.tripDate);
+    if (!past) return null;
   }
   const okToSave = await confirmDuplicates({
     date: record.tripDate,
@@ -4840,6 +4864,16 @@ const CANCEL_REASONS = [
 // A trip that already sailed is a record of what happened and of what the
 // centre took that day. Once its date has passed nobody cancels it, the manager
 // included: the ticket stays as it was written.
+// A ticket this phone has open can be deleted on another phone, and this one
+// finds out only when it writes. store.patch refuses to touch a record that is
+// gone and returns null; every screen used to say «اتحفظ» anyway, so the edit
+// vanished without a word. One wrapper, so no screen can forget to look.
+async function patchBk(id, changes, opts) {
+  const r = await store.patch('booking', id, changes, opts);
+  if (!r) toast(t('التكت ده اتشال أو مش موجود على الجهاز ده — اعمل تحديث'), 'err');
+  return r;
+}
+
 const isPastBooking = (b) => !!b && String(b.tripDate || '') < todayISO();
 const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);
 
@@ -4903,6 +4937,27 @@ function askCancelMoney(amount, cur) {
 
 // The stop in front of an expired passport. It names the guest and it does not
 // save anything unless he says he knows.
+// A ticket dated in the past is not wrong — a booking written up the next
+// morning, a correction — but it is never what he meant when he tapped today
+// and forgot to change the date, and the paper for that day has already been
+// printed and signed. One quiet question, and «أيوه» goes straight through.
+function askPastDate(date) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(`<h2 class="section">التاريخ فات</h2>
+      <div class="card form">
+        <p class="hint">${esc(t('التاريخ اللي اخترته'))} ${esc(arabicDateLong(date))} — ${esc(t('قبل النهاردة. التكت هيدخل على ورقة اليوم ده، ومش هيظهر في تقفيل النهاردة.'))}</p>
+        <button class="primary" id="past-go" type="button">أيوه — التاريخ صح</button>
+        <button class="ghost" id="past-back" type="button">رجوع — أغيّر التاريخ</button>
+      </div>`,
+      { onClose: () => { if (!answered) resolve(false); } },
+    );
+    const pick = (v) => { answered = true; s.close(); resolve(v); };
+    s.el.querySelector('#past-go').onclick = () => pick(true);
+    s.el.querySelector('#past-back').onclick = () => pick(false);
+  });
+}
+
 function askExpiredPassport(who) {
   return new Promise((resolve) => {
     let answered = false;
@@ -5126,7 +5181,7 @@ function renderBooking(id) {
     if (woUndo)
       woUndo.onclick = async () => {
         const w = bk.writtenOff || {};
-        await store.patch('booking', bk.id, { writtenOff: null });
+        await patchBk(bk.id, { writtenOff: null });
         await logEvent(`اتلغى شطب الباقي ${money(w.amount || 0, w.currency || bk.currency)}`, {
           kind: 'booking',
           targetId: bk.id,
@@ -5175,7 +5230,7 @@ function renderBooking(id) {
     const ppOk = $('#pp-ok');
     if (ppOk)
       ppOk.onclick = async () => {
-        await store.patch('booking', bk.id, { ppCheckedAt: new Date().toISOString() });
+        await patchBk(bk.id, { ppCheckedAt: new Date().toISOString() });
         await logEvent('راجع رقم الباسبور من الباسبور', { kind: 'booking', targetId: bk.id });
         await reload();
         syncNow();
@@ -5231,14 +5286,14 @@ function renderBooking(id) {
       };
       if (i === 0) {
         const next = { ...bk, paxType: nowChild ? 'child' : 'adult' };
-        await store.patch('booking', bk.id, { paxType: next.paxType, ...reprice(next) });
+        await patchBk(bk.id, { paxType: next.paxType, ...reprice(next) });
       } else {
         const extra = (bk.guests || []).map((g) => ({ ...g }));
         const at = extra[i - 1];
         if (!at) return;
         at.paxType = nowChild ? 'child' : 'adult';
         const next = { ...bk, guests: extra };
-        await store.patch('booking', bk.id, { guests: extra, ...reprice(next) });
+        await patchBk(bk.id, { guests: extra, ...reprice(next) });
       }
       await logEvent(`${who} بقى ${nowChild ? 'طفل' : 'كبير'} على تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
@@ -5316,7 +5371,7 @@ function renderBooking(id) {
     }
     state.moneyWrite = true;
     try {
-      await store.patch('booking', bk.id, {
+      await patchBk(bk.id, {
         cancelled: {
           at: stampLocal(),
           byId: by.id,
@@ -5369,7 +5424,7 @@ function renderBooking(id) {
         return;
       }
       cancelReasonSheet(async (ask) => {
-        await store.patch('booking', bk.id, {
+        await patchBk(bk.id, {
           cancelAsk: {
             at: stampLocal(),
             byId: state.account.id,
@@ -5390,7 +5445,7 @@ function renderBooking(id) {
   if (noShowBtn)
     noShowBtn.onclick = async () => {
       if (!confirm(`${t('الضيف مجاش')} — ${bk.firstName} ${bk.lastName}؟`)) return;
-      await store.patch('booking', bk.id, {
+      await patchBk(bk.id, {
         noShow: { at: stampLocal(), byId: state.account.id, byName: state.account.name },
       });
       await logEvent(`سجّل إن ${logWho(bk)} مجاش`, { kind: 'booking', targetId: bk.id });
@@ -5402,7 +5457,7 @@ function renderBooking(id) {
   const noShowUndo = $('#noshow-undo');
   if (noShowUndo)
     noShowUndo.onclick = async () => {
-      await store.patch('booking', bk.id, { noShow: null });
+      await patchBk(bk.id, { noShow: null });
       await logEvent(`شال علامة «مجاش» عن ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
@@ -5417,7 +5472,7 @@ function renderBooking(id) {
   const cancelNo = $('#cancel-no');
   if (cancelNo)
     cancelNo.onclick = async () => {
-      await store.patch('booking', bk.id, { cancelAsk: null });
+      await patchBk(bk.id, { cancelAsk: null });
       await logEvent(`رفض طلب إلغاء حجز ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
@@ -5611,6 +5666,10 @@ function renderEditBooking(id) {
       toast(t('مفيش تغيير'));
       return;
     }
+    if (next.tripDate && next.tripDate < todayISO() && next.tripDate !== String(bk.tripDate || '')) {
+      const past = await askPastDate(next.tripDate);
+      if (!past) return;
+    }
     const okToSave = await confirmDuplicates({
       date: next.tripDate,
       guests: [
@@ -5624,7 +5683,7 @@ function renderEditBooking(id) {
       ignoreId: bk.id,
     });
     if (!okToSave) return;
-    await store.patch('booking', bk.id, changes);
+    await patchBk(bk.id, changes);
     for (const key of keys) {
       if (key === 'noPassport') {
         await logEvent(`عدّل تكت ${logWho(bk)} — بقى معاه باسبور`, { kind: 'booking', targetId: bk.id });
@@ -6443,6 +6502,40 @@ function renderClose() {
       ${older.length ? `<p class="hint">منها ${figs(older)} على تكتات من أيام تانية.</p>` : ''}
       <p class="hint">دي فلوس الدرج النهاردة — على تكتات النهاردة أو أيام تانية. «محصّل» فوق على تكتات النهاردة بس.</p>
     </div>`;
+    })()}
+    ${(() => {
+      // A day gets closed and then moves: a walk-in at six, a collection on an
+      // older ticket, a cancellation. The paper he signed at five no longer
+      // matches the drawer, and this screen said nothing about it — the only
+      // sign was the «اتقفل قبل كده» dialog at the moment he saved again, which
+      // is too late if he already handed the sheet over.
+      if (!sellerId) return '';
+      const mine = (state.daycloses || []).filter((r) => r.date === date && r.sellerId === sellerId);
+      if (!mine.length) return '';
+      const last = mine.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
+      const after = (state.bookings || []).filter(
+        (b) => b.tripDate === date && b.sellerId === sellerId && !b.cancelled && String(b.createdAt || '') > String(last.at || ''),
+      );
+      const pays = (state.payments || []).filter((p) => (p.day || dayOf(p.at)) === date && String(p.at || '') > String(last.at || ''));
+      const inn = new Map();
+      const out = new Map();
+      for (const p of pays) {
+        const cur = p.currency || currency();
+        const v = Number(p.amount || 0);
+        if (v < 0) out.set(cur, Math.round(((out.get(cur) || 0) - v) * 100) / 100);
+        else inn.set(cur, Math.round(((inn.get(cur) || 0) + v) * 100) / 100);
+      }
+      const figs = (m) => [...m.entries()].map(([cur, v]) => `<span class="nw">${esc(money(v, cur))}</span>`).join(' · ') || esc(money(0, currency()));
+      // A label and its figure travel together: «رجع € 0» once broke after the
+      // word and left the amount on the next line, reading like a stray zero.
+      const pair = (label, v) => `<span class="nw">${esc(label)} ${v}</span>`;
+      const moved = after.length > 0 || inn.size > 0 || out.size > 0;
+      return `<div class="card close-stale${moved ? ' on' : ''}">
+        <div class="list-total">${esc(moved ? t('اليوم ده اتقفل وفيه حركة بعده') : t('اليوم ده اتقفل قبل كده'))}</div>
+        <p class="hint">${pair(t('آخر تقفيل محفوظ') + ' ' + fmtTime(last.at), '')} — ${pair(arDigits(last.tickets || 0) + ' ' + t('تكت'), '')} · ${pair(t('محصّل'), figsHtml(last.paid))} · ${pair(t('رجع'), figsHtml(last.refunded))}</p>
+        ${moved ? `<p class="hint">${pair(t('بعده') + ':', arDigits(after.length) + ' ' + t('تكت جديد'))} · ${pair(t('دخل'), figs(inn))} · ${pair(t('رجع'), figs(out))}</p>
+        <p class="hint">${esc(t('الورقة اللي اتطبعت ساعتها مش فيها ده. احفظ تقفيل تاني عشان السجل يطابق الدرج.'))}</p>` : ''}
+      </div>`;
     })()}
     <h2 class="section">تفصيل التكتات</h2>
     <div class="card close-card">${closeTableHtml(d)}</div>
@@ -7615,7 +7708,7 @@ function renderScan() {
       if (extras[i - 1]) extras[i - 1].boardedAt = now;
       patch.guests = extras;
     }
-    await store.patch('booking', b.id, patch);
+    await patchBk(b.id, patch);
     await logEvent(`سجّل صعود ${logWho(b)}`, { kind: 'booking', targetId: b.id });
     await reload();
     syncNow();
@@ -8722,7 +8815,7 @@ function writeOffSheet(bk) {
   s.el.querySelector('#wo-go').onclick = async () => {
     const reason = String((s.el.querySelector('#wo-reason') || {}).value || '').trim();
     if (!reason) return toast(t('اكتب سبب الشطب'), 'err');
-    await store.patch('booking', bk.id, {
+    await patchBk(bk.id, {
       writtenOff: {
         at: stampLocal(),
         byId: (state.account && state.account.id) || '',

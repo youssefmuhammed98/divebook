@@ -7,6 +7,22 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'التاريخ فات': 'That date has passed',
+  'أيوه — التاريخ صح': 'Yes — the date is right',
+  'رجوع — أغيّر التاريخ': 'Back — change the date',
+  'التاريخ اللي اخترته': 'The date you picked is',
+  'قبل النهاردة. التكت هيدخل على ورقة اليوم ده، ومش هيظهر في تقفيل النهاردة.': 'before today. The ticket goes on that day\'s sheet and will not show in today\'s close.',
+  'التكت ده اتشال أو مش موجود على الجهاز ده — اعمل تحديث': 'This ticket was removed, or this phone does not have it — refresh',
+  'الاسم ده متسجل قبل كده النهاردة': 'This name is already booked today',
+  'من غير رقم باسبور': 'no passport number',
+  'اليوم ده اتقفل وفيه حركة بعده': 'This day was closed, and things moved after it',
+  'اليوم ده اتقفل قبل كده': 'This day was already closed',
+  'آخر تقفيل محفوظ': 'Last saved close',
+  'بعده': 'After it',
+  'تكت جديد': 'new tickets',
+  'دخل': 'in',
+  'رجع': 'back',
+  'الورقة اللي اتطبعت ساعتها مش فيها ده. احفظ تقفيل تاني عشان السجل يطابق الدرج.': 'The sheet printed then does not show this. Save the close again so the log matches the drawer.',
   'اختار': 'Choose',
   'الحساب مقفول مؤقتًا': 'Account locked for now',
   'جرّب بعد': 'Try again in',

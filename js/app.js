@@ -942,7 +942,22 @@ function onSyncStatus(r) {
   }
 }
 
+// A filter belongs to the visit, not to the app: it survives the redraw a sync
+// tick causes, and it is gone when he leaves the screen and comes back.
+let listRouteWas = false;
+function resetListFilter() {
+  listFilter.date = '';
+  listFilter.allDates = false;
+  listFilter.owed = false;
+  listFilter.trip = '';
+  listFilter.boat = '';
+}
+
 function route(hash) {
+  const here = String(hash || '').split('?')[0];
+  const onList = here === '#/list';
+  if (listRouteWas && !onList) resetListFilter();
+  listRouteWas = onList;
   const [rawPath, ...rest] = hash.replace(/^#\/?/, '').split('/');
   const [path, query] = rawPath.split('?');
   const arg = rest.length ? rest.join('/') : '';
@@ -5586,6 +5601,12 @@ function renderEditBooking(id) {
 
 // --- boat list (every role) -------------------------------------------
 
+// The list screen's filters outlive a redraw. A sync tick redraws whatever
+// screen is open, and a filter kept in a local variable was thrown away by that
+// redraw — which is why «كل التواريخ» came back to the same empty day two
+// seconds later, and why a picked date, trip or boat reset itself.
+const listFilter = { date: '', allDates: false, owed: false, trip: '', boat: '' };
+
 function renderList(arg, query) {
   const all = visibleBookings();
   // A cancellation request needs somewhere to land: the manager's home links
@@ -5597,7 +5618,10 @@ function renderList(arg, query) {
   const boats = itemsOf('boat').map((i) => i.name);
   const pre = state.listPrefilter;
   state.listPrefilter = null;
-  const startDate = pre && pre.date ? pre.date : todayISO();
+  if (pre && pre.date) listFilter.date = pre.date;
+  if (pre && pre.trip) listFilter.trip = pre.trip;
+  if (pre && pre.boat) listFilter.boat = pre.boat;
+  const startDate = listFilter.date || todayISO();
 
   page(
     `<h2 class="section">البوت لست</h2>
@@ -5606,11 +5630,13 @@ function renderList(arg, query) {
         <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
         <span class="date-echo" dir="ltr">${esc(fmtDate(startDate))}</span>
       </span>
-      <button class="chip-btn" id="f-all" type="button">كل التواريخ</button>
+      <button class="chip-btn${listFilter.allDates ? ' on' : ''}" id="f-all" type="button">كل التواريخ</button>
       <button class="chip-btn" id="f-owed" type="button">${esc(t('عليه باقي'))}</button>
-      <select id="f-trip"><option value="">كل الرحلات</option>${trips.map((t) => `<option ${pre && pre.trip === t ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>
+      <select id="f-trip"><option value="">كل الرحلات</option>${trips
+        .map((t) => `<option ${listFilter.trip === t ? 'selected' : ''}>${esc(t)}</option>`)
+        .join('')}</select>
       <select id="f-boat"><option value="">كل المراكب</option>${boats
-        .map((t) => `<option value="${esc(t)}" ${pre && pre.boat === t ? 'selected' : ''}>${esc(boatPair(t))}</option>`)
+        .map((t) => `<option value="${esc(t)}" ${listFilter.boat === t ? 'selected' : ''}>${esc(boatPair(t))}</option>`)
         .join('')}</select>
     </div>
     <div id="sched-strip"></div>
@@ -5620,10 +5646,10 @@ function renderList(arg, query) {
 
   // The list opens on today. A booking for another day is never lost, because
   // one tap shows every date, and the empty day says so with the same button.
-  let allDates = false;
+  let allDates = listFilter.allDates;
   // Only the bookings that still owe money: the deposit question, answered by
   // the same two numbers the ticket prints.
-  let onlyOwed = false;
+  let onlyOwed = listFilter.owed;
   const paintStrip = (day) => {
     const box = $('#sched-strip');
     if (!box) return;
@@ -5694,14 +5720,17 @@ function renderList(arg, query) {
       owedBtn.classList.toggle('on', onlyOwed);
       owedBtn.onclick = () => {
         onlyOwed = !onlyOwed;
+        listFilter.owed = onlyOwed;
         paint();
       };
     }
     const allBtn = $('#f-all');
     if (allBtn) {
       allBtn.classList.toggle('on', allDates);
+      $('#f-date').style.opacity = allDates ? '0.45' : '1';
       allBtn.onclick = () => {
         allDates = !allDates;
+        listFilter.allDates = allDates;
         $('#f-date').style.opacity = allDates ? '0.45' : '1';
         paint();
       };
@@ -5710,13 +5739,14 @@ function renderList(arg, query) {
     if (all2)
       all2.onclick = () => {
         allDates = true;
+        listFilter.allDates = true;
         $('#f-date').style.opacity = '0.45';
         paint();
       };
     const pb = $('#print-bl');
     if (pb)
       pb.onclick = async () => {
-        const first = rows[0];
+        const first = rows.find((b) => b.tripDate);
         const d = date || (first && first.tripDate) || todayISO();
         const bn = boat || (first && first.boatName) || '—';
         const tn = trip || (first && first.tripName) || '—';
@@ -5727,15 +5757,29 @@ function renderList(arg, query) {
     const pds = $('#print-ds');
     if (pds)
       pds.onclick = () => {
-        const d = date || todayISO();
-        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(all.filter((b) => b.tripDate === d)), currency: currency() });
-        logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: all.filter((b) => b.tripDate === d).length });
+        // A day sheet is one day by definition. With «كل التواريخ» on, it prints
+        // the day of the first ticket the filter shows, and says which day that
+        // is — printing today's sheet while the screen lists another day's
+        // tickets was the other half of this bug.
+        const dated = rows.filter((b) => b.tripDate);
+        if (!dated.length) return toast(t('مفيش حجوزات في الفلتر'), 'err');
+        const d = date || dated[0].tripDate || todayISO();
+        const sheetRows = rows.filter((b) => b.tripDate === d);
+        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(sheetRows), currency: currency() });
+        logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: sheetRows.length });
+        if (!date) toast(`${t('ورقة اليوم')}: ${fmtDate(d)}`, 'ok');
       };
   };
   ['#f-date', '#f-trip', '#f-boat'].forEach((sel) => {
     const el = $(sel);
-    el.oninput = paint;
-    el.onchange = paint;
+    const keep = () => {
+      if (sel === '#f-date') listFilter.date = el.value;
+      if (sel === '#f-trip') listFilter.trip = el.value;
+      if (sel === '#f-boat') listFilter.boat = el.value;
+      paint();
+    };
+    el.oninput = keep;
+    el.onchange = keep;
   });
   paint();
 }

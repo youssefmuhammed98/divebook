@@ -7,6 +7,7 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'فيه تحديث للتطبيق — اقفل وافتحه': 'There is an update for the app — close it and open it again',
   'اتغيرت على جهاز تاني': 'Changed on another phone',
   'راجعها': 'check it',
   'التاريخ فات': 'That date has passed',

@@ -12,6 +12,7 @@
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
+import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -871,6 +872,7 @@ export async function boot() {
       state.account = acc;
       setSession({ accountId: acc.id, accountKey: savedSession.accountKey });
       ensureSerialBlocks();
+      checkForNewBuild();
     }
   }
   const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
@@ -896,6 +898,29 @@ function screenBusy() {
 
 // What every finished sync does: the status line, the verifier retry, and a
 // refresh of the current screen when rows arrived.
+// A phone that has not taken the newest build looks stale to the person holding
+// the other one, and two phones disagreeing about a room number is how an
+// argument starts. This says it once, quietly, and never stands between the
+// seller and the ticket: it is a line at the bottom of the screen, not a gate.
+let buildChecked = false;
+async function checkForNewBuild() {
+  if (buildChecked) return;
+  buildChecked = true;
+  try {
+    const res = await fetch(`./sw.js?probe=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return;
+    const text = await res.text();
+    const m = text.match(/const VERSION = '([^']+)'/);
+    const served = m && m[1];
+    if (!served || served === BUILD) return; // this phone is current
+    if ((await meta.get('updateNoticeFor')) === served) return; // said once per build
+    await meta.set('updateNoticeFor', served).catch(() => {});
+    toast(t('فيه تحديث للتطبيق — اقفل وافتحه'), 'warn');
+  } catch (e) {
+    /* no network, no notice: a seller offline is not behind, just offline */
+  }
+}
+
 function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
@@ -1731,6 +1756,7 @@ function pinSheet(account) {
       // The day's ticket numbers are taken at sign-in, before the first sale:
       // a phone that reaches the desk with no signal already holds its block.
       ensureSerialBlocks();
+      checkForNewBuild();
       // A sign-in on this device starts the idle clock: five quiet minutes and
       // the app locks, with the PIN set on the first lock.
       installLock();

@@ -4612,7 +4612,11 @@ function ticketPanel(bk) {
         <div class="ticket-price">
           <div class="tp-row"><span class="tlabel">السعر</span><b>${esc(cash(hasMoney ? bk.price : null))}</b></div>
           <div class="tp-row"><span class="tlabel">المدفوع</span><b>${esc(cash(hasMoney ? bk.amountPaid : null))}</b></div>
-          <div class="tp-row due"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>
+          ${
+            // A written-off balance is not the guest's business: the ticket he
+            // carries shows the price and what he paid, and nothing else.
+            bk.writtenOff ? '' : `<div class="tp-row due"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>`
+          }
           <div class="ticket-serial"><span dir="ltr">${esc(bk.serial)}</span>${
             showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
@@ -4633,6 +4637,14 @@ function ticketPanel(bk) {
           : ''
       }`;
     })()}
+    ${
+      bk.writtenOff
+        ? `<p class="hint center">${esc(t('الباقي اتشطب'))}${
+            isManager() && bk.writtenOff.reason ? ' — ' + esc(bk.writtenOff.reason) : ''
+          }${bk.writtenOff.byName ? ' — ' + esc(bk.writtenOff.byName) : ''}</p>
+    ${isManager() ? `<div class="btn-row"><button class="ghost" id="wo-undo">${esc(t('إلغاء الشطب'))}</button></div>` : ''}`
+        : ''
+    }
     ${canCollect(bk) ? `<button class="primary" id="collect"> ${esc(t('تحصيل'))}</button>` : ''}
     ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
 }
@@ -5060,6 +5072,21 @@ function renderBooking(id) {
     }
     const collect = $('#collect');
     if (collect) collect.onclick = () => collectSheet(bk);
+    const woUndo = $('#wo-undo');
+    if (woUndo)
+      woUndo.onclick = async () => {
+        const w = bk.writtenOff || {};
+        await store.patch('booking', bk.id, { writtenOff: null });
+        await logEvent(`اتلغى شطب الباقي ${money(w.amount || 0, w.currency || bk.currency)}`, {
+          kind: 'booking',
+          targetId: bk.id,
+          writtenOff: 0,
+        });
+        await reload();
+        syncNow();
+        toast(t('اتلغى الشطب — الباقي رجع'));
+        renderBooking(bk.id);
+      };
     const send = $('#send-ticket');
     if (send)
       send.onclick = async () => {
@@ -8351,7 +8378,9 @@ function histStamp(at) {
 // A cancelled ticket takes nothing, and a ticket with nothing left to pay has
 // no button at all.
 function canCollect(b) {
-  return !!b && !b.cancelled && dueOfBooking(b) > 0.004 && (isManager() || canEdit(b));
+  // A written-off balance is closed: taking money against it would put cash in
+  // the drawer for a debt the centre already decided to drop.
+  return !!b && !b.cancelled && !b.writtenOff && dueOfBooking(b) > 0.004 && (isManager() || canEdit(b));
 }
 
 function collectSheet(bk) {
@@ -8498,8 +8527,12 @@ function renderOwed() {
         .map(
           (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
         <span class="row-main"><span class="row-title">${esc(partyLabel(b))}</span>
-        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc((b.writtenOff && b.writtenOff.byName) || '—')}</span></span>
-        <span class="row-amount">${esc(money((b.writtenOff && b.writtenOff.amount) || 0, (b.writtenOff && b.writtenOff.currency) || b.currency))}</span>
+        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc((b.writtenOff && b.writtenOff.byName) || '—')}${
+          isManager() && b.writtenOff && b.writtenOff.reason ? ' · ' + esc(b.writtenOff.reason) : ''
+        }</span></span>
+        <span class="row-amount${isManager() ? '' : ' cancelled'}">${esc(
+          money((b.writtenOff && b.writtenOff.amount) || 0, (b.writtenOff && b.writtenOff.currency) || b.currency),
+        )}</span>
       </a>`,
         )
         .join('')}</div>`
@@ -8543,7 +8576,11 @@ function writeOffSheet(bk) {
         currency: cur,
       },
     });
-    await logEvent(`شطب الباقي ${money(due, cur)} — ${reason}`, { kind: 'booking', targetId: bk.id, writtenOff: due });
+    // The money is in the log because it happened; the reason is not, because
+    // the seller reads his own ticket's history and the reason is the manager's
+    // judgement about a guest. It lives on the ticket, where only the manager
+    // sees it.
+    await logEvent(`شطب الباقي ${money(due, cur)}`, { kind: 'booking', targetId: bk.id, writtenOff: due, reason });
     await reload();
     syncNow();
     s.close();

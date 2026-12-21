@@ -1060,7 +1060,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
   const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">دخل النهاردة على أي تكت</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">الصافي النهاردة على أي تكت</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
         cashOlder.length ? `<span class="dc-cash-old">منها <span dir="ltr">${cashFigs(cashOlder)}</span> على تكتات من أيام تانية</span>` : ''
       }</div>`
     : '';

@@ -2072,13 +2072,21 @@ function renderHome() {
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('مبيعات النهاردة'))}</span></div>
-    </div>` : ''}
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل'))}</span></div>
+    </div>${(() => {
+      // The number he is asked for at the end of the day: what is in his hand
+      // right now, on any ticket, after anything he gave back.
+      const drawer = cashToday(state.account && state.account.id);
+      if (!drawer.length) return '';
+      return `<div class="home-cash"><span>هتسلّم النهاردة</span><b dir="ltr">${drawer
+        .map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`)
+        .join(' · ')}</b></div>`;
+    })()}` : ''}
     ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('التحصيل'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل'))}</span></div>
     </div>` : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
@@ -6322,7 +6330,7 @@ function renderClose() {
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
       const older = cash.filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
       return `<div class="card cash-card">
-      <div class="list-total">دخل النهاردة على أي تكت</div>
+      <div class="list-total">الصافي النهاردة على أي تكت</div>
       <div class="cash-figs">${figs(cash)}</div>
       ${older.length ? `<p class="hint">منها ${figs(older)} على تكتات من أيام تانية.</p>` : ''}
       <p class="hint">دي فلوس الدرج النهاردة — على تكتات النهاردة أو أيام تانية. «محصّل» فوق على تكتات النهاردة بس.</p>

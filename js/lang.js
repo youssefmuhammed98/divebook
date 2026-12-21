@@ -43,6 +43,8 @@ export const DICT = {
   'رجع': 'Refund',
   'الصافي': 'Net',
   'نقدي': 'cash',
+  'الصافي النهاردة على أي تكت': "Today's net on any ticket",
+  'هتسلّم النهاردة': 'You hand over today',
   'يوم': 'day',
   'شطب': 'Write off',
   'مشطوب': 'Written off',

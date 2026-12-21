@@ -1405,3 +1405,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* One pair to a line in the close history: a label never leaves its figures and
    no separator is left stranded at the start of a wrapped line. */
 .hist-money > .nw { display: block; }
+
+/* A close that has been overtaken by later money: the screen says so before he
+   prints, not after he has handed the paper over. */
+.close-stale { border-color: #2c3a4d; }
+.close-stale.on { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
+.close-stale .list-total { color: var(--amber); }

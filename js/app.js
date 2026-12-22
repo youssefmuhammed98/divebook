@@ -937,7 +937,10 @@ function onSyncStatus(r) {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     // A clean sync after a cancellation is the moment the phone and the server
     // agree again: the figures it was holding back can be drawn.
-    if (state.moneyPending && !r.error && !r.offline && !r.skipped) {
+    // A sync that still pulled rows means the picture is not whole yet: the
+    // refund is here and the rest of the day is still arriving. The figures come
+    // back only when a sync comes back with nothing new and nothing waiting.
+    if (state.moneyPending && !r.error && !r.offline && !r.skipped && !r.pulled && !r.queued) {
       state.moneyPending = false;
       clearTimeout(state.moneyPendingTimer);
       if ((location.hash || '').startsWith('#/close')) renderClose();
@@ -8891,14 +8894,19 @@ function cashToday(sellerId) {
     by.set(cur, row);
   };
   const byBooking = new Map(state.bookings.map((b) => [b.id, b]));
+  const writtenToday = new Set(state.bookings.filter((b) => dayOf(b.createdAt) === day).map((b) => b.id));
   // 1. Money that moved today on a ticket written on another day. On a ticket
   //    written today that same money is already inside its own figure below, and
-  //    counting it here as well is how the drawer and the paper came apart.
+  //    counting it here as well is how the drawer and the paper came apart. A
+  //    payment whose ticket is not in hand is left out too: the phone cannot say
+  //    whether it is already inside a ticket's figure, and guessing put twenty
+  //    five euros in the drawer twice.
   for (const pay of state.payments || []) {
     if (dayOf(pay.at) !== day) continue;
+    if (writtenToday.has(pay.bookingId)) continue;
     const bk = byBooking.get(pay.bookingId);
-    if (bk && dayOf(bk.createdAt) === day) continue;
-    if (sellerId && (!bk || bk.sellerId !== sellerId)) continue;
+    if (!bk) continue;
+    if (sellerId && bk.sellerId !== sellerId) continue;
     add(pay.currency || currency(), Number(pay.amount || 0), true);
   }
   // 2. Every ticket written today, at what it brought in net of everything that

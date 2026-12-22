@@ -1411,3 +1411,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .close-stale { border-color: #2c3a4d; }
 .close-stale.on { border-color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .close-stale .list-total { color: var(--amber); }
+
+/* The guest's own history: a quiet card, not a banner — it is a courtesy at the
+   desk, not something that should push the ticket down the screen. */
+.past-visits { border-color: #2c3a4d; }
+.past-visits .list-total { color: var(--cyan); }
+.past-visits .row { padding: 4px 0; }

@@ -889,6 +889,13 @@ export async function boot() {
 // it. The rows are still loaded into memory; the screen redraws on the next
 // tick after he is done, or the moment he moves to another screen.
 function screenBusy() {
+  // A sheet is modal: it is asking him something. A redraw wipes every sheet on
+  // its way in, so a tick that landed while he was choosing where the money went
+  // closed the sheet under his finger and the cancellation was dropped without a
+  // word — «اتحولت لتكت تاني» opened its serial field and the field was gone
+  // before he could type. Nothing redraws while a sheet is open; the next tick
+  // after he answers redraws the screen.
+  if (document.querySelector('.sheet-back')) return true;
   if (state.formTouched) return true;
   // A cancellation writes two records that only make sense together: the
   // ticket's cancelled block, and the negative payment row when the money went
@@ -6861,11 +6868,13 @@ function renderClose() {
   $('#cl-save').onclick = async () => {
     // Closing the same seller's same day twice is allowed, but never silently:
     // two rows for one day is how the cash box stops reconciling with the paper.
-    const already = (state.daycloses || []).filter((r) => r.date === date && r.sellerId === me.id);
+    const allSellers = !sellerId;
+    const sameScope = (r) => (!!r.allSellers === allSellers) && (r.allSellers || r.sellerId === me.id);
+    const already = (state.daycloses || []).filter((r) => r.date === date && sameScope(r));
     if (already.length) {
       const last = already.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
       const ok = confirm(
-        `اليوم ${arabicDateLong(date)} اتقفل قبل كده لـ ${last.sellerName || me.name} — ${arDigits(last.tickets || 0)} تكت، محصّل ${moneyLine(last.paid || [])}، رجع ${moneyLine(last.refunded || [])}.\n\nتحفظ تقفيل تاني؟`,
+        `اليوم ${arabicDateLong(date)} اتقفل قبل كده لـ ${last.allSellers ? 'كل البائعين' : last.sellerName || me.name} — ${arDigits(last.tickets || 0)} تكت، محصّل ${moneyLine(last.paid || [])}، رجع ${moneyLine(last.refunded || [])}.\n\nتحفظ تقفيل تاني؟`,
       );
       if (!ok) return;
     }
@@ -6874,6 +6883,10 @@ function renderClose() {
       date,
       sellerId: me.id,
       sellerName: me.name,
+      // Who the day was closed for. A manager closing «كل البائعين» is not
+      // closing his own day: the row belongs to the day, not to his name, and
+      // the log must not read as if he sold every ticket in it.
+      allSellers,
       tickets: f.bookings,
       guests: f.guests,
       paid: f.paid,
@@ -6881,7 +6894,7 @@ function renderClose() {
       due: f.due,
       at: new Date().toISOString(),
     });
-    await logEvent(`قفل يومه: ${f.bookings} تكت · ${moneyLine(f.paid)} محصّل · ${moneyLine(f.back)} رجع`, { kind: 'dayclose', targetId: date });
+    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(f.paid)} محصّل · ${moneyLine(f.back)} رجع`, { kind: 'dayclose', targetId: date });
     await reload();
     syncNow();
     toast('اتحفظ في السجل');
@@ -6942,7 +6955,7 @@ function renderCloses() {
               return `<div class="row stack">
                 <span class="row-main">
                   <span class="row-title">${esc(arabicDateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
-                  <span class="row-sub">${esc(r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
+                  <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span><span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
                   <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}</span>
@@ -8793,46 +8806,39 @@ function netTotals(rows) {
 function cashToday(sellerId) {
   const day = todayISO();
   const by = new Map();
-  // old is money that came in today on a ticket from another day: it is in the
-  // drawer, so it is in the total, and it is named separately so nobody thinks
-  // the trip figures above already carry it.
+  // old is money that came in today on a ticket written on another day: it is in
+  // the drawer, so it is in the total, and it is named separately so nobody
+  // thinks the trip figures above already carry it.
   const add = (cur, v, old) => {
     const row = by.get(cur) || { cur, total: 0, old: 0 };
     row.total = Math.round((row.total + v) * 100) / 100;
     if (old) row.old = Math.round((row.old + v) * 100) / 100;
     by.set(cur, row);
   };
+  const byBooking = new Map(state.bookings.map((b) => [b.id, b]));
+  // 1. Money that moved today on a ticket written on another day. On a ticket
+  //    written today that same money is already inside its own figure below, and
+  //    counting it here as well is how the drawer and the paper came apart.
   for (const pay of state.payments || []) {
-    const at = dayOf(pay.at);
-    if (at !== day) continue;
-    if (sellerId && pay.byId !== sellerId) continue;
-    const bk = state.bookings.find((b) => b.id === pay.bookingId);
-    // A cancelled ticket's money still moved today. A refund is a negative row
-    // and nets itself out; money that was kept or credited is still in the
-    // drawer. Skipping every cancelled ticket took real cash out of the day's
-    // total and left it on no paper at all.
-    add(pay.currency || currency(), Number(pay.amount || 0), bk && bk.tripDate !== day);
+    if (dayOf(pay.at) !== day) continue;
+    const bk = byBooking.get(pay.bookingId);
+    if (bk && dayOf(bk.createdAt) === day) continue;
+    if (sellerId && (!bk || bk.sellerId !== sellerId)) continue;
+    add(pay.currency || currency(), Number(pay.amount || 0), true);
   }
+  // 2. Every ticket written today, at what it brought in net of everything that
+  //    happened to it: the desk money, every collection, and every refund as the
+  //    negative row it is. This is the same figure the close's «محصّل» is built
+  //    from, less the same refunds it names under «استرجاع», so for one day the
+  //    drawer and the band's net are one number — for a seller and for
+  //    «كل البائعين» alike, and the refund is taken off once in both. A ticket
+  //    written today for another day's trip is named as old money, because it is
+  //    in the drawer and on no trip sheet of today.
   for (const b of state.bookings) {
-    if (sellerId && b.sellerId !== sellerId) continue;
-    const mine = (state.payments || []).filter((x) => x.bookingId === b.id);
-    const refunded = b.cancelled && b.cancelled.money === 'refunded';
-    // Every ticket written today put money in the drawer today, cancelled or
-    // not: a cancellation refunds with its own negative row, and money that was
-    // kept or credited never left. Skipping a cancelled ticket here is what made
-    // the drawer read sixty while the day's محصّل read a hundred — the forty of a
-    // credited ticket was on the sheet and in nobody's hand.
     if (dayOf(b.createdAt) !== day) continue;
-    // amountPaid on a loaded booking is already the desk amount with every
-    // payment row folded in, refunds included. What came in at the desk is
-    // therefore the folded figure with the collections taken back out and the
-    // refund put back: folded - 2*collections - refunds. Counting the folded
-    // figure directly is what made the drawer read seventy while the day's
-    // محصّل read a hundred — a refunded thirty was taken off twice.
-    const inRows = mine.filter((x) => !x.refund).reduce((a, x) => a + Number(x.amount || 0), 0);
-    const outRows = mine.filter((x) => x.refund).reduce((a, x) => a + Number(x.amount || 0), 0);
-    const base = Math.round((Number(b.amountPaid || 0) - 2 * inRows - outRows) * 100) / 100;
-    if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
+    if (sellerId && b.sellerId !== sellerId) continue;
+    const v = Math.round(Number(b.amountPaid || 0) * 100) / 100;
+    if (v > 0) add(b.currency || currency(), v, b.tripDate !== day);
   }
   return [...by.values()].filter((r) => r.total > 0).sort(byCur);
 }

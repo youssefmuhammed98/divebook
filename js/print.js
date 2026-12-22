@@ -407,15 +407,18 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const filled = rows.map((r) => {
       const price = Number(r.price || 0);
       const paid = Number(r.amountPaid || 0);
-      const rest = Math.max(price - paid, 0);
+      // A balance the manager wrote off is not owed: the day sheet says so in the
+      // column where the figure would have been, and the write-off is named under
+      // the block, so the paper and the close screen tell the same story.
+      const rest = r.writtenOff ? 0 : Math.max(price - paid, 0);
       return `<tr>
         <td class="c"></td>
-        <td class="ltr">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
+        <td class="ltr" style="white-space:nowrap">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td class="c">${esc(r.pax || 1)}</td>
         <td class="c">${esc(r.infants || 0)}</td>
-        <td class="num">${esc(money(rest, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? '<span class="cxl-tag">مشطوب</span>' : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td></td>
       </tr>`;
@@ -720,7 +723,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   const curOf = (r) => r.currency || currency;
   const sums = new Map();
   const addTo = (cur, k, v) => {
-    const row = sums.get(cur) || { rev: 0, paid: 0, due: 0, over: 0 };
+    const row = sums.get(cur) || { rev: 0, paid: 0, due: 0, over: 0, wo: 0 };
     row[k] = Math.round((row[k] + Number(v || 0)) * 100) / 100;
     sums.set(cur, row);
   };
@@ -730,7 +733,12 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     const paid = Number(r.amountPaid || 0);
     addTo(cur, 'rev', price);
     addTo(cur, 'paid', paid);
-    addTo(cur, 'due', Math.max(0, Math.round((price - paid) * 100) / 100));
+    // A balance the manager wrote off is not owed any more. It is named on its
+    // own line, the way the screen names it, instead of inflating الباقي on a
+    // paper the trainer signs.
+    const due = Math.max(0, Math.round((price - paid) * 100) / 100);
+    if (r.writtenOff) addTo(cur, 'wo', due);
+    else addTo(cur, 'due', due);
     addTo(cur, 'over', Math.max(0, Math.round((paid - price) * 100) / 100));
   }
   const moneyList = (k) => {
@@ -757,7 +765,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
-          r.cancelled ? '—' : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+          r.cancelled ? '—' : r.writtenOff ? '<span class="cxl-tag">مشطوب</span>' : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
         <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
@@ -775,6 +783,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
     refunds.set(cur, Math.round(((refunds.get(cur) || 0) + Number(c.moneyAmount || 0)) * 100) / 100);
   }
   const backList = [...refunds.entries()].map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+  const woList = [...sums.entries()].filter(([, v]) => Number(v.wo || 0) !== 0).map(([cur, v]) => ({ cur, total: v.wo }));
   const figs = (list) => {
     // A currency with nothing in it is not a figure: «$ 0» next to a real euro
     // balance reads as a dollar debt.
@@ -788,7 +797,8 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>المحصل</span></div>
       <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>الباقي</span></div>
     </div>
-    ${backList.length ? `<div class="sr-note">رجع (نقدي): <b dir="ltr">${figs(backList)}</b> — مش جزء من إيراد الرحلات.</div>` : ''}`;
+    ${backList.length ? `<div class="sr-note">رجع (نقدي): <b dir="ltr">${figs(backList)}</b> — مش جزء من إيراد الرحلات.</div>` : ''}
+    ${woList.length ? `<div class="sr-note">مشطوب: <b dir="ltr">${figs(woList)}</b> — مش جزء من الباقي.</div>` : ''}`;
   const table = `
     <table class="doc-table rf-grid report-lines">
       <colgroup>
@@ -1026,7 +1036,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const body = live
     .map(
       (r) => `<tr>
-        <td class="dc-ser" dir="ltr">${esc(r.serial || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(r.serial || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td>${esc(r.trip || '—')}</td>
         <td class="dc-boat">${esc(r.boat || '—')}</td>
@@ -1034,7 +1044,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.due, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">مشطوب</span>' : esc(money(r.due, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || 'مش مسجّل')}</td>
       </tr>`,
     )
@@ -1043,7 +1053,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     ? cancelled
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr">${esc(r.serial || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(r.serial || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
@@ -1056,7 +1066,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     ? refunds
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr">${esc(r.serial || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(r.serial || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || 'مش مسجّل')}</td>
@@ -1116,6 +1126,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>استرجاع</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>الباقي</span></div>
     </div>
+    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">مشطوب: <b dir="ltr">${dcFigs(sums.wo, money(0, currency))}</b> — مش جزء من الباقي.</div>` : ''}
     ${cashLine}
     <table class="dc-table">
       <colgroup>

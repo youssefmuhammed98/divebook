@@ -6633,8 +6633,11 @@ function closeData(date, sellerId) {
     total: Number(b.price || 0),
     paid: Number(b.amountPaid || 0),
     // Still owed is never negative on the paper either: a ticket that took in
-    // more than its price owes nothing, and the surplus has its own box.
-    due: Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100),
+    // more than its price owes nothing, and the surplus has its own box. A
+    // balance the manager wrote off is not owed at all: it carries no figure and
+    // is named on its own line, so the paper and the screen say the same thing.
+    due: b.writtenOff ? 0 : Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100),
+    wo: !!b.writtenOff,
     cur: b.currency || currency(),
     method: methodOf(b),
   }));
@@ -6670,6 +6673,15 @@ function closeData(date, sellerId) {
     paid: cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     back: refundTotals(rows),
     due: totalsByCurrency(dueOf(live.filter((b) => !b.writtenOff)), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    wo: (() => {
+      const m = new Map();
+      for (const b of live) {
+        if (!b.writtenOff) continue;
+        const cur = (b.writtenOff && b.writtenOff.currency) || b.currency || currency();
+        m.set(cur, Math.round(((m.get(cur) || 0) + Number((b.writtenOff && b.writtenOff.amount) || 0)) * 100) / 100);
+      }
+      return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+    })(),
     total: totalsByCurrency(live, 'price').map((r) => ({ cur: r.cur, total: r.total })),
   };
   return { rows, live, dead, liveRows, cxlRows, backRows, sums };
@@ -9053,6 +9065,9 @@ function owedBookings() {
 
 function renderOwed() {
   if (!state.account) return goHome();
+  // Who owes money is the manager's and the seller's business. The home screen
+  // never offered it to an assistant, and a typed address is not a way in.
+  if (!(isSeller() || isManager())) return goHome();
   const rows = owedBookings();
   const totals = new Map();
   for (const b of rows) {

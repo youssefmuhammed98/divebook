@@ -5623,6 +5623,7 @@ function renderBooking(id) {
       if (!moneyKind) return; // he backed out: nothing is cancelled
     }
     state.moneyWrite = true;
+    state.moneyPending = true;
     try {
       await patchBk(bk.id, {
         cancelled: {
@@ -5658,6 +5659,11 @@ function renderBooking(id) {
       }
     } finally {
       state.moneyWrite = false;
+      // A write that failed must not leave the figures hidden for ever: if the
+      // reload below never comes, the screen draws itself again on its own.
+      setTimeout(() => {
+        state.moneyPending = false;
+      }, 6000);
     }
     await logEvent(
       `لغى حجز ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}${
@@ -5666,6 +5672,9 @@ function renderBooking(id) {
       { kind: 'booking', targetId: bk.id },
     );
     await reload();
+    // Both records are in and the state has been read back: the figures are
+    // whole again, and the screen that was waiting for them can draw them.
+    state.moneyPending = false;
     syncNow();
     toast('اتلغى');
     renderBooking(bk.id);
@@ -6700,6 +6709,17 @@ function closeMiniHtml(title, head, rows, empty) {
 }
 
 function renderClose() {
+  // While a cancellation's two records are being written the figures are half a
+  // story: the refund is on the ticket and not yet in the ledger, or the other
+  // way round. Nothing here prints a number it cannot stand behind — it prints
+  // «…», and comes back by itself when the write is done.
+  const settling = !!state.moneyPending;
+  if (settling) {
+    clearTimeout(renderClose._t);
+    renderClose._t = setTimeout(() => {
+      if (!state.moneyPending && (location.hash || '').startsWith('#/close')) renderClose();
+    }, 250);
+  }
   if (!(isSeller() || isManager())) return goHome();
   const date = closeDate || todayISO();
   const me = state.account;
@@ -6736,9 +6756,9 @@ function renderClose() {
       <div class="cf">${statCard(f.bookings, 'booking')}</div>
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
-      <div class="cf cf-money"><b>${closeFigHtml(f.paid)}</b><span>محصّل</span></div>
-      <div class="cf cf-money"><b>${closeFigHtml(f.back)}</b><span>استرجاع</span></div>
-      <div class="cf cf-money"><b>${closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.paid)}</b><span>محصّل</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
@@ -6746,6 +6766,14 @@ function renderClose() {
       // never mentioned. This card is the drawer: what came in today on any
       // ticket, with the part that belongs to other days named out loud.
       if (date !== todayISO()) return '';
+      // A refund writes two records — the ticket's cancelled block and the
+      // negative payment row — and the figures only mean something once both are
+      // in. Until then the drawer is not a number: it waits, says so, and draws
+      // itself the moment the state settles. A figure he reads and hands over is
+      // worth more than a figure that is fast.
+      if (settling) {
+        return `<div class="card cash-card"><div class="list-total">${esc(t('الصافي النهاردة على أي تكت'))}</div><div class="cash-figs"><span class="nw">…</span></div><p class="hint">${esc('بيتحدّث بعد ما الكتابة تخلص.')}</p></div>`;
+      }
       const cash = cashToday(sellerId);
       if (!cash.length) return '';
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
@@ -6849,6 +6877,11 @@ function renderClose() {
       renderClose();
     };
   $('#cl-print').onclick = () => {
+    // A sheet that leaves the building with a figure that was still being
+    // written is worse than a sheet that waits: the paper is signed, and the
+    // paper is what the office keeps. While the money is settling this prints
+    // nothing and says why.
+    if (state.moneyPending) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
     printDayClose({
       centre: state.centre,
       dateLabel: arabicDateLong(date),
@@ -6866,6 +6899,9 @@ function renderClose() {
     logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
   };
   $('#cl-save').onclick = async () => {
+    // Same rule for the record: a close saved mid-write is a wrong number in the
+    // log that nobody can tell apart from a right one later.
+    if (state.moneyPending) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واحفظ', 'err');
     // Closing the same seller's same day twice is allowed, but never silently:
     // two rows for one day is how the cash box stops reconciling with the paper.
     const allSellers = !sellerId;

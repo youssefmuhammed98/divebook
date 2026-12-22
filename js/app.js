@@ -6708,18 +6708,42 @@ function closeMiniHtml(title, head, rows, empty) {
   </div>`;
 }
 
+// One cheap number that changes whenever the money on today's tickets changes:
+// how many tickets were written today, what they add up to, and how many payment
+// rows and tickets the phone is holding.
+function moneyFp() {
+  const day = todayISO();
+  let count = 0;
+  let sum = 0;
+  for (const b of state.bookings || []) {
+    if (dayOf(b.createdAt) !== day) continue;
+    count += 1;
+    sum += Math.round(Number(b.amountPaid || 0) * 100);
+  }
+  return `${count}/${sum}/${(state.payments || []).length}/${(state.bookings || []).length}`;
+}
+
 function renderClose() {
   // While a cancellation's two records are being written the figures are half a
   // story: the refund is on the ticket and not yet in the ledger, or the other
   // way round. Nothing here prints a number it cannot stand behind — it prints
   // «…», and comes back by itself when the write is done.
-  const settling = !!state.moneyPending;
-  if (settling) {
+  // The write is one window; a sync landing right after it is another, and the
+  // rows can be half a set for a second while it settles. So the screen also
+  // asks the state to hold still: if what it is about to draw differs from what
+  // it drew (or saw) a moment ago, it waits and asks again. Figures appear only
+  // when two looks agree, which is the closest a screen can come to a promise.
+  const fp = moneyFp();
+  let settling = !!state.moneyPending;
+  if (!settling && state.moneyFp !== fp) {
+    settling = true;
+    state.moneyFp = fp;
     clearTimeout(renderClose._t);
     renderClose._t = setTimeout(() => {
-      if (!state.moneyPending && (location.hash || '').startsWith('#/close')) renderClose();
-    }, 250);
+      if ((location.hash || '').startsWith('#/close')) renderClose();
+    }, 800);
   }
+  state.moneySettling = settling;
   if (!(isSeller() || isManager())) return goHome();
   const date = closeDate || todayISO();
   const me = state.account;
@@ -6881,7 +6905,7 @@ function renderClose() {
     // written is worse than a sheet that waits: the paper is signed, and the
     // paper is what the office keeps. While the money is settling this prints
     // nothing and says why.
-    if (state.moneyPending) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
+    if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
     printDayClose({
       centre: state.centre,
       dateLabel: arabicDateLong(date),
@@ -6901,7 +6925,7 @@ function renderClose() {
   $('#cl-save').onclick = async () => {
     // Same rule for the record: a close saved mid-write is a wrong number in the
     // log that nobody can tell apart from a right one later.
-    if (state.moneyPending) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واحفظ', 'err');
+    if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واحفظ', 'err');
     // Closing the same seller's same day twice is allowed, but never silently:
     // two rows for one day is how the cash box stops reconciling with the paper.
     const allSellers = !sellerId;

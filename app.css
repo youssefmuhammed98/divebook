@@ -677,6 +677,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   /* The name takes the room it needs and the rest of the head keeps its place:
      without this a wrapped name printed over the trip beside it. */
   .ds-boat-head .bfit { flex: 1 1 auto; min-width: 0; max-width: none; overflow: visible; }
+  /* Everything else in the header keeps its own width. A flex item shrinks
+     before it wraps, and a shrunken span prints its words over its neighbour —
+     that is how «تابع» on a continuation block pushed «ص ☐ م ☐» on top of the
+     boat name. With the labels held at their own size the header wraps onto a
+     second line instead, which is what a paper can carry. */
+  .ds-boat-head > span { flex: 0 0 auto; }
+  .ds-boat-head > .bfit { flex: 1 1 auto; }
   /* A boat name carries Arabic and English. One line only; the English bracket
      is dropped by script when the line will not fit, never by shrinking type. */
   /* A boat name is never cut. It stays on one line if it can, the type comes
@@ -1397,7 +1404,11 @@ p.money-line .ml-fig { white-space: nowrap; }
    each pair its own run so bidi cannot swap them or strand the «ص». */
 .ds-slot { display: inline-flex; gap: 4mm; align-items: center; margin-inline-start: 0; }
 .ds-box { display: inline-flex; gap: .8mm; align-items: center; white-space: nowrap; unicode-bidi: isolate; }
-.ds-num.ds-cont { width: auto; padding: 0 1.5mm; font-size: 6.6pt; }
+.ds-num.ds-cont {
+    /* «تابع» is a word, not a digit: it needs its own height and line box or
+       the ascenders of the Arabic are cut by the 5mm box the number uses. */
+    width: auto; height: auto; min-height: 5mm; line-height: 1.3; padding: .6mm 1.6mm; font-size: 6.6pt;
+  }
 
 /* A figure and its currency never break across a line. */
 .nw { white-space: nowrap; }

@@ -935,6 +935,13 @@ async function checkForNewBuild() {
 function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    // A clean sync after a cancellation is the moment the phone and the server
+    // agree again: the figures it was holding back can be drawn.
+    if (state.moneyPending && !r.error && !r.offline && !r.skipped) {
+      state.moneyPending = false;
+      clearTimeout(state.moneyPendingTimer);
+      if ((location.hash || '').startsWith('#/close')) renderClose();
+    }
     if (!r.error && !r.offline && !r.skipped) {
       if (!state.syncEverOk) meta.set('syncOkOnce', '1').catch(() => {});
       state.syncEverOk = true;
@@ -5672,9 +5679,17 @@ function renderBooking(id) {
       { kind: 'booking', targetId: bk.id },
     );
     await reload();
-    // Both records are in and the state has been read back: the figures are
-    // whole again, and the screen that was waiting for them can draw them.
-    state.moneyPending = false;
+    // The write is in, but the phone's copy is not the whole story yet: the sync
+    // that follows pulls the server's rows, and until that lands the screen can
+    // be looking at a half-set — a refund here, its ticket there. So the figures
+    // stay hidden until a sync comes back clean (or the wait runs out), and then
+    // the screen draws itself. A number he can hand over is worth a few seconds.
+    state.moneyPending = true;
+    clearTimeout(state.moneyPendingTimer);
+    state.moneyPendingTimer = setTimeout(() => {
+      state.moneyPending = false;
+      if ((location.hash || '').startsWith('#/close')) renderClose();
+    }, 20000);
     syncNow();
     toast('اتلغى');
     renderBooking(bk.id);

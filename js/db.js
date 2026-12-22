@@ -342,10 +342,13 @@ export const store = {
     // The fields this edit settles stop being in doubt.
     const conflicts = { ...(cur._conflicts || {}) };
     for (const f of fields) delete conflicts[f];
+    const fieldAt = { ...(cur._fieldAt || {}) };
+    for (const f of fields) fieldAt[f] = at;
     const enc = await encryptJson({
       ...cur,
       ...changes,
       _editedAt: at,
+      _fieldAt: fieldAt,
       _conflicts: Object.keys(conflicts).length ? conflicts : undefined,
     });
     const patchId = 'patch-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
@@ -575,9 +578,12 @@ export const store = {
         }
         const same = JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v === undefined ? null : v);
         if (same) continue;
-        // Was this phone's copy of the field newer than the patch's base? Then
-        // somebody changed it here too, and this arrival is the winner.
-        if (p.base && String(cur._editedAt || '') > String(p.base)) {
+        // Was THIS FIELD changed here after the patch's base? Then two people
+        // touched the same field and this arrival is the winner, and the person
+        // who lost it is told. A record that was edited in another field is not
+        // a clash, and saying it was is how a line like this gets ignored.
+        const touchedHere = String((cur._fieldAt || {})[f] || '') > String(p.base || '');
+        if (p.base && touchedHere) {
           conflicts[f] = p.at || new Date().toISOString();
           flagged = true;
         }

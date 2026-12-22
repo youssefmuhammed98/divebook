@@ -7,6 +7,15 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'الضيف ده جه معانا قبل كده': 'This guest has been with us before',
+  'المطابقة': 'Matched by',
+  'بنفس رقم الباسبور': 'the same passport number',
+  'بنفس الاسم — مفيش رقم باسبور في التكتين': 'the same full name, with no passport number on either ticket',
+  'اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.': 'Type the serial of the ticket the money moved to — or leave it empty if you do not have it now.',
+  'سيريال التكت التاني': 'The other ticket serial',
+  'احفظ التحويل': 'Save the transfer',
+  'مش معايا — كمّل من غيرها': 'I do not have it — carry on without it',
+  'مسح باسبور — تكت جديد': 'Scan a passport — new ticket',
   'فيه تحديث للتطبيق — اقفل وافتحه': 'There is an update for the app — close it and open it again',
   'اتغيرت على جهاز تاني': 'Changed on another phone',
   'راجعها': 'check it',

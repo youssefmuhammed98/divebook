@@ -69,7 +69,11 @@ const scanner = new MrzScanner({ base: './' });
 const isManager = () => !!state.account && state.account.role === 'manager';
 const isAssistant = () => !!state.account && state.account.role === 'assistant';
 const isSeller = () => !!state.account && state.account.role === 'seller';
-const canSell = () => isSeller();
+// The manager writes tickets from the desk as well — not always, but often
+// enough that sending him home from «مسح باسبور» was a hole he would find on his
+// first walk-in. He keeps every manager power and gains the seller's flow; his
+// tickets carry his own name and land in the reports and the close like anyone's.
+const canSell = () => isSeller() || isManager();
 const canEdit = (b) => isSeller() && !!b && b.sellerId === state.account.id;
 const showMoney = () => !isAssistant();
 const currency = () => state.centre.currency || 'EUR';
@@ -1169,7 +1173,7 @@ function statCard(n, kind) {
 function sellerChoices() {
   const map = new Map();
   for (const a of state.accounts) {
-    if (a.role === 'seller' || a.role === 'assistant') map.set(a.id, a.name || '—');
+    if (a.role === 'seller' || a.role === 'assistant' || a.role === 'manager') map.set(a.id, a.name || '—');
   }
   for (const b of state.bookings) {
     if (b.sellerId && !map.has(b.sellerId)) map.set(b.sellerId, (b.sellerName || b.sellerId) + ' (محذوف)');
@@ -2093,7 +2097,7 @@ function renderHome() {
   const quick = [];
   // The scan and the Excel file are the manager's here: the seller reaches the
   // scan from his own row above, and he has no Excel export at all.
-  if (isManager()) quick.push(['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
+  if (isManager()) quick.push(['#/new', ' مسح باسبور — تكت جديد'], ['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
     // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same
     // screen, and two doors to one room read as two different rooms.
@@ -4767,6 +4771,67 @@ function tcell(label, value) {
   return `<div class="tcell"><span class="tlabel">${esc(label)}</span><span class="tvalue" dir="auto">${esc(value || '—')}</span></div>`;
 }
 
+// --- has this guest been with us before? --------------------------------
+//
+// The archive already knows him; the desk just never said so. A passport number
+// is the strong key and the only one that is ever used when both sides have one.
+// A name alone is weak — two Ahmed Hassans are two people — so a name-only match
+// is shown only when it cannot be somebody else: both sides written in without a
+// number, the same full name, and exactly one person behind it in the archive. A
+// common name is not guessed at; it shows nothing rather than the wrong history.
+function pastVisitsFor(bk) {
+  const none = { how: '', visits: [] };
+  if (!bk || bk.cancelled) return none;
+  const key = passportKey(bk.passportNumber || '');
+  const mineName = nameKeyOf(bk);
+  const out = [];
+  let nameUsers = 0;
+  const nameNumbers = new Set();
+  for (const b of state.bookings) {
+    if (!b || b.id === bk.id || b.cancelled) continue;
+    const guests = guestList(b);
+    if (key) {
+      if (!guests.some((g) => passportKey(g.passportNumber) === key)) continue;
+      out.push(b);
+      continue;
+    }
+    if (mineName.length < 6) continue;
+    for (const g of guests) {
+      if (nameKeyOf(g) !== mineName) continue;
+      nameUsers += 1;
+      const num = passportKey(g.passportNumber || '');
+      if (num) nameNumbers.add(num);
+      else out.push(b);
+      break;
+    }
+  }
+  if (key) {
+    return { how: 'passport', visits: out.sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || ''))).slice(0, 3) };
+  }
+  // name only: one person behind the name, no other number against it, and not a
+  // name that turns up on half the archive
+  if (nameUsers > 6 || nameNumbers.size > 0) return none;
+  const unique = [...new Set(out.map((b) => b.id))];
+  if (!unique.length) return none;
+  return { how: 'name', visits: out.sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || ''))).slice(0, 3) };
+}
+
+function pastVisitsCard(bk) {
+  const p = pastVisitsFor(bk);
+  if (!p.visits.length) return '';
+  const how = p.how === 'passport' ? t('بنفس رقم الباسبور') : t('بنفس الاسم — مفيش رقم باسبور في التكتين');
+  return `<div class="card past-visits">
+    <div class="list-total">${esc(t('الضيف ده جه معانا قبل كده'))}</div>
+    <p class="hint">${esc(t('المطابقة'))}: ${esc(how)}</p>
+    ${p.visits
+      .map((b) => {
+        const bits = [fmtDate(b.tripDate), b.tripName || '', hotelPair(b.hotel) || ''].filter(Boolean).map((x) => `<span class="nw">${esc(x)}</span>`);
+        return `<div class="row"><span class="row-main"><span class="row-sub">${bits.join(' · ')}</span></span></div>`;
+      })
+      .join('')}
+  </div>`;
+}
+
 function ticketPanel(bk) {
   const partyNames = guestList(bk).map(guestName).filter(Boolean);
   const nameLabel = partyNames.length > 1 ? `الضيوف (${partyNames.length})` : 'الاسم';
@@ -5056,6 +5121,10 @@ function moneyWord(kind) {
 
 // The question the manager answers before a cancellation is written. It is not
 // a confirmation: it decides what the ledger records.
+// Resolves { kind, movedTo }. «اتحولت لتكت تاني» asks which ticket, because the
+// money that moves is the one thing nobody can look up later: the row said the
+// cash went somewhere and never said where. The serial is optional — a seller at
+// the desk without the other ticket must still be able to cancel.
 function askCancelMoney(amount, cur) {
   return new Promise((resolve) => {
     let answered = false;
@@ -5067,12 +5136,32 @@ function askCancelMoney(amount, cur) {
         <button class="ghost" id="cm-credit" type="button">${esc('اتحولت لتكت تاني')}</button>
         <button class="link" id="cm-cancel" type="button">${esc('رجوع — مش هلغيه')}</button>
       </div>`,
-      { onClose: () => { if (!answered) resolve(''); } },
+      { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '' }); } },
     );
-    const pick = (v) => { answered = true; s.close(); resolve(v); };
+    const pick = (kind, movedTo = '') => {
+      answered = true;
+      s.close();
+      resolve({ kind, movedTo });
+    };
     s.el.querySelector('#cm-refund').onclick = () => pick('refunded');
     s.el.querySelector('#cm-kept').onclick = () => pick('kept');
-    s.el.querySelector('#cm-credit').onclick = () => pick('credited');
+    s.el.querySelector('#cm-credit').onclick = () => {
+      const s2 = sheet(`<h2 class="section">${esc(t('اتحولت لتكت تاني'))}</h2>
+        <div class="card form">
+          <p class="hint">${esc(t('اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.'))}</p>
+          <label>${esc(t('سيريال التكت التاني'))}
+            <input id="cm-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX">
+          </label>
+          <button class="primary" id="cm-serial-go" type="button">${esc(t('احفظ التحويل'))}</button>
+          <button class="ghost" id="cm-serial-skip" type="button">${esc(t('مش معايا — كمّل من غيرها'))}</button>
+        </div>`,
+        { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '' }); } },
+      );
+      const val = () => String((s2.el.querySelector('#cm-serial') || {}).value || '').trim().toUpperCase();
+      s2.el.querySelector('#cm-serial-go').onclick = () => pick('credited', val());
+      s2.el.querySelector('#cm-serial-skip').onclick = () => pick('credited', '');
+      setTimeout(() => { const i = s2.el.querySelector('#cm-serial'); if (i) i.focus(); }, 150);
+    };
     s.el.querySelector('#cm-cancel').onclick = () => pick('');
   });
 }
@@ -5181,6 +5270,7 @@ function renderBooking(id) {
           ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسبور دلوقتي</button>' : ''}
         </div>`
       : ''}
+    ${pastVisitsCard(bk)}
     ${(() => {
       // Two phones can edit one ticket. When both touched the same field, the
       // later edit stands and this line says so: the ticket is the paper the
@@ -5518,8 +5608,11 @@ function renderBooking(id) {
     const paid = Math.round(Number(bk.amountPaid || 0) * 100) / 100;
     const cur = bk.currency || currency();
     let moneyKind = '';
+    let movedTo = '';
     if (paid > 0) {
-      moneyKind = await askCancelMoney(paid, cur);
+      const answer = await askCancelMoney(paid, cur);
+      moneyKind = (answer && answer.kind) || '';
+      movedTo = (answer && answer.movedTo) || '';
       if (!moneyKind) return; // he backed out: nothing is cancelled
     }
     state.moneyWrite = true;
@@ -5535,6 +5628,7 @@ function renderBooking(id) {
           money: moneyKind,
           moneyAmount: moneyKind ? paid : 0,
           moneyCurrency: cur,
+          movedTo: moneyKind === 'credited' ? movedTo : '',
         },
         cancelAsk: null,
       });
@@ -5560,7 +5654,7 @@ function renderBooking(id) {
     }
     await logEvent(
       `لغى حجز ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}${
-        paid > 0 ? ` · الفلوس: ${moneyWord(moneyKind)}` : ''
+        paid > 0 ? ` · الفلوس: ${moneyWord(moneyKind)}${movedTo ? ' — ' + movedTo : ''}` : ''
       }`,
       { kind: 'booking', targetId: bk.id },
     );
@@ -6518,7 +6612,7 @@ function closeData(date, sellerId) {
       amount: Number(c.moneyAmount || 0),
       cur: c.moneyCurrency || b.currency || currency(),
       by: c.byName || '',
-      reason: c.reasonLabel || c.reason || moneyWord(c.money) || '',
+      reason: `${c.reasonLabel || c.reason || moneyWord(c.money) || ''}${c.movedTo ? ' · → ' + c.movedTo : ''}`.trim(),
     };
   });
   const backRows = dead
@@ -6871,9 +6965,13 @@ function renderCloses() {
 // the guests on each and the money. The old monthly screen mixed bookings,
 // rooms and hotels; this one answers the only question he asks himself.
 function renderMySales() {
-  if (!isSeller()) return goHome();
+  if (!(isSeller() || isManager())) return goHome();
   const month = state.salesMonth || thisMonth();
-  const mine = visibleBookings().filter((b) => !b.cancelled && String(b.tripDate || '').startsWith(month));
+  // A seller's own month is what he sold; a manager's own month is what HE sold,
+  // not the centre's month — the report is where the centre's month lives.
+  const mine = state.bookings
+    .filter((b) => (isManager() ? b.sellerId === state.account.id : true))
+    .filter((b) => !b.cancelled && String(b.tripDate || '').startsWith(month));
   const guests = sum(mine, (b) => partySize(b));
   const byTrip = new Map();
   for (const b of mine) {
@@ -8719,15 +8817,21 @@ function cashToday(sellerId) {
     if (sellerId && b.sellerId !== sellerId) continue;
     const mine = (state.payments || []).filter((x) => x.bookingId === b.id);
     const refunded = b.cancelled && b.cancelled.money === 'refunded';
-    // A refunded ticket is two facts about today's drawer, and both must be
-    // counted once: the money that came in with the ticket, and the row that
-    // took it back out. Skipping the ticket while also counting the refund row
-    // took the same fifty pounds out twice — a fifty-pound ticket moved the day
-    // by a hundred.
-    if (b.cancelled && !refunded) continue; // kept or credited: the money stayed
+    // Every ticket written today put money in the drawer today, cancelled or
+    // not: a cancellation refunds with its own negative row, and money that was
+    // kept or credited never left. Skipping a cancelled ticket here is what made
+    // the drawer read sixty while the day's محصّل read a hundred — the forty of a
+    // credited ticket was on the sheet and in nobody's hand.
     if (dayOf(b.createdAt) !== day) continue;
+    // amountPaid on a loaded booking is already the desk amount with every
+    // payment row folded in, refunds included. What came in at the desk is
+    // therefore the folded figure with the collections taken back out and the
+    // refund put back: folded - 2*collections - refunds. Counting the folded
+    // figure directly is what made the drawer read seventy while the day's
+    // محصّل read a hundred — a refunded thirty was taken off twice.
     const inRows = mine.filter((x) => !x.refund).reduce((a, x) => a + Number(x.amount || 0), 0);
-    const base = Number(b.amountPaid || 0) - inRows;
+    const outRows = mine.filter((x) => x.refund).reduce((a, x) => a + Number(x.amount || 0), 0);
+    const base = Math.round((Number(b.amountPaid || 0) - 2 * inRows - outRows) * 100) / 100;
     if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
   }
   return [...by.values()].filter((r) => r.total > 0).sort(byCur);

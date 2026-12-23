@@ -498,6 +498,10 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
   background: var(--card); color: var(--text); border-radius: 18px; padding: 22px 26px;
   display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 15px; max-width: 84vw;
 }
+.sync-note-row { display: flex; align-items: center; gap: 8px; margin: 8px 2px 2px; }
+.sync-note-row.waiting { color: var(--muted); font-size: 12.5px; }
+.sync-note-row.waiting .spinner { width: 15px; height: 15px; border-width: 2px; }
+.sync-note-row.done { color: var(--muted); font-size: 12px; }
 .spinner { width: 34px; height: 34px; border: 3px solid #1d4062; border-top-color: var(--cyan); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
@@ -596,10 +600,21 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .report-lines .boat-cell { white-space: normal; word-break: break-word; line-height: 1.15; }
   .report-lines .cxl-tag { display: inline-block; margin-inline-start: 4px; padding: 0 4px; border: 1px solid #b3261e; border-radius: 3px; color: #b3261e; font-size: 6.4pt; vertical-align: middle; }
   .ticket-pair { display: flex; flex-direction: column; }
-  .ticket-pair .print-ticket-card { padding: 10px; }
-  .ticket-pair .print-ticket-grid { font-size: 10pt; }
-  .ticket-pair .print-ticket-head { padding-bottom: 6px; margin-bottom: 8px; }
-  .ticket-cut { border-top: 1px dashed #7a8b99; margin: 7mm 0 6mm; text-align: center; }
+  /* Two whole tickets to one A4 sheet: the pair is measured, not hoped for. A
+     ticket with a family on it and a long hotel name grew to 161mm a copy and
+     the second copy was cut in half by the page break, so the office copy
+     reached the desk without its price or its QR. Every part of the copy is
+     tightened here and a copy is never allowed to break: if a party is so large
+     that two no longer fit, the second copy moves whole to the next sheet
+     instead of being torn. */
+  .ticket-pair .print-ticket-card { padding: 7px 9px; break-inside: avoid; page-break-inside: avoid; }
+  .ticket-pair .print-ticket-grid { font-size: 8.6pt; gap: 2px 12px; }
+  .ticket-pair .print-ticket-grid span { font-size: 7pt; }
+  .ticket-pair .print-ticket-grid b { line-height: 1.2; }
+  .ticket-pair .print-ticket-head { padding-bottom: 4px; margin-bottom: 5px; }
+  .ticket-pair .print-ticket-qr { margin-top: 6px; gap: 9px; }
+  .ticket-pair .print-ticket-qr svg { width: 26mm; height: 26mm; }
+  .ticket-cut { border-top: 1px dashed #7a8b99; margin: 5mm 0 4mm; text-align: center; }
   .ticket-cut span { position: relative; top: -9px; background: #fff; padding: 0 8px; font-size: 8pt; color: #7a8b99; letter-spacing: 1px; }
   /* The screen's own tab strip is app chrome: it never goes on the paper, even
      when the print is started from the browser's menu rather than the app's

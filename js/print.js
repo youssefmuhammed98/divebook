@@ -1327,6 +1327,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
           <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
         </div>
       </div>
+      <div class="print-ticket-foot">Powered by Octode</div>
     </div>`;
   printDoc(
     `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT / قص</span></div>${card}</div>`,
@@ -1508,8 +1509,31 @@ export async function ticketCanvas(b, centre) {
     // The boat line carries Arabic and English. If both will not fit beside the
     // label, the English bracket goes rather than the type shrinking.
     let val = String(v || '');
-    if (x.measureText(val).width > W - 60 - 320 && val.includes(' (')) val = val.slice(0, val.indexOf(' ('));
-    x.fillText(val, rtl ? 60 : W - 60, y);
+    const avail = W - 60 - 320;
+    if (x.measureText(val).width > avail && val.includes(' (')) val = val.slice(0, val.indexOf(' ('));
+    // A long hotel name or a long surname stays inside the card: the type steps
+    // down until the value fits, and only a value still too wide at the floor
+    // goes to a second line. It never runs off the left edge over the label.
+    let vSize = 32;
+    x.font = `bold ${vSize}px system-ui, sans-serif`;
+    while (x.measureText(val).width > avail && vSize > 22) {
+      vSize -= 2;
+      x.font = `bold ${vSize}px system-ui, sans-serif`;
+    }
+    if (x.measureText(val).width > avail) {
+      const words = val.split(' ');
+      let a = '', b = '';
+      for (const w of words) {
+        if (!a) { a = w; continue; }
+        if (x.measureText(`${a} ${w}`).width <= avail) a = `${a} ${w}`;
+        else b = b ? `${b} ${w}` : w;
+      }
+      x.font = 'bold 26px system-ui, sans-serif';
+      x.fillText(a, rtl ? 60 : W - 60, y - 17);
+      if (b) x.fillText(b, rtl ? 60 : W - 60, y + 17);
+    } else {
+      x.fillText(val, rtl ? 60 : W - 60, y);
+    }
     x.direction = rtl ? 'rtl' : 'ltr';
     y += spacing;
   }
@@ -1552,7 +1576,12 @@ export async function ticketCanvas(b, centre) {
   x.font = '26px system-ui, sans-serif';
   x.textAlign = 'center';
   x.direction = 'ltr';
-  x.fillText(centre.phone || '', W / 2, H - 38);
+  x.fillText(centre.phone || '', W / 2, H - 56);
+  // The ticket is the only paper that carries the product's name; the centre's
+  // own sheets stay the centre's.
+  x.fillStyle = '#6f92ab';
+  x.font = '18px system-ui, sans-serif';
+  x.fillText('Powered by Octode', W / 2, H - 20);
   return c;
 }
 

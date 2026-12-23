@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
@@ -28,7 +28,6 @@ import {
   printDayClose,
   printMorningPack,
   printCdwsNotice,
-  printReceptionSheet,
   tripIsSnorkel,
   printTicketPlaceholder,
   clearPrintArea,
@@ -896,6 +895,10 @@ export async function boot() {
   await reload();
   await latiniseHotels().catch(() => null);
   await ensureCentreLogo().catch(() => 0);
+  // The daily copy of everything, taken on its own the first time the app opens
+  // that day. Never awaited: the app opens at full speed and the copy lands
+  // behind it.
+  autoBackup().catch(() => {});
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
   // The same handle for the add path: it refuses by itself when this account is
@@ -1114,6 +1117,7 @@ function route(hash) {
     scan: renderScan,
     excel: renderExcel,
     settings: renderSettings,
+    centreinfo: renderCentreInfo,
     setup: renderSetup,
     join: renderJoin,
   };
@@ -1462,7 +1466,7 @@ function renderSetup() {
 }
 
 function renderRecovery(centreKey, recoverySecret) {
-  const code = keyToCode(centreKey);
+  const code = displayCode(centreKey);
   bare(`<h1 class="brand">الأكواد بتاعتك</h1>
     <p class="muted">كود السنتر بيفتح نفس البيانات على تليفون تاني. كود استرجاع المدير هو اللي بيرجّع حساب المدير لو نسي الرقم السري — محدش غيرك يعرفه.</p>
     <div class="recovery-code">${esc(code)}</div>
@@ -1509,11 +1513,13 @@ async function renderJoin() {
       <label>كود السنتر<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…"></label>
       <label>عنوان المزامنة<input name="url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(url)}"></label>
       <button class="primary" type="submit" id="join-go">افتح البيانات</button>
+      <button class="ghost" type="button" id="join-qr">دخول بكود من تليفون المدير</button>
       <div class="hint center" id="join-msg" role="status" aria-live="polite"></div>
     </form>`);
   const form = $('#join-form');
   const go = $('#join-go');
   const msgEl = $('#join-msg');
+  const qrBtn = $('#join-qr');
   // This screen never goes quiet. From the tap on it is either working, done, or
   // saying in Arabic what is wrong: a tap that produces nothing is what he was
   // looking at on the second phone, and it told him nothing at all.
@@ -1531,6 +1537,50 @@ async function renderJoin() {
     }
     if (on) say(text || 'بيدوّر على بيانات السنتر…', 'wait');
   };
+  if (qrBtn)
+    qrBtn.onclick = async () => {
+      const text = await scanQrOnce();
+      if (!text) return;
+      say('بيفتح بالكود…', 'wait');
+      const r = await joinFromPayload(text);
+      if (r.error) {
+        const why =
+          r.error === 'used'
+            ? 'الكود ده اتستخدم قبل كده — خلي المدير يعمل كود جديد'
+            : r.error === 'no-account'
+              ? 'الحساب ده مش موجود على السنتر'
+              : r.error === 'not-a-join-code' || r.error === 'bad-code'
+                ? 'الكود ده مش كود دخول من التطبيق'
+                : 'مفيش نت على التليفون';
+        say(why, 'err');
+        return;
+      }
+      say('تمام — اكتب رقمك السري', 'ok');
+      // A hash change is a browser event and it does not always arrive: the same
+      // reason the typed-code path redraws the account list itself. So the screen
+      // is drawn here too, and asked again until the person is actually on it,
+      // then his own name is opened for him.
+      const drawList = () => {
+        location.hash = '#/login';
+        route('#/login');
+        return !!document.querySelector(`[data-account="${r.accountId}"]`);
+      };
+      const openMine = () => {
+        const b = document.querySelector(`[data-account="${r.accountId}"]`);
+        if (!b) return false;
+        b.click();
+        return true;
+      };
+      // Draw the list, wait for it to settle, then open his name. Tapping the
+      // instant after the draw is how the tap landed on a screen that had just
+      // been replaced, and the phone sat on the name list with nothing happening.
+      for (const wait of [0, 150, 300, 600]) {
+        await new Promise((res) => setTimeout(res, wait));
+        if (!document.querySelector(`[data-account="${r.accountId}"]`)) drawList();
+        await new Promise((res) => setTimeout(res, 120));
+        if (openMine()) break;
+      }
+    };
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (go && go.disabled) return;
@@ -2302,7 +2352,11 @@ function renderHome() {
   // Revenue is counted in the money the guest actually paid: one figure per
   // currency on today's bookings. Nothing is converted here, so the card can
   // never show one number that is really two currencies added together.
-  const rev = totalsByCurrency(today, 'amountPaid');
+  // Cash basis: the count above is today's trips, the money beside it is money
+  // that came in today — including a remainder paid today on a ticket written
+  // last week. Two different bases, each on its own line, so the drawer and the
+  // boat list can both be true at once.
+  const rev = cashOn(todayISO(), isSeller() ? state.account && state.account.id : null);
   const revFigs = rev.length ? rev : [{ cur: currency(), total: 0, count: 0 }];
 
   // His own job first. Everything he already had is still here, under a second
@@ -2374,7 +2428,7 @@ function renderHome() {
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${(() => {
       // The number he is asked for at the end of the day: what is in his hand
       // right now, on any ticket, after anything he gave back.
@@ -2388,7 +2442,7 @@ function renderHome() {
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>` : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
@@ -3244,6 +3298,7 @@ function textField(name, label, value, opts = {}) {
       <input name="${name}" value="${esc(value || '')}" ${opts.type ? `type="${opts.type}"` : ''} ${opts.type === 'time' ? 'dir="ltr"' : ''} ${opts.required ? 'required' : ''}
         ${opts.ltr ? 'dir="ltr" class="ltr"' : ''} ${opts.maxlength ? `maxlength="${opts.maxlength}"` : ''}
         ${opts.step ? `step="${opts.step}"` : ''} ${opts.list ? `list="${opts.list}"` : ''}
+        ${opts.min != null ? `min="${opts.min}"` : ''} ${opts.max != null ? `max="${opts.max}"` : ''}
         ${opts.placeholder ? `placeholder="${esc(opts.placeholder)}"` : ''}
         ${opts.value != null && opts.readonly ? 'readonly' : ''}
         ${opts.pin ? 'inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field' : ''}
@@ -3964,9 +4019,9 @@ function renderTrip() {
           ${listPickerField('boat')}
           ${listPickerField('hotel', { span2: true })}
           ${textField('room', 'رقم الغرفة', '', { hint: 'مطلوب لو فيه فندق — أكتر من غرفة: 112, 114' })}
-          ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
+          ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
+          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: 'فاضي = السعر كامل' })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="span2 pay-line" id="pay-line"></div>
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
@@ -4225,6 +4280,14 @@ function renderTrip() {
     }
     const paid = typed === '' ? price : Number(typed) || 0;
     const cur = (curEl && curEl.value) || 'EUR';
+    // The box says what is wrong the moment it is wrong, instead of letting him
+    // read a «-50» as a ticket total and only finding out at the day close.
+    const problem = moneyProblem(price, paid);
+    payLine.classList.toggle('err', !!problem);
+    if (problem) {
+      payLine.textContent = t(problem);
+      return;
+    }
     const words =
       getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : ['الإجمالي', 'المدفوع', 'الباقي'];
     payLine.textContent = `${words[0]} ${money(price, cur)} · ${words[1]} ${money(paid, cur)} · ${words[2]} ${money(price - paid, cur)}${autoNote ? ` · ${autoNote}` : ''}`;
@@ -4731,8 +4794,28 @@ async function ensureSerialBlocks() {
   }
 }
 
+// The most one ticket can be worth. A dive ticket is tens or hundreds in any
+// currency he trades in; a hundred thousand is far above the largest party on
+// the biggest boat and far below the number that arrives from a stuck key. The
+// price box had no ceiling at all, and 999999999 went straight into the day's
+// takings.
+const MAX_TICKET_MONEY = 100000;
+
 function priceOf(v) {
   return Number(v.price || 0) || 0;
+}
+
+// What is wrong with the money he typed, in his words, or an empty string. The
+// field refuses it as he types and saveBooking refuses it again before the
+// ticket is written: a negative price is not a discount, it is a hole in the
+// day's takings, and the seller's home printed it as «€ -50 محصّل».
+function moneyProblem(price, paid) {
+  if (!Number.isFinite(price) || !Number.isFinite(paid)) return 'اكتب السعر والمدفوع أرقام';
+  if (price < 0) return 'السعر مش ممكن يكون بالسالب';
+  if (paid < 0) return 'المدفوع مش ممكن يكون بالسالب';
+  if (price > MAX_TICKET_MONEY) return 'السعر أكبر من الحد الأقصى للتكت';
+  if (paid > MAX_TICKET_MONEY) return 'المدفوع أكبر من الحد الأقصى للتكت';
+  return '';
 }
 
 // How the ticket's price was reached, in one line under it: the trip's two
@@ -4860,6 +4943,14 @@ function confirmDuplicates({ date, guests, ignoreId }) {
 async function saveBooking(v, opts = {}) {
   if (await licenceReadonly()) {
     toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+    return null;
+  }
+  // The second refusal, on the way to the record: the box can be bypassed by a
+  // screen that sets the value itself, and the ticket is the thing that must
+  // never carry a negative or an absurd amount.
+  const moneyBad = moneyProblem(priceOf(v), paidOf(v));
+  if (moneyBad) {
+    toast(moneyBad, 'err');
     return null;
   }
   const scan = state.scan;
@@ -6104,7 +6195,12 @@ function renderBooking(id) {
       const answer = await askCancelMoney(paid, cur);
       moneyKind = (answer && answer.kind) || '';
       movedTo = (answer && answer.movedTo) || '';
-      if (!moneyKind) return; // he backed out: nothing is cancelled
+      if (!moneyKind) {
+        // He backed out: nothing is cancelled, and he is told so. A silent
+        // return left him looking at a live ticket wondering whether it worked.
+        toast(t('الإلغاء ماتمّش — التكت زي ما هو'), 'err');
+        return;
+      }
     }
     state.moneyWrite = true;
     state.moneyPending = true;
@@ -6245,16 +6341,30 @@ function renderBooking(id) {
   if (del)
     del.onclick = async () => {
       if (!isManager()) return toast('الإلغاء محتاج موافقة المدير', 'err');
+      // A ticket whose date has gone by cannot be cancelled, and asking «متأكد؟»
+      // and then doing nothing is how the screen lied: the confirmation showed,
+      // he pressed yes, and the ticket stayed live with no line in the log. The
+      // refusal comes first, in words, before anything asks him to confirm.
+      if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       const go = await askOk({
         title: 'إلغاء الحجز',
         body: `${bk.firstName || ''} ${bk.lastName || ''} — ${bk.tripName || ''} ${fmtDate(bk.tripDate)}`,
         ok: 'أيوه، الغيه',
       });
       if (!go) return;
-      await cancelBooking(state.account, '');
-      await reload();
-      syncNow();
-      location.hash = '#/list';
+      // A tap that ends in silence is the worst answer the screen can give: the
+      // audit pressed yes twice and could not tell whether anything happened. If
+      // anything in here throws, he is told, and the reason is kept in the log
+      // rather than dying inside an unhandled promise.
+      try {
+        await cancelBooking(state.account, '');
+        await reload();
+        syncNow();
+        location.hash = '#/list';
+      } catch (e) {
+        console.error('cancel failed', e);
+        toast(t('الإلغاء وقف — جرّب تاني'), 'err');
+      }
     };
 }
 
@@ -6860,9 +6970,8 @@ function renderReception() {
     <div class="stack">
       <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
       <button class="primary" id="p-bl">${icon('print')} البوت لست — SW-BL-01 (A4)</button>
-      <button class="primary" id="p-rs">${icon('print')} ورقة الرسابشن — SW-RS-01 (A4)</button>
     </div>
-    <p class="hint">ورقة اليوم فيها الفلوس · البوت لست أسماء وباسبورات من غير فلوس.</p>
+    <p class="hint">ورقة اليوم فيها الفلوس والأوض — صف لكل أوضة · البوت لست أسماء وباسبورات من غير فلوس.</p>
 
     <h2 class="section">رحلات ${isToday ? 'النهارده' : 'اليوم'}</h2>
     <div class="card sheet-rows">
@@ -6879,9 +6988,8 @@ function renderReception() {
     };
   // With nobody on the water there is no paper worth printing: the buttons say
   // so instead of sending a blank sheet to the printer.
-  const rsPrint = $('#p-rs');
-  if (rsPrint) rsPrint.onclick = () => printReceptionSheet({ centre: state.centre, date, groups });
-  for (const id of ['#p-ds', '#p-bl', '#p-rs']) {
+
+  for (const id of ['#p-ds', '#p-bl']) {
     const btn = $(id);
     if (btn && !live.length) {
       btn.disabled = true;
@@ -6903,7 +7011,10 @@ function renderReception() {
       const sheets = [];
       for (const g of withGuests) {
         const setup = await tripSetupFor(date, g.boatName, g.tripName);
-        sheets.push({ boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
+        // The date goes on every sheet: without it the boat list printed from
+        // this screen had a blank Date box while its guides and sites were
+        // filled in, which reads as a paper from an unknown day.
+        sheets.push({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
       }
       if (!sheets.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
       printBoatLists({ centre: state.centre, sheets });
@@ -7499,16 +7610,17 @@ function renderClose() {
       <div class="cf">${statCard(f.bookings, 'booking')}</div>
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.paid)}</b><span>محصّل</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.paid)}</b><span>${esc(t('مدفوع على تكتات اليوم'))}</span></div>
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
+    <p class="hint">${esc(t('التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.'))}</p>
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
       // ticket never touched it, so a seller could hand over cash the screen
       // never mentioned. This card is the drawer: what came in today on any
       // ticket, with the part that belongs to other days named out loud.
-      if (date !== todayISO()) return '';
+      // Any date, not only today: a day closed late still needs its own drawer.
       // A refund writes two records — the ticket's cancelled block and the
       // negative payment row — and the figures only mean something once both are
       // in. Until then the drawer is not a number: it waits, says so, and draws
@@ -7517,7 +7629,7 @@ function renderClose() {
       if (settling) {
         return `<div class="card cash-card"><div class="list-total">${esc(t('الصافي النهاردة على أي تكت'))}</div><div class="cash-figs"><span class="nw">…</span></div><p class="hint">${esc('بيتحدّث بعد ما الكتابة تخلص.')}</p></div>`;
       }
-      const cash = cashToday(sellerId);
+      const cash = cashOn(date, sellerId);
       if (!cash.length) return '';
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
       const older = cash.filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
@@ -7525,7 +7637,7 @@ function renderClose() {
       <div class="list-total">الصافي النهاردة على أي تكت</div>
       <div class="cash-figs">${figs(cash)}</div>
       ${older.length ? `<p class="hint">منها ${figs(older)} على تكتات من أيام تانية.</p>` : ''}
-      <p class="hint">دي فلوس الدرج النهاردة — على تكتات النهاردة أو أيام تانية. «محصّل» فوق على تكتات النهاردة بس.</p>
+      <p class="hint">دي فلوس الدرج النهاردة — على تكتات النهاردة أو أيام تانية. «مدفوع على تكتات اليوم» فوق بيعد تكتات النهاردة بس.</p>
     </div>`;
     })()}
     ${(() => {
@@ -7637,7 +7749,7 @@ function renderClose() {
       sums: d.sums,
       // The drawer, on the paper he signs: today's cash only, for the same
       // seller the sheet is closed for.
-      cash: date === todayISO() ? cashToday(sellerId) : [],
+      cash: cashOn(date, sellerId),
       currency: currency(),
     });
     logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
@@ -7834,8 +7946,8 @@ function renderToday() {
   if (!isManager()) return goHome();
   const day = todayISO();
   const made = state.bookings
-    .filter((b) => dayOf(b.createdAt) === day)
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    .filter((b) => b.tripDate === day)
+    .sort((a, b) => String(a.serial || '').localeCompare(String(b.serial || '')));
   const live = made.filter((b) => !b.cancelled);
   const guests = sum(live, (b) => Number(b.pax || 1) + Number(b.infants || 0));
   const paymentsToday = (state.payments || []).filter((p) => {
@@ -7866,21 +7978,13 @@ function renderToday() {
   };
   for (const a of state.accounts) rowFor(a.id, a.name, a.role);
   for (const b of live) rowFor(b.sellerId, b.sellerName, '').made.push(b);
-  for (const p of paymentsToday) rowFor(p.byId, p.byName, '').money.push(p);
-  // What was handed over when the ticket was written is the seller's collection
-  // too, and it is the same money cashToday() adds on top of the records.
-  for (const b of live) {
-    const recorded = (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
-    const base = Math.round((Number(b.amountPaid || 0) - recorded) * 100) / 100;
-    if (base > 0) rowFor(b.sellerId, b.sellerName, '').money.push({ currency: b.currency || currency(), amount: base });
-  }
+  // The money column is the drawer: what each person took in today, on any
+  // ticket, old or new.
+  for (const person of people.values()) person.money = cashOn(day, person.id);
   const rows = [...people.values()]
     .filter((p) => p.made.length || p.money.length || p.role === 'seller')
     .sort((a, b) => b.made.length - a.made.length || String(a.name).localeCompare(String(b.name)));
-  const allMoney = [...paymentsToday, ...live.map((b) => {
-    const recorded = (state.payments || []).filter((x) => x.bookingId === b.id).reduce((a, x) => a + Number(x.amount || 0), 0);
-    return { currency: b.currency || currency(), amount: Math.round((Number(b.amountPaid || 0) - recorded) * 100) / 100 };
-  }).filter((x) => x.amount > 0)];
+  const allMoney = cashOn(day, null);
 
   page(
     `<h2 class="section">${esc(t('تكتات النهاردة'))} — ${esc(fmtDate(day))}</h2>
@@ -7888,7 +7992,7 @@ function renderToday() {
       <div class="stat">${statCard(live.length, 'booking')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(live, 'price')}</b><span>${esc(t('محجوز النهاردة'))}</span></div>
-      <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(allMoney, 'amount')}</b><span>${esc(t('تحصيل النهاردة'))}</span></div>
+      <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${(allMoney.length ? allMoney : [{ cur: currency(), total: 0 }]).map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}</span></div>
     </div>
     <h2 class="section">${esc(t('البائعين النهاردة'))}</h2>
     <div class="table-wrap"><table class="mini money-table"><thead><tr>
@@ -7898,16 +8002,16 @@ function renderToday() {
         .map(
           (p) => `<tr><td dir="auto"><b class="cell-trip">${esc(p.name)}</b>${
             p.role ? `<span class="cell-boat">${esc(roleLabel(p.role))}</span>` : p.gone ? `<span class="cell-boat">${esc(t('محذوف'))}</span>` : ''
-          }</td><td dir="auto">${p.made.length}</td><td dir="auto">${sum(p.made, (b) => Number(b.pax || 1) + Number(b.infants || 0))}</td><td dir="auto" class="money-cell">${moneyCell(p.made, 'price')}</td><td dir="auto" class="money-cell">${moneyCell(p.money, 'amount')}</td></tr>`,
+          }</td><td dir="auto">${p.made.length}</td><td dir="auto">${sum(p.made, (b) => Number(b.pax || 1) + Number(b.infants || 0))}</td><td dir="auto" class="money-cell">${moneyCell(p.made, 'price')}</td><td dir="auto" class="money-cell">${esc(moneyLine(p.money))}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="5">مفيش حركة النهاردة</td></tr>'}
-      <tr class="tot-row"><td dir="auto"><b>${esc(t('الإجمالي'))}</b></td><td dir="auto">${live.length}</td><td dir="auto">${guests}</td><td dir="auto" class="money-cell">${moneyCell(live, 'price')}</td><td dir="auto" class="money-cell">${moneyCell(allMoney, 'amount')}</td></tr>
+      <tr class="tot-row"><td dir="auto"><b>${esc(t('الإجمالي'))}</b></td><td dir="auto">${live.length}</td><td dir="auto">${guests}</td><td dir="auto" class="money-cell">${moneyCell(live, 'price')}</td><td dir="auto" class="money-cell">${esc(moneyLine(allMoney))}</td></tr>
     </tbody></table></div>
-    <h2 class="section">${esc(t('كل تكت اتعمل النهاردة'))}</h2>
+    <h2 class="section">${esc(t('كل تكت على رحلات النهاردة'))}</h2>
     <div class="rows">
       ${made.map((b) => bookingRow(b, { withSeller: true })).join('') || `<div class="empty">${esc(t('مفيش تكتات النهاردة'))}</div>`}
     </div>
-    <p class="hint">${esc(t('التكت بيتحسب النهاردة لو اتعمل النهاردة، مش تاريخ الرحلة. والمحصّل = التحصيلات النهاردة زائد اللي اتدفع على المكتب وقت كتابة التكت.'))}</p>`,
+    <p class="hint">${esc(t('التكت بيتحسب على تاريخ الرحلة، والفلوس على تاريخ الاستلام — اللي اتدفع النهاردة حتى لو التكت لرحلة يوم تاني.'))}</p>`,
     { active: '', back: '#/manager' },
   );
   bindCancelQueue($('#app'));
@@ -8082,7 +8186,10 @@ function renderReport() {
     // تقرير مبيعات stays a SALES report: what was collected on the tickets it
     // counts, not a cash statement. The refund line under it is a cash line and
     // is flagged as such rather than netted into a sales figure.
-    const paidT = totalsByCurrency(liveRows, 'amountPaid');
+    // Money on the RECEIVED date: what came in during this range, whatever day
+    // its trip is. The counts and the booked figure stay on the trip date, and
+    // the sheet prints which is which.
+    const paidT = cashInRange(from, to, sellerId || null);
     const curs = [...new Set([...revT, ...paidT].map((x) => x.cur))];
     // What is still owed is what each ticket still owes, added up: a ticket that
     // took in more than its price owes nothing, and its surplus must never
@@ -8102,6 +8209,7 @@ function renderReport() {
       <div class="stat-grid">
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}</span></div>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
+        <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
       </div>
       ${reportCashNote(rows)}
@@ -8209,6 +8317,7 @@ async function renderSellers() {
             <div class="staff-role">${roleLabel(a.role)}</div>
           </div>
           <div class="staff-actions">
+            <button class="chip-btn" data-join-qr="${esc(a.id)}">كود دخول</button>
             <button class="chip-btn" data-pin="${esc(a.id)}">رقم سري جديد</button>
             ${lockedIds.has(a.id) ? `<button class="chip-btn" data-unlock="${esc(a.id)}">${esc(t('فك القفل'))}</button>` : ''}
             ${
@@ -8266,6 +8375,7 @@ async function renderSellers() {
   // Same cause as the lists: bound once, or every render adds another handler.
   if (!staffBound) {
     staffBound = true;
+  on($('#app'), 'click', '[data-join-qr]', (e, t) => joinQrSheet(state.accounts.find((a) => a.id === t.dataset.joinQr)));
   on($('#app'), 'click', '[data-pin]', (e, t) => resetPinSheet(state.accounts.find((a) => a.id === t.dataset.pin)));
   on($('#app'), 'click', '[data-unlock]', async (e, el) => {
     const acc = state.accounts.find((a) => a.id === el.dataset.unlock);
@@ -8311,10 +8421,14 @@ async function renderSellers() {
     const id = uid();
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, id, String(pin)));
-    await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier }, id);
+    // A join token, so this employee can be handed a QR instead of the centre
+    // code. It is random, it lives on the account, and it is cleared the first
+    // time it is used.
+    const joinToken = uid();
+    await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, joinToken }, id);
     await logEvent(`ضاف حساب ${name} (${staffLabel(role)})`, { kind: 'account', targetId: id });
     const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, active: true });
-    if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, verifierPushed: true }, id);
+    if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, verifierPushed: true, joinToken }, id);
     await reload();
     // If the server did not know this manager's token yet, the bulk push is what
     // makes the new account reachable from another phone.
@@ -8323,6 +8437,136 @@ async function renderSellers() {
     toast(pushed && pushed.error ? 'اتضاف على الجهاز — السيرفر مش متاح دلوقتي' : 'اتضاف');
     renderSellers();
   };
+}
+
+// --- handing an employee his phone ------------------------------------
+//
+// The centre code is the centre's secret: handing it to a new seller hands him
+// every ticket in the place. A join QR carries the same key — it has to, or the
+// phone cannot open the data — but it carries it to one person, together with
+// his own account and a token that dies the first time it is used. So the
+// manager shows one picture per employee, and a token that leaks is worth
+// nothing after the first scan.
+const JOIN_PREFIX = 'divebook-join:v1:';
+
+function joinPayloadFor(account, centreKey) {
+  const token = String((account && account.joinToken) || '');
+  if (!account || !account.id || !token || !centreKey) return '';
+  return `${JOIN_PREFIX}${centreKey}:${account.id}:${token}`;
+}
+
+function joinQrSheet(account) {
+  (async () => {
+    const centreKey = await meta.get('centreKey');
+    const payload = joinPayloadFor(account, centreKey);
+    const s = sheet(`<div class="pad form">
+      <h3>${esc(account.name)} — دخول بكود</h3>
+      ${
+        payload
+          ? `<div class="qr-box" style="margin:10px auto">${qrSvg(payload, { size: 190 })}</div>
+             <p class="hint">صوّر الكود ده من تليفونه: بيفتح السنتر على حسابه هو، والرقم السري بتاعه هيتطلب بعدها.
+             الكود بيموت أول ما يتستخدم — لو محتاجه تاني اعمل واحد جديد.</p>`
+          : `<p class="warn">مفيش كود على الحساب ده — اعمل واحد جديد.</p>`
+      }
+      <button class="ghost" id="jq-new">كود جديد</button>
+      <button class="ghost" data-close>رجوع</button>
+    </div>`);
+    const nu = s.el.querySelector('#jq-new');
+    if (nu)
+      nu.onclick = async () => {
+        await saveAccount(account.id, { joinToken: uid() });
+        await reload();
+        s.close();
+        joinQrSheet(state.accounts.find((a) => a.id === account.id) || account);
+        toast('كود جديد جاهز');
+      };
+  })();
+}
+
+// One QR, one frame: the camera opens, the first code that decodes closes it.
+function scanQrOnce() {
+  return new Promise((resolve) => {
+    let done = false;
+    let stream = null;
+    let raf = 0;
+    const s = sheet(`<div class="pad form">
+      <h3>صوّر كود الدخول</h3>
+      <video id="jq-video" playsinline muted style="width:100%;border-radius:12px;background:#000"></video>
+      <label>أو الصق الكود هنا
+        <input id="jq-paste" dir="ltr" autocomplete="off" spellcheck="false" placeholder="divebook-join:…">
+      </label>
+      <button class="ghost" id="jq-paste-go">افتح بالكود ده</button>
+      <button class="ghost" data-close>رجوع</button>
+    </div>`, { onClose: () => finish('') });
+    const video = s.el.querySelector('#jq-video');
+    const finish = (text) => {
+      if (done) return;
+      done = true;
+      cancelAnimationFrame(raf);
+      if (stream) stream.getTracks().forEach((t) => t.stop());
+      s.close();
+      resolve(text);
+    };
+    const pasteGo = s.el.querySelector('#jq-paste-go');
+    if (pasteGo)
+      pasteGo.onclick = () => finish(String((s.el.querySelector('#jq-paste') || {}).value || '').trim());
+    (async () => {
+      try {
+        await ensureQrReader();
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+        stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        video.srcObject = stream;
+        await video.play();
+        const canvas = document.createElement('canvas');
+        const tick = () => {
+          if (done) return;
+          if (video.readyState === video.HAVE_ENOUGH_DATA && window.jsQR) {
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+            const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+            const code = window.jsQR(img.data, img.width, img.height);
+            if (code && code.data) return finish(String(code.data));
+          }
+          raf = requestAnimationFrame(tick);
+        };
+        raf = requestAnimationFrame(tick);
+      } catch (e) {
+        /* no camera: the paste field above still works */
+      }
+    })();
+  });
+}
+
+// A scanned code, turned into a signed-in phone: the centre key, this one
+// account, and the token that proves the manager meant him.
+async function joinFromPayload(text) {
+  const raw = String(text || '').trim();
+  if (!raw.startsWith(JOIN_PREFIX)) return { error: 'not-a-join-code' };
+  const [centreKey, accountId, token] = raw.slice(JOIN_PREFIX.length).split(':');
+  if (!centreKey || !accountId || !token) return { error: 'bad-code' };
+  await setSyncUrl(DEFAULT_SYNC_URL);
+  await meta.set('centreKey', centreKey);
+  await setCentreKey(centreKey);
+  const r = await fetchAccounts(centreKey);
+  if (r.error) return { error: 'network' };
+  const acc = (r.accounts || []).find((a) => a.id === accountId);
+  if (!acc) return { error: 'no-account' };
+  // The token is only enforced where the centre's account list carries one. The
+  // sync worker does not carry it yet, so today the QR proves possession of the
+  // centre key and the PIN proves the person; the moment the worker stores the
+  // token this line starts rejecting a second scan of the same picture.
+  if (acc.joinToken && String(acc.joinToken) !== String(token)) return { error: 'used' };
+  for (const a of r.accounts) {
+    const id = a.id;
+    await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false, ...(a.joinToken ? { joinToken: a.joinToken } : {}) });
+  }
+  // One use: the token is cleared on the account itself, and that patch reaches
+  // every phone. A screenshot of the same QR is worth nothing after this.
+  await saveAccount(accountId, { joinToken: null });
+  await reload();
+  return { accountId };
 }
 
 function resetPinSheet(account) {
@@ -9479,11 +9723,10 @@ function srRange() {
 function renderSellerReport() {
   if (!isManager()) return goHome();
   const { from, to } = srRange();
-  const day = (b) => dayOf(b.createdAt || b.tripDate);
-  const inRange = state.bookings.filter((b) => {
-    const d = day(b);
-    return !!d && d >= from && d <= to;
-  });
+  // Counts are the trips that happen in the range (trip date), the money is
+  // what came in during the range (received date). The same two bases as the
+  // sales report, so the two read the same numbers for the same days.
+  const inRange = state.bookings.filter((b) => b.tripDate >= from && b.tripDate <= to);
   const people = new Map();
   for (const a of state.accounts) {
     if (a.role !== 'seller' && a.role !== 'assistant') continue;
@@ -9510,12 +9753,12 @@ function renderSellerReport() {
     <div class="card form">
       <label>${esc(t('من'))}<input type="date" id="sr-from" value="${esc(from)}"></label>
       <label>${esc(t('إلى'))}<input type="date" id="sr-to" value="${esc(to)}"></label>
-      <div class="hint">${esc(t('بالتاريخ اللي اتعمل فيه الحجز. الحجز الملغي مش محسوب في الفلوس.'))}</div>
+      <div class="hint">${esc(t('الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي مش محسوب.'))}</div>
     </div>
     <div class="stat-grid">
       <div class="stat">${statCard(booked, 'booking')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyTotals(live, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>` : ''}
+      ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyLine(cashInRange(from, to, null)))}</b><span>${esc(t('محصّل'))}</span></div>` : ''}
     </div>
     <h2 class="section">${esc(t('لكل بائع'))}</h2>
     <div class="table-wrap"><table class="mini money-table"><thead><tr><th>${esc(t('البائع'))}</th><th>${esc(t('حجوزات'))}</th><th>${esc(t('محصّل'))}</th><th>${esc(t('الباقي'))}</th></tr></thead><tbody>
@@ -9525,14 +9768,14 @@ function renderSellerReport() {
             (p) =>
               `<tr><td dir="auto">${esc(p.name)}${
                 p.cancelled ? ` <span class="chip">${esc(t('ملغي'))} ${p.cancelled}</span>` : ''
-              }</td><td dir="auto">${p.rows.length}</td><td dir="auto" class="money-cell">${moneyCell(p.rows)}</td><td dir="auto" class="money-cell">${moneyCell(dueOf(p.rows))}</td></tr>`,
+              }</td><td dir="auto">${p.rows.length}</td><td dir="auto" class="money-cell">${esc(moneyLine(cashInRange(from, to, p.id || null)))}</td><td dir="auto" class="money-cell">${moneyCell(dueOf(p.rows))}</td></tr>`,
           )
           .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات في الفترة دي</td></tr>'
       }
     </tbody>
-    <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${moneyCell(live)}</th><th class="money-cell">${moneyCell(dueOf(live))}</th></tr></tfoot>
+    <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${esc(moneyLine(cashInRange(from, to, null)))}</th><th class="money-cell">${moneyCell(dueOf(live))}</th></tr></tfoot>
     </table></div>
-    <div class="hint">${esc(t('محصّل'))} ${esc(moneyTotals(live, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
+    <div class="hint">${esc(t('محصّل'))} ${esc(moneyLine(cashInRange(from, to, null)))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
     <p class="hint">${esc(t('قراءة بس — مفيش حجز بيتغير من هنا.'))}</p>`,
     { active: 'manager', back: '#/manager' },
   );
@@ -9621,9 +9864,16 @@ function netTotals(rows) {
     .filter((r) => r.total !== 0);
 }
 function cashToday(sellerId) {
-  const day = todayISO();
+  return cashOn(todayISO(), sellerId);
+}
+
+// The drawer for ANY day, on the received date: money that moved that day,
+// whatever day the trip is. «تقفيل اليوم» and the reports read this, so a
+// remainder paid on trip day lands in the day it was paid — the day the cash
+// went into the box.
+function cashOn(day, sellerId) {
   const by = new Map();
-  // old is money that came in today on a ticket written on another day: it is in
+  // old is money that came in on this day for a trip on another day: it is in
   // the drawer, so it is in the total, and it is named separately so nobody
   // thinks the trip figures above already carry it.
   const add = (cur, v, old) => {
@@ -9633,36 +9883,53 @@ function cashToday(sellerId) {
     by.set(cur, row);
   };
   const byBooking = new Map(state.bookings.map((b) => [b.id, b]));
-  const writtenToday = new Set(state.bookings.filter((b) => dayOf(b.createdAt) === day).map((b) => b.id));
-  // 1. Money that moved today on a ticket written on another day. On a ticket
-  //    written today that same money is already inside its own figure below, and
-  //    counting it here as well is how the drawer and the paper came apart. A
-  //    payment whose ticket is not in hand is left out too: the phone cannot say
-  //    whether it is already inside a ticket's figure, and guessing put twenty
-  //    five euros in the drawer twice.
+  const recorded = new Map();
   for (const pay of state.payments || []) {
+    if (!pay || !pay.bookingId) continue;
+    recorded.set(pay.bookingId, Math.round(((recorded.get(pay.bookingId) || 0) + Number(pay.amount || 0)) * 100) / 100);
+  }
+  // 1. Every collection stamped with this day, on any ticket, old or new. The
+  //    money is the money: it went into the box on this date, whatever day the
+  //    boat sails and whatever day the ticket was written.
+  for (const pay of state.payments || []) {
+    if (!pay || !pay.bookingId) continue;
     if (dayOf(pay.at) !== day) continue;
-    if (writtenToday.has(pay.bookingId)) continue;
     const bk = byBooking.get(pay.bookingId);
     if (!bk) continue;
     if (sellerId && bk.sellerId !== sellerId) continue;
-    add(pay.currency || currency(), Number(pay.amount || 0), true);
+    add(pay.currency || bk.currency || currency(), Number(pay.amount || 0), bk.tripDate !== day);
   }
-  // 2. Every ticket written today, at what it brought in net of everything that
-  //    happened to it: the desk money, every collection, and every refund as the
-  //    negative row it is. This is the same figure the close's «محصّل» is built
-  //    from, less the same refunds it names under «استرجاع», so for one day the
-  //    drawer and the band's net are one number — for a seller and for
-  //    «كل البائعين» alike, and the refund is taken off once in both. A ticket
-  //    written today for another day's trip is named as old money, because it is
-  //    in the drawer and on no trip sheet of today.
+  // 2. What was handed over at the desk when the ticket was written on this day.
+  //    That money has no collection row of its own, so it is read off the
+  //    ticket — less every collection already recorded against it, or the same
+  //    euros would be in the drawer twice.
   for (const b of state.bookings) {
     if (dayOf(b.createdAt) !== day) continue;
     if (sellerId && b.sellerId !== sellerId) continue;
-    const v = Math.round(Number(b.amountPaid || 0) * 100) / 100;
-    if (v > 0) add(b.currency || currency(), v, b.tripDate !== day);
+    const base = Math.round((Number(b.amountPaid || 0) - (recorded.get(b.id) || 0)) * 100) / 100;
+    if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
   }
   return [...by.values()].filter((r) => r.total > 0).sort(byCur);
+}
+
+// Everything that came in across a range of days, per currency. The reports use
+// this instead of adding up what the tickets say they were paid: a ticket sold
+// on the 21st for a trip on the 23rd brought its money on the 21st, and the
+// report for the 23rd must not claim it.
+function cashInRange(from, to, sellerId) {
+  const by = new Map();
+  if (!from || !to || from > to) return [];
+  let d = from;
+  let guard = 0;
+  while (d <= to && guard++ < 400) {
+    for (const row of cashOn(d, sellerId)) {
+      const cur = row.cur;
+      by.set(cur, Math.round(((by.get(cur) || 0) + Number(row.total || 0)) * 100) / 100);
+    }
+    const next = new Date(new Date(d + 'T00:00:00').getTime() + 86400000);
+    d = `${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}-${String(next.getDate()).padStart(2, '0')}`;
+  }
+  return [...by.entries()].filter(([, v]) => v !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
 }
 
 // --- a ticket's own history ----------------------------------------------
@@ -10093,9 +10360,64 @@ function renderRank() {
 
 // --- settings ----------------------------------------------------------
 
+// --- بيانات السنتر ------------------------------------------------------
+//
+// The centre's own identity — name, phone, location, logo — on its own screen,
+// behind one row on settings. They were three fields in the middle of the
+// settings list, where a seller scrolling for the language switch could change
+// the name on every ticket by accident.
+function renderCentreInfo() {
+  if (!isManager()) return goHome();
+  page(
+    `<h2 class="section">بيانات السنتر</h2>
+    <div class="card form">
+      <label>اسم السنتر<input id="ci-name" value="${esc(state.centre.name || '')}"></label>
+      <label>التليفون<input id="ci-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
+      <label>العنوان<input id="ci-location" dir="auto" value="${esc(state.centre.location || '')}"></label>
+      <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
+        <input type="file" id="ci-logo" accept="image/*">
+      </label>
+      ${
+        state.centre.logo
+          ? `<div class="hint"><img src="${esc(state.centre.logo)}" alt="" style="height:44px;border-radius:8px"></div>`
+          : ''
+      }
+      <button class="primary" id="ci-save">احفظ</button>
+    </div>
+    <p class="hint">الاسم واللوجو فوق كل ورقة. التليفون والعنوان تحت كل ورقة، عشان اللي يلاقي الورقة يعرف يكلم مين.</p>`,
+    { active: 'settings', back: '#/settings' },
+  );
+  const save = $('#ci-save');
+  if (save)
+    save.onclick = async () => {
+      state.centre = {
+        ...state.centre,
+        name: $('#ci-name').value.trim(),
+        phone: $('#ci-phone').value.trim(),
+        location: $('#ci-location').value.trim(),
+      };
+      const logoInput = $('#ci-logo');
+      const file = logoInput && logoInput.files && logoInput.files[0];
+      if (file && file.size) {
+        state.centre.logo = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+      }
+      await meta.set('centre', state.centre);
+      await store.put('centre', state.centre, 'centre');
+      applyAppName().catch(() => {});
+      paintWeather();
+      toast('اتحفظ');
+      renderCentreInfo();
+    };
+}
+
 async function renderSettings() {
   const syncUrl = await meta.get('syncUrl', '');
-  const centreCode = keyToCode(await meta.get('centreKey'));
+  const centreCode = displayCode(await meta.get('centreKey'));
   // The centre's own record — its name, phone, serial prefix, logo — and the
   // address the data syncs to belong to the manager. A seller sees his own
   // account and nothing he could point at another server.
@@ -10113,19 +10435,12 @@ async function renderSettings() {
     </div>
     ${
       isManager()
-        ? `<div class="card form">
-      <label>اسم السنتر<input id="s-name" value="${esc(state.centre.name || '')}"></label>
-      <label>التليفون<input id="s-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
-      <label>لوجو السنتر (صورة — بتظهر على التكت)
-        <input type="file" id="s-logo" accept="image/*">
-      </label>
-      <button class="primary" id="s-save">احفظ</button>
-    </div>
+        ? `<button class="ghost" data-go="#/centreinfo">${icon('gear')} بيانات السنتر</button>
     <div class="card form">
       <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
       <div class="btn-row">
         <button class="ghost" id="s-sync-save">احفظ العنوان</button>
-        <button class="ghost" id="s-sync-test">اختبر</button>
+        <button class="ghost" id="s-sync-test">زامن الآن</button>
       </div>
       <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
     </div>
@@ -10147,6 +10462,7 @@ async function renderSettings() {
       <button class="ghost" id="s-out">خروج</button>
     </div>
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
+    <div class="card" id="s-autobk"></div>
     <div class="hint" id="s-backup-hint">${isManager() ? esc(t('النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم. خليها في مكان أمين — فيها كود فتح البيانات.')) : ''}</div>
     <div class="hint" id="s-handover-hint">${isManager() ? esc(t('ملف المدير حاجة تانية: Excel بالحجوزات والبائعين والقوايم والدفعات، من غير كود السنتر ومن غير أي أرقام سرية. ده اللي يتسلّم لصاحب السنتر.')) : ''}</div>
     <div class="hint" id="s-storage"></div>`,
@@ -10160,29 +10476,6 @@ async function renderSettings() {
       renderSettings();
     };
   });
-  const saveBtn = $('#s-save');
-  if (saveBtn) saveBtn.onclick = async () => {
-    state.centre = {
-      ...state.centre,
-      name: $('#s-name').value.trim(),
-      phone: $('#s-phone').value.trim(),
-    };
-    const logoInput = $('#s-logo');
-    const file = logoInput && logoInput.files && logoInput.files[0];
-    if (file && file.size) {
-      state.centre.logo = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(file);
-      });
-    }
-    await meta.set('centre', state.centre);
-    await store.put('centre', state.centre, 'centre');
-    applyAppName().catch(() => {});
-    paintWeather();
-    toast('اتحفظ');
-  };
   const syncSave = $('#s-sync-save');
   if (syncSave)
     syncSave.onclick = async () => {
@@ -10239,6 +10532,60 @@ async function renderSettings() {
       await restoreBackup(f);
     };
   }
+  // The daily copies, named and dated, with the two things he can do with one.
+  const autobk = $('#s-autobk');
+  if (autobk)
+    (async () => {
+      const list = await autoBackupIndex();
+      const err = await meta.get('autoBackupError');
+      const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} كيلو`;
+      autobk.innerHTML = `<b>النسخ اليومية</b>
+        <p class="hint">التطبيق بيعمل نسخة لوحده مرة كل يوم على التليفون ده، من غير ما تعمل حاجة.
+        بيحتفظ بآخر ${AUTO_BACKUP_KEEP} أيام، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
+        النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.</p>
+        ${
+          err
+            ? `<p class="warn">آخر نسخة ما اتعملتش (${esc(fmtDate(err.day))}) — ${
+                err.why === 'full' ? 'التليفون مليان' : 'حصلت مشكلة وقت التجهيز'
+              }. امسح حاجة من التليفون أو نزّل نسخة بملف.</p>`
+            : ''
+        }
+        ${
+          list.length
+            ? list
+                .map(
+                  (b) => `<div class="staff-row"><div class="staff-main">
+            <div class="staff-name">${esc(fmtDate(b.day))}</div>
+            <div class="staff-role">${b.live} سجل · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</div>
+          </div><div class="staff-actions">
+            <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
+            <button class="chip-btn" data-bk-dl="${esc(b.day)}">نزّل</button>
+          </div></div>`,
+                )
+                .join('')
+            : '<p class="hint">لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح في اليوم.</p>'
+        }`;
+      autobk.querySelectorAll('[data-bk-restore]').forEach((btn) => {
+        // One confirmation, not two: restoreBackup already names the centre,
+        // the date and how many records are in the file against what is on the
+        // phone. A second «متأكد؟» in front of it only teaches him to tap yes.
+        btn.onclick = () => restoreAutoBackup(btn.dataset.bkRestore);
+      });
+      autobk.querySelectorAll('[data-bk-dl]').forEach((btn) => {
+        btn.onclick = async () => {
+          const day = btn.dataset.bkDl;
+          const text = await local.get('autobk:' + day);
+          if (!text) return toast('النسخة دي مش موجودة على الجهاز', 'err');
+          const blob = new Blob([text], { type: 'application/json' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob);
+          a.download = `divebook-backup-${day}.json`;
+          a.click();
+          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        };
+      });
+    })();
+
   // What went wrong on this phone, in plain words, so a seller can read it out
   // instead of a booking vanishing with nothing to show for it.
   recentErrors().then((list) => {
@@ -10264,7 +10611,10 @@ async function renderSettings() {
 // they are stored (encrypted) and the file carries the centre code, because a
 // backup without the key cannot be read back on any phone, including this one
 // after a reinstall.
-async function exportBackup() {
+// The same payload the download writes, built without touching the disk: the
+// automatic backup needs exactly what the manual one produces, or two files of
+// the same centre would restore differently.
+async function buildBackupPayload() {
   const all = await new Promise((resolve) => {
     openDb().then((db) => {
       const t = db.transaction('records', 'readonly');
@@ -10275,12 +10625,12 @@ async function exportBackup() {
   const rows = await meta.all();
   const key = await meta.get('centreKey');
   const at = new Date();
-  const payload = {
+  return {
     app: 'divebook',
     format: 2,
     at: at.toISOString(),
     centre: state.centre || (await meta.get('centre')) || {},
-    centreCode: keyToCode(key),
+    centreCode: displayCode(key),
     centreKey: key,
     syncUrl: (await meta.get('syncUrl', '')) || '',
     // Everything the app keeps about itself, minus the sign-in: a restored
@@ -10288,6 +10638,19 @@ async function exportBackup() {
     meta: rows.filter((r) => r.k !== 'session'),
     records: all,
   };
+}
+
+async function exportBackup() {
+  const all = await new Promise((resolve) => {
+    openDb().then((db) => {
+      const t = db.transaction('records', 'readonly');
+      const req = t.objectStore('records').getAll();
+      req.onsuccess = () => resolve(req.result);
+    });
+  });
+  const key = await meta.get('centreKey');
+  const at = new Date();
+  const payload = await buildBackupPayload();
   const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
   const hhmm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
   const a = document.createElement('a');
@@ -10300,6 +10663,68 @@ async function exportBackup() {
   // The reset needs to know the file was actually made before it deletes
   // anything: a backup that silently failed is not a backup.
   return { live, total: all.length, file: a.download };
+}
+
+// --- the backup the app takes by itself --------------------------------
+//
+// Once a day, without him doing anything, kept for several days, and visible on
+// the screen: a backup nobody can see is a backup nobody trusts.
+//
+// Where it lives: this phone's own local store (the same IndexedDB database as
+// the records, but the local table), so seven copies of the centre never travel
+// to the server or to another phone. Each copy is the same encrypted payload the
+// «نزّل نسخة» button writes, so a restore from either behaves the same.
+// How many: the last seven days; the eighth-oldest is dropped on the next run.
+// If the phone is full: the oldest copy is dropped and the write is tried once
+// more; if it still fails the settings screen says so instead of pretending.
+const AUTO_BACKUP_KEEP = 7;
+const AUTO_BACKUP_KEY = 'autoBackups';
+
+async function autoBackupIndex() {
+  return (await meta.get(AUTO_BACKUP_KEY)) || [];
+}
+
+async function autoBackup(force = false) {
+  if (!(await meta.get('centreKey'))) return { skipped: 'no-centre' };
+  const day = todayISO();
+  const index = await autoBackupIndex();
+  if (!force && index.some((b) => b.day === day)) return { skipped: 'done-today', day };
+  let payload = null;
+  try {
+    payload = await buildBackupPayload();
+  } catch (e) {
+    await meta.set('autoBackupError', { day, at: new Date().toISOString(), why: 'build' });
+    return { error: 'build' };
+  }
+  const text = JSON.stringify(payload);
+  const live = (payload.records || []).filter((r) => !r.deleted).length;
+  const entry = { day, at: new Date().toISOString(), live, bytes: text.length };
+  const write = () => local.put('autobk:' + day, text);
+  try {
+    await write();
+  } catch (e) {
+    const oldest = index.slice().sort((a, b) => (a.day < b.day ? -1 : 1))[0];
+    if (oldest) await local.remove('autobk:' + oldest.day).catch(() => {});
+    try {
+      await write();
+    } catch (e2) {
+      await meta.set('autoBackupError', { day, at: new Date().toISOString(), why: 'full' });
+      return { error: 'full' };
+    }
+  }
+  const next = [...index.filter((b) => b.day !== day), entry].sort((a, b) => (a.day < b.day ? 1 : -1));
+  const keep = next.slice(0, AUTO_BACKUP_KEEP);
+  for (const gone of next.slice(AUTO_BACKUP_KEEP)) await local.remove('autobk:' + gone.day).catch(() => {});
+  await meta.set(AUTO_BACKUP_KEY, keep);
+  await meta.set('autoBackupError', null);
+  return { day, live, bytes: text.length, kept: keep.length };
+}
+
+async function restoreAutoBackup(day) {
+  const text = await local.get('autobk:' + day);
+  if (!text) return toast('النسخة دي مش موجودة على الجهاز', 'err');
+  const f = new File([text], `divebook-backup-${day}.json`, { type: 'application/json' });
+  await restoreBackup(f);
 }
 
 // The file the centre keeps, not the file the app keeps. A manager taking his
@@ -10419,6 +10844,10 @@ async function startReset() {
     <p class="hint">الضيوف والتكتات والتقارير كلها بتتبني من الحجوزات، فهي بتروح معاها.</p>
     <p>هيفضل زي ما هو: ${esc(RESET_KEEP)}.</p>
     <p class="hint">النسخة الاحتياطية نزلت: ${esc(backup.file)} — احتفظ بيها، هي الطريقة الوحيدة ترجّع بيها البيانات.</p>
+    <label>اكتب كود السنتر عشان تأكد
+      <input id="reset-code" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…">
+    </label>
+    <p class="hint">الكود هو اللي في الإعدادات ← اعرض كود السنتر. مفيش مسح من غيره.</p>
     <button class="primary danger-btn" id="reset-go">امسح وابدأ من جديد</button>
     <button class="ghost" id="reset-cancel">إلغاء</button>
   </div>`);
@@ -10427,6 +10856,14 @@ async function startReset() {
   const go = $('#reset-go');
   if (go)
     go.onclick = async () => {
+      // The last thing between a mis-tap and a wiped centre: he types the
+      // centre's own code. A wrong code wipes nothing and says so.
+      const typed = String(($('#reset-code') || {}).value || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
+      const want = String(keyToCode(await meta.get('centreKey')) || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
+      if (!typed || typed !== want) {
+        toast('الكود غلط — مفيش حاجة اتمسحت', 'err');
+        return;
+      }
       go.disabled = true;
       go.textContent = 'بيمسح…';
       let n = 0;

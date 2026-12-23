@@ -140,6 +140,12 @@ export async function decryptJson(blob) {
 }
 
 // Recovery code: the 20-byte centre key as 32 base32 characters, in groups of 4.
+//
+// Every code a person reads or types starts with the product's own name, OCTODE.
+// It is a fixed literal, not the centre's name and not part of the key: it comes
+// off the front before the groups are decoded, so the same key reads as
+// OCTODE-062M-GS2T-… and the older 062M-GS2T-… still opens the same data.
+const CODE_PREFIX = 'OCTODE';
 const B32 = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export function keyToCode(b64key) {
   const bytes = b64.dec(b64key);
@@ -150,8 +156,20 @@ export function keyToCode(b64key) {
   return out.match(/.{1,4}/g).join('-');
 }
 
+// The code as he reads it out, with the product's name in front.
+export function displayCode(b64key) {
+  const bare = keyToCode(b64key);
+  return bare ? `${CODE_PREFIX}-${bare}` : '';
+}
+
 export function codeToKey(code) {
-  const clean = String(code || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
+  // The name comes off the front first. It has to: every letter of OCTODE is in
+  // the base32 alphabet, so decoding the whole string would fold the brand into
+  // the key and open nothing.
+  let text = String(code || '').toUpperCase().replace(/\s+/g, '');
+  if (text.startsWith(CODE_PREFIX + '-')) text = text.slice(CODE_PREFIX.length + 1);
+  else if (text.startsWith(CODE_PREFIX)) text = text.slice(CODE_PREFIX.length).replace(/^-/, '');
+  const clean = text.replace(/[^A-Z2-9]/g, '');
   let bits = '';
   for (const ch of clean) {
     const v = B32.indexOf(ch);
@@ -376,12 +394,43 @@ export const store = {
     for (const r of rows) {
       if (!r.dirty) continue;
       try {
-        out.push(await decryptJson({ iv: r.iv, ct: r.ct }));
+        const body = await decryptJson({ iv: r.iv, ct: r.ct });
+        out.push({ ...body, _id: r.id });
       } catch (e) {
         /* an unreadable patch is not a reason to stop */
       }
     }
     return out;
+  },
+
+  // A field this phone was about to push has been beaten by a later edit from
+  // another phone. It is taken out of the patch, so the push cannot put the
+  // older value back over the newer one.
+  async dropPatchFields(entries) {
+    if (!entries || !entries.length) return;
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const st = t.objectStore('records');
+      for (const { id, fields } of entries) {
+        const g = st.get(id);
+        g.onsuccess = () => {
+          const row = g.result;
+          if (!row || !row.iv) return;
+          decryptJson({ iv: row.iv, ct: row.ct })
+            .then(async (body) => {
+              const keep = { ...(body.fields || {}) };
+              for (const f of fields) delete keep[f];
+              if (!Object.keys(keep).length) { st.delete(id); return; }
+              const enc = await encryptJson({ ...body, fields: keep });
+              st.put({ ...row, iv: enc.iv, ct: enc.ct });
+            })
+            .catch(() => {});
+        };
+      }
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
   },
 
   // Old patches are dropped once they are up: they have done their work, and a
@@ -541,10 +590,11 @@ export const store = {
     const pending = new Map();
     for (const p of await this.pendingPatches()) {
       if (!p || !p.target) continue;
-      const set = pending.get(p.target) || new Set();
-      for (const f of Object.keys(p.fields || {})) set.add(f);
-      pending.set(p.target, set);
+      const fields = pending.get(p.target) || new Map();
+      for (const f of Object.keys(p.fields || {})) fields.set(f, { at: String(p.at || ''), id: p._id });
+      pending.set(p.target, fields);
     }
+    const beaten = [];
     const patchRows = [];
     await new Promise((resolve, reject) => {
       const t = db.transaction('records', 'readwrite');
@@ -609,27 +659,47 @@ export const store = {
       // real edit and still lands.
       const restoredAt = String((cur && cur._restoredAt) || '');
       if (restoredAt && String(p.at || '') < restoredAt) continue;
-      const held = pending.get(p.target) || new Set();
+      const held = pending.get(p.target) || new Map();
       const conflicts = { ...(cur._conflicts || {}) };
       const next = { ...cur };
       let touched = false;
       let flagged = false;
       for (const [f, v] of Object.entries(p.fields)) {
-        if (held.has(f)) {
-          // this phone changed the same field and has not sent it yet: ours goes
-          // up next with a later version, so it stands, and the other phone will
-          // be the one to show the line
+        const mine = held.get(f);
+        if (mine) {
+          // The rule, written down: the later edit wins, whichever phone made
+          // it. So a field this phone has not sent yet only stands if it was
+          // written after the one arriving. If the arriving edit is the later
+          // one, it is applied here and taken out of our unsent patch, so our
+          // push cannot put the older value back on top of it.
+          if (String(p.at || '') >= String(mine.at || '')) {
+            beaten.push({ id: mine.id, fields: [f] });
+            conflicts[f] = p.at || new Date().toISOString();
+            flagged = true;
+          } else {
+            conflicts[f] = mine.at || new Date().toISOString();
+            flagged = true;
+            continue;
+          }
+        }
+        const same = JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v === undefined ? null : v);
+        if (same) continue;
+        // The rule, in one line: the later edit wins, whichever phone made it.
+        // A patch written before this phone's own last write of the same field
+        // does not land, even when our write has already gone up and is no
+        // longer waiting — otherwise an edit made offline an hour ago would beat
+        // one made a minute ago just because it reached the server later.
+        const mineAt = String((cur._fieldAt || {})[f] || '');
+        if (mineAt && String(p.at || '') < mineAt) {
           conflicts[f] = p.at || new Date().toISOString();
           flagged = true;
           continue;
         }
-        const same = JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v === undefined ? null : v);
-        if (same) continue;
         // Was THIS FIELD changed here after the patch's base? Then two people
         // touched the same field and this arrival is the winner, and the person
         // who lost it is told. A record that was edited in another field is not
         // a clash, and saying it was is how a line like this gets ignored.
-        const touchedHere = String((cur._fieldAt || {})[f] || '') > String(p.base || '');
+        const touchedHere = mineAt > String(p.base || '');
         if (p.base && touchedHere) {
           conflicts[f] = p.at || new Date().toISOString();
           flagged = true;
@@ -643,6 +713,9 @@ export const store = {
       await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: new Date().toISOString(), dirty: 0, iv: enc.iv, ct: enc.ct }));
       changed++;
     }
+    // Fields our own unsent patch lost to a later edit are taken out of it, so
+    // the push cannot walk the value back.
+    if (beaten.length) await this.dropPatchFields(beaten).catch(() => {});
     for (const id of deletedNow) await rememberDeleted(id);
     // Put the delete back on the server: the next push carries it again.
     for (const id of reassert) {

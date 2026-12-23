@@ -286,6 +286,18 @@ const printLogoReady = (async () => {
 // The company identity on the papers that leave the office: the logo and the
 // name at the top of the sheet. The centre's own logo when he uploaded one,
 // the app's asset otherwise, sized so it prints inside the A4 margin.
+// What goes at the BOTTOM of every paper: the centre's phone and address, so a
+// sheet found on a boat or a desk says who to ring. Empty fields print nothing
+// at all — a label with no number under it reads as a fault on the paper.
+function contactLine(centre = {}) {
+  const phone = String(centre.phone || '').trim();
+  const place = String(centre.location || '').trim();
+  if (!phone && !place) return '';
+  return `<span class="doc-contact">${phone ? `<span dir="ltr">${esc(phone)}</span>` : ''}${
+    phone && place ? ' &nbsp;·&nbsp; ' : ''
+  }${place ? esc(place) : ''}</span>`;
+}
+
 function brandHead(centre = {}) {
   // On paper the mark has to be dark: the logo he approved is a white whale on
   // a blue field, and printed as it is the white half disappears into the
@@ -422,9 +434,39 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
     ${body}
     <div class="sf-foot">
       <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; Rev. ${esc(rev)}` : ''}</span>
+      ${contactLine(centre)}
       ${pages ? `<span>Page ${arD(1)} of ${arD(pages)}</span>` : ''}
     </div>
   </div>`;
+}
+
+// One row per ROOM, not per booking. Reception hands out keys and towels by
+// room: a family of four in 412 is one line saying 412 and four. The names are
+// on the boat list, which carries every passport as well. Two bookings in the
+// same room collapse into that room's line, guests and money added together.
+function roomsOf(list, currency = 'EUR') {
+  const map = new Map();
+  for (const r of list || []) {
+    const key = String(r.room || '').trim() || '—';
+    const cur = r.currency || currency;
+    const row = map.get(key) || { room: key, guests: 0, paid: new Map(), due: new Map(), arrived: 0, count: 0 };
+    row.guests += headsOf(r);
+    row.count += 1;
+    row.paid.set(cur, Math.round(((row.paid.get(cur) || 0) + Number(r.amountPaid || 0)) * 100) / 100);
+    const due = r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100);
+    row.due.set(cur, Math.round(((row.due.get(cur) || 0) + due) * 100) / 100);
+    if (r.boardedAt) row.arrived += 1;
+    map.set(key, row);
+  }
+  return [...map.values()];
+}
+
+// The name the desk says out loud: the first guest on the ticket.
+function firstGuestName(r) {
+  const g = (r && r.guests && r.guests[0]) || null;
+  const first = (g && g.firstName) || (r && r.firstName) || '';
+  const last = (g && g.lastName) || (r && r.lastName) || '';
+  return String(first + ' ' + last).trim();
 }
 
 // --- ورقة اليوم SW-DS-01 ----------------------------------------------
@@ -454,20 +496,22 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       const rest = r.writtenOff ? 0 : Math.max(price - paid, 0);
       return `<tr>
         <td class="c"></td>
-        <td class="ltr" style="white-space:nowrap">${esc(padSerial(r.serial))}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
+        <td class="ltr" style="white-space:nowrap;font-size:6.6pt;padding-right:2mm">${esc(padSerial(r.serial))}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
+        <td style="overflow:hidden">${esc(firstGuestName(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td class="c">${esc(Math.max(1, headsOf(r) - infantsOf(r)))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
         <td class="num">${r.writtenOff ? '<span class="cxl-tag">WRITTEN OFF</span>' : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
+        <td class="c">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
         <td></td>
       </tr>`;
     });
     // A short boat keeps a short block: padding every boat to eight rows is what
     // pushed the footer onto a page of its own.
     const pad = Math.min(PER_BOAT, Math.max(rows.length, MIN_ROWS));
-    while (filled.length < pad) filled.push('<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
+    while (filled.length < pad) filled.push('<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
     // The number runs on across a continuation block: page two of a boat starts
     // at 13, not at 1 again.
     filled.forEach((row, n) => {
@@ -494,18 +538,34 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       </div>
       <table class="ds-table">
         <thead><tr>
-          <th class="c" style="width:7mm">#</th>
-          <th style="width:28mm">Ticket No.</th>
-          <th class="c" style="width:17mm">Room</th>
+          <th class="c" style="width:6mm">#</th>
+          <th style="width:25mm">Ticket No.</th>
+          <th style="width:31mm">Name</th>
+          <th class="c" style="width:13mm">Room</th>
           <th>Hotel</th>
-          <th class="c" style="width:11mm">Pax</th>
-          <th class="c" style="width:11mm">Inf</th>
-          <th class="num" style="width:23mm">Balance</th>
-          <th class="num" style="width:21mm">Paid</th>
-          <th style="width:22mm">Notes</th>
+          <th class="c" style="width:9mm">Pax</th>
+          <th class="c" style="width:8mm">Inf</th>
+          <th class="num" style="width:19mm">Balance</th>
+          <th class="num" style="width:17mm">Paid</th>
+          <th class="c" style="width:12mm">Arrived</th>
+          <th style="width:13mm">Notes</th>
         </tr></thead>
         <tbody>${filled.join('')}</tbody>
       </table>
+      ${(() => {
+        // The money total for this boat: the man counting the drawer should not
+        // add nine lines in his head on a moving boat.
+        const paid = new Map();
+        const due = new Map();
+        for (const r of all) {
+          const c = r.currency || currency;
+          paid.set(c, Math.round(((paid.get(c) || 0) + Number(r.amountPaid || 0)) * 100) / 100);
+          const rest = r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100);
+          due.set(c, Math.round(((due.get(c) || 0) + rest) * 100) / 100);
+        }
+        const figs = (m) => [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
+        return `<div class="ds-money-total" style="display:flex;justify-content:flex-end;font-size:8.5pt;padding:1.2mm 2mm;border-top:.35mm solid #000;font-weight:700"><b style="margin-inline-end:8mm">Total</b> <span style="margin-inline-end:8mm">Paid ${esc(figs(paid))}</span> <span>Remaining ${esc(figs(due))}</span></div>`;
+      })()}
     </section>`;
   };
 
@@ -553,7 +613,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         pages: pages.length,
         body: `<table class="ds-meta"><tr>
           <td class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
-          <td class="ds-meta-note">Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid (write the amount and its currency: \u2066€ / EGP / $\u2069)</td>
+          <td class="ds-meta-note">Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b></td>
         </tr></table>
         ${slots.map((sl, i) => (sl ? block(sl.g, i, sl.p, sl.parts) : '')).join('')}`,
       })}
@@ -689,7 +749,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       </table>`;
   const tailHtml = `<div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3.<br>
         <b>NO PP</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>INF</b> = infant. &nbsp;|&nbsp; <b>U18</b> = under 18.</div>
-      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>`;
+      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-BL-01 &nbsp;|&nbsp; Rev. 01${contactLine(centre) ? ' &nbsp;|&nbsp; ' + contactLine(centre) : ''}</div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
@@ -1209,7 +1269,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
   const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">Net today on any ticket</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">Cash received on this date, on any ticket</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
         cashOlder.length ? `<span class="dc-cash-old">of which <span dir="ltr">${cashFigs(cashOlder)}</span> is on tickets from other days</span>` : ''
       }</div>`
     : '';

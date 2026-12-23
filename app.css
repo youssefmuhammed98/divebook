@@ -1447,3 +1447,20 @@ p.money-line .ml-fig { white-space: nowrap; }
 .past-visits { border-color: #2c3a4d; }
 .past-visits .list-total { color: var(--cyan); }
 .past-visits .row { padding: 4px 0; }
+
+/* --- a stopped account, and the reception sheet ------------------------- */
+
+/* The lock a stopped phone shows instead of the app: no bookings, no accounts,
+   nothing to sell. It is a screen, not a warning on top of the work. */
+.stopped { padding: 30px 18px; text-align: center; }
+.stopped-title { font-size: 22px; color: #ff9b9b; margin: 6px 0 12px; }
+.stopped-body { font-size: 15px; line-height: 1.75; margin-bottom: 10px; }
+.stopped .primary, .stopped .ghost { display: block; width: 100%; margin-top: 10px; }
+.conflict-list { margin: 8px 0 6px; padding-inline-start: 18px; font-size: 13.5px; line-height: 1.75; }
+
+@media print {
+  .rs-meta { font-size: 10pt; margin-bottom: 5px; }
+  .rs-boat { margin-bottom: 5mm; break-inside: avoid; }
+  .rs-boat .rs-head { display: flex; gap: 7px; align-items: baseline; font-size: 10.5pt; margin-bottom: 3px; }
+  .rs-boat .rs-head .ds-k { color: #555; font-size: 9pt; }
+}

@@ -1350,6 +1350,13 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-mini .dc-ser { white-space: nowrap; font-size: 7pt; }
 .dc-mini .dc-guest { font-weight: 600; }
 .dc-mini .dc-empty { text-align: center; color: #66757f; }
+/* A sheet written left to right reads left to right: a label sits at the left
+   of its own column and a figure at the right of its own, so «Guest» and
+   «Amount» can never run together into one word. */
+[dir="ltr"] .dc-mini th, [dir="ltr"] .dc-mini td { text-align: left; }
+[dir="ltr"] .dc-mini .dc-money { text-align: right; }
+[dir="ltr"] .dc-table th, [dir="ltr"] .dc-table td { text-align: left; }
+[dir="ltr"] .dc-table .dc-num, [dir="ltr"] .dc-table .dc-money { text-align: right; }
 
 .dc-sign { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7mm; margin-top: 1.5mm; }
 .dc-sign-box span { display: block; font-size: 8pt; color: #0d2b47; font-weight: 700; }
@@ -1536,3 +1543,8 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
   margin-top: 6px; text-align: center; font-size: 14px; font-weight: 600;
   letter-spacing: .3px; color: var(--muted, #8fa3b8);
 }
+
+/* The licence strip: silent while everything is fine, one line when it is not. */
+.lic-strip { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; line-height: 1.5; text-align: center; }
+.lic-strip.warn { background: rgba(240, 179, 74, .14); color: #f0b34a; border: 1px solid rgba(240, 179, 74, .35); }
+.lic-strip.stop { background: rgba(255, 123, 114, .14); color: #ff9b93; border: 1px solid rgba(255, 123, 114, .4); }

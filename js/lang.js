@@ -7,6 +7,26 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  // Strings the English pass could not find: written straight into a template,
+  // or into a t() call with no entry behind it, so they stayed Arabic on an
+  // English screen (found in the A-to-Z review, 24 Dec).
+  'اكتب 4 أرقام': 'Enter 4 digits',
+  'الرقم السري غلط': 'Wrong PIN',
+  'مفيش دولة بالاسم ده — جرّب الاسم بالإنجليزي أو بكود الدولة.': 'No country by that name — try the English name, or the country code.',
+  'مفيش سعر طفل، حسبناه بسعر الكبير': 'No child price set — charged at the adult price',
+  'السعر متعدل بإيد البائع': 'Price changed by the seller',
+  'حساب السعر': 'How the price is worked out',
+  'بيانات قائمة المركب': 'Boat list details',
+  'اتحولت لتكت تاني': 'Moved to another ticket',
+  'مفيش حجوزات في الفلتر': 'No bookings match this filter',
+  'لسه مفيش تكتات': 'No tickets yet',
+  'مفيش تكت بالاسم أو الرقم ده': 'No ticket with that name or number',
+  'آخر التكتات': 'Recent tickets',
+  'سعر الكبير': 'Adult price',
+  'سعر الطفل': 'Child price',
+  'زي الكبير': 'same as the adult',
+  'فاضي = زي الكبير': 'empty = same as the adult',
+  'اختار المركب': 'Choose the boat',
   'الضيف ده جه معانا قبل كده': 'This guest has been with us before',
   'المطابقة': 'Matched by',
   'بنفس رقم الباسبور': 'the same passport number',

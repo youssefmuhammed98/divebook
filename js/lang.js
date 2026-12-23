@@ -648,10 +648,47 @@ export const DICT = {
   // else that is on a screen.
   "فيه نسخة جديدة من التطبيق — اضغط للتحديث": "A new version of the app is ready — tap to reload",
   "اتحدّث التطبيق — اضغط لإعادة التحميل": "The app has updated — tap to reload",
+  'الحجوزات': 'Bookings',
+  'TEST — مش السنتر الحقيقي': 'TEST — not the real centre',
+  'بطاقة رقم قومي': 'National ID card',
+  'كمّل المسودة': 'Continue the draft',
+  'امسحها': 'Delete it',
+  'قائمة المركب بتطلع A4 عرضي، 20 سطر في الصفحة — وبتطلع من «إعداد الرحلة» فوق.':
+    'The boat list prints A4 landscape, 20 rows to a page — it comes from Trip setup above.',
+  'الباقي على الضيوف': 'Left to collect',
+  'مفيش باقي على حد · محصّل': 'Nothing left · all collected',
+  'ورق اليوم': "Today's papers",
+  'ورقة اليوم فيها الفلوس · البوت لست أسماء وباسبورات من غير فلوس.':
+    'The day sheet carries the money · the boat list names and passports, no money.',
+  'كاش': 'Cash',
+  'الأرقام دي على تكتات النهاردة لكل البائعين. الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.':
+    "These figures are today's tickets for all sellers. Refunds come off the collected, and the rest is what is still unpaid.",
+  'بدء من جديد': 'Start over',
+  'بيمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره — من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا زي ما هما. بياخد نسخة احتياطية الأول، ولو النسخة ما نزلتش مفيش حاجة بتتمسح.':
+    "This deletes the centre's bookings, guests, tickets, payments and reports — on the phone and on the server. Accounts, hotels, trips, boats and the centre code stay as they are. It takes a backup first, and if the backup does not download nothing is deleted.",
+  'نزّل ملف للمدير (Excel)': 'Download the manager file (Excel)',
+  'ملف المدير حاجة تانية: Excel بالحجوزات والبائعين والقوايم والدفعات، من غير كود السنتر ومن غير أي أرقام سرية. ده اللي يتسلّم لصاحب السنتر.':
+    "The manager file is something else: an Excel of bookings, sellers, lists and payments, with no centre code and no secret numbers. This is the one handed to the centre's owner.",
+  'رقم سري للمدير (4 أرقام)': 'Manager PIN (4 digits)',
+  'اعرض كود السنتر': 'Show the centre code',
 };
 
 // Lines built with numbers or names inside them.
 export const RULES = [
+  [/^آخر مزامنة (.+)$/, 'Last sync $1'],
+  [/^فيه مسودة محفوظة لـ (.+)$/, 'A draft is saved for $1'],
+  [/^رحلات (\d{1,2}\/\d{1,2}\/\d{4})$/, 'Trips $1'],
+  [/^النهارده — (.+)$/, 'Today — $1'],
+  [/^البوت لست — (.+)$/, 'Boat list — $1'],
+  [/^ورقة الرسابشن — (.+)$/, 'Reception sheet — $1'],
+  [/^آخر الأخطاء على الجهاز ده \((\d+)\)$/, 'Recent errors on this device ($1)'],
+  [
+    /^(السبت|الأحد|الاثنين|الثلاثاء|الأربعاء|الخميس|الجمعة) (\d{1,2}) (يناير|فبراير|مارس|أبريل|مايو|يونيو|يوليو|أغسطس|سبتمبر|أكتوبر|نوفمبر|ديسمبر) (\d{4})$/,
+    (m, wd, d, mo, y) =>
+      `${({ السبت: 'Saturday', الأحد: 'Sunday', الاثنين: 'Monday', الثلاثاء: 'Tuesday', الأربعاء: 'Wednesday', الخميس: 'Thursday', الجمعة: 'Friday' })[wd]} ${d} ${
+        ({ يناير: 'January', فبراير: 'February', مارس: 'March', أبريل: 'April', مايو: 'May', يونيو: 'June', يوليو: 'July', أغسطس: 'August', سبتمبر: 'September', أكتوبر: 'October', نوفمبر: 'November', ديسمبر: 'December' })[mo]
+      } ${y}`,
+  ],
   [/^(\d+) حجز في ([\d/]+) · (\d+) مركب$/, '$1 bookings on $2 · $3 boats'],
   [/^(\d+) حجز في ([\d/]+)$/, '$1 bookings on $2'],
   [/^(\d+) حجز · الإجمالي (.*)$/, '$1 bookings · total $2'],

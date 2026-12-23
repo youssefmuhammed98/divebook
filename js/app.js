@@ -14,7 +14,8 @@ import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToC
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
+import { licenceState, refreshLicence, licenceBanner, licenceReadonly } from './licence.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -882,6 +883,12 @@ export async function boot() {
   // the centre. Home says so until the first pull lands, so a seller opening
   // the app right after joining never reads a short day as a lost day.
   state.blockedByServer = !!(await meta.get('blockedByServer'));
+  state.licence = await licenceState();
+  refreshLicence().then((st) => {
+    const before = state.licence && state.licence.mode;
+    state.licence = st;
+    if (st.mode !== before && state.account) route(location.hash || '#/home');
+  });
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
   applyAppName().catch(() => {});
@@ -1070,6 +1077,12 @@ function route(hash) {
   // A stopped account shows one screen and nothing else: no bookings, no
   // accounts, no selling into a phone the centre has switched off.
   if (state.account && accountStopped()) return renderStopped();
+  // A licence that is switched off stops the pen, not the records.
+  if (state.licence && state.licence.mode === 'readonly' && ['new', 'review', 'edit'].includes(path)) {
+    toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+    location.hash = '#/home';
+    return;
+  }
   const routes = {
     '': renderLogin,
     login: renderLogin,
@@ -1167,7 +1180,7 @@ function app(html) {
 
 // A centred screen without the bar or the nav: setup, join, login, recovery.
 function bare(html) {
-  app(`<div class="screen center">${html}</div>`);
+  app(`<div class="screen center">${licenceBanner(state.licence)}${html}</div>`);
 }
 
 // A normal screen: top bar, content, bottom nav.
@@ -1183,7 +1196,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   const here = location.hash || '#/home';
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${inner}</div>${nav ? bottomNav(active) : ''}`;
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}</div>${nav ? bottomNav(active) : ''}`;
   // Every date field on the screen gets its dd/mm/yyyy echo wired here. The
   // native input keeps the value and draws nothing of its own (its text is
   // transparent), so without this a date he picks never appears.
@@ -2274,6 +2287,15 @@ function renderHome() {
   // counts on this card have to say the same thing the revenue already does.
   const today = mine.filter((b) => b.tripDate === todayISO() && !b.cancelled);
   const trips = groupTrips(today);
+  // The boats that go out today are the schedule's, not only the ones this
+  // seller has sold: a seller opening the app in the morning read «مفيش رحلات»
+  // while three trips were leaving.
+  for (const e of scheduleOn(todayISO())) {
+    if (!e || !e.tripName) continue;
+    if (trips.some((x) => x.tripName === e.tripName && x.boatName === e.boatName)) continue;
+    const snorkel = tripIsSnorkel(e.tripName);
+    trips.push({ tripName: e.tripName, boatName: e.boatName, count: 0, dive: !snorkel, snorkel });
+  }
   // The same head count the day sheet and the coast guard's notice print, so the
   // number on the phone and the number on the paper are one number.
   const guests = sum(today, (b) => headsOf(b));
@@ -2322,7 +2344,7 @@ function renderHome() {
     // screen, and two doors to one room read as two different rooms.
     quick.push(['#/today', ' تكتات النهاردة'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
-  if (isAssistant()) quick.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
+  if (isAssistant()) quick.push(['#/notify', ' إشعار CDWS']);
 
   // The day's numbers live on the manager's dashboard, not here: this screen is
   // the work in front of him — which trips go out, and what he has to do about
@@ -2341,7 +2363,7 @@ function renderHome() {
                 <span class="trip-meta">
                   ${tr.dive ? '<span class="pill dive">غوص</span>' : ''}
                   ${tr.snorkel ? '<span class="pill snorkel">سنوركل</span>' : ''}
-                  <span class="pill count">${tr.count}</span>
+                  <span class="pill count">${esc(countPhrase(tr.count, 'booking'))}</span>
                 </span>
               </button>`,
             )
@@ -2370,9 +2392,9 @@ function renderHome() {
     </div>` : ''}
     <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
-    <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}">${label}</button>`).join('')}</div>` : ''}
+    <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>` : ''}
     ${quick.length ? `<h2 class="section">كل حاجة</h2>
-    <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}">${label}</button>`).join('')}</div>` : ''}
+    <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>` : ''}
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     <div class="btn-row"><button class="ghost" id="home-out">تسجيل الخروج من ${esc(state.account.name)}</button></div>`,
@@ -2453,7 +2475,8 @@ function bindCancelQueue(root = $('#app')) {
       const bk = state.bookings.find((x) => x.id === btn.dataset.cancelOk);
       if (!bk || !isManager()) return;
       if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
-      if (!confirm(`تلغي حجز ${bk.firstName} ${bk.lastName}؟`)) return;
+      const go = await askOk({ title: 'إلغاء الحجز', body: `${bk.firstName || ''} ${bk.lastName || ''}`, ok: 'أيوه، الغيه' });
+      if (!go) return;
       const ask = bk.cancelAsk || {};
       await patchBk(bk.id, {
         cancelled: {
@@ -3070,6 +3093,14 @@ function bindDates(root = document) {
 // ا أ إ آ ٱ are one letter, ى and ي are one, ة and ه are one, the diacritics and
 // the tatweel are dropped, and Latin is matched in lower case. Every picker's
 // search runs its text through this, so no one field is stricter than another.
+// A serial is thirteen characters with no break in it, so a person reads a
+// piece of it and types that. Two serials are compared with everything that is
+// not a letter or a digit taken out, on both sides: the whole thing, the date
+// alone, or the last two digits all find the ticket.
+function serialKey(v) {
+  return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
 function normSearch(s) {
   return String(s || '')
     .toLowerCase()
@@ -3484,7 +3515,10 @@ function armIdle() {
     // A camera that is open is not an idle phone: he is walking the boat with
     // it, and it must not be covered by a lock mid-scan.
     if (state.cameraLive) return armIdle();
-    if (!(await lockPinSet())) return askDevicePin();
+    if (!(await lockPinSet())) {
+      if (await pinSnoozed()) return armIdle();
+      return askDevicePin();
+    }
     lockScreen();
   }, IDLE_LOCK_MS);
 }
@@ -3502,6 +3536,7 @@ function askDevicePin() {
       <input id="set-pin" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="4 أرقام">
       <input id="set-pin2" class="pick-search" inputmode="numeric" maxlength="4" data-pin-field placeholder="نفس الأربعة تاني">
       <button class="primary" id="set-pin-go" type="button">احفظ الرقم</button>
+      <button class="link" id="set-pin-later" type="button">مش دلوقتي — كمّل شغلك</button>
       <div class="lock-err" id="set-pin-err"></div>
     </div>`;
   document.body.appendChild(wrap);
@@ -3520,7 +3555,24 @@ function askDevicePin() {
     armIdle();
     toast('الرقم اتحفظ');
   };
+  // A seller mid-booking is never trapped by this screen. «مش دلوقتي» closes
+  // it, keeps whatever is on the screen behind it — a half-typed ticket is
+  // still in the form — and the app asks again later instead of at once.
+  wrap.querySelector('#set-pin-later').onclick = async () => {
+    await meta.set('pinSnoozeUntil', Date.now() + PIN_SNOOZE_MS);
+    wrap.remove();
+    locked = false;
+    armIdle();
+    toast('تمام — نسألك تاني بعدين', 'ok');
+  };
   wrap.querySelector('#set-pin').focus();
+}
+
+// How long the app waits before asking for the device PIN again after he said
+// «مش دلوقتي».
+const PIN_SNOOZE_MS = 30 * 60 * 1000;
+async function pinSnoozed() {
+  return Number((await meta.get('pinSnoozeUntil')) || 0) > Date.now();
 }
 
 let lockInstalled = false;
@@ -3841,9 +3893,14 @@ function bindListPickers() {
 }
 
 function selectField(name, label, value, options, opts = {}) {
+  // A field that is empty stays empty. Without an empty option the browser
+  // selects the first one, so saving a booking that never had a hotel wrote the
+  // first hotel on the list into it — a value the user never chose.
+  const cur = String(value == null ? '' : value);
+  const list = cur === '' && !options.some(([v]) => String(v) === '') ? [['', '—'], ...options] : options;
   return `<label class="${opts.span2 ? 'span2' : ''}">${esc(label)}
     <select name="${name}">
-      ${options.map(([val, text]) => `<option value="${esc(val)}" ${String(value) === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}
+      ${list.map(([val, text]) => `<option value="${esc(val)}" ${String(value) === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}
     </select>
   </label>`;
 }
@@ -4050,11 +4107,11 @@ function renderTrip() {
         }
       }
       for (const btn of infantBox.querySelectorAll('[data-drop-inf]')) {
-        btn.onclick = () => {
+        btn.onclick = async () => {
           const i = Number(btn.dataset.dropInf);
           const g = infantParty[i] || {};
           const filled = Object.values(g).some((v) => String(v == null ? '' : v).trim());
-          if (filled && !confirm(`الرضيع ${i + 1} فيه بيانات مكتوبة — أمسحه؟`)) return;
+          if (filled && !(await askOk({ title: 'تمسح الرضيع؟', body: 'فيه بيانات مكتوبة.', ok: 'امسحه' }))) return;
           infantParty.splice(i, 1);
           paintParty();
           syncParty();
@@ -4064,11 +4121,11 @@ function renderTrip() {
     }
     bindCountryControls(partyBox);
     for (const btn of partyBox.querySelectorAll('[data-drop]')) {
-      btn.onclick = () => {
+      btn.onclick = async () => {
         const i = Number(btn.dataset.drop);
         const g = party[i] || {};
         const filled = Object.values(g).some((v) => String(v == null ? '' : v).trim());
-        if (filled && !confirm(`الضيف ${i + 2} فيه بيانات مكتوبة — أمسحه؟`)) return;
+        if (filled && !(await askOk({ title: 'تمسح الضيف؟', body: 'فيه بيانات مكتوبة.', ok: 'امسحه' }))) return;
         party.splice(i, 1);
         paintParty();
         syncParty();
@@ -4177,20 +4234,20 @@ function renderTrip() {
       paintParty();
     };
   if (infMinus)
-    infMinus.onclick = () => {
+    infMinus.onclick = async () => {
       if (!infantParty.length) return;
       const last = infantParty[infantParty.length - 1] || {};
       const filled = Object.values(last).some((v) => String(v == null ? '' : v).trim());
-      if (filled && !confirm(`الرضيع ${infantParty.length} فيه بيانات مكتوبة — أمسحه؟`)) return;
+      if (filled && !(await askOk({ title: 'تمسح الرضيع؟', body: 'فيه بيانات مكتوبة.', ok: 'امسحه' }))) return;
       infantParty.pop();
       paintParty();
     };
   if (minusBtn)
-    minusBtn.onclick = () => {
+    minusBtn.onclick = async () => {
       if (!party.length) return;
       const last = party[party.length - 1] || {};
       const filled = Object.values(last).some((v) => String(v == null ? '' : v).trim());
-      if (filled && !confirm(`الضيف ${party.length + 1} فيه بيانات مكتوبة — أمسحه؟`)) return;
+      if (filled && !(await askOk({ title: 'تمسح الضيف؟', body: 'فيه بيانات مكتوبة.', ok: 'امسحه' }))) return;
       party.pop();
       paintParty();
     };
@@ -4490,7 +4547,25 @@ async function deviceTag() {
 // still cannot land on another phone's number. A device that has never reached
 // the server has no block: it falls back to its own counter and the device tag,
 // which keeps the whole serial unique but not the number inside it.
-const SERIAL_BLOCK = 25;
+// The number a ticket carries, whichever shape it was issued in. The counter
+// carries forward from the highest number the centre has on a ticket, so a
+// fresh server counter can never hand out a number that is already on paper.
+function serialNumber(serial) {
+  const v = String(serial || '').trim();
+  let m = v.match(/^HRG(\d{8})(\d+)$/);
+  if (m) return Number(m[2]) || 0;
+  m = v.match(/^HRG-\d{6}-(\d{1,4})(?:-[A-Za-z0-9]{2,4})?$/);
+  if (m) return Number(m[1]) || 0;
+  m = v.match(/^[A-Za-z]{2,5}-(\d{1,4})$/);
+  if (m) return Number(m[1]) || 0;
+  if (/^\d+$/.test(v)) return Number(v) || 0;
+  return 0;
+}
+
+// The highest number the centre has already printed, on any day.
+function centreFloor() {
+  return (state.bookings || []).reduce((m, x) => Math.max(m, serialNumber(x.serial)), 0);
+}
 
 async function serialBlocks() {
   return (await meta.get('serialBlocks').catch(() => null)) || {};
@@ -4500,56 +4575,104 @@ async function saveBlocks(b) {
   await meta.set('serialBlocks', b).catch(() => {});
 }
 
-// The centre names a day as YYYY-MM-DD; the serial carries it as YYMMDD.
-const isoFromDayKey = (k) => (k && k.length === 6 ? `20${k.slice(0, 2)}-${k.slice(2, 4)}-${k.slice(4, 6)}` : String(k || ''));
+const SERIAL_BLOCK = 100;
+// A phone is on a boat for hours with no signal, so it carries a hundred
+// numbers: more than a full day of selling. The server hands out fifty at a
+// time, so a hundred arrives as two blocks, each its own range — two ranges
+// that touch are still a hundred numbers in a row, and a range is never wider
+// than what the server actually gave.
+const SERIAL_CHUNK = 50;
+// The next block is fetched in the background as soon as the phone is online
+// with fewer than twenty numbers left, so the seller never waits and never
+// meets the refusal line.
+const SERIAL_LOW = 20;
 
-async function takeBlockNumber(dayKey, floor) {
-  const b = await serialBlocks();
-  const cur = b[dayKey];
-  if (cur && Number(cur.next) <= Number(cur.to)) {
-    const n = Number(cur.next);
-    b[dayKey] = { ...cur, next: n + 1 };
-    await saveBlocks(b);
-    return n;
-  }
-  const isoDay = isoFromDayKey(dayKey);
-  let got = await reserveSerials({ day: isoDay, size: SERIAL_BLOCK, floor });
-  if (!got || got.error) got = await reserveSerials({ day: isoDay, size: SERIAL_BLOCK, floor });
-  if (!got || got.error) return null;
-  const fresh = { from: got.from, to: got.to, next: got.from + 1 };
-  const b2 = await serialBlocks();
-  b2[dayKey] = fresh;
-  await saveBlocks(b2);
-  return got.from;
+// Every range of numbers this phone holds, in the order they were given.
+function liveRanges(b) {
+  return (Array.isArray(b && b.ranges) ? b.ranges : []).filter((r) => r && Number(r.next) <= Number(r.to));
 }
 
-async function nextSerial(tripDate) {
-  const day = (tripDate || todayISO()).slice(2).replace(/-/g, '');
-  const key = `${SERIAL_PREFIX}-${day}`;
-  const tag = await deviceTag();
-  const mine = state.bookings.filter((x) => (x.serial || '').startsWith(`${key}-`));
-  const sameDay = mine.length;
-  const floor = mine.reduce((m, x) => {
-    const n = Number(String(x.serial || '').slice(key.length + 1).split('-')[0]);
-    return Number.isFinite(n) ? Math.max(m, n) : m;
-  }, 0);
-  let serial = '';
-  for (let i = 0; i < 4 && !serial; i++) {
-    const n = await takeBlockNumber(day, Math.max(floor, sameDay));
-    if (n == null) break;
-    const candidate = `${key}-${String(n).padStart(3, '0')}-${tag}`;
-    if (!state.bookings.some((x) => x.serial === candidate)) serial = candidate;
+function heldTotal(b) {
+  return liveRanges(b).reduce((n, r) => n + (Number(r.to) - Number(r.next) + 1), 0);
+}
+
+function highestHeld(b) {
+  return liveRanges(b).reduce((m, r) => Math.max(m, Number(r.to)), 0);
+}
+
+async function fetchChunk(floor) {
+  const got = await reserveSerials({ day: todayISO(), size: SERIAL_CHUNK, floor });
+  if (!got || got.error || !Number.isFinite(Number(got.from))) return null;
+  return { from: Number(got.from), to: Number(got.to), next: Number(got.from) };
+}
+
+async function takeBlockNumber() {
+  const b = await serialBlocks();
+  const list = liveRanges(b);
+  if (list.length) {
+    const r = list[0];
+    const n = Number(r.next);
+    r.next = n + 1;
+    b.ranges = list;
+    await saveBlocks(b);
+    topUpSoon();
+    return n;
   }
-  if (!serial) {
-    let n = await nextSeq(`serial:${key}`);
-    while (n < sameDay + 1) n = await nextSeq(`serial:${key}`);
-    serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
-    while (state.bookings.some((x) => x.serial === serial)) {
-      n = await nextSeq(`serial:${key}`);
-      serial = `${key}-${String(n).padStart(3, '0')}-${tag}`;
+  const fresh = await fetchChunk(Math.max(centreFloor(), highestHeld(b)));
+  if (!fresh) return null;
+  const n = Number(fresh.next);
+  const b2 = await serialBlocks();
+  b2.ranges = [...liveRanges(b2), { ...fresh, next: n + 1 }];
+  await saveBlocks(b2);
+  return n;
+}
+
+// The next numbers, fetched while there is still something to sell with, so the
+// seller never sees a wait and the phone is never caught with nothing left.
+let topUpBusy = false;
+async function topUpNow() {
+  if (topUpBusy) return;
+  topUpBusy = true;
+  try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    let b = await serialBlocks();
+    if (heldTotal(b) >= SERIAL_LOW) return;
+    // Two chunks at most per pass: that is the hundred the phone should carry.
+    for (let i = 0; i < 2; i++) {
+      if (heldTotal(b) >= SERIAL_BLOCK) break;
+      const floor = Math.max(centreFloor(), highestHeld(b));
+      const fresh = await fetchChunk(floor);
+      if (!fresh) break;
+      b = await serialBlocks();
+      b.ranges = [...liveRanges(b), fresh];
+      await saveBlocks(b);
     }
+  } catch (e) {
+    /* the numbers in hand still sell tickets */
+  } finally {
+    topUpBusy = false;
   }
-  return serial;
+}
+
+// Called after a number is issued. It never blocks the seller: the fetch runs
+// on its own and the ticket is already numbered.
+function topUpSoon() {
+  setTimeout(() => { topUpNow(); }, 50);
+}
+
+// The serial, or nothing at all. A ticket is never written without a number the
+// phone can prove nobody else holds: with no block left and no server to ask,
+// this returns null and the caller refuses to save rather than print a number
+// twice.
+async function nextSerial(tripDate) {
+  const issue = (tripDate || todayISO()).slice(0, 10);
+  for (let i = 0; i < 3; i++) {
+    const n = await takeBlockNumber();
+    if (n == null) return null;
+    const candidate = formatSerial(n, issue);
+    if (!state.bookings.some((x) => x.serial === candidate)) return candidate;
+  }
+  return null;
 }
 
 // Blocks for the days he is likely to sell into, fetched once a day while there
@@ -4562,49 +4685,23 @@ async function ensureSerialBlocks() {
   if (serialBlocksBusy) return;
   serialBlocksBusy = true;
   try {
-    const today = todayISO();
-    // A phone that asked while the route did not exist yet must not wait for
-    // tomorrow: the answer is remembered for a quarter of an hour, not for the
-    // day, so the next time the app is opened after the server learns the route
-    // the blocks arrive by themselves. A real block (any day of it) skips the
-    // whole pass for the rest of the day, which is what keeps it at one request
-    // per day per phone.
+    const b = await serialBlocks();
+    if (heldTotal(b) >= SERIAL_LOW) return;
     const tried = Number((await meta.get('serialBlocksTried')) || 0);
     if (tried && Date.now() - tried < 15 * 60 * 1000) return;
-    const haveAny = Object.keys(await serialBlocks()).length > 0;
-    if (haveAny && (await meta.get('serialBlocksFor')) === today) return;
-    const blocks = await serialBlocks();
-    let touched = false;
-    for (let i = 0; i < 8; i++) {
-      const d = new Date(today + 'T12:00:00');
-      d.setDate(d.getDate() + i);
-      const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      const dayKey = iso.slice(2).replace(/-/g, '');
-      const cur = blocks[dayKey];
-      if (cur && Number(cur.next) <= Number(cur.to)) continue;
-      const floor = state.bookings.reduce((m, x) => {
-        if (!String(x.serial || '').startsWith(`${SERIAL_PREFIX}-${dayKey}-`)) return m;
-        const n = Number(String(x.serial).slice(SERIAL_PREFIX.length + 1 + dayKey.length + 1).split('-')[0]);
-        return Number.isFinite(n) ? Math.max(m, n) : m;
-      }, 0);
-      const got = await reserveSerials({ day: iso, size: SERIAL_BLOCK, floor });
-      if (!got || got.error) {
-        // A server that does not know this route says so once: stop asking for
-        // the rest of the day and sell the way the phone used to. Anything else
-        // (a 500 while the centre is being set up, a bad minute on the network)
-        // is not an answer about the route, so the other days are still asked
-        // for and the whole pass is tried again in a quarter of an hour.
-        if (got && (got.error === 404 || got.error === 400 || got.error === 401 || got.error === 403)) {
-          await meta.set('serialBlocksTried', Date.now()).catch(() => {});
-          return;
-        }
-        continue;
+    const floor = Math.max(centreFloor(), highestHeld(b));
+    const got = await reserveSerials({ day: todayISO(), size: SERIAL_CHUNK, floor });
+    if (!got || got.error) {
+      if (got && [400, 401, 403, 404].includes(Number(got.error))) {
+        await meta.set('serialBlocksTried', Date.now()).catch(() => {});
       }
-      blocks[dayKey] = { from: got.from, to: got.to, next: got.from };
-      touched = true;
+      return;
     }
-    if (touched) await saveBlocks(blocks);
-    await meta.set('serialBlocksFor', today).catch(() => {});
+    const b2 = await serialBlocks();
+    b2.ranges = [...liveRanges(b2), { from: Number(got.from), to: Number(got.to), next: Number(got.from) }];
+    await saveBlocks(b2);
+    await meta.set('serialBlocksFor', todayISO()).catch(() => {});
+    topUpSoon();
   } catch (e) {
     /* numbering still works from whatever block is on the phone */
   } finally {
@@ -4739,9 +4836,19 @@ function confirmDuplicates({ date, guests, ignoreId }) {
 }
 
 async function saveBooking(v, opts = {}) {
+  if (await licenceReadonly()) {
+    toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+    return null;
+  }
   const scan = state.scan;
   const id = uid();
   const serial = await nextSerial(v.tripDate);
+  if (!serial) {
+    // No number, no ticket. What he typed stays on the screen, and the guest is
+    // not sold a ticket that could carry someone else's number.
+    toast('محتاج نت عشان رقم التكت — مفيش تكت اتحفظ، وكل اللي كتبته زي ما هو', 'err');
+    return null;
+  }
   // A row with nothing in it is not a guest: it is a block he opened and did
   // not fill. It is dropped here, before anything counts it.
   const named = (g) =>
@@ -5189,7 +5296,7 @@ function ticketPanel(bk) {
             // carries shows the price and what he paid, and nothing else.
             bk.writtenOff ? '' : `<div class="tp-row due"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>`
           }
-          <div class="ticket-serial"><span dir="ltr">${esc(bk.serial)}</span>${
+          <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
             showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
         </div>
@@ -5382,8 +5489,68 @@ async function patchBk(id, changes, opts) {
   return r;
 }
 
+// The boat list's own fields, asked for once per boat right before it prints.
+// Every field belongs to the sheet it sits in: a boat left blank prints blank.
+async function boatListSetupSheet(pairs, onSave) {
+  const blocks = [];
+  for (const q of pairs) {
+    const st = await tripSetupFor(q.date, q.boatName, q.tripName);
+    const f = (name, label, value) => `<label><span class="lbl-row">${esc(label)}</span>
+      <span class="input-wrap"><input name="${name}" value="${esc(value || '')}"></span></label>`;
+    blocks.push(`<div class="card" data-bl="${esc(q.date)}|${esc(q.boatName)}|${esc(q.tripName)}">
+      <h3 class="section">${esc(q.boatName)} — ${esc(q.tripName)} <span class="muted">${esc(fmtDate(q.date))}</span></h3>
+      <div class="field-grid">
+        ${f('guide1', 'Guide 1', st.guide1)}${f('guide2', 'Guide 2', st.guide2)}${f('guide3', 'Guide 3', st.guide3)}
+        ${f('cameraMan', 'Camera man', st.cameraMan)}
+        ${f('site1', 'Site 1', st.site1)}${f('site2', 'Site 2', st.site2)}${f('site3', 'Site 3', st.site3)}
+      </div>
+    </div>`);
+  }
+  const sh = sheet(`<div class="sheet-head"><b>${esc(t('بيانات قائمة المركب'))}</b>
+      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
+    <p class="hint">اللي تكتبه هنا بيطبع على قائمة المركب بس. اللي تسيبه فاضي يطبع فاضي.</p>
+    ${blocks.join('')}
+    <button class="primary" id="bl-go">اطبع قائمة المركب</button>`, { full: true });
+  sh.el.querySelector('#bl-go').onclick = async () => {
+    for (const card of sh.el.querySelectorAll('[data-bl]')) {
+      const [date, boatName, tripName] = card.dataset.bl.split('|');
+      const val = (n) => String((card.querySelector(`[name="${n}"]`) || {}).value || '').trim();
+      await saveTripSetup(date, boatName, tripName, {
+        guide1: val('guide1'), guide2: val('guide2'), guide3: val('guide3'),
+        cameraMan: val('cameraMan'), site1: val('site1'), site2: val('site2'), site3: val('site3'),
+      });
+    }
+    sh.close();
+    await onSave();
+  };
+}
+
+function licenceStops(go) {
+  const stop = state.licence && state.licence.mode === 'readonly';
+  return stop && (go === '#/new' || go === '#/owed') ? ' disabled title="الاشتراك موقوف"' : '';
+}
+
 const isPastBooking = (b) => !!b && String(b.tripDate || '') < todayISO();
 const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);
+
+// The app's own yes/no. An installed app has no browser dialog: confirm()
+// returns at once, so a button that asked it did nothing at all — no sheet, no
+// error, no navigation. Everything that needs a yes asks here instead.
+function askOk({ title, body = '', ok = 'أيوه', cancel = 'رجوع' }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(
+      `<div class="pad form">
+        <h3>${esc(t(title))}</h3>
+        ${body ? `<p class="hint" dir="auto">${esc(body)}</p>` : ''}
+        <button class="primary" id="ok-yes" type="button">${esc(t(ok))}</button>
+        <button class="ghost" type="button" data-close>${esc(t(cancel))}</button>
+      </div>`,
+      { onClose: () => { if (!answered) { answered = true; resolve(false); } } },
+    );
+    s.el.querySelector('#ok-yes').onclick = () => { answered = true; s.close(); resolve(true); };
+  });
+}
 
 function cancelReasonSheet(onSend) {
   const s = sheet(`<div class="pad form">
@@ -5852,7 +6019,8 @@ function renderBooking(id) {
       const list = guestList(bk);
       if (list.length < 2 || !list[i]) return;
       const who = guestName(list[i]) || '—';
-      if (!confirm(`تشيل ${who} من التكت؟ السعر والمدفوع مش هيتغيروا.`)) return;
+      const go = await askOk({ title: 'تشيل ضيف', body: `${who} — السعر والمدفوع مش هيتغيروا.`, ok: 'أيوه، شيله' });
+      if (!go) return;
       const rest = list.filter((_, n) => n !== i);
       // Whoever is left first takes over the booking's own name fields, so the
       // ticket, the list and the boat sheet all still read the same person.
@@ -6009,7 +6177,8 @@ function renderBooking(id) {
   const noShowBtn = $('#noshow-btn');
   if (noShowBtn)
     noShowBtn.onclick = async () => {
-      if (!confirm(`${t('الضيف مجاش')} — ${bk.firstName} ${bk.lastName}؟`)) return;
+      const go = await askOk({ title: t('الضيف مجاش'), body: `${bk.firstName || ''} ${bk.lastName || ''}`, ok: t('اتسجل إنه مجاش') });
+      if (!go) return;
       await patchBk(bk.id, {
         noShow: { at: stampLocal(), byId: state.account.id, byName: state.account.name },
       });
@@ -6054,7 +6223,12 @@ function renderBooking(id) {
   if (del)
     del.onclick = async () => {
       if (!isManager()) return toast('الإلغاء محتاج موافقة المدير', 'err');
-      if (!confirm('تلغي الحجز؟')) return;
+      const go = await askOk({
+        title: 'إلغاء الحجز',
+        body: `${bk.firstName || ''} ${bk.lastName || ''} — ${bk.tripName || ''} ${fmtDate(bk.tripDate)}`,
+        ok: 'أيوه، الغيه',
+      });
+      if (!go) return;
       await cancelBooking(state.account, '');
       await reload();
       syncNow();
@@ -6483,18 +6657,31 @@ function renderList(arg, query) {
             const setup = await tripSetupFor(q.date, q.boatName, q.tripName);
             sheets.push({ setup, date: q.date, boatName: q.boatName, tripName: q.tripName, rows: boatRows(dated.filter((b) => b.tripDate === q.date && b.boatName === q.boatName && b.tripName === q.tripName)) });
           }
-          printBoatLists({ centre: state.centre, sheets });
-          logFormPrint('SW-BL-01', { date: '', boatName: '', tripName: '', count: dated.length });
-          toast(`${t('قائمة المركب')}: ${sheets.length}`, 'ok');
+          // The guides, the camera man and the sites are the assistant's to
+          // type, and they belong to one boat's sheet: a sheet per boat, and a
+          // field left empty stays empty rather than carrying a previous boat's
+          // name onto this one's paper.
+          boatListSetupSheet(pairs, async () => {
+            const fresh = [];
+            for (const q of pairs) {
+              const setup = await tripSetupFor(q.date, q.boatName, q.tripName);
+              fresh.push({ setup, date: q.date, boatName: q.boatName, tripName: q.tripName, rows: boatRows(dated.filter((b) => b.tripDate === q.date && b.boatName === q.boatName && b.tripName === q.tripName)) });
+            }
+            printBoatLists({ centre: state.centre, sheets: fresh });
+            logFormPrint('SW-BL-01', { date: '', boatName: '', tripName: '', count: dated.length });
+            toast(`${t('قائمة المركب')}: ${fresh.length}`, 'ok');
+          });
           return;
         }
         const first = rows.find((b) => b.tripDate);
         const d = date || (first && first.tripDate) || todayISO();
         const bn = boat || (first && first.boatName) || '—';
         const tn = trip || (first && first.tripName) || '—';
-        const setup = await tripSetupFor(d, bn, tn);
-        printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: boatRows(rows.filter((r) => !r.cancelled)) });
-        logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
+        boatListSetupSheet([{ date: d, boatName: bn, tripName: tn }], async () => {
+          const setup = await tripSetupFor(d, bn, tn);
+          printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: boatRows(rows.filter((r) => !r.cancelled)) });
+          logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
+        });
       };
     const pds = $('#print-ds');
     if (pds)
@@ -6651,6 +6838,7 @@ function renderReception() {
     <div class="stack">
       <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
       <button class="primary" id="p-bl">${icon('print')} البوت لست — SW-BL-01 (A4)</button>
+      <button class="primary" id="p-rs">${icon('print')} ورقة الرسابشن — SW-RS-01 (A4)</button>
     </div>
     <p class="hint">ورقة اليوم فيها الفلوس · البوت لست أسماء وباسبورات من غير فلوس.</p>
 
@@ -6669,7 +6857,9 @@ function renderReception() {
     };
   // With nobody on the water there is no paper worth printing: the buttons say
   // so instead of sending a blank sheet to the printer.
-  for (const id of ['#p-ds', '#p-bl']) {
+  const rsPrint = $('#p-rs');
+  if (rsPrint) rsPrint.onclick = () => printReceptionSheet({ centre: state.centre, date, groups });
+  for (const id of ['#p-ds', '#p-bl', '#p-rs']) {
     const btn = $(id);
     if (btn && !live.length) {
       btn.disabled = true;
@@ -7070,6 +7260,16 @@ let closeSeller = 'all';
 // The date as he reads it, with its weekday: «الأربعاء 16 ديسمبر 2026». The
 // paper is Arabic whatever the app language is set to, so this does not follow
 // the interface language the way the top bar does.
+// The same day, in English, for a paper that leaves the building in English.
+function englishDateLong(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const wd = new Date(y, m - 1, d).getDay();
+  const WD = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+  const MO = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  return `${WD[wd]} ${d} ${MO[m - 1]} ${y}`;
+}
+
 function arabicDateLong(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
@@ -7405,8 +7605,9 @@ function renderClose() {
     if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
     printDayClose({
       centre: state.centre,
-      dateLabel: arabicDateLong(date),
-      sellerName: pickedName,
+      dateLabel: englishDateLong(date),
+      // The paper is English, so the «all sellers» label goes out in English.
+      sellerName: picked === 'all' ? 'All sellers' : pickedName,
       printTime: fmtTime(new Date().toISOString()),
       live: d.liveRows,
       cancelled: d.cxlRows,
@@ -7430,9 +7631,11 @@ function renderClose() {
     const already = (state.daycloses || []).filter((r) => r.date === date && sameScope(r));
     if (already.length) {
       const last = already.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
-      const ok = confirm(
-        `اليوم ${arabicDateLong(date)} اتقفل قبل كده لـ ${last.allSellers ? 'كل البائعين' : last.sellerName || me.name} — ${arDigits(last.tickets || 0)} تكت، محصّل ${moneyLine(last.paid || [])}، رجع ${moneyLine(last.refunded || [])}.\n\nتحفظ تقفيل تاني؟`,
-      );
+      const ok = await askOk({
+        title: 'تحفظ تقفيل تاني؟',
+        body: `اليوم ${arabicDateLong(date)} اتقفل قبل كده لـ ${last.allSellers ? 'كل البائعين' : last.sellerName || me.name} — ${arDigits(last.tickets || 0)} تكت، محصّل ${moneyLine(last.paid || [])}، رجع ${moneyLine(last.refunded || [])}.`,
+        ok: 'احفظ تقفيل تاني',
+      });
       if (!ok) return;
     }
     await store.put('dayclose', {
@@ -7539,8 +7742,10 @@ function renderMySales() {
   const month = state.salesMonth || thisMonth();
   // A seller's own month is what he sold; a manager's own month is what HE sold,
   // not the centre's month — the report is where the centre's month lives.
+  // Everybody sees their own month: a seller's screen must agree with her own
+  // booking list, and it did not while her filter let the whole centre through.
   const mine = state.bookings
-    .filter((b) => (isManager() ? b.sellerId === state.account.id : true))
+    .filter((b) => b.sellerId === state.account.id)
     .filter((b) => !b.cancelled && String(b.tripDate || '').startsWith(month));
   const guests = sum(mine, (b) => partySize(b));
   const byTrip = new Map();
@@ -8039,7 +8244,8 @@ async function renderSellers() {
   on($('#app'), 'click', '[data-off]', async (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.off);
     if (!acc) return;
-    if (!confirm(`توقف ${acc.name}؟ مش هيقدر يدخل تاني، وحجوزاته بتفضل زي ما هي.`)) return;
+    const go = await askOk({ title: 'توقف الحساب؟', body: `${acc.name} — مش هيقدر يدخل تاني، وحجوزاته بتفضل زي ما هي.`, ok: 'وقفه' });
+    if (!go) return;
     await store.patch('account', acc.id, { active: false, deactivatedAt: new Date().toISOString() });
     await logEvent(`وقف حساب ${acc.name}`, { kind: 'account', targetId: acc.id });
     if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false });
@@ -8310,7 +8516,7 @@ function renderNotify() {
     `<h2 class="section">إشعار الرحلة اليومي (CDWS)</h2>
     <div class="filters">
       <input type="date" id="n-date" value="${todayISO()}" aria-label="التاريخ">
-      <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">اختار الرحلة</option></select>
+      <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">اختار المركب</option></select>
     </div>
     <div id="n-body"></div>
     <p class="hint">إنت اللي بتبعت الإشعار وتختمه. التطبيق بيكتب النص وبيعمل ملف Excel بس، ومش بيبعت حاجة ولا بيسجل إنه اتبعت.</p>`,
@@ -8324,7 +8530,7 @@ function renderNotify() {
     const groups = groupDayRows(rows);
     const sel = $('#n-trip');
     const keep = sel.value;
-    sel.innerHTML = `<option value="">اختار الرحلة</option>${groups
+    sel.innerHTML = `<option value="">اختار المركب</option>${groups
       .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')}</option>`)
       .join('')}`;
     if (groups.some((g) => g.key === keep)) sel.value = keep;
@@ -8418,6 +8624,15 @@ function findByPayload(text) {
   const serial = lines.find((l) => l !== id) || '';
   let b = id ? state.bookings.find((x) => x.id === id) : null;
   if (!b && serial) b = state.bookings.find((x) => x.serial === serial);
+  // The gangway types what is printed on the ticket, which may be a piece of a
+  // long number: the whole serial, its date, or its last digits all land here.
+  if (!b && serial) {
+    const key = serialKey(serial);
+    if (key.length >= 2) {
+      const hits = state.bookings.filter((x) => serialKey(x.serial).includes(key) && !x.cancelled);
+      if (hits.length === 1) b = hits[0];
+    }
+  }
   return { b, serial };
 }
 
@@ -8579,7 +8794,6 @@ const EXCEL_COLS = [
   'الغرفة',
   'الرحلة',
   'المركب',
-  'Boat (EN)',
   'البائع',
   'Pax',
   'Inf',
@@ -8601,7 +8815,6 @@ function excelRow(b) {
     b.room || '',
     b.tripName || '',
     b.boatName || '',
-    boatEn(b.boatName),
     b.sellerName || '',
     Number(b.pax || 1),
     Number(b.infants || 0),
@@ -8609,7 +8822,7 @@ function excelRow(b) {
     Number(b.price || 0),
     Number(b.amountPaid || 0),
     Number(b.price || 0) - Number(b.amountPaid || 0),
-    b.snorkelOnly ? 'سنوركل' : 'غوص',
+    b.snorkelOnly || tripIsSnorkel(b.tripName) ? 'سنوركل' : 'غوص',
     b.notes || '',
   ];
 }
@@ -8625,8 +8838,8 @@ function totalsRows(rows) {
     t.count += 1;
     by.set(cur, t);
   }
-  const out = [['الإجمالي', '', '', '', '', '', '', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'عدد', '']];
-  for (const [cur, t] of by) out.push(['', '', '', '', '', '', '', '', '', '', '', '', cur, t.price, t.paid, t.due, t.count, '']);
+  const out = [['الإجمالي', '', '', '', '', '', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'عدد', '']];
+  for (const [cur, t] of by) out.push(['', '', '', '', '', '', '', '', '', '', '', cur, t.price, t.paid, t.due, t.count, '']);
   return out;
 }
 
@@ -9097,7 +9310,12 @@ function renderLists() {
       toast(`مش هينفع تحذف «${item.name}» — عليه ${bits.join(' و ')}. شيلهم الأول.`, 'err');
       return;
     }
-    if (!confirm(`تحذف ${item.type === 'boat' ? 'المركب' : 'الرحلة'} «${item.name}»؟ مش هيرجع تاني.`)) return;
+    const go = await askOk({
+      title: `تحذف ${item.type === 'boat' ? 'المركب' : 'الرحلة'}؟`,
+      body: `${item.name} — مش هيرجع تاني.`,
+      ok: 'احذفه',
+    });
+    if (!go) return;
     await store.remove(item.id);
     await logEvent(`حذف ${LIST_NOUN[item.type] || ''} ${item.name}`, { kind: 'list', targetId: item.id });
     await reload();
@@ -9560,7 +9778,7 @@ function renderOwed() {
     return Math.max(0, Math.round((new Date(todayISO() + 'T00:00:00') - d) / 86400000));
   };
   const BUCKETS = [
-    { key: 'd3', label: 'من ٣ أيام', test: (n) => n <= 3 },
+    { key: 'd3', label: 'آخر ٣ أيام', test: (n) => n <= 3 },
     { key: 'w1', label: 'أسبوع', test: (n) => n > 3 && n <= 7 },
     { key: 'old', label: 'أقدم', test: (n) => n > 7 },
   ];
@@ -9732,8 +9950,10 @@ function renderSearch() {
           .map(normSearch)
           .join(' ');
         const pp = normSearch(b.passportNumber);
-        const serial = normSearch(b.serial);
-        if (names.includes(q) || (pp && pp.includes(q)) || (serial && serial.includes(q))) return true;
+        const serial = serialKey(b.serial);
+        const typed = serialKey(input.value);
+        if (names.includes(q) || (pp && pp.includes(q))) return true;
+        if (serial && typed && serial.includes(typed)) return true;
         if (digits.length >= 4) {
           const phone = String(b.guestPhone || '').replace(/[^0-9]/g, '');
           if (phone && phone.includes(digits)) return true;
@@ -9874,8 +10094,7 @@ async function renderSettings() {
     </div>
     <div class="card form">
       <div class="muted">كود فتح البيانات على جهاز تاني</div>
-      <div class="recovery-code small-code">${esc(centreCode)}</div>
-      <button class="ghost" id="s-copy">انسخ الكود</button>
+      <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
     </div>
     <div class="card danger-card">
       <div class="lbl-row">بدء من جديد</div>
@@ -9948,15 +10167,23 @@ async function renderSettings() {
           ? 'مفيش نت'
           : `تم — ${r.pushed || 0} ${t('رفع')}${listSep()}${r.pulled || 0} ${t('تنزيل')}`;
     };
-  const copy = $('#s-copy');
-  if (copy)
-    copy.onclick = async () => {
-      try {
-        await navigator.clipboard.writeText(centreCode);
-        toast('اتنسخ');
-      } catch (e) {
-        toast('انسخه باليد', 'warn');
-      }
+  // The centre code is a key to every record on the centre's server, and the
+  // settings screen is the one screen anyone can be handed. It stays hidden
+  // until he asks for it, and the copy button comes with it, not before.
+  const showCode = $('#s-code-show');
+  if (showCode)
+    showCode.onclick = () => {
+      const wrap = $('#s-code-wrap');
+      wrap.innerHTML = `<div class="recovery-code small-code">${esc(centreCode)}</div>
+        <button class="ghost" id="s-copy" type="button">${esc(t('انسخ الكود'))}</button>`;
+      $('#s-copy').onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(centreCode);
+          toast('اتنسخ');
+        } catch (e) {
+          toast('انسخه باليد', 'warn');
+        }
+      };
     };
   $('#s-out').onclick = () => {
     state.account = null;
@@ -10210,13 +10437,11 @@ async function restoreBackup(file) {
   const when = data.at ? fmtDate(dayOf(data.at)) : '';
   const centreName = (data.centre && data.centre.name) || '—';
   const here = state.bookings.length;
-  const ok = confirm(
-    `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف.\n\n` +
-      `الملف: سنتر «${centreName}» — ${when}\n` +
-      `فيه ${live} سجل (منهم ${bookings} حجز)\n` +
-      `على الجهاز دلوقتي: ${here} حجز\n\n` +
-      `مفيش رجوع بعد كده. تكمل؟`,
-  );
+  const ok = await askOk({
+    title: 'تستورد النسخة دي؟',
+    body: `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف. الملف: سنتر «${centreName}» — ${when}، فيه ${live} سجل (منهم ${bookings} حجز). على الجهاز دلوقتي: ${here} حجز. مفيش رجوع بعد كده.`,
+    ok: 'كمّل',
+  });
   if (!ok) return;
   // Deletes that happened after the backup stay deleted.
   const cur = (await meta.get('tombstones', {})) || {};

@@ -39,10 +39,35 @@ export function todayISO() {
 // time, so «14:00» needs no «PM»: printing both reads as a time nobody says.
 // A time that already carries its own letters keeps them, and when only the
 // slot is known the slot is all there is to print.
+// The ticket number, in the one shape he settled on:
+//   HRG + the day the ticket was issued as DDMMYYYY + the number, no separators
+//   HRG2312202601, HRG2312202602, and the next day carries on: HRG2412202603
+// The number is a continuous centre-wide count: two digits, growing past 99.
+export function formatSerial(n, issueISO) {
+  const num = Math.max(1, Math.floor(Number(n) || 0));
+  const [y, m, d] = String(issueISO || '').slice(0, 10).split('-');
+  const stamp = d && m && y ? `${d}${m}${y}` : '';
+  return `HRG${stamp}${String(num).padStart(2, '0')}`;
+}
+
+// What a serial looks like wherever it is shown. A number issued in this shape
+// is already whole and is printed exactly as stored; a ticket from an older
+// build keeps whatever it was issued with, and a bare number is padded back to
+// three digits so an old 014 never prints as 14.
+export function padSerial(v) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s) return '';
+  if (/^HRG\d{10,}$/.test(s)) return s;
+  if (/^\d+$/.test(s)) return s.padStart(3, '0');
+  return s;
+}
+
 export function timeText(t, slot) {
   const s = String(t == null ? '' : t).trim();
   const sl = String(slot == null ? '' : slot).trim();
-  if (!s) return sl;
+  // No time is no time. It used to fall back to the AM/PM half, so an empty
+  // departure printed «AM» on the ticket and in the edit form.
+  if (!s) return '';
   if (/^\d{1,2}:\d{2}$/.test(s)) return s;
   return sl && !new RegExp('\\b' + sl + '\\b', 'i').test(s) ? `${s} ${sl}` : s;
 }

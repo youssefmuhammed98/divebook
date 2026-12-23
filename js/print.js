@@ -14,10 +14,16 @@
 // declaration is not printed from here at all: the guests sign the centre's own
 // paper, and the app keeps only what the seller typed in the guest's notes.
 
-import { esc, money, fmtDate, timeText } from './ui.js';
+import { esc, money, fmtDate, timeText, padSerial } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
+
+// A printed count agrees with itself: one booking, two bookings. The paper is
+// read by people who will notice «1 bookings», so every English count on every
+// sheet goes through this.
+const enPlural = (n, one, many) => `${n} ${Math.abs(Number(n) || 0) === 1 ? one : many}`;
+
 
 // Nothing a stale sheet can be printed from: called before every print, and by
 // any screen that decides there is nothing to print after all.
@@ -408,15 +414,15 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
         <div class="sf-centre">${esc(centreName)}</div>
       </div>
       <div class="sf-meta">
-        ${dateLabel ? `<div><span>التاريخ</span><b>${esc(dateLabel)}</b></div>` : ''}
-        ${printTime ? `<div><span>وقت الطباعة</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
+        ${dateLabel ? `<div><span>Date</span><b>${esc(dateLabel)}</b></div>` : ''}
+        ${printTime ? `<div><span>Printed</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
       </div>
     </div>
     <div class="sf-rule"></div>
     ${body}
     <div class="sf-foot">
-      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; مراجعة ${esc(rev)}` : ''}</span>
-      ${pages ? `<span>صفحة ${arD(1)} من ${arD(pages)}</span>` : ''}
+      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; Rev. ${esc(rev)}` : ''}</span>
+      ${pages ? `<span>Page ${arD(1)} of ${arD(pages)}</span>` : ''}
     </div>
   </div>`;
 }
@@ -448,12 +454,12 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       const rest = r.writtenOff ? 0 : Math.max(price - paid, 0);
       return `<tr>
         <td class="c"></td>
-        <td class="ltr" style="white-space:nowrap">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
+        <td class="ltr" style="white-space:nowrap">${esc(padSerial(r.serial))}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td class="c">${esc(Math.max(1, headsOf(r) - infantsOf(r)))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${r.writtenOff ? '<span class="cxl-tag">مشطوب</span>' : esc(money(rest, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? '<span class="cxl-tag">WRITTEN OFF</span>' : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td></td>
       </tr>`;
@@ -473,27 +479,27 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     // Each box sits with its own letter, in order, right after the trip: the
     // pair is its own isolated run, so «☑ ص  ☐ م» cannot come out as «☐ م ☑» with
     // the «ص» stranded at the far edge of the row.
-    const slots = `<span class="ds-slot"><span class="ds-box"><b>${am}</b> ص</span><span class="ds-box"><b>${pm}</b> م</span></span>`;
+    const slots = `<span class="ds-slot"><span class="ds-box"><b>${am}</b> AM</span><span class="ds-box"><b>${pm}</b> PM</span></span>`;
     return `<section class="ds-boat">
       <div class="ds-boat-head">
-        ${part === 0 ? `<span class="ds-num">${arD(i + 1)}</span>` : '<span class="ds-num ds-cont">تابع</span>'}
-        <span class="ds-k">المركب</span> ${boatField(g.boatName)}
-        <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b>
-        ${g.time ? `<span class="ds-k">الانطلاق</span> <b class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</b>` : ''}
+        ${part === 0 ? `<span class="ds-num">${arD(i + 1)}</span>` : '<span class="ds-num ds-cont">cont.</span>'}
+        <span class="ds-k">Boat</span> ${boatField(g.boatName)}
+        <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b>
+        ${g.time ? `<span class="ds-k">Departs</span> <b class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</b>` : ''}
         ${slots}
-        <span class="ds-total">${esc(dcCount(all.length, 'booking'))} &nbsp;·&nbsp; ${esc(dcCount(paxTotal, 'guest'))}</span>
+        <span class="ds-total">${enPlural(all.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(paxTotal, 'guest', 'guests')}</span>
       </div>
       <table class="ds-table">
         <thead><tr>
           <th class="c" style="width:7mm">#</th>
-          <th style="width:28mm">رقم التكت</th>
-          <th class="c" style="width:17mm">الأوضة</th>
-          <th>الفندق</th>
-          <th class="c" style="width:11mm">أفراد</th>
-          <th class="c" style="width:11mm">رضّع</th>
-          <th class="num" style="width:23mm">الباقي</th>
-          <th class="num" style="width:21mm">المدفوع</th>
-          <th style="width:22mm">ملاحظات</th>
+          <th style="width:28mm">Ticket No.</th>
+          <th class="c" style="width:17mm">Room</th>
+          <th>Hotel</th>
+          <th class="c" style="width:11mm">Pax</th>
+          <th class="c" style="width:11mm">Inf</th>
+          <th class="num" style="width:23mm">Balance</th>
+          <th class="num" style="width:21mm">Paid</th>
+          <th style="width:22mm">Notes</th>
         </tr></thead>
         <tbody>${filled.join('')}</tbody>
       </table>
@@ -536,15 +542,15 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<div class="ds-page">
       ${sheetFrame({
         centre,
-        title: 'ورقة اليوم',
-        sub: 'الصعود / المراكب / الفلوس',
-        dateLabel: arabicDay(date),
+        title: 'Day Sheet',
+        sub: 'Boarding / Boats / Money',
+        dateLabel: fmtDate(date),
         printTime: clockNow(),
         form: 'SW-DS-01',
         pages: pages.length,
         body: `<table class="ds-meta"><tr>
-          <td class="ds-meta-date"><b>التاريخ</b> ${esc(fmtDate(date))}</td>
-          <td class="ds-meta-note">أفراد = الضيوف الكبار &nbsp;|&nbsp; رضّع = أطفال رضع &nbsp;|&nbsp; الباقي = اللي لسه ما اتدفعش (اكتب المبلغ والعملة: \u2066€ / ج.م / $\u2069)</td>
+          <td class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
+          <td class="ds-meta-note">Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid (write the amount and its currency: \u2066€ / EGP / $\u2069)</td>
         </tr></table>
         ${slots.map((sl, i) => (sl ? block(sl.g, i, sl.p, sl.parts) : '')).join('')}`,
       })}
@@ -554,7 +560,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
 }
 
 export function printDailyBoatSheet(opts) {
-  printDoc(dailySheetHtml(opts), { page: 'page-ds' });
+  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: 'ltr' });
 }
 
 // --- SW-BL-01 Boat List / Bootsliste ----------------------------------
@@ -576,26 +582,26 @@ const BL_COLS = [
   // squeezed the names. Their width went to the two name columns and to the
   // hotel, which is the one that used to wrap onto a second line.
   ['# Nr.', 'c', '3.2%'],
-  ['First Name<br>Vorname', '', '14.6%'],
-  ['Last Name<br>Nachname', '', '17.4%'],
+  ['First Name', '', '15.6%'],
+  ['Last Name', '', '18.4%'],
   // The flags had no column of their own and printed inside the first-name
   // cell, jammed against the name: "U18NO PPLISA". They have a column now, and
   // the width comes out of the columns whose data is short.
-  ['Flags<br>Hinweis', 'c', '6.4%'],
-  ['Birth Date<br>Geburtsdat.', 'c', '9.2%'],
+  ['Flags', 'c', '6.4%'],
+  ['Birth Date', 'c', '9.2%'],
   // Two headers had to say less to be read whole at 160mm: "Nationalität"
   // clipped to "Nationali" and "Geschl. M / W" was squeezed out of its cell.
   // The data is a three-letter country code and an M or an F, so the header
   // says that, in both languages, and the column gets the width to say it.
-  ['Country<br>Land', 'c', '8.0%'],
+  ['Country', 'c', '8.0%'],
   // "Geschl." and "Zimmer" were clipped at a 28mm margin: the two columns are
   // narrow because their data is an M or an F and a room number, so the width
   // they need for the heading comes from the hotel and passport columns, whose
   // data is also short.
-  ['Sex<br>Geschl.', 'c', '5.4%'],
-  ['Passport No.<br>Reisepass-Nr.', 'c', '10.6%'],
-  ['Hotel Name<br>Hotel', '', '10.4%'],
-  ['Room<br>Zimmer', 'c', '5.8%'],
+  ['Sex', 'c', '5.4%'],
+  ['Passport No.', 'c', '10.6%'],
+  ['Hotel Name', '', '10.4%'],
+  ['Room', 'c', '5.8%'],
   // "S1" in 2.4% of a 154mm sheet is 3.7mm, and the heading alone needs 2.1mm
   // of it after the cell's own padding: the site columns get a little more.
   ['S1', 'c', '3.0%'],
@@ -654,33 +660,33 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   const headHtml = (pageNo) => `
       ${brandHead(centre)}
       <div class="form-title">
-        <div class="ft-en">BOAT LIST</div><div class="ft-de">BOOTSLISTE</div>
-        <div class="ft-sub">${snorkel ? 'Snorkeling Trip &nbsp;|&nbsp; Schnorchelausflug' : 'Diving Trip &nbsp;|&nbsp; Tauchausflug'}${
-          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total} — continued / Fortsetzung</b>` : ''
+        <div class="ft-en">BOAT LIST</div>
+        <div class="ft-sub">${snorkel ? 'Snorkeling Trip' : 'Diving Trip'}${
+          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total} — continued</b>` : ''
         }</div>
       </div>
       <table class="hdr">
         <tr>
-          <td dir="auto"><span>Date</span><i>Datum</i><b>${esc(fmtDate(date))}</b></td>
-          <td dir="auto"><span>Boat Name</span><i>Bootsname</i>${boatField(boatName)}</td>
-          <td dir="auto"><span>Trip Name</span><i>Ausflug</i><b>${esc(tripName || '')}</b></td>
-          <td dir="auto"><span>Camera Man</span><i>Kameramann</i><b>${esc(setup.cameraMan || '')}</b></td>
+          <td dir="auto"><span>Date</span><b>${esc(fmtDate(date))}</b></td>
+          <td dir="auto"><span>Boat Name</span>${boatField(boatName)}</td>
+          <td dir="auto"><span>Trip Name</span><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>Camera Man</span><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
           <td dir="auto"><span>Guide 1</span><b>${esc(setup.guide1 || '')}</b></td>
           <td dir="auto"><span>Guide 2</span><b>${esc(setup.guide2 || '')}</b></td>
           <td dir="auto"><span>Guide 3</span><b>${esc(setup.guide3 || '')}</b></td>
-          <td dir="auto"><span>Site 1</span><i>Schnorchelplatz 1</i><b>${esc(setup.site1 || '')}</b></td>
+          <td dir="auto"><span>Site 1</span><b>${esc(setup.site1 || '')}</b></td>
         </tr>
         <tr>
-          <td dir="auto"><span>Site 2</span><i>Schnorchelplatz 2</i><b>${esc(setup.site2 || '')}</b></td>
-          <td dir="auto"><span>Site 3</span><i>Schnorchelplatz 3</i><b>${esc(setup.site3 || '')}</b></td>
+          <td dir="auto"><span>Site 2</span><b>${esc(setup.site2 || '')}</b></td>
+          <td dir="auto"><span>Site 3</span><b>${esc(setup.site3 || '')}</b></td>
           <td dir="auto" colspan="2"></td>
         </tr>
       </table>`;
-  const tailHtml = `<div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3. &nbsp;|&nbsp; ✓ ankreuzen, wenn der Gast an Schnorchelplatz 1 / 2 / 3 im Wasser war.<br>
-        <b>NO PASSPORT</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>NO PASSPORT</b> = ohne Reisepass gebucht, nicht geprüft. &nbsp;|&nbsp; <b>INF</b> = infant / Kleinkind.</div>
-      <div class="form-foot">${esc((centre && centre.name) || 'Scubaworld')} &nbsp;|&nbsp; Form / Formular SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>`;
+  const tailHtml = `<div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3.<br>
+        <b>NO PP</b> = the guest was booked without a passport and was not checked. &nbsp;|&nbsp; <b>INF</b> = infant. &nbsp;|&nbsp; <b>U18</b> = under 18.</div>
+      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-BL-01 &nbsp;|&nbsp; Rev. 01</div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
@@ -792,7 +798,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       // — he wants the detail, and the total is the only thing that leaves a
       // cancelled ticket out.
       (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
-        <td dir="ltr" class="num nowrap">${esc(r.serial || '—')}${r.cancelled ? ' <span class="cxl-tag">ملغي</span>' : ''}</td>
+        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ' <span class="cxl-tag">ملغي</span>' : ''}</td>
         <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
@@ -937,7 +943,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
         <td class="c ltr">${ppCell(r)}</td>
         <td>${cell(r.hotel)}</td>
         <td class="c">${cell(r.room)}</td>
-        <td class="c">${sn ? 'سنوركل' : 'غوص'}</td>
+        <td class="c">${sn ? 'Snorkel' : 'Dive'}</td>
         <td class="c">${sn ? blank : cell(r.certLevel)}</td>
         <td class="c">${sn ? blank : cell(r.certOrg)}</td>
         <td class="c">${sn ? blank : cell(r.loggedDives)}</td>
@@ -946,33 +952,33 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
     })
     .join('');
   const info = `<table class="sf-info"><tr>
-      <td><span>المركب</span><b>${esc(boatPair(boatName) || boatName || '')}</b></td>
-      <td><span>الرحلة</span><b>${esc(tripName || '')}</b></td>
-      <td><span>الوقت</span><b dir="ltr">${esc(time || '')}</b></td>
+      <td><span>Boat</span><b>${esc(boatPair(boatName) || boatName || '')}</b></td>
+      <td><span>Trip</span><b>${esc(tripName || '')}</b></td>
+      <td><span>Time</span><b dir="ltr">${esc(time || '')}</b></td>
     </tr><tr>
-      <td colspan="2"><span>المواقع</span><b>${esc(sites)}</b></td>
-      <td><span>المرشدون</span><b>${esc(guides)}</b></td>
+      <td colspan="2"><span>Sites</span><b>${esc(sites)}</b></td>
+      <td><span>Guides</span><b>${esc(guides)}</b></td>
     </tr></table>
     <div class="sf-counts">
-      <div class="sf-count"><b>${arD(divers)}</b><span>غواصين</span></div>
-      <div class="sf-count"><b>${arD(snork)}</b><span>سنوركل</span></div>
-      <div class="sf-count"><b>${arD(heads)}</b><span>الإجمالي</span></div>
+      <div class="sf-count"><b>${arD(divers)}</b><span>Divers</span></div>
+      <div class="sf-count"><b>${arD(snork)}</b><span>Snorkel</span></div>
+      <div class="sf-count"><b>${arD(heads)}</b><span>Total</span></div>
     </div>
-    ${unnamed ? `<div class="sf-unnamed">منهم ${arD(unnamed)} ضيف من غير اسم على الكشف — العدد من التكت</div>` : ''}`;
+    ${unnamed ? `<div class="sf-unnamed">${arD(unnamed)} of them are on the ticket with no name on this list — the head count comes from the ticket</div>` : ''}`;
   return `<div class="cdws-sheet">${sheetFrame({
     centre,
-    title: 'إشعار الرحلة اليومي',
-    sub: 'هيئة الدفاع المدني — CDWS',
-    dateLabel: arabicDay(date),
+    title: 'Daily Trip Notice',
+    sub: 'CDWS — Coast Guard',
+    dateLabel: fmtDate(date),
     printTime: clockNow(),
     form: 'CDWS',
     pages: 1,
     body: `${info}
       <table class="sf-table cdws-table">
-        <colgroup><col style="width:5%"><col style="width:15%"><col style="width:9%"><col style="width:11%"><col style="width:14%"><col style="width:7%"><col style="width:8%"><col style="width:9%"><col style="width:8%"><col style="width:7%"><col style="width:7%"></colgroup>
+        <colgroup><col style="width:4%"><col style="width:16%"><col style="width:8%"><col style="width:11%"><col style="width:13%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:7%"></colgroup>
         <thead><tr>
-          <th class="c">#</th><th>الاسم</th><th class="c">الجنسية</th><th class="c">الباسبور</th><th>الفندق</th><th class="c">الأوضة</th>
-          <th class="c">غوص / سنوركل</th><th class="c">مستوى الشهادة</th><th class="c">جهة الشهادة</th><th class="c">عدد الغطسات</th><th class="c">آخر غطسة</th>
+          <th class="c">#</th><th>Name</th><th class="c">Nationality</th><th class="c">Passport</th><th>Hotel</th><th class="c">Room</th>
+          <th class="c">Dive / Snorkel</th><th class="c">Cert. level</th><th class="c">Cert. org.</th><th class="c">Dives</th><th class="c">Last dive</th>
         </tr></thead>
         <tbody>${body}</tbody>
       </table>`,
@@ -980,7 +986,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
 }
 
 export function printCdwsNotice(opts) {
-  printDoc(cdwsNoticeHtml(opts), { page: 'page-cdws', dir: 'rtl' });
+  printDoc(cdwsNoticeHtml(opts), { page: 'page-cdws', dir: 'ltr' });
 }
 
 // --- the whole morning, as one print job ------------------------------
@@ -1016,20 +1022,20 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
       )
       .join('');
     return `<section class="rs-boat">
-      <div class="rs-head"><span class="ds-k">المركب</span> ${boatField(g.boatName)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>
+      <div class="rs-head"><span class="ds-k">Boat</span> ${boatField(g.boatName)} <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b></div>
       <table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th>الاسم</th><th class="c" style="width:16mm">الأوضة</th><th>الفندق</th>
-        <th class="c" style="width:16mm">أفراد/رضّع</th><th class="c" style="width:32mm">الباسبور</th><th class="c" style="width:18mm">وصل؟</th>
+        <th class="c" style="width:8mm">#</th><th>Name</th><th class="c" style="width:16mm">Room</th><th>Hotel</th>
+        <th class="c" style="width:16mm">Pax / Inf</th><th class="c" style="width:32mm">Passport</th><th class="c" style="width:18mm">Arrived?</th>
       </tr></thead><tbody>${rows}</tbody></table>
     </section>`;
   };
-  const body = `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(dcCount(bookings, 'booking'))}</div>
-    ${live.map(block).join('') || '<div class="empty">مفيش حجوزات في اليوم ده</div>'}`;
+  const body = `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${enPlural(bookings, 'booking', 'bookings')}</div>
+    ${live.map(block).join('') || '<div class="empty">No bookings on this day</div>'}`;
   return sheetFrame({
     centre,
-    title: 'ورقة الرسابشن',
-    sub: 'الأسماء والمراكب والأوض — من غير فلوس',
-    dateLabel: arabicDay(date),
+    title: 'Reception Sheet',
+    sub: 'Names, boats and rooms — no money',
+    dateLabel: fmtDate(date),
     printTime: clockNow(),
     form: 'SW-RS-01',
     pages: 1,
@@ -1038,7 +1044,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
 }
 
 export function printReceptionSheet(opts) {
-  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'rtl' });
+  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'ltr' });
 }
 
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
@@ -1081,31 +1087,26 @@ export function printMorningPack({ centre = {}, date, groups = [], currency = 'E
 // and the column heads repeat, and every page says which page of how many it
 // is. Nothing is shrunk to squeeze the last line in: the type is the paper's
 // own and a long day is a second page.
-const DC_METHOD = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
+const DC_METHOD = { cash: 'Cash', transfer: 'Transfer', card: 'Card' };
 // The same agreement the screen uses: 1 «حجز واحد», 2 «حجزان», 3-10 «4 حجوزات»,
 // 11+ «21 حجزاً». The paper never writes «1 حجوزات».
 const DC_COUNT = {
-  booking: ['حجز', 'حجزان', 'حجوزات', 'حجزاً'],
-  trip: ['رحلة', 'رحلتان', 'رحلات', 'رحلة'],
-  guest: ['ضيف', 'ضيفان', 'ضيوف', 'ضيفاً'],
-  cancel: ['ملغي', 'ملغيان', 'ملغي', 'ملغي'],
+  booking: ['booking', 'bookings'],
+  trip: ['trip', 'trips'],
+  guest: ['guest', 'guests'],
+  cancel: ['cancelled', 'cancelled'],
 };
 function dcCount(n, kind) {
   const v = Math.abs(Number(n) || 0);
   const f = DC_COUNT[kind] || DC_COUNT.booking;
-  if (v === 1) return f[0];
-  if (v === 2) return f[1];
-  if (v >= 3 && v <= 10) return `${v} ${f[2]}`;
-  return `${v} ${f[3]}`;
+  return `${v} ${v === 1 ? f[0] : f[1]}`;
 }
 // A band box is always the same shape: the numeral big, its word under it, both
 // of them, so «1» and «26» are the same card.
 function dcBox(n, kind) {
   const v = Math.abs(Number(n) || 0);
   const f = DC_COUNT[kind] || DC_COUNT.booking;
-  // Zero takes the singular on the paper too: «0 حجز», not «0 حجزاً».
-  const noun = v <= 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
-  return `<div class="dc-box"><b>${v}</b><span>${esc(noun)}</span></div>`;
+  return `<div class="dc-box"><b>${v}</b><span>${esc(v === 1 ? f[0] : f[1])}</span></div>`;
 }
 const dcAr = (s) => String(s == null ? '' : s);
 const dcMethod = (v) => DC_METHOD[v] || '';
@@ -1142,7 +1143,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const body = live
     .map(
       (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(r.serial || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td>${esc(r.trip || '—')}</td>
         <td class="dc-boat">${esc(r.boat || '—')}</td>
@@ -1150,8 +1151,8 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">مشطوب</span>' : esc(money(r.due, r.cur))}</td>
-        <td class="dc-method">${esc(dcMethod(r.method) || 'مش مسجّل')}</td>
+        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">written off</span>' : esc(money(r.due, r.cur))}</td>
+        <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
       </tr>`,
     )
     .join('');
@@ -1159,7 +1160,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     ? cancelled
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(r.serial || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
@@ -1167,20 +1168,20 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="5" class="dc-empty">مفيش إلغاء في اليوم ده</td></tr>';
+    : '<tr><td colspan="5" class="dc-empty">No cancellations on this day</td></tr>';
   const backBody = refunds.length
     ? refunds
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(r.serial || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(r.guest || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
-        <td class="dc-method">${esc(dcMethod(r.method) || 'مش مسجّل')}</td>
+        <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="5" class="dc-empty">مفيش استرجاع في اليوم ده</td></tr>';
+    : '<tr><td colspan="5" class="dc-empty">No refunds on this day</td></tr>';
 
   // Money taken above the ticket's price: two phones collecting the same balance
   // offline is the one way this app can produce it. It is not a balance and it
@@ -1196,7 +1197,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     return acc;
   }, []);
   const surplusBox = surplus.length
-    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money(0, currency))}</b><span>زيادة</span></div>`
+    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money(0, currency))}</b><span>overpaid</span></div>`
     : '';
   // What came in today on any ticket, and how much of it belongs to another
   // day's ticket. The band above counts today's trips; this is the drawer, and
@@ -1204,22 +1205,22 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
   const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">الصافي النهاردة على أي تكت</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
-        cashOlder.length ? `<span class="dc-cash-old">منها <span dir="ltr">${cashFigs(cashOlder)}</span> على تكتات من أيام تانية</span>` : ''
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">Net today on any ticket</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
+        cashOlder.length ? `<span class="dc-cash-old">of which <span dir="ltr">${cashFigs(cashOlder)}</span> is on tickets from other days</span>` : ''
       }</div>`
     : '';
   const centreName = String(centre.name || '');
-  const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`تقفيل اليوم — ${sellerName} — ${dateLabel}`)}">
+  const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`Day Close — ${sellerName} — ${dateLabel}`)}">
     <div class="dc-head">
       ${logoFor(centre, 150, 50)}
       <div class="dc-titles">
-        <div class="dc-title">تقفيل اليوم</div>
+        <div class="dc-title">Day Close</div>
         <div class="dc-centre">${esc(centreName)}</div>
       </div>
       <div class="dc-meta">
-        <div><span>البائع</span><b>${esc(sellerName || '—')}</b></div>
-        <div><span>التاريخ</span><b>${esc(dateLabel || '—')}</b></div>
-        <div><span>وقت الطباعة</span><b dir="ltr">${esc(printTime || '')}</b></div>
+        <div><span>Seller</span><b>${esc(sellerName || '—')}</b></div>
+        <div><span>Date</span><b>${esc(dateLabel || '—')}</b></div>
+        <div><span>Printed</span><b dir="ltr">${esc(printTime || '')}</b></div>
       </div>
     </div>
     <div class="dc-rule"></div>
@@ -1228,11 +1229,11 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money(0, currency))}</b><span>محصّل</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>استرجاع</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>الباقي</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money(0, currency))}</b><span>collected</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>refunded</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>still unpaid</span></div>
     </div>
-    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">مشطوب: <b dir="ltr">${dcFigs(sums.wo, money(0, currency))}</b> — مش جزء من الباقي.</div>` : ''}
+    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">Written off: <b dir="ltr">${dcFigs(sums.wo, money(0, currency))}</b> — not part of what is still unpaid.</div>` : ''}
     ${cashLine}
     <table class="dc-table">
       <colgroup>
@@ -1240,13 +1241,13 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <col style="width:4.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:9%">
       </colgroup>
       <thead><tr>
-        <th>السيريال</th><th>اسم الضيف</th><th>الرحلة</th><th>المركب</th><th>الفندق / الأوضة</th>
-        <th class="dc-num">أفراد</th><th class="dc-money">الإجمالي</th><th class="dc-money">المدفوع</th><th class="dc-money">الباقي</th><th class="dc-method">طريقة الدفع</th>
+        <th>Ticket No.</th><th>Guest</th><th>Trip</th><th>Boat</th><th>Hotel / Room</th>
+        <th class="dc-num">Pax</th><th class="dc-money">Total</th><th class="dc-money">Paid</th><th class="dc-money">Balance</th><th class="dc-method">Paid by</th>
       </tr></thead>
-      <tbody>${body || '<tr><td colspan="10" class="dc-empty">مفيش تكتات على اسمه في اليوم ده</td></tr>'}</tbody>
+      <tbody>${body || '<tr><td colspan="10" class="dc-empty">No tickets under this name on this day</td></tr>'}</tbody>
       <tfoot>
       <tr>
-        <td colspan="5">الإجمالي — ${esc(live.length)} تذكرة</td>
+        <td colspan="5">Total — ${enPlural(live.length, 'ticket', 'tickets')}</td>
         <td class="dc-num" dir="ltr">${esc(live.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
         ${moneyCells(sums.total)}
         ${moneyCells(sums.paid)}
@@ -1254,31 +1255,31 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td></td>
       </tr>
       <tr class="dc-foot-row">
-        <td colspan="10"><div class="dc-foot-in"><span>${esc(centreName)} — تقفيل اليوم</span><span>${esc(sellerName || '—')} · ${esc(dateLabel || '—')}</span></div></td>
+        <td colspan="10"><div class="dc-foot-in"><span>${esc(centreName)} — Day Close</span><span>${esc(sellerName || '—')} · ${esc(dateLabel || '—')}</span></div></td>
       </tr>
       </tfoot>
     </table>
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
-      <thead><tr><th colspan="5" class="dc-mini-head">الملغي — ${esc(cancelled.length)}</th></tr></thead>
-      <thead><tr><th>السيريال</th><th>الضيف</th><th class="dc-money">المبلغ</th><th>اللي لغى</th><th>السبب</th></tr></thead>
+      <thead><tr><th colspan="5" class="dc-mini-head">Cancelled — ${esc(cancelled.length)}</th></tr></thead>
+      <thead><tr><th>Ticket No.</th><th>Guest</th><th class="dc-money">Amount</th><th>Cancelled by</th><th>Reason</th></tr></thead>
       <tbody>${cxlBody}</tbody>
     </table>
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
-      <thead><tr><th colspan="5" class="dc-mini-head">الاسترجاع — ${esc(refunds.length)}</th></tr></thead>
-      <thead><tr><th>السيريال</th><th>الضيف</th><th class="dc-money">المبلغ</th><th>الطريقة</th><th>السبب</th></tr></thead>
+      <thead><tr><th colspan="5" class="dc-mini-head">Refunds — ${esc(refunds.length)}</th></tr></thead>
+      <thead><tr><th>Ticket No.</th><th>Guest</th><th class="dc-money">Amount</th><th>Method</th><th>Reason</th></tr></thead>
       <tbody>${backBody}</tbody>
     </table>
     <div class="dc-notes dc-block">
-      <div class="dc-notes-head">ملاحظات</div>
+      <div class="dc-notes-head">Notes</div>
       <div class="dc-notes-line"></div>
       <div class="dc-notes-line"></div>
     </div>
     <div class="dc-sign dc-block">
-      <div class="dc-sign-box"><span>توقيع البائع</span><i></i></div>
-      <div class="dc-sign-box"><span>توقيع المدير</span><i></i></div>
-      <div class="dc-sign-box dc-cash"><span>الفرق النقدي</span><i></i></div>
+      <div class="dc-sign-box"><span>Seller signature</span><i></i></div>
+      <div class="dc-sign-box"><span>Manager signature</span><i></i></div>
+      <div class="dc-sign-box dc-cash"><span>Cash difference</span><i></i></div>
     </div>
   </div>`;
   // The browser paginates this sheet. A JS height model cut page 1 after nine
@@ -1286,7 +1287,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   // a page of their own. The table head repeats, a row never splits, and the
   // notes-with-signatures block stays in one piece after the last line of
   // content — CSS does the cutting, and it cuts where the paper actually ends.
-  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: 'rtl' });
+  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: 'ltr' });
 }
 
 // --- the ticket as an A4 sheet ----------------------------------------
@@ -1339,7 +1340,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
           <div class="ptm-row"><span>Price</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
           <div class="ptm-row"><span>Paid</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
           <div class="ptm-row due"><span>Balance</span><b>${esc(cash(due))}</b></div>
-          <div class="print-ticket-serial" dir="ltr">${esc(b.serial)}</div>
+          <div class="print-ticket-serial" dir="ltr">${esc(padSerial(b.serial))}</div>
         </div>
       </div>
       <div class="print-ticket-foot">Powered by Octode</div>

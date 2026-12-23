@@ -1,6 +1,6 @@
 {
-  "name": "Scubaworld — حجوزات سنتر الغوص",
-  "short_name": "Scubaworld",
+  "name": "Octode — حجوزات سنتر الغوص",
+  "short_name": "Octode",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

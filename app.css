@@ -1481,3 +1481,14 @@ p.money-line .ml-fig { white-space: nowrap; }
 .link-row { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 2px 0 4px; }
 .link-row .link { min-height: 44px; display: inline-flex; align-items: center; padding: 6px 8px; white-space: nowrap; }
 .link-sep { color: var(--muted-2); font-size: 13px; }
+
+/* --- the product mark --------------------------------------------------
+   The pixel octopus, the wordmark and the lockup on the way in. Teal is the
+   product's colour; the app's amber stays the colour of the primary action, so
+   a button that spends money never looks like a logo. */
+.product-lock { display: flex; align-items: center; gap: 12px; direction: ltr; }
+.oct-mark { width: 62px; height: 62px; display: block; filter: drop-shadow(0 0 16px rgba(25, 195, 210, .28)); }
+.oct-mark .oc { fill: #19c3d2; }
+.oct-mark .oc.e { fill: #e9b94a; }
+.oct-word { font: 800 27px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px; color: var(--text); }
+.oct-word .k { color: #19c3d2; }

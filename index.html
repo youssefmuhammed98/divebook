@@ -3,14 +3,14 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Scubaworld — تكت وحجوزات</title>
+  <title>Octode — تكت وحجوزات</title>
   <meta name="theme-color" content="#06182c">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Scubaworld">
+  <meta name="apple-mobile-web-app-title" content="Octode">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="app.css">
   <!-- The paper. Two page rules, one portrait and one landscape, both in the
@@ -33,8 +33,63 @@
        would win. It is switched off here, at the top of the page, so a print
        started from the browser's own menu is portrait before any script runs. -->
   <script>document.getElementById('pg-landscape').disabled = true;</script>
+  <!-- The opening face. Inline, so it paints before anything else and the app
+       never shows a grey box on a cold start. His sequence and his timing: the
+       last bar segment fills at 5.5s and the screen leaves on that beat. A tap
+       anywhere leaves sooner. -->
+  <style id="splash-css">
+    #splash{position:fixed;inset:0;z-index:9999;background:#06182c;color:#eaf4fb;
+      display:flex;align-items:center;justify-content:center;overflow:hidden;
+      font-family:system-ui,"Segoe UI",Tahoma,sans-serif;transition:opacity .3s ease}
+    #splash.gone{opacity:0;pointer-events:none}
+    #splash .s-glow{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#19c3d233,transparent 60%);opacity:0}
+    #splash.on .s-glow{animation:sgl 5s ease-in-out .3s infinite alternate}
+    @keyframes sgl{from{opacity:.2}to{opacity:1}}
+    #splash .s-in{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:16px;text-align:center}
+    #s-oct{width:min(46vw,172px);height:auto;overflow:visible}
+    #splash .c{fill:#19c3d2;opacity:0;transform-box:fill-box;transform-origin:center}
+    #splash .c.e{fill:#e9b94a}
+    #splash.on .c{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d) + .3s)}
+    #splash.on .c.e{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards,sblink 3.2s ease-in-out infinite;animation-delay:calc(var(--d) + .3s),2.8s}
+    #splash.on .c.t{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards,swig 1.5s ease-in-out infinite alternate;animation-delay:calc(var(--d) + .3s),2.6s}
+    @keyframes sdrop{from{opacity:0;transform:translateY(-34px) scale(.3)}to{opacity:1;transform:none}}
+    @keyframes sblink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+    @keyframes swig{from{transform:translateX(0)}to{transform:translateX(var(--w))}}
+    #s-wm{direction:ltr;margin:10px 0 0;font:800 clamp(30px,9vw,40px)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2.4px;display:flex}
+    #s-wm span{opacity:0;display:inline-block}
+    #s-wm .k{color:#19c3d2}
+    #splash.on #s-wm span{animation:srise .5s cubic-bezier(.2,1.4,.4,1) forwards;animation-delay:calc(2.1s + var(--i)*.09s)}
+    @keyframes srise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+    #s-wv path{stroke-dasharray:200;stroke-dashoffset:200}
+    #splash.on #s-wv path{animation:sdr .8s ease forwards 2.9s}
+    @keyframes sdr{to{stroke-dashoffset:0}}
+    #splash .s-tag{margin:2px 0 9px;color:#8fb0c8;font-size:12.5px;opacity:0}
+    #splash.on .s-tag{animation:sfd .7s ease forwards 3.2s}
+    @keyframes sfd{to{opacity:1}}
+    #s-bar{display:flex;gap:4px;direction:ltr}
+    #s-bar i{width:15px;height:7px;border-radius:2px;background:#ffffff22}
+    #splash.on #s-bar i{animation:sfill .25s forwards;animation-delay:calc(3.4s + var(--i)*.22s)}
+    @keyframes sfill{to{background:#19c3d2}}
+    #splash .b{position:absolute;bottom:-20px;background:#19c3d2;opacity:0}
+    #splash.on .b{animation:sup linear infinite}
+    @keyframes sup{0%{transform:translateY(0);opacity:0}10%{opacity:.3}100%{transform:translateY(-115vh);opacity:0}}
+    @media (prefers-reduced-motion:reduce){
+      #splash *{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important}
+      #splash .b{display:none}
+    }
+  </style>
 </head>
 <body>
+  <div id="splash" aria-hidden="true">
+    <div class="s-glow"></div>
+    <div class="s-in">
+      <svg id="s-oct" viewBox="8 8 84 84" role="img" aria-label="Octode"></svg>
+      <h1 id="s-wm"></h1>
+      <svg id="s-wv" width="98" height="11" viewBox="0 0 130 14" aria-hidden="true"><path d="M4 8Q19 0 34 8T64 8T94 8T126 8" stroke="#e9b94a" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+      <p class="s-tag" dir="ltr">Sea trips, one tap.</p>
+      <div id="s-bar" aria-hidden="true"></div>
+    </div>
+  </div>
   <div class="topstrip" id="topstrip">
     <span class="ts-wx" id="ts-wx" dir="ltr">—</span>
     <span class="ts-sync" id="ts-sync" hidden role="button" tabindex="0"></span>
@@ -58,6 +113,69 @@
   <link rel="modulepreload" href="js/qr.js">
   <link rel="modulepreload" href="js/seed-hotels.js">
   <link rel="modulepreload" href="js/seed-boats.js">
+  <script>
+    // The opening face builds his eight rows cell by cell, then takes itself
+    // away: at 5.5s, the beat his last bar segment fills on, or on the first
+    // tap or key, whichever comes first. The app boots underneath it, so
+    // nothing waits on the animation.
+    (function () {
+      var splash = document.getElementById('splash');
+      if (!splash) return;
+      var G = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXEXXEXX', 'XXXXXXXX', '.X.XX.X.', 'X..XX..X', '.X....X.'];
+      var NS = 'http://www.w3.org/2000/svg';
+      var oct = document.getElementById('s-oct');
+      var reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
+      var done = false, timer = null;
+      G.forEach(function (row, y) {
+        for (var x = 0; x < 8; x++) {
+          var ch = row[x];
+          if (ch === '.') continue;
+          var r = document.createElementNS(NS, 'rect');
+          r.setAttribute('x', 14 + x * 9);
+          r.setAttribute('y', 14 + y * 9);
+          r.setAttribute('width', 8.2);
+          r.setAttribute('height', 8.2);
+          r.setAttribute('rx', 1.2);
+          r.setAttribute('class', 'c' + (ch === 'E' ? ' e' : '') + (y >= 5 ? ' t' : ''));
+          r.style.setProperty('--d', y * 90 + x * 35 + Math.random() * 120 + 'ms');
+          r.style.setProperty('--w', (x % 2 ? 1.6 : -1.6) + 'px');
+          oct.appendChild(r);
+        }
+      });
+      var wm = document.getElementById('s-wm');
+      'Octode'.split('').forEach(function (ch, i) {
+        var sp = document.createElement('span');
+        sp.textContent = ch;
+        sp.style.setProperty('--i', i);
+        if (i > 2) sp.className = 'k';
+        wm.appendChild(sp);
+      });
+      var bar = document.getElementById('s-bar');
+      for (var i = 0; i < 8; i++) {
+        var b = document.createElement('i');
+        b.style.setProperty('--i', i);
+        bar.appendChild(b);
+      }
+      for (var j = 0; j < 12; j++) {
+        var q = document.createElement('div'), z = 4 + Math.random() * 6;
+        q.className = 'b';
+        q.style.cssText = 'left:' + Math.random() * 100 + '%;width:' + z + 'px;height:' + z + 'px;animation-duration:' + (7 + Math.random() * 7) + 's;animation-delay:' + Math.random() * 6 + 's';
+        splash.appendChild(q);
+      }
+      function leave() {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        splash.classList.add('gone');
+        setTimeout(function () { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 320);
+      }
+      splash.classList.add('on');
+      timer = setTimeout(leave, reduce ? 700 : 5500);
+      ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+        window.addEventListener(ev, leave, { passive: true });
+      });
+    })();
+  </script>
   <script type="module" src="js/app.js"></script>
   <script>
     if ('serviceWorker' in navigator) {

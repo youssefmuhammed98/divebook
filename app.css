@@ -714,7 +714,7 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
     border: 1px solid #000; font-weight: 700; background: #fff; font-size: 7.5pt;
   }
   .ds-k { font-size: 7pt; color: #222; }
-  .ds-slot { font-size: 9pt; }
+  .ds-slot { font-size: 9pt; direction: ltr; unicode-bidi: isolate; display: inline-flex; gap: 3mm; align-items: baseline; }
   .ds-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   /* The day sheet is portrait again, so it has 281mm of height after the 8mm
      margins: four boats of nine rows fit with the form number under them, and

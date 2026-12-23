@@ -855,6 +855,31 @@ input[type="time"] { direction: ltr; text-align: right; }
    the bottom, even when the content is shorter than the viewport. */
 .screen { padding-bottom: max(calc(var(--nav-h) + 96px), calc(var(--nav-clear, 0px) + 40px)); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
+/* Inside a card the screen already keeps clear of the nav, so the empty line
+   does not need the nav padding again: it just made a big hollow box. */
+.card .empty { padding: 20px 6px; }
+/* The native date picker is white by default and glared off a dark card. */
+input[type="date"] { color-scheme: dark; }
+
+/* The assistant-manager hub's date field sits in a card rather than in a .form,
+   so it carries the same box as the app's other fields and reads dd/mm/yyyy
+   like the heading above it: one date, one order, never two. */
+.hub-date { display: block; margin-top: 12px; }
+.hub-date .lbl-row { display: block; font-size: 12.5px; color: var(--muted-2); margin-bottom: 6px; }
+.hub-date .date-shell { position: relative; display: block; }
+.hub-date input[type="date"] {
+  width: 100%; box-sizing: border-box; margin: 0; padding: 12px;
+  border-radius: 13px; border: 1px solid var(--line);
+  background: var(--field); font-size: 15px; color: transparent;
+}
+.hub-date .date-echo {
+  position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
+  pointer-events: none; direction: ltr; font-variant-numeric: tabular-nums;
+  color: var(--text); font-size: 15px;
+}
+/* The centre's own outstanding money, when it is not the day's: its own line,
+   so the day's figure is never read as what the whole centre still has to collect. */
+.hint.centre-owed { margin-top: 2px; }
 
 /* A currency left out of the euro total is said out loud, not hidden. */
 .hint.missing-rate {

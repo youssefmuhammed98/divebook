@@ -479,7 +479,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     // Each box sits with its own letter, in order, right after the trip: the
     // pair is its own isolated run, so «☑ ص  ☐ م» cannot come out as «☐ م ☑» with
     // the «ص» stranded at the far edge of the row.
-    const slots = `<span class="ds-slot"><span class="ds-box"><b>${am}</b> AM</span><span class="ds-box"><b>${pm}</b> PM</span></span>`;
+    // AM then PM, always that way round on paper. The sheet is read in Arabic
+    // order, which put the right-hand box first and ticked PM for a morning
+    // trip: the pair is its own left-to-right run so the tick cannot swap ends.
+    const slots = `<span class="ds-slot" dir="ltr"><span class="ds-box"><b>${am}</b> AM</span><span class="ds-box"><b>${pm}</b> PM</span></span>`;
     return `<section class="ds-boat">
       <div class="ds-boat-head">
         ${part === 0 ? `<span class="ds-num">${arD(i + 1)}</span>` : '<span class="ds-num ds-cont">cont.</span>'}
@@ -1012,6 +1015,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
       .map(
         (b, i) => `<tr>
         <td class="c">${arD(i + 1)}</td>
+        <td class="ltr" style="white-space:nowrap">${esc(padSerial(b.serial) || '—')}</td>
         <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
@@ -1024,8 +1028,8 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     return `<section class="rs-boat">
       <div class="rs-head"><span class="ds-k">Boat</span> ${boatField(g.boatName)} <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b></div>
       <table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th>Name</th><th class="c" style="width:16mm">Room</th><th>Hotel</th>
-        <th class="c" style="width:16mm">Pax / Inf</th><th class="c" style="width:32mm">Passport</th><th class="c" style="width:18mm">Arrived?</th>
+        <th class="c" style="width:8mm">#</th><th style="width:30mm">Ticket No.</th><th>Name</th><th class="c" style="width:15mm">Room</th><th>Hotel</th>
+        <th class="c" style="width:15mm">Pax / Inf</th><th class="c" style="width:30mm">Passport</th><th class="c" style="width:17mm">Arrived?</th>
       </tr></thead><tbody>${rows}</tbody></table>
     </section>`;
   };

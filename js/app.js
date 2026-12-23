@@ -3101,6 +3101,28 @@ function serialKey(v) {
   return String(v == null ? '' : v).toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+// A date the way it is typed in Egypt, or the way a form writes it, or the way a
+// serial carries it: 23/12/2026, 23-12-2026, 2026-12-23, 23122026.
+function parseSearchDate(text) {
+  const v = String(text || '').trim();
+  let m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/);
+  if (m) {
+    const d = Number(m[1]), mo = Number(m[2]);
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  m = v.match(/^(\d{4})[\/.-](\d{1,2})[\/.-](\d{1,2})$/);
+  if (m) {
+    const mo = Number(m[2]), d = Number(m[3]);
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return `${m[1]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  m = v.match(/^(\d{2})(\d{2})(\d{4})$/);
+  if (m) {
+    const d = Number(m[1]), mo = Number(m[2]);
+    if (d >= 1 && d <= 31 && mo >= 1 && mo <= 12) return `${m[3]}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  }
+  return '';
+}
+
 function normSearch(s) {
   return String(s || '')
     .toLowerCase()
@@ -9956,8 +9978,11 @@ function renderSearch() {
       return;
     }
     const digits = String(input.value || '').replace(/[^0-9]/g, '');
+    // A date typed any of the ways he writes one finds that day's tickets.
+    const wanted = parseSearchDate(input.value);
     const rows = visibleBookings()
       .filter((b) => {
+        if (wanted && String(b.tripDate || '') === wanted) return true;
         const names = [b.firstName, b.lastName, `${b.firstName || ''} ${b.lastName || ''}`, ...guestList(b).map((g) => `${g.firstName || ''} ${g.lastName || ''}`)]
           .map(normSearch)
           .join(' ');
@@ -9976,7 +10001,7 @@ function renderSearch() {
       .slice(0, 60);
     box.innerHTML = rows.length
       ? `<div class="card list">${rows.map(rowHtml).join('')}</div>`
-      : `<div class="card"><div class="empty">${esc(t('مفيش تكت بالاسم ده'))}</div></div>`;
+      : `<div class="card"><div class="empty">${esc(wanted ? `مفيش تكتات في ${fmtDate(wanted)}` : t('مفيش تكت بالاسم أو الرقم ده'))}</div></div>`;
   };
   input.oninput = paint;
   paint();
@@ -10450,14 +10475,15 @@ async function restoreBackup(file) {
     ok: 'كمّل',
   });
   if (!ok) return;
-  // Deletes that happened after the backup stay deleted.
-  const cur = (await meta.get('tombstones', {})) || {};
-  const kept = {};
-  for (const [id, at] of Object.entries(cur)) if (data.at && String(at) > String(data.at)) kept[id] = at;
-  const records = recs.filter((r) => !kept[r.id]);
+  // What the sheet promises is what happens: everything on this device becomes
+  // the file's. Nothing of the device's survives — not a newer edit, not a
+  // tombstone, not a row the device added after the export. The restored rows
+  // are stamped now and marked to push, so the server is rolled back too; a
+  // restore that only moved the phone would be undone by the next sync.
+  const session = await meta.get('session').catch(() => null);
+  const stamp = new Date().toISOString();
+  const records = recs.map((r) => ({ ...r, updatedAt: stamp, dirty: 1 }));
   const metaRows = (data.meta || []).filter((m) => m && m.k && m.k !== 'session' && m.k !== 'centreKey');
-  const backTombs = ((data.meta || []).find((m) => m && m.k === 'tombstones') || {}).v || {};
-  metaRows.push({ k: 'tombstones', v: { ...backTombs, ...kept } });
   metaRows.push({ k: 'centreKey', v: key });
   try {
     await replaceAll({ records, meta: metaRows });
@@ -10465,6 +10491,17 @@ async function restoreBackup(file) {
     return toast('الرجوع فشل — البيانات القديمة زي ما هي', 'err');
   }
   await setCentreKey(key);
+  // The session comes back only for the push, then it is gone: the restored
+  // accounts are the file's, and the phone has to sign in against them.
+  try {
+    if (session) {
+      await meta.set('session', session);
+      await syncNowFresh({ force: true });
+    }
+  } catch (e) {
+    /* the file is on the device; the server catches up on the next sync */
+  }
+  await meta.set('session', null).catch(() => {});
   await logEvent(`رجّع نسخة احتياطية (${live} سجل من ${when})`, { kind: 'backup' }).catch(() => {});
   toast('رجعت — ادخل بالرقم السري');
   setTimeout(() => location.reload(), 700);

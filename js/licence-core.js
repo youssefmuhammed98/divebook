@@ -30,8 +30,21 @@ const daysSince = (fromIso, now) => {
 export function decideLicence({ licence, lastCheckAt, now = new Date(), configured = true } = {}) {
   if (!configured) return { mode: 'off', reason: 'off', paidUntil: '', daysLeft: null };
 
-  const silence = daysSince(lastCheckAt, now);
-  const offlineTooLong = silence > OFFLINE_GRACE_DAYS;
+  // A device that has never checked is at its first check, not at the end of a
+  // silence it never had: an empty stamp is not fourteen days of nothing.
+  const checked = !!asDate(lastCheckAt);
+  const silence = checked ? daysSince(lastCheckAt, now) : 0;
+  const offlineTooLong = checked && silence > OFFLINE_GRACE_DAYS;
+
+  if (!checked) {
+    return {
+      mode: 'warn',
+      reason: 'first-check',
+      paidUntil: (licence && licence.paidUntil) || '',
+      daysLeft: null,
+      detail: 'لسه ما اتأكدش من الاشتراك — شغال عادي',
+    };
+  }
 
   if (offlineTooLong) {
     return {

@@ -1524,3 +1524,15 @@ p.money-line .ml-fig { white-space: nowrap; }
 .danger-card { border: 1px solid rgba(255, 123, 114, .35); }
 button.primary.danger-btn { background: #ff7b72; color: #2b0b09; font-weight: 800; }
 button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 123, 114, .55); color: #ff9b93; }
+
+/* Label and value in a printed sheet's head: the gap belongs to the label as a
+   margin, so «التاريخ» and the date can never run together on any print engine. */
+.sf-meta span, .dc-meta span { margin-inline-end: 2mm; }
+.sf-meta b, .dc-meta b { margin-inline-start: 2mm; }
+
+/* The centre's own name under the product mark on the way in: Octode is the
+   app, the centre is whose it is, so this line is small and quiet. */
+.brand-centre {
+  margin-top: 6px; text-align: center; font-size: 14px; font-weight: 600;
+  letter-spacing: .3px; color: var(--muted, #8fa3b8);
+}

@@ -1464,3 +1464,20 @@ p.money-line .ml-fig { white-space: nowrap; }
   .rs-boat .rs-head { display: flex; gap: 7px; align-items: baseline; font-size: 10.5pt; margin-bottom: 3px; }
   .rs-boat .rs-head .ds-k { color: #555; font-size: 9pt; }
 }
+
+/* --- the national ID --------------------------------------------------- */
+.ok-line { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(24, 180, 160, 0.12); color: #9ff0e2; font-size: 13px; }
+.pp-long { display: inline-block; white-space: nowrap; font-size: 5pt; letter-spacing: -.15px; }
+/* Fourteen digits in the passport box of the review screen: at the field's own
+   type size the last digit sits outside the box, and the seller reading the
+   number back to the guest has to guess it. */
+#review-form input[name="passportNumber"] { font-size: 13px; letter-spacing: .2px; }
+
+/* Two ways in that are not the camera, side by side under it: a photo already
+   on the phone, or the fourteen digits of a national ID. Both are links, both
+   keep a 44px finger target, and neither label may wrap — a wrapped link reads
+   as two links. Where the pair genuinely cannot fit, the row stacks instead of
+   squeezing (checked at 320px). */
+.link-row { display: flex; align-items: center; justify-content: center; gap: 4px; margin: 2px 0 4px; }
+.link-row .link { min-height: 44px; display: inline-flex; align-items: center; padding: 6px 8px; white-space: nowrap; }
+.link-sep { color: var(--muted-2); font-size: 13px; }

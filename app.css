@@ -1519,3 +1519,8 @@ p.money-line .ml-fig { white-space: nowrap; }
 .oct-mark .oc.e { fill: #e9b94a; }
 .oct-word { font: 800 27px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 2px; color: var(--text); }
 .oct-word .k { color: #19c3d2; }
+
+/* «بدء من جديد»: the one control that deletes. It looks like what it is. */
+.danger-card { border: 1px solid rgba(255, 123, 114, .35); }
+button.primary.danger-btn { background: #ff7b72; color: #2b0b09; font-weight: 800; }
+button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 123, 114, .55); color: #ff9b93; }

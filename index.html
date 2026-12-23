@@ -59,13 +59,12 @@
     #splash .c{fill:#19c3d2;transform-box:fill-box;transform-origin:center}
     #splash .c.e{fill:#e9b94a}
     /* Each cell sits in its own group: the group carries the drop, the cell
-       carries the blink or the wiggle, so a cell that rebuilds never fights the
-       animation that never stops. */
+       carries the blink or the wiggle, so the fall and the eye or the tentacle
+       are two animations on two elements and never cancel each other. */
     #splash .cw{opacity:0;transform-box:fill-box;transform-origin:center}
     #splash.on .cw{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d) + .15s)}
     #splash.on .c.e{animation:sblink 3.2s ease-in-out infinite;animation-delay:2.8s}
     #splash.on .c.t{animation:swig 1.5s ease-in-out infinite alternate;animation-delay:2.6s}
-    #splash.freezeCells .cw{animation:none}
     @keyframes sdrop{from{opacity:0;transform:translateY(-34px) scale(.3)}to{opacity:1;transform:none}}
     @keyframes sblink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
     @keyframes swig{from{transform:translateX(0)}to{transform:translateX(var(--w))}}
@@ -96,7 +95,7 @@
     /* A phone with "Remove animations" on still gets the sequence, the beats and
        the five and a half seconds; what it does not get is anything travelling
        across the screen. Cells fade where they sit, the eyes do not blink and
-       the tentacles do not wiggle, and the octopus does not rebuild itself. */
+       the tentacles do not wiggle. */
     @media (prefers-reduced-motion:reduce){
       #splash.on .cw{animation-name:sfade;animation-timing-function:linear}
       #splash.on .c.e{animation:none}
@@ -162,8 +161,7 @@
       var reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
       var AWAY_MS = 5 * 60 * 1000; // IDLE_LOCK_MS in app.js
       var SKIP_AFTER = 1500;       // a touch before this is the launch, not a skip
-      var REPEAT_MS = 3500;        // the octopus builds itself again this often
-      var playing = false, startedAt = 0, timer = null, hiddenAt = 0, startPending = false, repeat = null;
+      var playing = false, startedAt = 0, timer = null, hiddenAt = 0, startPending = false;
 
       function cell(cls, x, y, i) {
         var r = document.createElementNS(NS, 'rect');
@@ -212,20 +210,6 @@
         q.style.cssText = 'left:' + Math.random() * 100 + '%;width:' + z + 'px;height:' + z + 'px;animation-duration:' + (7 + Math.random() * 7) + 's;animation-delay:' + Math.random() * 6 + 's';
         splash.appendChild(q);
       }
-      // The body builds itself again, on his cascade, without touching the name,
-      // the wave, the tagline or the bar: only the cell groups are restarted.
-      function rebuild() {
-        if (!playing || reduce) return;
-        // Two frames between clearing and restarting: a class removed in the
-        // same task it was added never reaches the style engine, and the
-        // animation would simply carry on as if nothing had happened.
-        splash.classList.add('freezeCells');
-        requestAnimationFrame(function () {
-          requestAnimationFrame(function () {
-            if (playing) splash.classList.remove('freezeCells');
-          });
-        });
-      }
       function play() {
         if (playing) return;
         // Never start the sequence behind something else: on Android the launch
@@ -235,7 +219,6 @@
         if (document.hidden) { startPending = true; return; }
         startPending = false;
         clearTimeout(timer);
-        clearInterval(repeat);
         splash.style.display = '';
         splash.classList.remove('gone');
         splash.classList.remove('on');
@@ -244,13 +227,11 @@
         playing = true;
         startedAt = Date.now();
         timer = setTimeout(leave, 5500);
-        repeat = setInterval(rebuild, REPEAT_MS);
       }
       function leave() {
         if (!playing) return;
         playing = false;
         clearTimeout(timer);
-        clearInterval(repeat);
         splash.classList.add('gone');
         setTimeout(function () {
           if (playing) return; // asked back while it was fading

@@ -490,6 +490,46 @@ export const store = {
   // can be wrong about: a page that was open before it still holds the record
   // and will keep pushing it, so the tombstone has to be re-asserted until the
   // server agrees instead of being overwritten by the old copy.
+  // Every field patch this phone holds, sent or not. A restore replaces the data
+  // those patches describe, so they go with it.
+  // Stamp the rows that came out of a backup, inside the row itself, so the
+  // fact travels with the record to every phone that pulls it.
+  async markRestored(ids, stamp) {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const st = t.objectStore('records');
+      for (const id of ids) {
+        const g = st.get(id);
+        g.onsuccess = () => {
+          const row = g.result;
+          if (!row || !row.iv) return;
+          decryptJson({ iv: row.iv, ct: row.ct })
+            .then((body) => {
+              const enc = encryptJson({ ...body, _restoredAt: stamp });
+              return enc;
+            })
+            .then((enc) => { st.put({ ...row, iv: enc.iv, ct: enc.ct, dirty: 1 }); })
+            .catch(() => {});
+        };
+      }
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+  },
+
+  async clearPatches() {
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      const req = s.index('kind').getAll(PATCH_KIND);
+      req.onsuccess = () => { for (const r of req.result) s.delete(r.id); };
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+  },
+
   async applyRemote(rows) {
     const db = await openDb();
     const tom = await tombMap();
@@ -562,6 +602,13 @@ export const store = {
       } catch (e) {
         continue;
       }
+      // A row that came back from a backup is the file's state as of the
+      // restore. A patch written before that moment describes data that was
+      // replaced, and applying it would walk the ticket backwards — the value
+      // would disagree with the history printed under it. Anything newer is a
+      // real edit and still lands.
+      const restoredAt = String((cur && cur._restoredAt) || '');
+      if (restoredAt && String(p.at || '') < restoredAt) continue;
       const held = pending.get(p.target) || new Set();
       const conflicts = { ...(cur._conflicts || {}) };
       const next = { ...cur };

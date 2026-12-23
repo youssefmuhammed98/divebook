@@ -10279,7 +10279,7 @@ async function exportBackup() {
     app: 'divebook',
     format: 2,
     at: at.toISOString(),
-    centre: await meta.get('centre'),
+    centre: state.centre || (await meta.get('centre')) || {},
     centreCode: keyToCode(key),
     centreKey: key,
     syncUrl: (await meta.get('syncUrl', '')) || '',
@@ -10467,11 +10467,11 @@ async function restoreBackup(file) {
   const live = recs.filter((r) => !r.deleted).length;
   const bookings = recs.filter((r) => r.kind === 'booking' && !r.deleted).length;
   const when = data.at ? fmtDate(dayOf(data.at)) : '';
-  const centreName = (data.centre && data.centre.name) || '—';
+  const centreName = (data.centre && (data.centre.name || data.centre.phone)) || data.centreCode || '—';
   const here = state.bookings.length;
   const ok = await askOk({
     title: 'تستورد النسخة دي؟',
-    body: `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف. الملف: سنتر «${centreName}» — ${when}، فيه ${live} سجل (منهم ${bookings} حجز). على الجهاز دلوقتي: ${here} حجز. مفيش رجوع بعد كده.`,
+    body: `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف. الملف: سنتر «${centreName}» — ${when}، فيه ${live} سجل حي من ${recs.length} سطر في الملف (منهم ${bookings} حجز). على الجهاز دلوقتي: ${here} حجز. مفيش رجوع بعد كده.`,
     ok: 'كمّل',
   });
   if (!ok) return;
@@ -10491,12 +10491,21 @@ async function restoreBackup(file) {
     return toast('الرجوع فشل — البيانات القديمة زي ما هي', 'err');
   }
   await setCentreKey(key);
+  // The patches this phone was holding describe the data that has just been
+  // replaced: replaying them over the file is what corrupted the restore.
+  await store.clearPatches().catch(() => {});
+  // Which rows are the file's, and from when. A patch older than this is not
+  // applied to them, on this phone or on any phone that pulls them.
+  await store.markRestored(records.map((r) => r.id), stamp).catch(() => {});
   // The session comes back only for the push, then it is gone: the restored
   // accounts are the file's, and the phone has to sign in against them.
   try {
     if (session) {
       await meta.set('session', session);
-      await syncNowFresh({ force: true });
+      const pushed = await syncNowFresh({ force: true });
+      // The cursor goes to the version this phone has just written, so nothing
+      // older than the restore is ever replayed on it.
+      if (pushed && typeof pushed.cursor === 'number') await meta.set('lastSeq', pushed.cursor);
     }
   } catch (e) {
     /* the file is on the device; the server catches up on the next sync */

@@ -8225,9 +8225,21 @@ async function renderSellers() {
       <button class="primary" id="n-add">＋ أضف الموظف</button>
     </div>
     <p class="hint">الرقم السري بيتحفظ مشفّر ومش بيظهر تاني. لو نسيه، اعمله رقم جديد من فوق.</p>
-    <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>`,
+    <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>
+    <div class="card reset-row">
+      <div class="staff-row">
+        <div class="staff-main">
+          <div class="staff-name">بدء من جديد</div>
+          <div class="staff-role">بيمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره — من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا زي ما هما. بياخد نسخة احتياطية الأول، ولو النسخة ما نزلتش مفيش حاجة بتتمسح.</div>
+        </div>
+        <div class="staff-actions"><button class="chip-btn danger-btn" id="reset-start">بدء من جديد</button></div>
+      </div>
+    </div>`,
     { active: 'manager', back: '#/manager' },
   );
+
+  const resetHere = $('#reset-start');
+  if (resetHere) resetHere.onclick = startReset;
 
   // Same cause as the lists: bound once, or every render adds another handler.
   if (!staffBound) {
@@ -10095,11 +10107,6 @@ async function renderSettings() {
     <div class="card form">
       <div class="muted">كود فتح البيانات على جهاز تاني</div>
       <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
-    </div>
-    <div class="card danger-card">
-      <div class="lbl-row">بدء من جديد</div>
-      <p class="hint">بيمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره — من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا زي ما هما. بياخد نسخة احتياطية الأول، ولو النسخة ما نزلتش مفيش حاجة بتتمسح.</p>
-      <button class="ghost danger-btn" id="reset-start">بدء من جديد</button>
     </div>
     <button class="ghost" data-go="#/sellers"> إدارة الحسابات</button>
     <button class="ghost" data-go="#/lists">${icon('list')} القوائم (فنادق / مراكب / رحلات)</button>`

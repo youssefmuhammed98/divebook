@@ -320,6 +320,27 @@ function boardTime(b) {
 const tick = '☐';
 const ticked = '☑';
 
+// Who is actually on the boat for one booking: the people written on it, and
+// never fewer than the number the seller sold. A booking sold as three with one
+// name on it is three people; a booking sold as one with a second name added is
+// two. Every paper counts from here, so the day sheet, the boat list and the
+// CDWS notice cannot disagree about who is on the boat.
+function namedPeople(b) {
+  const named = (g) => !!(g && (g.firstName || g.lastName || g.passportNumber));
+  return 1
+    + (Array.isArray(b && b.guests) ? b.guests.filter(named).length : 0)
+    + (Array.isArray(b && b.infantGuests) ? b.infantGuests.filter(named).length : 0);
+}
+function infantsOf(b) {
+  const named = (g) => !!(g && (g.firstName || g.lastName || g.passportNumber));
+  const written = Array.isArray(b && b.infantGuests) ? b.infantGuests.filter(named).length : 0;
+  return Math.max(written, Number((b && b.infants) || 0) || 0);
+}
+function headsOf(b) {
+  const declared = (Number((b && b.pax) || 1) || 1) + (Number((b && b.infants) || 0) || 0);
+  return Math.max(namedPeople(b), declared);
+}
+
 function ageAt(dob, onISO) {
   if (!dob || !onISO) return '';
   const [y1, m1, d1] = dob.split('-').map(Number);
@@ -402,7 +423,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const live = (groups || []).filter((g) => (g.rows || []).length);
   const block = (g, i, part = 0, parts = 1) => {
     const all = [...g.rows];
-    const paxTotal = all.reduce((n, r) => n + (Number(r.pax || 1) || 1) + (Number(r.infants || 0) || 0), 0);
+    const paxTotal = all.reduce((n, r) => n + headsOf(r), 0);
     const rows = all.slice(part * PER_BOAT, part * PER_BOAT + PER_BOAT);
     const filled = rows.map((r) => {
       const price = Number(r.price || 0);
@@ -416,8 +437,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="ltr" style="white-space:nowrap">${esc(r.serial || '')}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
-        <td class="c">${esc(r.pax || 1)}</td>
-        <td class="c">${esc(r.infants || 0)}</td>
+        <td class="c">${esc(Math.max(1, headsOf(r) - infantsOf(r)))}</td>
+        <td class="c">${esc(infantsOf(r))}</td>
         <td class="num">${r.writtenOff ? '<span class="cxl-tag">مشطوب</span>' : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td></td>
@@ -866,8 +887,25 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
   // «Divers: 5» on its notice.
   const tripSnorkel = tripIsSnorkel(tripName);
   const isSnorkel = (r) => !!r.snorkelOnly || tripSnorkel;
-  const divers = rows.filter((r) => !isSnorkel(r)).length;
-  const snork = rows.filter((r) => isSnorkel(r)).length;
+  // The head count is the bookings', not the written lines': a booking sold for
+  // three with one name on it is three people on the coast guard's notice, the
+  // same three the day sheet counts. Counting the lines here is what made the
+  // notice say 28 while the day sheet said 24 for the same boat.
+  const perBooking = new Map();
+  for (const r of rows) {
+    const key = r.id || r.serial || `${r.firstName || ''}|${r.lastName || ''}|${r.room || ''}`;
+    if (!perBooking.has(key)) perBooking.set(key, { heads: headsOf(r), snorkel: isSnorkel(r) });
+  }
+  let divers = 0;
+  let snork = 0;
+  for (const v of perBooking.values()) {
+    if (v.snorkel) snork += v.heads;
+    else divers += v.heads;
+  }
+  const heads = divers + snork;
+  // A guest the seller sold but never named is still on the boat: the notice
+  // says how many of those there are instead of quietly leaving them off.
+  const unnamed = Math.max(0, heads - rows.length);
   const sites = [setup.site1, setup.site2, setup.site3].filter(Boolean).join(' / ');
   const guides = [setup.guide1, setup.guide2, setup.guide3].filter(Boolean).join(' / ');
   const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '';
@@ -903,8 +941,9 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
     <div class="sf-counts">
       <div class="sf-count"><b>${arD(divers)}</b><span>غواصين</span></div>
       <div class="sf-count"><b>${arD(snork)}</b><span>سنوركل</span></div>
-      <div class="sf-count"><b>${arD(rows.length)}</b><span>الإجمالي</span></div>
-    </div>`;
+      <div class="sf-count"><b>${arD(heads)}</b><span>الإجمالي</span></div>
+    </div>
+    ${unnamed ? `<div class="sf-unnamed">منهم ${arD(unnamed)} ضيف من غير اسم على الكشف — العدد من التكت</div>` : ''}`;
   return `<div class="cdws-sheet">${sheetFrame({
     centre,
     title: 'إشعار الرحلة اليومي',

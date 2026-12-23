@@ -134,6 +134,10 @@ async function reload() {
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
+  // The centre's own name reaches the phone's home screen here as well as at
+  // boot: on a phone that joined by code the name arrives with the sync, not
+  // with the first paint.
+  applyAppName().catch(() => {});
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
@@ -853,6 +857,12 @@ export async function boot() {
   state.centre = (await meta.get('centre')) || state.centre;
   state.lastCurrency = (await meta.get('lastCurrency')) || 'EUR';
   state.syncEverOk = !!(await meta.get('syncOkOnce'));
+  // A phone that has never finished a sync is not broken: it is still fetching
+  // the centre. Home says so until the first pull lands, so a seller opening
+  // the app right after joining never reads a short day as a lost day.
+  state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
+  state.awaitingFirstPull = !state.lastSyncAt;
+  applyAppName().catch(() => {});
   await ensureRates().catch(() => null);
   await reload();
   await latiniseHotels().catch(() => null);
@@ -935,6 +945,7 @@ async function checkForNewBuild() {
 function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    let wasWaiting = false;
     // A clean sync after a cancellation is the moment the phone and the server
     // agree again: the figures it was holding back can be drawn.
     // A sync that still pulled rows means the picture is not whole yet: the
@@ -948,6 +959,9 @@ function onSyncStatus(r) {
     if (!r.error && !r.offline && !r.skipped) {
       if (!state.syncEverOk) meta.set('syncOkOnce', '1').catch(() => {});
       state.syncEverOk = true;
+      wasWaiting = state.awaitingFirstPull;
+      state.awaitingFirstPull = false;
+      state.lastSyncAt = new Date().toISOString();
       // The accounts are on the server once a sync has gone through, so this is
       // the first moment the centre can answer for numbers. It is a no-op after
       // the day's blocks are here.
@@ -955,7 +969,7 @@ function onSyncStatus(r) {
     }
     // A phone that just joined paints an empty home before the first pull
     // arrives. When rows land, the screen in front of him is drawn again.
-    if (!r.error && !r.offline && ((r.pulled || 0) > 0 || (r.pushed || 0) > 0) && !screenBusy()) {
+    if (!r.error && !r.offline && ((r.pulled || 0) > 0 || (r.pushed || 0) > 0 || wasWaiting) && !screenBusy()) {
       const here = location.hash || '#/home';
       // The day sheet is not redrawn by a sync: it holds a form he is filling
       // in, and it repaints itself when he changes the date or the boat.
@@ -1097,6 +1111,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   bindDates($('#app'));
   measureNav();
   paintStripSync();
+  paintSync();
   // The screen is drawn in two steps on several pages — the frame first, its
   // cards a moment later — so putting the scroll back in the same tick lands on
   // a page that is still short and the browser clamps it to the top. It goes
@@ -1558,14 +1573,31 @@ function renderLogin() {
       setLang(b.dataset.lang);
       renderLogin();
     };
+  // The recovery code belongs to the manager: a seller holding it is holding
+  // something he cannot use, and the sheet he was shown asked for it anyway.
   const recOpen = $('#rec-open');
-  if (recOpen) recOpen.onclick = managerRecoverySheet;
+  if (recOpen) recOpen.onclick = forgotPinSheet;
 }
 
 // A forgotten manager PIN. The manager types the recovery code he was given at
 // setup, picks a new PIN, and this device pushes the new verifier with that
 // code; the server accepts it even though the centre is sealed. Nobody else can
 // do this: the code never leaves his hands and the server only keeps its hash.
+// Nobody is signed in on this screen, so the app cannot know whether the person
+// asking is the manager or a seller: the recovery code is the manager's, and a
+// seller holding it is holding something he cannot use. The screen asks which
+// one he is, and the seller is told where his PIN actually comes from.
+function forgotPinSheet() {
+  sheet(`<h2 class="section">نسيت الرقم السري؟</h2>
+    <div class="card">
+      <button class="primary" id="forgot-mgr">أنا المدير — معايا كود الاسترجاع</button>
+      <div class="hint">لو انت بائع: الرقم السري بيتغيّر من المدير. كلّمه وهو يفتح «الحسابات» ويعملّك رقم سري جديد — من غير ما يتمسح أي تكت من شغلك.</div>
+      <button class="ghost" data-close>تمام</button>
+    </div>`);
+  const b = $('#forgot-mgr');
+  if (b) b.onclick = managerRecoverySheet;
+}
+
 function managerRecoverySheet() {
   sheet(`<h2 class="section">استرجاع حساب المدير</h2>
     <div class="card form">
@@ -1925,6 +1957,36 @@ function groupTrips(list) {
 
 // Sync says nothing when it is working. A seller does not need a green word on
 // his screen; he needs to know when his bookings are not leaving the phone.
+// The name on the phone's home screen is the centre's name, not the one that
+// was hard-coded into the manifest when the app was built: a second centre, a
+// branch, or a renamed centre installed an app called «Scubaworld».
+async function applyAppName() {
+  const name = String((state.centre && state.centre.name) || '').trim();
+  if (!name) return;
+  const full = `${name} — حجوزات سنتر الغوص`;
+  if (document.title !== full) document.title = full;
+  const mt = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+  if (mt) mt.setAttribute('content', name);
+  const link = document.querySelector('link[rel="manifest"]');
+  if (!link || link.dataset.forName === name) return;
+  link.dataset.forName = name;
+  try {
+    const res = await fetch('manifest.webmanifest', { cache: 'force-cache' });
+    if (!res.ok) return;
+    const m = await res.json();
+    const base = location.href.replace(/[^/]*$/, '');
+    m.name = full;
+    m.short_name = name;
+    m.start_url = base;
+    m.scope = base;
+    m.icons = (m.icons || []).map((ic) => ({ ...ic, src: new URL(ic.src, base).href }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: 'application/manifest+json' }));
+    link.setAttribute('href', url);
+  } catch (e) {
+    /* the built-in manifest stays: a name is not worth a broken install */
+  }
+}
+
 function syncBroken() {
   return state.syncStatus === 'تعذر المزامنة';
 }
@@ -1938,6 +2000,20 @@ function syncLine() {
   return worked
     ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
     : `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+}
+
+// The first pull of a phone that just joined, and the time of the last one. A
+// seller opening the app straight after joining used to see a short day and no
+// sign that the rest was still coming; now the screen says it is still fetching
+// and then says when it last agreed with the centre.
+function syncNote() {
+  if (state.awaitingFirstPull)
+    return `<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
+  const at = state.lastSyncAt ? new Date(state.lastSyncAt) : null;
+  if (!at || isNaN(at.getTime())) return '';
+  const hh = String(at.getHours()).padStart(2, '0');
+  const mm = String(at.getMinutes()).padStart(2, '0');
+  return `<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
 }
 
 // One sync state, one line. The home draws it in one place and a sync that
@@ -2042,6 +2118,8 @@ function paintSync() {
   if ((location.hash || '#/home').split('?')[0] !== '#/home') return;
   const scr = document.querySelector('#app .screen');
   if (!scr) return;
+  const noteBox = document.getElementById('sync-note');
+  if (noteBox) noteBox.innerHTML = syncNote();
   const rows = [...scr.querySelectorAll('.sync-row')];
   const html = syncLine();
   if (!html) {
@@ -2074,7 +2152,9 @@ function renderHome() {
   // counts on this card have to say the same thing the revenue already does.
   const today = mine.filter((b) => b.tripDate === todayISO() && !b.cancelled);
   const trips = groupTrips(today);
-  const guests = sum(today, (b) => Number(b.pax || 1) + Number(b.infants || 0));
+  // The same head count the day sheet and the coast guard's notice print, so the
+  // number on the phone and the number on the paper are one number.
+  const guests = sum(today, (b) => headsOf(b));
   // Revenue is counted in the money the guest actually paid: one figure per
   // currency on today's bookings. Nothing is converted here, so the card can
   // never show one number that is really two currencies added together.
@@ -2146,6 +2226,7 @@ function renderHome() {
             .join('')
         : '<div class="empty">مفيش رحلات متسجلة النهاردة</div>'}
     </div>
+    <div id="sync-note">${syncNote()}</div>
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
@@ -4735,6 +4816,20 @@ function guestList(b) {
 
 function partySize(b) {
   return Math.max(guestList(b).length, Number((b && b.pax) || 1) || 1);
+}
+
+// Who is on the boat for one booking, counted the one way every paper counts
+// it: the people written on the booking, and never fewer than the number the
+// seller sold. A booking sold as three with one name written is three; a
+// booking sold as one with a second name added is two.
+function headsOf(b) {
+  const named = (g) => !!(g && (g.firstName || g.lastName || g.passportNumber));
+  const written =
+    1 +
+    (Array.isArray(b && b.guests) ? b.guests.filter(named).length : 0) +
+    (Array.isArray(b && b.infantGuests) ? b.infantGuests.filter(named).length : 0);
+  const declared = (Number((b && b.pax) || 1) || 1) + (Number((b && b.infants) || 0) || 0);
+  return Math.max(written, declared);
 }
 
 function partyLabel(b) {
@@ -9445,6 +9540,7 @@ async function renderSettings() {
     }
     await meta.set('centre', state.centre);
     await store.put('centre', state.centre, 'centre');
+    applyAppName().catch(() => {});
     paintWeather();
     toast('اتحفظ');
   };

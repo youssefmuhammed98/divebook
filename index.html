@@ -46,13 +46,19 @@
     #splash.on .s-glow{animation:sgl 5s ease-in-out .3s infinite alternate}
     @keyframes sgl{from{opacity:.2}to{opacity:1}}
     #splash .s-in{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px;text-align:center}
-    #s-oct{width:min(62vw,230px);height:auto;overflow:visible}
-    #splash .c{fill:#19c3d2;opacity:0;transform-box:fill-box;transform-origin:center}
+    #s-oct{width:min(62vw,230px);height:auto;overflow:visible;transform-origin:49.52% 49.52%;transform:var(--grow,none)}
+    #splash .c{fill:#19c3d2;transform-box:fill-box;transform-origin:center}
     #splash .c.e{fill:#e9b94a}
-    #splash.on .c{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d) + .3s)}
-    #splash.on .c.e{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards,sblink 3.2s ease-in-out infinite;animation-delay:calc(var(--d) + .3s),2.8s}
-    #splash.on .c.t{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards,swig 1.5s ease-in-out infinite alternate;animation-delay:calc(var(--d) + .3s),2.6s}
-    @keyframes sdrop{from{opacity:0;transform:translateY(-34px) scale(.3)}to{opacity:1;transform:none}}
+    
+    #splash.on .c.e{animation:sblink 3.2s ease-in-out infinite;animation-delay:2.8s}
+    #splash.on .c.t{animation:swig 1.5s ease-in-out infinite alternate;animation-delay:2.6s}
+    /* The first frame is the launch icon: the same 128px octopus, in the middle
+       of the screen, every cell already there. It then grows as one piece about
+       its own centre to its place in the card, 2% past it and back so it settles
+       instead of stopping dead. One transform on the container: a stagger here
+       tore the body apart, because the octopus starts whole, not empty. */
+    #splash.on #s-oct{animation:sgrow .55s cubic-bezier(.22,1,.36,1) forwards;animation-delay:.15s}
+    @keyframes sgrow{0%{transform:var(--grow)}80%{transform:translate(0,0) scale(1.02)}100%{transform:none}}
     @keyframes sblink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
     @keyframes swig{from{transform:translateX(0)}to{transform:translateX(var(--w))}}
     #s-wm{direction:ltr;margin:14px 0 0;font:800 clamp(40px,12vw,54px)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;display:flex}
@@ -66,7 +72,12 @@
     #splash .s-tag{margin:4px 0 14px;color:#8fb0c8;font-size:16px;opacity:0}
     #splash.on .s-tag{animation:sfd .7s ease forwards 3.2s}
     @keyframes sfd{to{opacity:1}}
-    #s-bar{display:flex;gap:5px;direction:ltr}
+    /* The empty slots wait for the bar's own beat: at 0.15s the screen is the
+       octopus alone, exactly what Android was already showing, and the slots
+       arrive just before the first one fills. */
+    #s-bar{display:flex;gap:5px;direction:ltr;opacity:0}
+    #splash.on #s-bar{animation:sbarin .4s ease forwards 3.3s}
+    @keyframes sbarin{to{opacity:1}}
     #s-bar i{width:20px;height:9px;border-radius:2px;background:#ffffff22}
     #splash.on #s-bar i{animation:sfill .25s forwards;animation-delay:calc(3.4s + var(--i)*.22s)}
     @keyframes sfill{to{background:#19c3d2}}
@@ -81,6 +92,7 @@
        single frame turned the whole opening into a flash of the finished card,
        which read as broken rather than as calm. */
     @media (prefers-reduced-motion:reduce){
+      #s-oct{transform:none;animation:none!important}
       #splash.on .c{animation-name:sfade;animation-timing-function:linear}
       #splash.on .c.e{animation-name:sfade}
       #splash.on .c.t{animation-name:sfade}
@@ -158,6 +170,8 @@
           r.setAttribute('class', 'c' + (ch === 'E' ? ' e' : '') + (y >= 5 ? ' t' : ''));
           r.style.setProperty('--d', y * 90 + x * 35 + Math.random() * 120 + 'ms');
           r.style.setProperty('--w', (x % 2 ? 1.6 : -1.6) + 'px');
+          r.dataset.x = x;
+          r.dataset.y = y;
           oct.appendChild(r);
         }
       });
@@ -181,6 +195,25 @@
         q.style.cssText = 'left:' + Math.random() * 100 + '%;width:' + z + 'px;height:' + z + 'px;animation-duration:' + (7 + Math.random() * 7) + 's;animation-delay:' + Math.random() * 6 + 's';
         splash.appendChild(q);
       }
+      // The octopus the launch screen shows: 128px wide, centred on the screen.
+      // Every cell starts at its place inside that small octopus and grows into
+      // its place in the big one, so the first frame and Android's icon are the
+      // same picture.
+      var ART_W = 7 * 9 + 8.2;   // the art's own width in viewBox units
+      var ART_C = 14 + ART_W / 2;
+      function setGrowth() {
+        oct.style.setProperty('--grow', 'none'); // measure the resting octopus
+        var box = oct.getBoundingClientRect();
+        if (!box.width) return;
+        var unit = box.width / 84;             // px per viewBox unit
+        var s = 128 / (ART_W * unit);          // 128px octopus, whatever the screen
+        var cx = box.left + (ART_C - 8) * unit;
+        var cy = box.top + (ART_C - 8) * unit;
+        var tx = window.innerWidth / 2 - cx;
+        var ty = window.innerHeight / 2 - cy;
+        oct.style.setProperty('--grow', 'translate(' + tx.toFixed(2) + 'px,' + ty.toFixed(2) + 'px) scale(' + s.toFixed(4) + ')');
+        splash.__s = s;
+      }
       function play() {
         if (playing) return;
         // Never start the sequence behind something else: on Android the launch
@@ -194,6 +227,7 @@
         splash.classList.remove('gone');
         splash.classList.remove('on');
         void splash.offsetWidth; // start every animation again from zero
+        setGrowth();
         splash.classList.add('on');
         playing = true;
         startedAt = Date.now();

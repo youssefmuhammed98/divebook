@@ -49,32 +49,44 @@
     #s-oct{width:min(46vw,172px);height:auto;overflow:visible}
     #splash .c{fill:#19c3d2;opacity:0;transform-box:fill-box;transform-origin:center}
     #splash .c.e{fill:#e9b94a}
-    #splash.on .c{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d) + .3s)}
-    #splash.on .c.e{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards,sblink 3.2s ease-in-out infinite;animation-delay:calc(var(--d) + .3s),2.8s}
-    #splash.on .c.t{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards,swig 1.5s ease-in-out infinite alternate;animation-delay:calc(var(--d) + .3s),2.6s}
+    #splash.on .c{animation:sdrop .5s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d) + .1s)}
+    #splash.on .c.e{animation:sdrop .5s cubic-bezier(.3,1.6,.5,1) forwards,sblink 3.2s ease-in-out infinite;animation-delay:calc(var(--d) + .1s),2.2s}
+    #splash.on .c.t{animation:sdrop .5s cubic-bezier(.3,1.6,.5,1) forwards,swig 1.5s ease-in-out infinite alternate;animation-delay:calc(var(--d) + .1s),2s}
     @keyframes sdrop{from{opacity:0;transform:translateY(-34px) scale(.3)}to{opacity:1;transform:none}}
     @keyframes sblink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
     @keyframes swig{from{transform:translateX(0)}to{transform:translateX(var(--w))}}
-    #s-wm{direction:ltr;margin:10px 0 0;font:800 clamp(30px,9vw,40px)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:2.4px;display:flex}
+    #s-wm{direction:ltr;margin:10px 0 0;font:800 clamp(30px,9vw,40px)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:1.8px;display:flex}
     #s-wm span{opacity:0;display:inline-block}
     #s-wm .k{color:#19c3d2}
-    #splash.on #s-wm span{animation:srise .5s cubic-bezier(.2,1.4,.4,1) forwards;animation-delay:calc(2.1s + var(--i)*.09s)}
+    #splash.on #s-wm span{animation:srise .45s cubic-bezier(.2,1.4,.4,1) forwards;animation-delay:calc(.95s + var(--i)*.07s)}
     @keyframes srise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
     #s-wv path{stroke-dasharray:200;stroke-dashoffset:200}
-    #splash.on #s-wv path{animation:sdr .8s ease forwards 2.9s}
+    #splash.on #s-wv path{animation:sdr .8s ease forwards 2s}
     @keyframes sdr{to{stroke-dashoffset:0}}
     #splash .s-tag{margin:2px 0 9px;color:#8fb0c8;font-size:12.5px;opacity:0}
-    #splash.on .s-tag{animation:sfd .7s ease forwards 3.2s}
+    #splash.on .s-tag{animation:sfd .7s ease forwards 2.35s}
     @keyframes sfd{to{opacity:1}}
     #s-bar{display:flex;gap:4px;direction:ltr}
     #s-bar i{width:15px;height:7px;border-radius:2px;background:#ffffff22}
-    #splash.on #s-bar i{animation:sfill .25s forwards;animation-delay:calc(3.4s + var(--i)*.22s)}
+    #splash.on #s-bar i{animation:sfill .25s forwards;animation-delay:calc(2.6s + var(--i)*.18s)}
     @keyframes sfill{to{background:#19c3d2}}
     #splash .b{position:absolute;bottom:-20px;background:#19c3d2;opacity:0}
     #splash.on .b{animation:sup linear infinite}
     @keyframes sup{0%{transform:translateY(0);opacity:0}10%{opacity:.3}100%{transform:translateY(-115vh);opacity:0}}
+    @keyframes sfade{from{opacity:0}to{opacity:1}}
+    /* A phone with "Remove animations" on still gets the sequence, the beats and
+       the five seconds; what it does not get is anything travelling across the
+       screen. The cells and the wordmark fade where they sit, the eyes do not
+       blink and the tentacles do not wiggle. Collapsing every animation to a
+       single frame turned the whole opening into a flash of the finished card,
+       which read as broken rather than as calm. */
     @media (prefers-reduced-motion:reduce){
-      #splash *{animation-duration:.01ms!important;animation-delay:0s!important;animation-iteration-count:1!important}
+      #splash.on .c{animation-name:sfade;animation-timing-function:linear}
+      #splash.on .c.e{animation-name:sfade}
+      #splash.on .c.t{animation-name:sfade}
+      #splash.on #s-wm span{animation-name:sfade;animation-timing-function:linear}
+      #splash.on .s-tag{animation-name:sfade;animation-timing-function:linear}
+      #splash.on .s-glow{animation:none;opacity:.55}
       #splash .b{display:none}
     }
   </style>
@@ -116,16 +128,23 @@
   <script>
     // The opening face builds his eight rows cell by cell, then takes itself
     // away: at 5.5s, the beat his last bar segment fills on, or on the first
-    // tap or key, whichever comes first. The app boots underneath it, so
+    // tap once it has had 1.5s to show itself. The app boots underneath it, so
     // nothing waits on the animation.
+    //
+    // It plays when the page loads, and again when the app comes back to the
+    // foreground after being away at least five minutes - the same window as
+    // the idle lock in app.js - so picking the phone up again opens the app the
+    // way opening it cold does, while a hop to WhatsApp and back does not cost
+    // him the sequence in the middle of a ticket.
     (function () {
       var splash = document.getElementById('splash');
       if (!splash) return;
       var G = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXEXXEXX', 'XXXXXXXX', '.X.XX.X.', 'X..XX..X', '.X....X.'];
       var NS = 'http://www.w3.org/2000/svg';
       var oct = document.getElementById('s-oct');
-      var reduce = window.matchMedia('(prefers-reduced-motion:reduce)').matches;
-      var done = false, timer = null;
+      var AWAY_MS = 5 * 60 * 1000; // IDLE_LOCK_MS in app.js
+      var SKIP_AFTER = 1500;       // a touch before this is the launch, not a skip
+      var playing = false, startedAt = 0, timer = null, hiddenAt = 0, startPending = false;
       G.forEach(function (row, y) {
         for (var x = 0; x < 8; x++) {
           var ch = row[x];
@@ -137,7 +156,7 @@
           r.setAttribute('height', 8.2);
           r.setAttribute('rx', 1.2);
           r.setAttribute('class', 'c' + (ch === 'E' ? ' e' : '') + (y >= 5 ? ' t' : ''));
-          r.style.setProperty('--d', y * 90 + x * 35 + Math.random() * 120 + 'ms');
+          r.style.setProperty('--d', y * 40 + x * 14 + Math.random() * 50 + 'ms');
           r.style.setProperty('--w', (x % 2 ? 1.6 : -1.6) + 'px');
           oct.appendChild(r);
         }
@@ -162,18 +181,64 @@
         q.style.cssText = 'left:' + Math.random() * 100 + '%;width:' + z + 'px;height:' + z + 'px;animation-duration:' + (7 + Math.random() * 7) + 's;animation-delay:' + Math.random() * 6 + 's';
         splash.appendChild(q);
       }
+      function play() {
+        if (playing) return;
+        // Never start the sequence behind something else: on Android the launch
+        // screen Chrome draws from the manifest sits over the page while it
+        // boots, and a sequence started at parse time plays its first two
+        // seconds behind it and is over before the phone shows the page.
+        if (document.hidden) { startPending = true; return; }
+        startPending = false;
+        clearTimeout(timer);
+        splash.style.display = '';
+        splash.classList.remove('gone');
+        splash.classList.remove('on');
+        void splash.offsetWidth; // start every animation again from zero
+        splash.classList.add('on');
+        playing = true;
+        startedAt = Date.now();
+        timer = setTimeout(leave, 4500);
+      }
       function leave() {
-        if (done) return;
-        done = true;
+        if (!playing) return;
+        playing = false;
         clearTimeout(timer);
         splash.classList.add('gone');
-        setTimeout(function () { if (splash.parentNode) splash.parentNode.removeChild(splash); }, 320);
+        setTimeout(function () {
+          if (playing) return; // asked back while it was fading
+          splash.classList.remove('on');
+          splash.style.display = 'none';
+        }, 320);
       }
-      splash.classList.add('on');
-      timer = setTimeout(leave, reduce ? 700 : 5500);
+      function skip() {
+        if (!playing || Date.now() - startedAt < SKIP_AFTER) return;
+        leave();
+      }
       ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
-        window.addEventListener(ev, leave, { passive: true });
+        window.addEventListener(ev, skip, { passive: true });
       });
+      document.addEventListener('visibilitychange', function () {
+        if (document.hidden) { hiddenAt = Date.now(); return; }
+        if (startPending) { play(); return; }
+        if (!hiddenAt) return;
+        var away = Date.now() - hiddenAt;
+        hiddenAt = 0;
+        if (away >= AWAY_MS) play();
+      });
+      // The first play waits for the page to be painted: two frames after the
+      // document is parsed, plus a short beat for the browser to take the
+      // launch screen down. The cells, the name, the wave, the tagline and the
+      // bar then run on their own clock, so what he sees starts at the same
+      // point on a fast phone and a slow one.
+      function startWhenPainted() {
+        requestAnimationFrame(function () {
+          requestAnimationFrame(function () {
+            setTimeout(play, 80);
+          });
+        });
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startWhenPainted, { once: true });
+      else startWhenPainted();
     })();
   </script>
   <script type="module" src="js/app.js"></script>

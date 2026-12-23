@@ -27,6 +27,7 @@ import {
   printDayClose,
   printMorningPack,
   printCdwsNotice,
+  printReceptionSheet,
   tripIsSnorkel,
   printTicketPlaceholder,
   clearPrintArea,
@@ -65,6 +66,26 @@ const state = {
 };
 
 const scanner = new MrzScanner({ base: './' });
+
+// The QR reader is 257 KB of script that only the gangway scan needs. It used
+// to load with the page, on every phone, before the sign-in screen; it is
+// fetched now at the moment the camera opens.
+let qrReader = null;
+function ensureQrReader() {
+  if (window.jsQR) return Promise.resolve();
+  if (!qrReader)
+    qrReader = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'vendor/jsqr.js';
+      s.onload = () => resolve();
+      s.onerror = () => {
+        qrReader = null;
+        reject(new Error('QR reader failed to load'));
+      };
+      document.head.appendChild(s);
+    });
+  return qrReader;
+}
 
 const isManager = () => !!state.account && state.account.role === 'manager';
 const isAssistant = () => !!state.account && state.account.role === 'assistant';
@@ -860,6 +881,7 @@ export async function boot() {
   // A phone that has never finished a sync is not broken: it is still fetching
   // the centre. Home says so until the first pull lands, so a seller opening
   // the app right after joining never reads a short day as a lost day.
+  state.blockedByServer = !!(await meta.get('blockedByServer'));
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
   applyAppName().catch(() => {});
@@ -946,6 +968,14 @@ function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     let wasWaiting = false;
+    // 403 is the server saying this account may not write: the manager stopped
+    // it. That is the lock, and it is remembered so a restart cannot walk past
+    // it into a phone the centre has switched off.
+    if (r.error === 403 && !state.blockedByServer) {
+      state.blockedByServer = true;
+      meta.set('blockedByServer', true).catch(() => {});
+      if (state.account) return renderStopped();
+    }
     // A clean sync after a cancellation is the moment the phone and the server
     // agree again: the figures it was holding back can be drawn.
     // A sync that still pulled rows means the picture is not whole yet: the
@@ -959,6 +989,10 @@ function onSyncStatus(r) {
     if (!r.error && !r.offline && !r.skipped) {
       if (!state.syncEverOk) meta.set('syncOkOnce', '1').catch(() => {});
       state.syncEverOk = true;
+      if (state.blockedByServer) {
+        state.blockedByServer = false;
+        meta.set('blockedByServer', null).catch(() => {});
+      }
       wasWaiting = state.awaitingFirstPull;
       state.awaitingFirstPull = false;
       state.lastSyncAt = new Date().toISOString();
@@ -996,6 +1030,7 @@ function onSyncStatus(r) {
           // The same goes for the camera: a scan screen that is redrawn loses
           // the <video> element the stream is painted into, and the guest at
           // the gangway sees the camera close on its own.
+          if (accountStopped()) return renderStopped();
           const onScan = (location.hash || '').split('?')[0] === '#/scan';
           if (screenBusy() || state.cameraLive || onScan) {
             state.syncPending = true;
@@ -1032,6 +1067,9 @@ function route(hash) {
     location.hash = '#/login';
     return;
   }
+  // A stopped account shows one screen and nothing else: no bookings, no
+  // accounts, no selling into a phone the centre has switched off.
+  if (state.account && accountStopped()) return renderStopped();
   const routes = {
     '': renderLogin,
     login: renderLogin,
@@ -1043,6 +1081,7 @@ function route(hash) {
     edit: (id) => renderEditBooking(id),
     list: renderList,
     sheets: renderSheets,
+    reception: renderReception,
     close: renderClose,
     mysales: renderMySales,
     manager: renderManager,
@@ -1072,6 +1111,46 @@ function route(hash) {
 window.addEventListener('hashchange', () => route(location.hash));
 
 const goHome = () => (location.hash = '#/home');
+
+// --- a stopped account ---------------------------------------------------
+//
+// When the centre switches an account off, the server refuses that phone's
+// writes (403) and the manager's own copy of the account arrives with
+// active:false. Either one is enough: the phone locks, and it keeps every row
+// it holds — nothing is deleted, so switching the account back on restores the
+// work that was waiting here.
+const accountStopped = () => !!(state.account && (state.account.active === false || state.blockedByServer));
+
+function renderStopped() {
+  bare(`<div class="stopped">
+    <h1 class="stopped-title">الحساب موقوف</h1>
+    <p class="stopped-body">حساب <b>${esc(state.account ? state.account.name : '')}</b> موقوف من المدير. مش هينفع تبيع ولا تتزامن لحد ما يرجّعه.</p>
+    <p class="hint">شغلك اللي على التليفون ده متسجل ومش متمسوح. أول ما المدير يرجّع الحساب، هيرجع لوحده.</p>
+    <button class="primary" id="stopped-retry">جرّب تاني</button>
+    <button class="ghost" id="stopped-out">تسجيل الخروج</button>
+  </div>`);
+  const again = $('#stopped-retry');
+  if (again)
+    again.onclick = async () => {
+      const r = await syncNow({ force: true }).catch(() => null);
+      await reload().catch(() => {});
+      if (r && !r.error) {
+        state.blockedByServer = false;
+        await meta.set('blockedByServer', null).catch(() => {});
+      }
+      if (accountStopped()) return toast('لسه موقوف — كلّم المدير', 'err');
+      location.hash = '#/home';
+      route('#/home');
+    };
+  const out = $('#stopped-out');
+  if (out)
+    out.onclick = async () => {
+      await setSession(null);
+      state.account = null;
+      location.hash = '#/login';
+      route('#/login');
+    };
+}
 
 function wipeSheets() {
   document.querySelectorAll('.sheet-back').forEach((e) => e.remove());
@@ -1268,7 +1347,7 @@ function bottomNav(active = '') {
   const primary = isSeller()
     ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح باسبور' }
     : isAssistant()
-      ? { key: 'sheets', go: '#/sheets', icon: icon('doc'), label: 'ورقة الرسابشن' }
+      ? { key: 'reception', go: '#/reception', icon: icon('doc'), label: 'ورقة الرسابشن' }
       : { key: 'manager', go: '#/manager', icon: icon('chart'), label: 'التقارير' };
   const item = (key, go, icon, label, cls = '') =>
     `<button class="nav-item ${cls} ${active === key ? 'on' : ''}" data-go="${go}">
@@ -2182,7 +2261,7 @@ function renderHome() {
       ['#/mysales', ' مبيعاتي الشهرية'],
     );
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
-  if (isAssistant()) job.push(['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS'], ['#/sheets', ' ورقة الرسابشن']);
+  if (isAssistant()) job.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
@@ -2200,7 +2279,7 @@ function renderHome() {
     // screen, and two doors to one room read as two different rooms.
     quick.push(['#/today', ' تكتات النهاردة'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
-  if (isAssistant()) quick.push(['#/sheets', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
+  if (isAssistant()) quick.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/notify', ' إشعار CDWS']);
 
   // The day's numbers live on the manager's dashboard, not here: this screen is
   // the work in front of him — which trips go out, and what he has to do about
@@ -2240,7 +2319,7 @@ function renderHome() {
         .map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`)
         .join(' · ')}</b></div>`;
     })()}` : ''}
-    ${isAssistant() ? '<button class="primary" data-go="#/sheets"> ورقة الرسابشن والطباعة</button>' : ''}
+    ${isAssistant() ? '<button class="primary" data-go="#/reception"> ورقة الرسابشن والطباعة</button>' : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
@@ -4203,7 +4282,9 @@ function renderTrip() {
     btn.disabled = true;
     btn.textContent = 'بيتحفظ…';
     try {
-      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty });
+      // The date was confirmed on this screen a moment ago; asking again inside
+      // the save made him tap «أيوة» twice for the same ticket.
+      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty }, { pastConfirmed: true });
       if (!saved) {
         // He looked at the ticket already holding that passport and came back:
         // nothing was written, and the form is still his to fix.
@@ -4552,7 +4633,7 @@ function confirmDuplicates({ date, guests, ignoreId }) {
   });
 }
 
-async function saveBooking(v) {
+async function saveBooking(v, opts = {}) {
   const scan = state.scan;
   const id = uid();
   const serial = await nextSerial(v.tripDate);
@@ -4714,7 +4795,7 @@ async function saveBooking(v) {
       if (!go) return null;
     }
   }
-  if (record.tripDate && record.tripDate < todayISO()) {
+  if (record.tripDate && record.tripDate < todayISO() && !opts.pastConfirmed) {
     const past = await askPastDate(record.tripDate);
     if (!past) return null;
   }
@@ -5924,6 +6005,43 @@ function optionsWith(type, current) {
   return names.map((n) => [n, n]);
 }
 
+const EDIT_LABEL = {
+  tripDate: 'التاريخ',
+  boatName: 'المركب',
+  tripName: 'الرحلة',
+  firstName: 'الاسم الأول',
+  lastName: 'اسم العائلة',
+  dob: 'تاريخ الميلاد',
+  nationality: 'الجنسية',
+  sex: 'النوع',
+  passportNumber: 'الباسبور',
+  hotel: 'الفندق',
+  room: 'الغرفة',
+  snorkelOnly: 'سنوركل',
+};
+
+// Two phones can hold the same ticket. Before a change is written, the record is
+// read again: if a field this screen did not touch has moved since it was drawn,
+// the person is shown what moved and decides. Nothing is overwritten in silence,
+// and the value that was there stays in the log either way.
+function askConflict(lines) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(`<h2 class="section">حد تاني عدّل التكت</h2>
+      <div class="card form">
+        <p class="hint">التكت ده اتغيّر بعد ما فتحته:</p>
+        <ul class="conflict-list">${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
+        <p class="hint">لو حفظت، نسختك هي اللي تاخد الكلمة، والقيمة القديمة تفضل في السجل.</p>
+        <button class="primary" id="cf-save" type="button">احفظ نسختي</button>
+        <button class="ghost" id="cf-back" type="button">سيبه وأرجع</button>
+      </div>`,
+      { onClose: () => { if (!answered) resolve(false); } });
+    const pick = (v) => { answered = true; s.close(); resolve(v); };
+    s.el.querySelector('#cf-save').onclick = () => pick(true);
+    s.el.querySelector('#cf-back').onclick = () => pick(false);
+  });
+}
+
 function renderEditBooking(id) {
   // The screen refuses a seller even if he reaches the address himself.
   if (!isManager()) return goHome();
@@ -6037,6 +6155,23 @@ function renderEditBooking(id) {
     // A ticket booked without a passport that has one now stops being a
     // no-passport ticket; the paper would otherwise still print NO PASSPORT.
     if (bk.noPassport && next.passportNumber) changes.noPassport = false;
+    const fresh = await store.get(bk.id).catch(() => null);
+    if (fresh) {
+      const val = (o, k) => String(o && o[k] == null ? '' : o && o[k]).trim();
+      const moved = Object.keys(next)
+        .filter((k) => val(fresh, k) !== val(bk, k))
+        // What this screen is about to write anyway is not a surprise to him;
+        // what changed under him, and what he is about to write over it, is.
+        .filter((k) => !(k in changes) || val(fresh, k) !== val(next, k))
+        .map((k) => {
+          const line = `${EDIT_LABEL[k] || k}: ${val(bk, k) || '—'} ← ${val(fresh, k) || '—'}`;
+          return k in changes ? `${line} (انت كاتب ${val(next, k) || '—'})` : line;
+        });
+      if (moved.length) {
+        const goOn = await askConflict(moved);
+        if (!goOn) return;
+      }
+    }
     const keys = Object.keys(changes);
     if (!keys.length) {
       toast(t('مفيش تغيير'));
@@ -6332,8 +6467,49 @@ function boardedOn(r) {
   return boarded === gs.length ? partySize(r) : boarded;
 }
 
-async function renderSheets() {
+// The receptionist's own paper: names, boat, room, hotel, passport. No money
+// and no morning pack — that is the manager's screen, and a desk that checks a
+// name does not need to know what the guest paid.
+function renderReception() {
   if (!(isAssistant() || isManager())) return goHome();
+  const date = state.receptionDate || todayISO();
+  const groups = dayGroups(date).filter((g) => g.rows.filter((b) => !b.cancelled).length);
+  const count = groups.reduce((n, g) => n + g.rows.filter((b) => !b.cancelled).length, 0);
+  page(
+    `<h2 class="section">ورقة الرسابشن</h2>
+    <div class="card">
+      <label class="field"><span>التاريخ</span><input type="date" id="r-date" value="${esc(date)}"></label>
+      <div class="hint">${esc(fmtDate(date))} · ${count ? `${count} حجز` : 'مفيش حجوزات في اليوم ده'}</div>
+    </div>
+    <button class="primary" id="r-print">اطبع ورقة الرسابشن (A4)</button>
+    <p class="hint center">الأسماء والمراكب والأوض والباسبور — من غير أي فلوس.</p>`,
+    { active: '', back: '#/home' },
+  );
+  const pick = $('#r-date');
+  if (pick)
+    pick.onchange = () => {
+      state.receptionDate = pick.value || todayISO();
+      renderReception();
+    };
+  const btn = $('#r-print');
+  if (btn)
+    btn.onclick = () => {
+      const d = state.receptionDate || todayISO();
+      printReceptionSheet({
+        centre: state.centre,
+        date: d,
+        groups: dayGroups(d).map((g) => ({ boatName: g.boatName, tripName: g.tripName, rows: g.rows.filter((b) => !b.cancelled) })),
+      });
+    };
+}
+
+async function renderSheets() {
+  if (!isManager()) {
+    // The day sheet carries the day's money. The assistant's own paper is the
+    // reception sheet, so he is sent there rather than shown a manager's screen.
+    location.hash = '#/reception';
+    return;
+  }
   const startDate = sheetsDate || todayISO();
   page(
     `<h2 class="section" id="sheets-title">ورقة اليوم — ${esc(fmtDate(startDate))}</h2>
@@ -7395,7 +7571,7 @@ function renderManager() {
       <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
       <button class="quick" data-go="#/rank">${esc(t('الترتيب'))}</button>
       <button class="quick" data-go="#/sellers"> الحسابات</button>
-      <button class="quick" data-go="#/sheets"> ورقة الرسابشن</button>
+      <button class="quick" data-go="#/reception"> ورقة الرسابشن</button>
     </div>
     <p class="hint">المدير يقدر يعدّل تكت موجود، والتعديل بيتسجل في تاريخ التكت باسمه ووقته. مفيش حذف: التكت بيتلغي ويفضل في السجل.</p>`,
     { active: 'manager', back: '#/home' },
@@ -7559,7 +7735,7 @@ function renderReport() {
 // One line per missed trip, newest first: name, phone, and the date, trip and
 // boat that was missed. The manager can undo a mark from the booking itself.
 function renderNoShow() {
-  if (!isManager() && !isAssistant()) return goHome();
+  if (!isManager()) return goHome();
   const rows = visibleBookings()
     .filter((b) => b.noShow)
     .sort((a, b) => String(b.tripDate).localeCompare(String(a.tripDate)) || String(b.noShow.at || '').localeCompare(String(a.noShow.at || '')));
@@ -8166,6 +8342,7 @@ function renderScan() {
   });
 
   $('#scan-start').onclick = async () => {
+    await ensureQrReader();
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       return toast('الكاميرا مش متاحة على الجهاز ده', 'err');
     }

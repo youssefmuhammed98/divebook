@@ -140,6 +140,27 @@ function repairLine(line) {
     .toUpperCase();
 }
 
+// The OCR engine is 67 KB of script plus a worker and a model that only a
+// passport scan ever needs. It used to be a blocking <script> in the page, so
+// every phone downloaded it before it could show the sign-in screen. It is
+// fetched now at the moment the camera opens, and only then.
+let ocrEngine = null;
+function ensureOcrEngine(base) {
+  if (typeof window !== 'undefined' && window.Tesseract) return Promise.resolve();
+  if (!ocrEngine)
+    ocrEngine = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = base + 'vendor/tesseract.min.js';
+      s.onload = () => resolve();
+      s.onerror = () => {
+        ocrEngine = null;
+        reject(new Error('OCR engine failed to load'));
+      };
+      document.head.appendChild(s);
+    });
+  return ocrEngine;
+}
+
 export class MrzScanner {
   constructor(opts = {}) {
     this.base = opts.base || './';
@@ -150,7 +171,7 @@ export class MrzScanner {
   async init(onProgress) {
     if (this.ready) return this.ready;
     this.ready = (async () => {
-      if (!window.Tesseract) throw new Error('OCR engine not loaded');
+      await ensureOcrEngine(this.base);
       onProgress && onProgress('loading-engine');
       const worker = await window.Tesseract.createWorker('mrz', window.Tesseract.OEM.LSTM_ONLY, {
         workerPath: this.base + 'vendor/tesseract/worker.min.js',

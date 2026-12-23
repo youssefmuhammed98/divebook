@@ -979,6 +979,53 @@ export function printCdwsNotice(opts) {
 // list is A4 landscape — carried in the same document by CSS named pages: every
 // section names the page rule it belongs to and the print service switches
 // paper between them. Proved on the rendered PDF, not assumed.
+// The reception sheet: who is on the boat today, for the desk that hands out
+// towels and checks a name against a passport. Names, boat, trip, room, hotel
+// and whether a passport was checked — and no money at all, because the desk
+// that checks a name is not the desk that counts the cash.
+export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
+  const live = (groups || []).filter((g) => (g.rows || []).length);
+  const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
+  const block = (g) => {
+    const rows = (g.rows || [])
+      .map(
+        (b, i) => `<tr>
+        <td class="c">${arD(i + 1)}</td>
+        <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
+        <td class="c">${esc(b.room || '')}</td>
+        <td>${esc(b.hotel || '')}</td>
+        <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
+        <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
+        <td class="c"></td>
+      </tr>`,
+      )
+      .join('');
+    return `<section class="rs-boat">
+      <div class="rs-head"><span class="ds-k">المركب</span> ${boatField(g.boatName)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>
+      <table class="ds-table"><thead><tr>
+        <th class="c" style="width:8mm">#</th><th>الاسم</th><th class="c" style="width:16mm">الأوضة</th><th>الفندق</th>
+        <th class="c" style="width:16mm">أفراد/رضّع</th><th class="c" style="width:32mm">الباسبور</th><th class="c" style="width:18mm">وصل؟</th>
+      </tr></thead><tbody>${rows}</tbody></table>
+    </section>`;
+  };
+  const body = `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(dcCount(bookings, 'booking'))}</div>
+    ${live.map(block).join('') || '<div class="empty">مفيش حجوزات في اليوم ده</div>'}`;
+  return sheetFrame({
+    centre,
+    title: 'ورقة الرسابشن',
+    sub: 'الأسماء والمراكب والأوض — من غير فلوس',
+    dateLabel: arabicDay(date),
+    printTime: clockNow(),
+    form: 'SW-RS-01',
+    pages: 1,
+    body,
+  });
+}
+
+export function printReceptionSheet(opts) {
+  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'rtl' });
+}
+
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
   // Two documents, not one. A single document carrying both papers does not lay
   // out: Chrome gives every page its own sheet size but lays the whole document

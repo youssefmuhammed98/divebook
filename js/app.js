@@ -1596,11 +1596,20 @@ async function renderJoin() {
   });
 }
 
+// The product mark: eight rows of pixels, his grid. The same grid draws the
+// splash, the login screen and the app icon, so the three can never drift.
+const OCT_GRID = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXEXXEXX', 'XXXXXXXX', '.X.XX.X.', 'X..XX..X', '.X....X.'];
+const OCT_CELLS = OCT_GRID.map((row, y) =>
+  [...row].map((ch, x) => (ch === '.' ? '' : `<rect x="${14 + x * 9}" y="${14 + y * 9}" width="8.2" height="8.2" rx="1.2" class="oc${ch === 'E' ? ' e' : ''}"/>`)).join(''),
+).join('');
+
 // The mark, the wordmark and the line under them. The same block sits on the
 // person list and on the PIN step, so choosing a person does not move the page.
+// This is the product's face, not the centre's: the centre's own logo stays in
+// the top bar and on every sheet, and never on this screen.
 function brandHtml() {
   return `<div class="login-head">
-      <img class="login-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="Scubaworld">
+      <div class="product-lock"><svg class="oct-mark" viewBox="8 8 84 84" role="img" aria-label="Octode">${OCT_CELLS}</svg><span class="oct-word">Oct<span class="k">ode</span></span></div>
       <div class="brand-sub">${esc(t('مرحبا، اختار حسابك'))}</div>
       <div class="lang-pill" id="login-lang">
         <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>

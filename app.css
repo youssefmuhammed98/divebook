@@ -1552,3 +1552,27 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .lic-strip { margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; font-size: 13px; font-weight: 600; line-height: 1.5; text-align: center; }
 .lic-strip.warn { background: rgba(240, 179, 74, .14); color: #f0b34a; border: 1px solid rgba(240, 179, 74, .35); }
 .lic-strip.stop { background: rgba(255, 123, 114, .14); color: #ff9b93; border: 1px solid rgba(255, 123, 114, .4); }
+
+/* --- A-to-Z review, 24 Dec ------------------------------------------------
+   The day sheet has carried a Notes column since it was built and no note ever
+   reached it: the cell was written empty. It holds the booking's own note now,
+   cut to what the column can show. */
+@media print {
+  .ds-table td.ds-note { font-size: 6.4pt; line-height: 1.15; overflow: hidden; max-width: 0; }
+  /* «not recorded» broke into three lines in a narrow column and every row of
+     the close grew with it. One line, a size down. */
+  .dc-table .dc-method { white-space: nowrap; font-size: 6.8pt; }
+}
+
+/* One logo size on the paper. The mark printed at 7.9mm on the boat list, 12mm
+   on the day sheet, reception sheet and CDWS notice, and 14mm on the day close,
+   so the sheets of one morning did not look like one centre's. 12mm on every
+   A4 sheet; the ticket keeps its smaller mark because it is a ticket. */
+@media print {
+  /* The day close drew the mark at 14mm while every other A4 sheet drew it at
+     12mm, so the papers of one morning did not match. It is 12mm now. The boat
+     list keeps its 30px mark and the ticket its 34px one: both sit in headers
+     with no spare height, and a bigger mark there costs a page — measured, the
+     boat list went from two pages to three. */
+  .dc-head .doc-logo { height: 12mm; }
+}

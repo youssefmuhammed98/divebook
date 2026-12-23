@@ -14,7 +14,7 @@ import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToC
 import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon } from './ui.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -5122,7 +5122,7 @@ function ticketPanel(bk) {
         ${tcell('الرحلة', bk.tripName)}
         ${tcell('المركب', boatPair(bk.boatName))}
         ${tcell('التاريخ', fmtDate(bk.tripDate))}
-        ${tcell('الوقت', bk.tripTime ? `${bk.tripTime}${bk.slot ? ' ' + bk.slot : ''}` : '—')}
+        ${tcell('الوقت', bk.tripTime ? timeText(bk.tripTime, bk.slot) : '—')}
         ${tcell('الغرفة', bk.room)}
         ${tcell('الفندق', hotelPair(bk.hotel))}
       </div>
@@ -5543,7 +5543,7 @@ function renderBooking(id) {
       ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
       ${kv('ضيوف / رضع', `${bk.pax || 1} / ${bk.infants || 0}`)}
-      ${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}
+      ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
     </div>
     ${
       Number(bk.blankRows || 0) > 0
@@ -6120,7 +6120,7 @@ function renderEditBooking(id) {
           ${dateField('tripDate', 'التاريخ', bk.tripDate, { required: true })}
           ${selectField('boatName', 'المركب', bk.boatName, optionsWith('boat', bk.boatName))}
           ${selectField('tripName', 'الرحلة', bk.tripName, optionsWith('trip', bk.tripName))}
-          <div class="span2"><div class="kv">${kv('وقت الرحلة', `${bk.tripTime || '—'} ${bk.slot || ''}`.trim())}</div></div>
+          <div class="span2"><div class="kv">${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}</div></div>
         </div>
         <p class="hint">${esc(t('المرشدين والمواقع بيتحددوا في ورقة الرسابشن.'))}</p>
         <button type="button" class="link" id="edit-sheets">${esc(t('افتح ورقة الرسابشن'))}</button>
@@ -6525,36 +6525,124 @@ function boardedOn(r) {
 // The receptionist's own paper: names, boat, room, hotel, passport. No money
 // and no morning pack — that is the manager's screen, and a desk that checks a
 // name does not need to know what the guest paid.
+// --- the assistant's desk ----------------------------------------------
+//
+// Reception is where the money changes hands, so this screen is the day
+// itself: the date and how many trips are running, what the guests still owe
+// and how many tickets carry it, then the papers the desk prints, then the
+// trips of the day. Nothing here repeats a tab of the bottom bar: the boat list
+// tab opens the list screen, and the button on this page prints it.
 function renderReception() {
   if (!(isAssistant() || isManager())) return goHome();
   const date = state.receptionDate || todayISO();
-  const groups = dayGroups(date).filter((g) => g.rows.filter((b) => !b.cancelled).length);
-  const count = groups.reduce((n, g) => n + g.rows.filter((b) => !b.cancelled).length, 0);
+  const isToday = date === todayISO();
+  const live = visibleBookings().filter((b) => !b.cancelled && b.tripDate === date);
+  const groups = groupDayRows(live);
+  const guests = live.reduce((n, b) => n + partySize(b), 0);
+  // What is still owed on this day's tickets, and how many tickets that is.
+  // A written-off balance is not owed and an overpaid ticket owes nothing, so
+  // both stay out of the figure and out of the count.
+  const owed = live.filter((b) => !b.writtenOff && dueOfBooking(b) > 0.004);
+  const dueLine = moneyTotals(dueOf(owed), 'amountPaid');
+  const paidLine = revFigsOf(cashIn(live, 'amountPaid'));
+  const allOwed = owedBookings();
+  // The centre's own outstanding money, kept apart from the day's: the day's
+  // figure above must never be read as what the whole centre still has to collect.
+  const centreDue = moneyTotals(dueOf(allOwed), 'amountPaid');
+  const tripRow = (g) => {
+    const gGuests = g.rows.reduce((n, b) => n + partySize(b), 0);
+    const gDue = moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid');
+    // The time is its own Latin run: in an Arabic line «08:30 AM» otherwise
+    // comes out «AM 08:30», which is a different time to a guide.
+    const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
+    return `<div class="sheet-row">
+      <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${when}</span></div>
+      <div class="sr-nums">
+        <span>${esc(countPhrase(gGuests, 'guest'))}</span>
+        <span>${esc(t('الباقي'))} <b class="nw">${esc(gDue)}</b></span>
+      </div>
+    </div>`;
+  };
   page(
-    `<h2 class="section">ورقة الرسابشن</h2>
+    `<h2 class="section">${isToday ? 'النهارده' : 'يوم'} — ${esc(fmtDate(date))}</h2>
     <div class="card">
-      <label class="field"><span>التاريخ</span><input type="date" id="r-date" value="${esc(date)}"></label>
-      <div class="hint">${esc(fmtDate(date))} · ${count ? `${count} حجز` : 'مفيش حجوزات في اليوم ده'}</div>
+      <div class="stat-grid">
+        <div class="stat">${statCard(groups.length, 'trip')}</div>
+        <div class="stat">${statCard(guests, 'guest')}</div>
+        <div class="stat">${statCard(live.length, 'booking')}</div>
+      </div>
+      <label class="hub-date"><span class="lbl-row">التاريخ</span><span class="date-shell"><input type="date" id="r-date" value="${esc(date)}"><span class="date-echo" dir="ltr">${esc(fmtDate(date))}</span></span></label>
     </div>
-    <button class="primary" id="r-print">اطبع ورقة الرسابشن (A4)</button>
-    <p class="hint center">الأسماء والمراكب والأوض والباسبور — من غير أي فلوس.</p>`,
-    { active: '', back: '#/home' },
+
+    <h2 class="section">التحصيل</h2>
+    <div class="card">
+      <div class="stat rev money inrow"><b class="rev-figs">${dueLine}</b><span>الباقي على الضيوف</span></div>
+      <p class="hint">${
+        owed.length
+          ? `${esc(countPhrase(owed.length, 'booking'))} ${owed.length === 1 ? 'عليه' : 'عليهم'} باقي · محصّل ${paidLine}`
+          : `مفيش باقي على حد · محصّل ${paidLine}`
+      }</p>
+      ${
+        allOwed.length
+          ? `${
+              allOwed.length !== owed.length
+                ? `<p class="hint centre-owed">على السنتر كله: ${centreDue} · ${esc(countPhrase(allOwed.length, 'booking'))}</p>`
+                : ''
+            }
+      <button class="ghost" data-go="#/owed">${icon('chart')} كل اللي عليهم باقي</button>`
+          : ''
+      }
+    </div>
+
+    <h2 class="section">ورق اليوم</h2>
+    <div class="stack">
+      <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
+      <button class="primary" id="p-bl">${icon('print')} البوت لست — SW-BL-01 (A4)</button>
+    </div>
+    <p class="hint">ورقة اليوم فيها الفلوس · البوت لست أسماء وباسبورات من غير فلوس.</p>
+
+    <h2 class="section">رحلات ${isToday ? 'النهارده' : 'اليوم'}</h2>
+    <div class="card sheet-rows">
+      ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.</div>`}
+    </div>`,
+    { active: 'reception', back: '#/home' },
   );
+
   const pick = $('#r-date');
   if (pick)
     pick.onchange = () => {
       state.receptionDate = pick.value || todayISO();
       renderReception();
     };
-  const btn = $('#r-print');
-  if (btn)
-    btn.onclick = () => {
-      const d = state.receptionDate || todayISO();
-      printReceptionSheet({
-        centre: state.centre,
-        date: d,
-        groups: dayGroups(d).map((g) => ({ boatName: g.boatName, tripName: g.tripName, rows: g.rows.filter((b) => !b.cancelled) })),
-      });
+  // With nobody on the water there is no paper worth printing: the buttons say
+  // so instead of sending a blank sheet to the printer.
+  for (const id of ['#p-ds', '#p-bl']) {
+    const btn = $(id);
+    if (btn && !live.length) {
+      btn.disabled = true;
+      btn.title = 'مفيش حجوزات في اليوم ده';
+    }
+  }
+  const dsBtn = $('#p-ds');
+  if (dsBtn)
+    dsBtn.onclick = () => {
+      if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
+      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
+      logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: live.length });
+    };
+  const blBtn = $('#p-bl');
+  if (blBtn)
+    blBtn.onclick = async () => {
+      if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
+      const withGuests = groups.filter((g) => g.rows.length);
+      const sheets = [];
+      for (const g of withGuests) {
+        const setup = await tripSetupFor(date, g.boatName, g.tripName);
+        sheets.push({ boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
+      }
+      if (!sheets.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
+      printBoatLists({ centre: state.centre, sheets });
+      for (const sh of sheets) logFormPrint('SW-BL-01', { date, boatName: sh.boatName, tripName: sh.tripName, count: sh.rows.length });
     };
 }
 
@@ -9392,9 +9480,10 @@ function owedBookings() {
 
 function renderOwed() {
   if (!state.account) return goHome();
-  // Who owes money is the manager's and the seller's business. The home screen
-  // never offered it to an assistant, and a typed address is not a way in.
-  if (!(isSeller() || isManager())) return goHome();
+  // The reception desk is where the balances are collected, so the assistant
+  // reads this list too: it is the screen his التحصيل card opens. A seller still
+  // sees his own tickets only (visibleBookings), and anyone else goes home.
+  if (!(isSeller() || isManager() || isAssistant())) return goHome();
   const rows = owedBookings();
   const totals = new Map();
   for (const b of rows) {

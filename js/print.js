@@ -14,7 +14,7 @@
 // declaration is not printed from here at all: the guests sign the centre's own
 // paper, and the app keeps only what the seller typed in the guest's notes.
 
-import { esc, money, fmtDate } from './ui.js';
+import { esc, money, fmtDate, timeText } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
@@ -1312,7 +1312,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>Trip</span><b>${esc(b.tripName)}</b></div>
         <div><span>Boat</span>${boatField(b.boatName)}</div>
         <div><span>Date</span><b>${esc(fmtDate(b.tripDate))}</b></div>
-        <div><span>Time</span><b>${esc(b.tripTime ? `${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : '—')}</b></div>
+        <div><span>Time</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
         <div><span>Room</span><b>${esc(b.room)}</b></div>
         <div><span>Hotel</span><b>${esc(b.hotel || '—')}</b></div>
         <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
@@ -1477,7 +1477,7 @@ export async function ticketCanvas(b, centre) {
     ...nameRows,
     [T.trip, b.tripName],
     [T.boat, boatPair(b.boatName)],
-    [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${b.tripTime}${b.slot ? ' ' + b.slot : ''}` : ''}`],
+    [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${timeText(b.tripTime, b.slot)}` : ''}`],
     [T.room, b.room],
     [T.hotel, b.hotel || '—'],
     [T.pax, `${b.pax || 1} / ${b.infants || 0}`],

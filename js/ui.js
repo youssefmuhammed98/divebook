@@ -35,6 +35,18 @@ export function todayISO() {
 
 // A clock time as the phone shows it. Timestamps are stored as UTC instants;
 // printing the stored text directly put the log two hours behind the phone.
+// A time and the AM/PM that belongs to it. The booking form stores a 24-hour
+// time, so «14:00» needs no «PM»: printing both reads as a time nobody says.
+// A time that already carries its own letters keeps them, and when only the
+// slot is known the slot is all there is to print.
+export function timeText(t, slot) {
+  const s = String(t == null ? '' : t).trim();
+  const sl = String(slot == null ? '' : slot).trim();
+  if (!s) return sl;
+  if (/^\d{1,2}:\d{2}$/.test(s)) return s;
+  return sl && !new RegExp('\\b' + sl + '\\b', 'i').test(s) ? `${s} ${sl}` : s;
+}
+
 export function fmtTime(iso) {
   if (!iso) return '';
   const d = iso instanceof Date ? iso : new Date(iso);

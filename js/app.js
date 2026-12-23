@@ -9817,6 +9817,11 @@ async function renderSettings() {
       <div class="recovery-code small-code">${esc(centreCode)}</div>
       <button class="ghost" id="s-copy">انسخ الكود</button>
     </div>
+    <div class="card danger-card">
+      <div class="lbl-row">بدء من جديد</div>
+      <p class="hint">بيمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره — من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا زي ما هما. بياخد نسخة احتياطية الأول، ولو النسخة ما نزلتش مفيش حاجة بتتمسح.</p>
+      <button class="ghost danger-btn" id="reset-start">بدء من جديد</button>
+    </div>
     <button class="ghost" data-go="#/sellers"> إدارة الحسابات</button>
     <button class="ghost" data-go="#/lists">${icon('list')} القوائم (فنادق / مراكب / رحلات)</button>`
         : ''
@@ -9902,6 +9907,8 @@ async function renderSettings() {
   if (handoverBtn) handoverBtn.onclick = exportHandover;
   const exportBtn = $('#s-export');
   if (exportBtn) exportBtn.onclick = exportBackup;
+  const resetBtn = $('#reset-start');
+  if (resetBtn) resetBtn.onclick = startReset;
   const restoreBtn = $('#s-restore');
   const restoreFile = $('#s-restore-file');
   if (restoreBtn && restoreFile) {
@@ -9971,6 +9978,9 @@ async function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   const live = all.filter((r) => !r.deleted).length;
   toast(`نزلت النسخة — ${live} سجل`);
+  // The reset needs to know the file was actually made before it deletes
+  // anything: a backup that silently failed is not a backup.
+  return { live, total: all.length, file: a.download };
 }
 
 // The file the centre keeps, not the file the app keeps. A manager taking his
@@ -10041,6 +10051,81 @@ async function exportHandover() {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast(`ملف المدير نزل — ${rows.length} حجز و${people.length} حساب`);
+}
+
+// «بدء من جديد»: the centre's own records go, its setup stays.
+//
+// Three steps and no shortcuts. The backup runs first and the reset refuses to
+// go on without it — a file that never downloaded is not something he can fall
+// back on. Then one screen says exactly what goes and what stays. Then the
+// records are deleted the way the app deletes any record (a tombstone that
+// syncs), so the server drops them and the next sync cannot bring them back.
+const RESET_KINDS = ['booking', 'payment', 'capture', 'formprint', 'dayclose', 'log'];
+const RESET_KEEP = 'الحسابات، الفنادق، الرحلات، المراكب، اسم السنتر ولوجو، كود السنتر، الاشتراك';
+
+async function wipeCentreData() {
+  let n = 0;
+  for (const kind of RESET_KINDS) {
+    const rows = await store.list(kind).catch(() => []);
+    for (const row of rows) {
+      await store.remove(row.id);
+      n += 1;
+    }
+  }
+  return n;
+}
+
+async function startReset() {
+  if (!isManager()) return toast('ده للمدير بس', 'err');
+  let backup = null;
+  try {
+    backup = await exportBackup();
+  } catch (e) {
+    backup = null;
+  }
+  if (!backup || !backup.file) {
+    toast('النسخة الاحتياطية ما نزلتش — مفيش حاجة اتمسحت', 'err');
+    return;
+  }
+  const counts = {};
+  for (const kind of RESET_KINDS) counts[kind] = (await store.list(kind).catch(() => [])).length;
+  const bits = [];
+  if (counts.booking) bits.push(`${counts.booking} حجز`);
+  if (counts.payment) bits.push(`${counts.payment} تحصيل`);
+  if (counts.capture) bits.push(`${counts.capture} صورة باسبور`);
+  if (counts.log) bits.push(`${counts.log} حركة في السجل`);
+  const s = sheet(`<div class="pad form">
+    <h3>بدء من جديد</h3>
+    <p>هيتشال خالص من التليفون ومن السيرفر: ${bits.length ? esc(bits.join(' · ')) : 'مفيش حاجة'}.</p>
+    <p class="hint">الضيوف والتكتات والتقارير كلها بتتبني من الحجوزات، فهي بتروح معاها.</p>
+    <p>هيفضل زي ما هو: ${esc(RESET_KEEP)}.</p>
+    <p class="hint">النسخة الاحتياطية نزلت: ${esc(backup.file)} — احتفظ بيها، هي الطريقة الوحيدة ترجّع بيها البيانات.</p>
+    <button class="primary danger-btn" id="reset-go">امسح وابدأ من جديد</button>
+    <button class="ghost" id="reset-cancel">إلغاء</button>
+  </div>`);
+  const cancel = $('#reset-cancel');
+  if (cancel) cancel.onclick = () => s.close();
+  const go = $('#reset-go');
+  if (go)
+    go.onclick = async () => {
+      go.disabled = true;
+      go.textContent = 'بيمسح…';
+      let n = 0;
+      try {
+        n = await wipeCentreData();
+      } catch (e) {
+        toast('حصلت مشكلة في المسح — النسخة معاك، جرّب تاني', 'err');
+        go.disabled = false;
+        go.textContent = 'امسح وابدأ من جديد';
+        return;
+      }
+      s.close();
+      await syncNow({ force: true }).catch(() => null);
+      await reload();
+      toast(`اتمسح ${n} سجل — السنتر بدأ من جديد`);
+      location.hash = '#/home';
+      route('#/home');
+    };
 }
 
 // Put a backup back. It replaces what is on the phone, in one transaction, so

@@ -787,6 +787,8 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .print-ticket-grid b { font-size: 11pt; }
   .print-ticket-price { font-size: 14pt; font-weight: 800; }
   .print-ticket-serial { font-size: 10pt; margin-top: 2mm; }
+  /* The product line on the ticket only. The centre's own sheets never carry it. */
+  .print-ticket-foot { margin-top: 1.2mm; font-size: 6.4pt; color: #7a8b99; letter-spacing: .3px; }
 }
 
 /* The three paper forms are English/German documents: they print left to right

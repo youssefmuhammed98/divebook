@@ -1324,7 +1324,7 @@ function listSep() {
 
 function centreSub() {
   // The centre's own name, nothing else: this is in daily use, not a demo.
-  return String(state.centre.name || '').trim() || 'Scubaworld';
+  return String(state.centre.name || '').trim() || PRODUCT;
 }
 
 function topbar({ back = null, action = null } = {}) {
@@ -1335,11 +1335,23 @@ function topbar({ back = null, action = null } = {}) {
       : '<span class="round-btn blank"></span>';
   return `<header class="topbar">
     <div class="brand">
-      <img class="brand-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="Scubaworld">
-      <div class="brand-name">${esc((state.centre && state.centre.name) || 'Scubaworld')}</div>
+      ${brandLogo()}
+      <div class="brand-name">${esc((state.centre && state.centre.name) || PRODUCT)}</div>
     </div>
     ${side}
   </header>`;
+}
+
+// The top bar's mark: the centre's own logo when it has one, and the app's mark
+// on a fresh install that has not chosen one yet. A centre never shows the mark
+// that belongs to a different centre.
+function brandLogo() {
+  const own = String((state.centre && state.centre.logo) || '').trim();
+  const name = String((state.centre && state.centre.name) || '').trim();
+  const ours = !name || name.toLowerCase() === 'scubaworld';
+  if (own) return `<img class="brand-logo" src="${esc(own)}" alt="${esc(name || PRODUCT)}">`;
+  if (!ours) return '';
+  return `<img class="brand-logo" src="./assets/logo-white.png" alt="${esc(PRODUCT)}">`;
 }
 
 // The bottom bar keeps its three slots; the middle one is the role's main job.
@@ -1356,7 +1368,7 @@ function bottomNav(active = '') {
   return `<nav class="bottom-nav">
     ${item('home', '#/home', icon('home'), 'الرئيسية')}
     ${item(primary.key, primary.go, primary.icon, primary.label, 'cam')}
-    ${item('list', '#/list', icon('list'), 'البوت لست')}
+    ${item('list', '#/list', icon('list'), 'الحجوزات')}
   </nav>`;
 }
 
@@ -1373,11 +1385,12 @@ document.addEventListener('click', (e) => {
 // --- setup / join / login ---------------------------------------------
 
 function renderSetup() {
-  bare(`<h1 class="brand">${PRODUCT}</h1>
+  bare(`${brandMark()}
+    ${brandCentre()}
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
     <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>اسم السنتر<input name="centre" required value="Scubaworld"></label>
-      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="+201212092108"></label>
+      <label>اسم السنتر<input name="centre" required value="" placeholder="اسم سنترك" autocomplete="organization"></label>
+      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="" placeholder="+20 12 1234 5678"></label>
       <label>لوجو السنتر (اختياري — بيظهر على التكت)
         <input type="file" name="logo" accept="image/*">
       </label>
@@ -1399,6 +1412,14 @@ function renderSetup() {
     const f = new FormData(e.target);
     if (!isPin(f.get('mpin'))) {
       toast('الرقم السري 4 أرقام بالظبط', 'err');
+      return;
+    }
+    // The name goes on every ticket and every sheet. A centre that starts
+    // without one prints blank paper, so setup does not go on without it.
+    if (!String(f.get('centre') || '').trim()) {
+      toast('اكتب اسم السنتر — هو اللي بيطبع على التكت', 'err');
+      const el = e.target.querySelector('[name="centre"]');
+      if (el) el.focus();
       return;
     }
     const centreKey = randomB64(20);
@@ -1607,9 +1628,22 @@ const OCT_CELLS = OCT_GRID.map((row, y) =>
 // person list and on the PIN step, so choosing a person does not move the page.
 // This is the product's face, not the centre's: the centre's own logo stays in
 // the top bar and on every sheet, and never on this screen.
+// The product's mark, and under it the centre's own name when the phone knows
+// one. Octode is the app; the centre is who the app belongs to, so its name is
+// the smaller line and never the headline.
+function brandMark() {
+  return `<div class="product-lock"><svg class="oct-mark" viewBox="8 8 84 84" role="img" aria-label="Octode">${OCT_CELLS}</svg><span class="oct-word">Oct<span class="k">ode</span></span></div>`;
+}
+
+function brandCentre() {
+  const name = String((state.centre && state.centre.name) || '').trim();
+  return name ? `<div class="brand-centre">${esc(name)}</div>` : '';
+}
+
 function brandHtml() {
   return `<div class="login-head">
-      <div class="product-lock"><svg class="oct-mark" viewBox="8 8 84 84" role="img" aria-label="Octode">${OCT_CELLS}</svg><span class="oct-word">Oct<span class="k">ode</span></span></div>
+      ${brandMark()}
+      ${brandCentre()}
       <div class="brand-sub">${esc(t('مرحبا، اختار حسابك'))}</div>
       <div class="lang-pill" id="login-lang">
         <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
@@ -2270,7 +2304,7 @@ function renderHome() {
       ['#/mysales', ' مبيعاتي الشهرية'],
     );
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
-  if (isAssistant()) job.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' البوت لست'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS']);
+  if (isAssistant()) job.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' الحجوزات'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
@@ -3281,7 +3315,7 @@ async function bioRegister() {
     const cred = await navigator.credentials.create({
       publicKey: {
         challenge: crypto.getRandomValues(new Uint8Array(32)),
-        rp: { name: state.centre.name || 'Scubaworld' },
+        rp: { name: state.centre.name || '' },
         user: {
           id: crypto.getRandomValues(new Uint8Array(16)),
           name: (state.account && state.account.name) || 'staff',
@@ -3850,9 +3884,9 @@ function renderTrip() {
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
           ${listPickerField('boat')}
           ${listPickerField('hotel', { span2: true })}
-          ${textField('room', 'رقم الغرفة', '', { required: true, hint: 'أكتر من غرفة: 112, 114' })}
+          ${textField('room', 'رقم الغرفة', '', { hint: 'مطلوب لو فيه فندق — أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01' })}
-          ${selectField('currency', 'العملة', state.lastCurrency || 'EUR', CURRENCIES)}
+          ${selectField('currency', 'العملة', currency(), CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', hint: 'فاضي = السعر كامل' })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="span2 pay-line" id="pay-line"></div>
@@ -4262,10 +4296,26 @@ function renderTrip() {
     const setup = await tripSetupFor(dt, bn, tn);
     if (setup && setup.price != null && setup.price !== '') priceEl.value = String(setup.price);
   };
+  // The departure time is the schedule's, not the seller's memory: when the
+  // trip, the boat and the date name a departure on the day's schedule, the
+  // ticket takes that time. Typing one stops the app from touching it again.
+  const prefillTime = () => {
+    const tn = form.querySelector('[name="tripName"]').value.trim();
+    const bn = form.querySelector('[name="boatName"]').value.trim();
+    const dt = form.querySelector('[name="tripDate"]').value;
+    const el = form.querySelector('[name="tripTime"]');
+    if (!el || !tn || !bn || !dt || el.dataset.typed === '1') return;
+    const e = scheduleOn(dt).find((x) => x.tripName === tn && x.boatName === bn && String(x.time || '').trim());
+    if (e) el.value = e.time;
+  };
+  const timeEl = form.querySelector('[name="tripTime"]');
+  if (timeEl) timeEl.addEventListener('input', () => { timeEl.dataset.typed = '1'; });
   for (const name of ['tripName', 'boatName', 'tripDate']) {
     const el = form.querySelector(`[name="${name}"]`);
     if (el) el.addEventListener('change', prefillPrice);
+    if (el) el.addEventListener('change', prefillTime);
   }
+  prefillTime();
   const setMode = (snorkel) => {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
@@ -4291,9 +4341,12 @@ function renderTrip() {
     const party = [guestOfBooking(merged), ...parseParty(v.party)];
     // The hotel is optional: a guest who has not said where he is staying
     // still gets a ticket, and the ticket simply prints no hotel.
-    for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'room', 'price']) {
+    for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
     }
+    // A room belongs to a hotel: a walk-in with no hotel is ticketed without
+    // one, and only a guest who names a hotel has to name the room in it.
+    if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push(fieldLabel('room') + ' ناقص');
     // What was taken can never be more than the ticket costs. A paid of 50
     // against a price of 45.55 printed a balance of minus four forty-five in the
     // guest's hand and put fifty into the day's takings against forty-five
@@ -5262,7 +5315,7 @@ function customerMessage(b) {
   const paid = money(b.amountPaid, b.currency);
   const left = money(Number(b.price || 0) - Number(b.amountPaid || 0), b.currency);
   return [
-    `${state.centre.name || 'Scubaworld'} — ${b.tripName || ''}`,
+    `${state.centre.name || ''} — ${b.tripName || ''}`,
     `Boat: ${b.boatName || ''}`,
     `Date: ${fmtDate(b.tripDate)}`,
     `Guests (${names.length}): ${names.join(', ')}`,
@@ -5278,7 +5331,7 @@ function customerMessage(b) {
 function ticketCaption(b) {
   const left = Number(b.price || 0) - Number(b.amountPaid || 0);
   return [
-    `${state.centre.name || 'Scubaworld'} — ${b.tripName || ''}`,
+    `${state.centre.name || ''} — ${b.tripName || ''}`,
     `${fmtDate(b.tripDate)}${b.boatName ? ' · ' + b.boatName : ''} · ${b.serial}`,
     `Balance: ${money(left, b.currency)}`,
   ].join('\n');
@@ -5542,7 +5595,7 @@ function renderBooking(id) {
       ${bk.paxType === 'child' ? kv('الفئة', t('طفل')) : ''}
       ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
-      ${kv('ضيوف / رضع', `${bk.pax || 1} / ${bk.infants || 0}`)}
+      ${kv('ضيوف / رضع', `\u2066${bk.pax || 1} / ${bk.infants || 0}\u2069`)}
       ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
     </div>
     ${
@@ -6579,8 +6632,8 @@ function renderReception() {
       <div class="stat rev money inrow"><b class="rev-figs">${dueLine}</b><span>الباقي على الضيوف</span></div>
       <p class="hint">${
         owed.length
-          ? `${esc(countPhrase(owed.length, 'booking'))} ${owed.length === 1 ? 'عليه' : 'عليهم'} باقي · محصّل ${paidLine}`
-          : `مفيش باقي على حد · محصّل ${paidLine}`
+          ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${owed.length === 1 ? 'عليه' : 'عليهم'} باقي · محصّل&nbsp;${paidLine}`
+          : `مفيش باقي على حد · محصّل&nbsp;${paidLine}`
       }</p>
       ${
         allOwed.length
@@ -7628,7 +7681,7 @@ function renderToday() {
       ${made.map((b) => bookingRow(b, { withSeller: true })).join('') || `<div class="empty">${esc(t('مفيش تكتات النهاردة'))}</div>`}
     </div>
     <p class="hint">${esc(t('التكت بيتحسب النهاردة لو اتعمل النهاردة، مش تاريخ الرحلة. والمحصّل = التحصيلات النهاردة زائد اللي اتدفع على المكتب وقت كتابة التكت.'))}</p>`,
-    { active: 'manager', back: '#/manager' },
+    { active: '', back: '#/manager' },
   );
   bindCancelQueue($('#app'));
 }
@@ -7906,8 +7959,15 @@ function renderNoShow() {
 
 // --- staff: sellers and assistant managers (manager only) -------------
 
-function renderSellers() {
+async function renderSellers() {
   if (!isManager()) return goHome();
+  // Only an account that is actually locked gets the unlock button: a row of
+  // «فك القفل» beside accounts that never locked reads as a fault in the app.
+  const lockedIds = new Set();
+  for (const a of state.accounts) {
+    const rec = await pinLockOf(a.id).catch(() => null);
+    if (rec && lockMinutesLeft(rec) > 0) lockedIds.add(a.id);
+  }
   const active = state.accounts.filter((a) => a.active !== false);
   const inactive = state.accounts.filter((a) => a.active === false);
 
@@ -7923,7 +7983,7 @@ function renderSellers() {
           </div>
           <div class="staff-actions">
             <button class="chip-btn" data-pin="${esc(a.id)}">رقم سري جديد</button>
-            <button class="chip-btn" data-unlock="${esc(a.id)}">${esc(t('فك القفل'))}</button>
+            ${lockedIds.has(a.id) ? `<button class="chip-btn" data-unlock="${esc(a.id)}">${esc(t('فك القفل'))}</button>` : ''}
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''
@@ -8167,7 +8227,7 @@ function cdwsSheet({ date, boatName, tripName, setup, rows }) {
   const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '—';
   const out = [];
   const key = (v) => ({ v, s: 'b' });
-  out.push([{ v: state.centre.name || 'Scubaworld', s: 'b' }]);
+  out.push([{ v: state.centre.name || '', s: 'b' }]);
   out.push([{ v: 'CDWS DAILY TRIP NOTIFICATION', s: 'b' }]);
   out.push([]);
   // One line per item, in the order the paper prints them. The label sits in
@@ -8399,7 +8459,7 @@ function scanResult(b, serial) {
       ${kv('المركب', boatPair(b.boatName) || '—')}
       ${kv('التاريخ', fmtDate(b.tripDate))}
       ${kv('الفندق / الغرفة', `${b.hotel || '—'} · ${b.room || '—'}`)}
-      ${kv('ضيوف / رضع', `${b.pax || 1} / ${b.infants || 0}`)}
+      ${kv('ضيوف / رضع', `\u2066${b.pax || 1} / ${b.infants || 0}\u2069`)}
       ${kv(t('الباقي'), money(due, b.currency))}
       ${kv('السريل', b.serial || '—')}
     </div>

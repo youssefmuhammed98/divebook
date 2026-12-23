@@ -301,6 +301,20 @@ function brandHead(centre = {}) {
   </div>`;
 }
 
+// The logo on a sheet. A centre that set its own shows it; a centre that set
+// none shows nothing rather than somebody else's wordmark, except the app's own
+// install (no name, or the name it ships with), which keeps the printed mark.
+function logoFor(centre = {}, w = 150, h = 50) {
+  const name = String(centre.name || '').trim();
+  const own = String(centre.logo || '').trim();
+  const shipped = /logo-(mark-white|print|white)\.png$/.test(own);
+  const useShipped = !own || shipped;
+  const ours = !name || name.toLowerCase() === 'scubaworld';
+  if (!useShipped && own) return `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="${w}" height="${h}">`;
+  if (!ours) return '';
+  return `<img class="doc-logo" src="${esc(printLogoData || 'assets/logo-print.png')}" alt="Scubaworld" decoding="sync" width="${w}" height="${h}">`;
+}
+
 function header(centre, title, sub) {
   return `<header class="doc-head">
     ${brandHead(centre)}
@@ -384,10 +398,10 @@ function clockNow() {
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
 function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, extraClass = '' }) {
-  const centreName = String(centre.name || 'Scubaworld');
+  const centreName = String(centre.name || '');
   return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
-      <img class="doc-logo" src="${esc(printLogoData || centre.logo || 'assets/logo-print.png')}" alt="Scubaworld" decoding="sync" width="150" height="50">
+      ${logoFor(centre, 150, 50)}
       <div class="sf-titles">
         <div class="sf-title">${esc(title)}</div>
         ${sub ? `<div class="sf-sub">${esc(sub)}</div>` : ''}
@@ -465,6 +479,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         ${part === 0 ? `<span class="ds-num">${arD(i + 1)}</span>` : '<span class="ds-num ds-cont">تابع</span>'}
         <span class="ds-k">المركب</span> ${boatField(g.boatName)}
         <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b>
+        ${g.time ? `<span class="ds-k">الانطلاق</span> <b class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</b>` : ''}
         ${slots}
         <span class="ds-total">${esc(dcCount(all.length, 'booking'))} &nbsp;·&nbsp; ${esc(dcCount(paxTotal, 'guest'))}</span>
       </div>
@@ -994,7 +1009,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
-        <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
+        <td class="c" dir="ltr">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
         <td class="c"></td>
       </tr>`,
@@ -1193,10 +1208,10 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         cashOlder.length ? `<span class="dc-cash-old">منها <span dir="ltr">${cashFigs(cashOlder)}</span> على تكتات من أيام تانية</span>` : ''
       }</div>`
     : '';
-  const centreName = String(centre.name || 'Scubaworld');
+  const centreName = String(centre.name || '');
   const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`تقفيل اليوم — ${sellerName} — ${dateLabel}`)}">
     <div class="dc-head">
-      <img class="doc-logo" src="${esc(printLogoData || centre.logo || 'assets/logo-print.png')}" alt="Scubaworld" decoding="sync" width="150" height="50">
+      ${logoFor(centre, 150, 50)}
       <div class="dc-titles">
         <div class="dc-title">تقفيل اليوم</div>
         <div class="dc-centre">${esc(centreName)}</div>
@@ -1315,7 +1330,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>Time</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
         <div><span>Room</span><b>${esc(b.room)}</b></div>
         <div><span>Hotel</span><b>${esc(b.hotel || '—')}</b></div>
-        <div><span>Pax / Inf</span><b>${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
+        <div><span>Pax / Inf</span><b dir="ltr">${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
         <div><span>Seller</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
       <div class="print-ticket-qr">
@@ -1480,7 +1495,7 @@ export async function ticketCanvas(b, centre) {
     [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${timeText(b.tripTime, b.slot)}` : ''}`],
     [T.room, b.room],
     [T.hotel, b.hotel || '—'],
-    [T.pax, `${b.pax || 1} / ${b.infants || 0}`],
+    [T.pax, `\u2066${b.pax || 1} / ${b.infants || 0}\u2069`],
     [T.price, money(b.price, b.currency)],
     [T.paid, money(b.amountPaid, b.currency)],
   ];

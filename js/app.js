@@ -9680,6 +9680,7 @@ async function renderSettings() {
     <div id="s-errors"></div>
     <h2 class="section">البيانات</h2>
     <div class="btn-row">
+      ${isManager() ? '<button class="ghost" id="s-handover">' + esc(t('نزّل ملف للمدير (Excel)')) + '</button>' : ''}
       ${isManager() ? '<button class="ghost" id="s-export">' + esc(t('نزّل نسخة')) + '</button><button class="ghost" id="s-restore">' + esc(t('رجّع من ملف')) + '</button>' : ''}
     </div>
     <div class="btn-row">
@@ -9687,6 +9688,7 @@ async function renderSettings() {
     </div>
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
     <div class="hint" id="s-backup-hint">${isManager() ? esc(t('النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم. خليها في مكان أمين — فيها كود فتح البيانات.')) : ''}</div>
+    <div class="hint" id="s-handover-hint">${isManager() ? esc(t('ملف المدير حاجة تانية: Excel بالحجوزات والبائعين والقوايم والدفعات، من غير كود السنتر ومن غير أي أرقام سرية. ده اللي يتسلّم لصاحب السنتر.')) : ''}</div>
     <div class="hint" id="s-storage"></div>`,
     { active: '', back: '#/home' },
   );
@@ -9752,6 +9754,8 @@ async function renderSettings() {
     setSession(null);
     location.hash = '#/login';
   };
+  const handoverBtn = $('#s-handover');
+  if (handoverBtn) handoverBtn.onclick = exportHandover;
   const exportBtn = $('#s-export');
   if (exportBtn) exportBtn.onclick = exportBackup;
   const restoreBtn = $('#s-restore');
@@ -9823,6 +9827,76 @@ async function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   const live = all.filter((r) => !r.deleted).length;
   toast(`نزلت النسخة — ${live} سجل`);
+}
+
+// The file the centre keeps, not the file the app keeps. A manager taking his
+// bookings back wants a spreadsheet he can open anywhere: what was sold, to
+// whom, for which boat, and who sold it — plus his people and his lists. It
+// carries no centre key and no PIN material, because it is going to a person
+// outside the app. The backup (نزّل نسخة) is the other file: the app's own, with
+// the key in it, and it never leaves his hands.
+async function exportHandover() {
+  const rows = (state.bookings || [])
+    .slice()
+    .sort((a, b) => String(a.tripDate || '').localeCompare(String(b.tripDate || '')) || String(a.serial || '').localeCompare(String(b.serial || '')));
+  if (!rows.length) return toast('مفيش حجوزات في السنتر', 'warn');
+  const cols = ['التاريخ', 'السريل', 'الاسم', 'الجنسية', 'الباسبور', 'الفندق', 'الغرفة', 'الرحلة', 'المركب', 'البائع', 'أفراد', 'رضّع', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'الحالة', 'ملاحظات'];
+  const line = (b) => [
+    b.tripDate || '',
+    b.serial || '',
+    partyLabel(b),
+    b.nationality || '',
+    b.passportNumber || '',
+    b.hotel || '',
+    b.room || '',
+    b.tripName || '',
+    boatPair(b.boatName) || b.boatName || '',
+    b.sellerName || '',
+    Number(b.pax || 1),
+    Number(b.infants || 0),
+    b.currency || currency(),
+    Number(b.price || 0),
+    Number(b.amountPaid || 0),
+    b.writtenOff ? 0 : Math.max(0, Number(b.price || 0) - Number(b.amountPaid || 0)),
+    b.cancelled ? 'ملغي' : b.writtenOff ? 'مشطوب' : b.noShow ? 'مجاش' : 'شغال',
+    b.notes || '',
+  ];
+  const roleAr = { manager: 'مدير', seller: 'بائع', assistant: 'مساعد' };
+  const people = (state.accounts || []).map((a) => [a.name || '', roleAr[a.role] || roleLabel(a.role) || '', a.active === false ? 'موقوف' : 'شغال']);
+  const lists = [];
+  for (const [type, label] of LIST_TYPES) {
+    for (const it of (state.lists || []).filter((l) => l.type === type)) lists.push([label, it.name || '', it.active === false ? 'موقوف' : 'شغال']);
+  }
+  const pays = (state.payments || []).slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
+  const guestOf = (p) => {
+    const b = (state.bookings || []).find((x) => x.id === p.bookingId);
+    return b ? partyLabel(b) : '—';
+  };
+  const cashCols = ['التاريخ', 'السريل', 'الاسم', 'العملة', 'المبلغ', 'الطريقة', 'النوع', 'البائع'];
+  const cashRows = pays.map((p) => [
+    p.day || dayOf(p.at),
+    p.serial || '',
+    guestOf(p),
+    p.currency || currency(),
+    Number(p.amount || 0),
+    payMethodLabel(p.method) || '',
+    p.refund ? 'استرجاع' : 'تحصيل',
+    p.byName || '',
+  ]);
+  const sheets = [
+    { name: 'الحجوزات', rows: [cols, ...rows.map(line)] },
+    { name: 'البائعين', rows: [['الاسم', 'الدور', 'الحالة'], ...people] },
+    { name: 'القوايم', rows: [['النوع', 'الاسم', 'الحالة'], ...lists] },
+    { name: 'الدفعات', rows: [cashCols, ...cashRows] },
+  ];
+  const blob = buildXlsx(sheets);
+  const name = String((state.centre && state.centre.name) || 'centre').replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 40) || 'centre';
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `divebook-${name}-${todayISO()}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(`ملف المدير نزل — ${rows.length} حجز و${people.length} حساب`);
 }
 
 // Put a backup back. It replaces what is on the phone, in one transaction, so

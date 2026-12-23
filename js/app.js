@@ -2622,6 +2622,7 @@ function stepText(s) {
     'reading:bottom-fifth': 'قراءة رابعة…',
     'reading:sweep-70': 'قراءة خامسة…',
     'reading:sweep-82': 'قراءة سادسة…',
+    'reading:tilt': 'قراءة بميل بسيط…',
   };
   return map[s] || 'جارٍ القراءة…';
 }

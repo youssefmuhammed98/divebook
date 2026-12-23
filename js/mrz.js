@@ -116,10 +116,18 @@ function repairNumeric(body) {
   // that is on no passport reached the ticket and the boat list. A field that
   // is left alone either passes its check digit or fails it, and a failure is
   // what asks the seller to look at the passport.
+  // Position 9 is the check digit of the document number and 43 is the
+  // composite: both are digits even though the document number beside them is
+  // not. An OCR that reads that 0 as O used to fail the check and throw away a
+  // read that was otherwise perfect. Repairing the digit cannot change the
+  // number on the ticket — only the digit it is compared against — so the rule
+  // that the document number itself is never touched still holds.
   const numericRanges = [
+    [9, 10],
     [13, 20],
     [21, 28],
     [28, 43],
+    [43, 44],
   ];
   const arr = body.split('');
   for (const [a, b] of numericRanges) {
@@ -241,6 +249,29 @@ export class MrzScanner {
       }
       // Every check digit matched and the names are there: nothing to beat.
       if (score >= 6) break;
+    }
+    // A page lying on a table is rarely level, and a few degrees of tilt is
+    // enough for the band finder to see no lines at all: the same page read
+    // nothing square and read both lines perfectly once turned 11°. Its ink
+    // profile assumes level lines, so this pass does not ask it anything — it
+    // takes the foot of the page, where the MRZ always is, at two heights, and
+    // turns it a few degrees each way. A clean read never reaches this code.
+    if (!best) {
+      for (const deg of [12, -12, 7, -7, 17, -17]) {
+        const turned = rotateImage(img, deg);
+        for (const region of [{ name: 'tilt-band', top: 0.7, height: 0.3 }, { name: 'tilt-low', top: 0.78, height: 0.22 }]) {
+          onProgress && onProgress('reading:tilt');
+          const canvas = prepRegion(turned, region);
+          const { text } = await this.ocrCanvas(canvas);
+          const parsed = interpret(text) || interpretLoose(text);
+          attempts.push({ region: 'tilt' + deg + ':' + region.name, text: String(text || '').slice(0, 160), ok: !!(parsed && parsed.fields) });
+          if (parsed && parsed.fields) {
+            best = { ...parsed, attempts, image: canvas };
+            break;
+          }
+        }
+        if (best) break;
+      }
     }
     return best || { fields: null, attempts, image: null };
   }
@@ -645,7 +676,13 @@ export function interpret(text) {
       // a '<' in the middle means the field is not the number printed on the
       // passport, and stripping it silently turns A12<4567 into A124567 — a
       // number that is on no passport. The field is marked for the seller.
-      const docField = String(variant.split('\n')[1] || '').slice(5, 14);
+      // The document number is the first nine characters of line 2. This used
+      // to read characters 5 to 14, so a normal eight-character number padded
+      // with one '<' was reported as a number with a filler in it, and every
+      // scan — a perfect one included — asked the seller to confirm the number
+      // by hand. A warning that fires on every passport is a warning nobody
+      // reads.
+      const docField = String(variant.split('\n')[1] || '').slice(0, 9);
       const docFiller = docField.replace(/<+$/, '').includes('<');
       const result = {
         fields: {

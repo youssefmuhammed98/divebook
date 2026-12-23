@@ -2458,10 +2458,6 @@ function stepTabs(step) {
   </div>`;
 }
 
-function fakeField(label, placeholder = '—') {
-  return `<label>${esc(label)}<div class="fake-input">${esc(placeholder)}</div></label>`;
-}
-
 // The two prices on a trip. The seller sets them from the booking form, where
 // he is standing when he needs them; the manager can reach the same sheet from
 // the lists screen.
@@ -2548,22 +2544,13 @@ function renderNew() {
       <div class="cap-hint"><span class="cap-icon"></span>وجّه الباسبور داخل الإطار<br>القراءة من سطرين الـ MRZ</div>
     </div>
     <button class="cyan" id="cam-btn"> تصوير الباسبور</button>
-    <button class="link" id="file-btn">أو صورة من الجهاز</button>
-    <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
-    <p class="hint center"><button class="link" id="manual-btn">اكتب بيانات الباسبور بالإيد</button></p>
-    <div id="draft-note"></div>
-    <div class="card form" style="margin-top:14px">
-      <div class="field-grid">
-        ${fakeField('الاسم الأول')}
-        ${fakeField('اسم العائلة')}
-        ${fakeField('تاريخ الميلاد', 'YYYY-MM-DD')}
-        ${fakeField('النوع', '—')}
-        ${fakeField('الدولة')}
-        ${fakeField('رقم الباسبور')}
-        ${fakeField('ينتهي في', 'YYYY-MM-DD')}
-      </div>
+    <div class="link-row">
+      <button class="link" id="file-btn">أو صورة من الجهاز</button>
+      <span class="link-sep" aria-hidden="true">·</span>
+      <button class="link" id="nid-btn">بطاقة رقم قومي</button>
     </div>
-    <p class="hint">السطرين اللي تحت في صفحة الباسبور — 44 حرف كل سطر.</p>
+    <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
+    <div id="draft-note"></div>
     <input type="file" id="file-input" accept="image/*" hidden>`,
     { active: 'new', back: '#/home' },
   );
@@ -2605,7 +2592,7 @@ function renderNew() {
   });
   // A quiet way in for the passport he has to type: the two MRZ lines by hand.
   // It is a link under the buttons, not a third button beside them.
-  $('#manual-btn').onclick = manualMrzSheet;
+  $('#nid-btn').onclick = nationalIdSheet;
   $('#no-pp-btn').onclick = () => {
     state.scan = null;
     state.draft = { noPassport: true, namesVerified: false };
@@ -2653,14 +2640,9 @@ async function runRead(reader) {
     }
     sheet(`<div class="pad">
         <h3>مقدرتش أقرأ الباسبور</h3>
-        <p class="muted">جرّب تاني وإيدك ثابتة، والنور على السطرين اللي تحت. أو اكتب السطرين بنفسك.</p>
+        <p class="muted">جرّب تاني وإيدك ثابتة، والنور على السطرين اللي تحت. أو صوّر الباسبور من الجهاز، أو اكتب رقم البطاقة القومي.</p>
         <button class="primary" data-close>تمام</button>
-        <button class="ghost" id="type-now">اكتب السطرين</button>
       </div>`);
-    setTimeout(() => {
-      const t = document.getElementById('type-now');
-      if (t) t.onclick = manualMrzSheet;
-    }, 0);
     return null;
   } catch (e) {
     toast('حصل خطأ في القراءة: ' + (e.message || e), 'err');
@@ -2725,37 +2707,92 @@ async function openCamera() {
 
 // Typing by hand is one route. The two MRZ lines are offered inside it as the
 // faster way to fill the fields, not as a third option beside the camera.
-function manualMrzSheet() {
+// --- the Egyptian national ID ------------------------------------------
+//
+// Fourteen digits carry the birth date, the sex and the governorate, and they
+// are the number the guest is checked against at the gangway. The seller types
+// them, the app reads what it can from them, and the digits go on the ticket
+// where a passport number would sit — a boat list with an empty passport column
+// tells the boat master nothing.
+const NID_GOV = {
+  '01': 'القاهرة', '02': 'الإسكندرية', '03': 'بورسعيد', '04': 'السويس', '11': 'دمياط', '12': 'الدقهلية',
+  '13': 'الشرقية', '14': 'القليوبية', '15': 'كفر الشيخ', '16': 'الغربية', '17': 'المنوفية', '18': 'البحيرة',
+  '19': 'الإسماعيلية', '21': 'الجيزة', '22': 'بني سويف', '23': 'الفيوم', '24': 'المنيا', '25': 'أسيوط',
+  '26': 'سوهاج', '27': 'قنا', '28': 'أسوان', '29': 'الأقصر', '31': 'البحر الأحمر', '32': 'الوادي الجديد',
+  '33': 'مطروح', '34': 'شمال سيناء', '35': 'جنوب سيناء', '88': 'خارج مصر',
+};
+
+// What the fourteen digits say, or exactly what is wrong with them. Nothing is
+// guessed: digits that do not make a real date are refused with the reason,
+// never written into a ticket.
+function readNationalId(raw) {
+  const digits = String(raw || '').replace(/\s+/g, '');
+  if (!digits) return { error: 'اكتب الـ14 رقم' };
+  if (!/^\d+$/.test(digits)) return { error: 'الأرقام بس — شيل أي حرف أو مسافة أو شرطة' };
+  if (digits.length !== 14) return { error: `الرقم لازم 14 خانة — ده ${digits.length}` };
+  const c = digits[0];
+  if (c !== '2' && c !== '3') return { error: 'أول رقم لازم 2 (مواليد 1900) أو 3 (مواليد 2000)' };
+  const yy = Number(digits.slice(1, 3));
+  const mm = Number(digits.slice(3, 5));
+  const dd = Number(digits.slice(5, 7));
+  const year = (c === '2' ? 1900 : 2000) + yy;
+  if (mm < 1 || mm > 12) return { error: `الشهر في الرقم (${String(mm).padStart(2, '0')}) مش شهر حقيقي` };
+  const days = new Date(year, mm, 0).getDate();
+  if (dd < 1 || dd > days) return { error: `اليوم في الرقم (${String(dd).padStart(2, '0')}) مش يوم في الشهر ده` };
+  const dob = `${year}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  if (dob > todayISO()) return { error: `تاريخ الميلاد في الرقم (${dob}) في المستقبل` };
+  const sex = Number(digits[12]) % 2 === 1 ? 'M' : 'F';
+  const gov = NID_GOV[digits.slice(7, 9)] || '';
+  return { ok: true, digits, dob, sex, gov };
+}
+
+function nationalIdSheet() {
   const s = sheet(`<div class="pad form">
-    <h3>اكتب البيانات بالإيد</h3>
-    <p class="muted">أسرع طريقة: الصق سطرين الـ MRZ اللي تحت في صفحة الباسبور — التطبيق يقرأ الاسم وتاريخ الميلاد والنوع والجنسية ورقم الباسبور من غير ما تكتبهم. السطرين 44 حرف كل سطر.</p>
-    <textarea id="mrz-text" rows="4" dir="ltr" spellcheck="false" placeholder="P<EGY...&#10;A1234567..."></textarea>
-    <button class="primary" id="mrz-go">اقرأ السطرين وكمّل</button>
-    <button class="ghost" id="mrz-skip">مش معايا الباسبور — كمّل بالاسم</button>
-    <div id="mrz-out" class="check-out"></div>
+    <h3>بطاقة رقم قومي</h3>
+    <p class="muted">اكتب الـ14 رقم اللي على البطاقة. التطبيق بياخد منهم تاريخ الميلاد والنوع، وبيحط الرقم مكان رقم الباسبور على التكت والبوت لست.</p>
+    <label>الرقم القومي<input id="nid-input" dir="ltr" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="3xxxxxxxxxxxxx"></label>
+    <div id="nid-out" class="check-out"></div>
+    <button class="primary" id="nid-go">التالي — الاسم والتكت</button>
+    <button class="ghost" data-close>إلغاء</button>
   </div>`);
-  $('#mrz-skip', s.el).onclick = () => {
-    s.close();
-    state.scan = null;
-    state.draft = { noPassport: true, namesVerified: false };
-    location.hash = '#/trip';
-  };
-  $('#mrz-go', s.el).onclick = () => {
-    const typedText = $('#mrz-text', s.el).value;
-    const strict = interpret(typedText);
-    // A passport the parser refuses is not a dead end: the fields are read by
-    // position, every one of them flagged, and the seller confirms them on the
-    // next screen. Safe because nothing is trusted — and faster than a blank
-    // form at the desk.
-    const out = strict || interpretLoose(typedText);
-    const box = $('#mrz-out', s.el);
-    if (!out || !out.fields) {
-      box.innerHTML = '<div class="err">السطرين مش مفهومين. اتأكد إن كل سطر 44 حرف.</div>';
-      return;
+  const input = $('#nid-input', s.el);
+  const out = $('#nid-out', s.el);
+  const show = () => {
+    const r = readNationalId(input.value);
+    if (r.error) {
+      out.innerHTML = `<div class="err">${esc(r.error)}</div>`;
+      return null;
     }
-    // A check digit that does not add up is not a wall: the fields go through
-    // and the seller reads them on the next screen, where he can fix any of them.
-    state.scan = { ...out, source: 'typed', at: new Date().toISOString() };
+    const sexAr = r.sex === 'M' ? 'ذكر' : 'أنثى';
+    out.innerHTML = `<div class="ok-line">تاريخ الميلاد ${esc(fmtDate(r.dob))} · ${sexAr}${r.gov ? ' · ' + esc(r.gov) : ''}</div>`;
+    return r;
+  };
+  input.oninput = () => {
+    input.value = String(input.value || '').replace(/[^0-9]/g, '').slice(0, 14);
+    show();
+  };
+  $('#nid-go', s.el).onclick = () => {
+    const r = show();
+    if (!r) return;
+    state.scan = {
+      source: 'nid',
+      idCard: true,
+      gov: r.gov,
+      // Same shape a passport read produces, so the review screen, the ticket
+      // and the boat list need no second code path. The name is the one thing
+      // fourteen digits cannot carry: the seller types it on the next screen.
+      fields: {
+        firstName: '',
+        lastName: '',
+        dob: r.dob,
+        sex: r.sex,
+        nationality: 'EGY',
+        issuingCountry: 'EGY',
+        passportNumber: r.digits,
+        passportExpiry: '',
+      },
+      at: new Date().toISOString(),
+    };
     s.close();
     location.hash = '#/review';
   };
@@ -2798,8 +2835,8 @@ function renderReview() {
   const scan = state.scan;
   if (!scan) return (location.hash = '#/new');
   const f = scan.fields;
-  const sourceLabel = scan.source === 'typed' ? 'كتبتها بنفسك' : scan.source === 'camera' ? 'من الكاميرا' : 'من صورة';
-  const sourceEn = scan.source === 'typed' ? 'typed by hand' : scan.source === 'camera' ? 'the camera' : 'a photo';
+  const sourceLabel = scan.source === 'typed' ? 'كتبتها بنفسك' : scan.source === 'nid' ? 'من البطاقة' : scan.source === 'camera' ? 'من الكاميرا' : 'من صورة';
+  const sourceEn = scan.source === 'typed' ? 'typed by hand' : scan.source === 'nid' ? 'the national ID card' : scan.source === 'camera' ? 'the camera' : 'a photo';
   const readLine = () =>
     getLang() === 'en'
       ? `Read from ${sourceEn}. Check the fields, then go on.`
@@ -2838,10 +2875,15 @@ function renderReview() {
     getLang() === 'en'
       ? `The read does not agree with the check digit on: ${failed.map((x) => t(x)).join(', ')}. Type it from the passport.`
       : `القراءة مش متطابقة مع خانة التحقق في: ${failed.join('، ')} — اكتبها من الباسبور.`;
+  // The card carries no name, so on the national-ID path the line must not send
+  // the seller to a passport he was never given.
+  const unreadSrc = scan.idCard
+    ? getLang() === 'en' ? 'the card' : 'البطاقة'
+    : getLang() === 'en' ? 'the photo' : 'الصورة';
   const unreadLine = () =>
     getLang() === 'en'
-      ? `Not read from the photo: ${unread.map((x) => t(x)).join(', ')}. Type it from the passport.`
-      : `مقروءش من الصورة: ${unread.join('، ')} — اكتبها من الباسبور.`;
+      ? `Not read from ${unreadSrc}: ${unread.map((x) => t(x)).join(', ')}. Type it from the ${unreadSrc}.`
+      : `مقروءش من ${unreadSrc}: ${unread.join('، ')} — اكتبها من ${unreadSrc}.`;
 
   page(
     `${stepTabs('scan')}
@@ -2857,7 +2899,7 @@ function renderReview() {
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر'], ['F', 'أنثى'], ['X', 'غير محدد']])}
           ${textField('nationality', 'الدولة (3 حروف)', f.nationality, { ltr: true, maxlength: 3 })}
-          ${textField('passportNumber', 'رقم الباسبور', f.passportNumber, { ltr: true, required: true })}
+          ${textField('passportNumber', scan.idCard ? 'رقم البطاقة (14 رقم)' : 'رقم الباسبور', f.passportNumber, { ltr: true, required: true })}
           ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date' })}
           ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
         </div>
@@ -4285,7 +4327,7 @@ function renderTrip() {
     try {
       // The date was confirmed on this screen a moment ago; asking again inside
       // the save made him tap «أيوة» twice for the same ticket.
-      const saved = await saveBooking({ ...state.draft, ...v, snorkelOnly, guests: party, infantGuests: infantParty }, { pastConfirmed: true });
+      const saved = await saveBooking({ ...state.draft, ...v, idCard: !!(state.scan && state.scan.idCard), snorkelOnly, guests: party, infantGuests: infantParty }, { pastConfirmed: true });
       if (!saved) {
         // He looked at the ticket already holding that passport and came back:
         // nothing was written, and the form is still his to fix.
@@ -4756,6 +4798,9 @@ async function saveBooking(v, opts = {}) {
     ppCheckedAt: (scan && scan.ppCheckedAt) || v.ppCheckedAt || null,
     namesVerified: !!v.namesVerified,
     noPassport: !!v.noPassport,
+    // A national ID is not a passport: the paper has to say which number it is
+    // holding, or a 14-digit NID reads as a broken passport number at the gate.
+    idCard: !!v.idCard,
     paxType: v.paxType === 'child' ? 'child' : 'adult',
     isPrivate: !!v.isPrivate,
     snorkelOnly: !!v.snorkelOnly,

@@ -1114,6 +1114,11 @@ function ppCell(r) {
   const doubtful = c && (c.docNumber === false || c.composite === false) && !r.ppCheckedAt;
   const num = String(r.passportNumber || '').trim();
   if (doubtful) return '<b class="npb">— ?</b>';
+  // A number longer than a passport's — a national ID's fourteen digits, or a
+  // passport with a prefix — wraps in this column and prints as two numbers. It
+  // is printed plainly like any other number, only shrunk enough to stay whole:
+  // a number broken across two lines is a number the boat master reads wrong.
+  if (num.length > 9) return `<span class="pp-long">${esc(num)}</span>`;
   return esc(num);
 }
 

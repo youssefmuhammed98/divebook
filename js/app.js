@@ -5619,6 +5619,22 @@ async function saveBooking(v, opts = {}) {
     toast(moneyBad, 'err');
     return null;
   }
+  // A row he opened and left empty is worth one sentence, at the moment he
+  // saves. It used to be written on the ticket as well, which meant every
+  // ticket sold kept saying it for ever, and said the wrong number when the
+  // count was wrong. The record does not carry it any more.
+  const blankOpened = (Array.isArray(v.guests) ? v.guests : []).filter(
+    (g) => !(String((g && g.firstName) || '').trim() || String((g && g.lastName) || '').trim() || String((g && g.passportNumber) || '').trim()),
+  ).length;
+  if (blankOpened > 0) {
+    toast(
+      blankOpened === 1
+        ? 'سيبت صف فاضي — مش محسوب في عدد الضيوف'
+        : blankOpened === 2
+          ? 'سيبت صفين فاضيين — مش محسوبين في عدد الضيوف'
+          : `سيبت ${blankOpened} صفوف فاضية — مش محسوبين في عدد الضيوف`,
+    );
+  }
   const scan = state.scan;
   const id = uid();
   // The number: from the phone's block, or — with no block and no signal —
@@ -5657,9 +5673,12 @@ async function saveBooking(v, opts = {}) {
   // An infant row he opened and left empty is not a baby: it must not reach the
   // record, or the ticket counts a person who is not there.
   const infantRows = (Array.isArray(v.infantGuests) ? v.infantGuests : []).filter(named);
-  // How many blocks he opened and left empty. Kept on the booking: a toast is
-  // gone the moment the ticket screen draws, and he would never see it.
-  const blankRows = allRows.length - partyRows.length;
+  // How many blocks he opened and left empty: the rows with no name and no
+  // passport in them. Counted here and said here, once, at the moment of
+  // saving. It is not stored on the ticket: a number written into the record
+  // is read back for ever, so a ticket sold under an older count kept claiming
+  // an empty row that was never there.
+  const blankRows = allRows.length - named2.length;
   const record = {
     id,
     serial,
@@ -5695,7 +5714,6 @@ async function saveBooking(v, opts = {}) {
     // head that is not on the boat list, and the boat list cannot print fewer
     // lines than the ticket says.
     pax: partyCount,
-    blankRows,
     // Guest 1 is the booking's own fields; this holds the rest of the party.
     guests: partyRows.map((g) => ({
       // Each row carries its own kind. The adult/child switch on the form is
@@ -6803,15 +6821,6 @@ function renderBooking(id) {
       ${kv('ضيوف / رضع', `\u2066${bk.pax || 1} / ${bk.infants || 0}\u2069`)}
       ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
     </div>
-    ${
-      Number(bk.blankRows || 0) > 0
-        ? `<div class="warn blank-rows-note">${esc(
-            getLang() === 'en'
-              ? `${bk.blankRows} guest row${bk.blankRows === 1 ? '' : 's'} left empty — not counted as guests.`
-              : `سيبت ${bk.blankRows} ${bk.blankRows === 1 ? 'صف' : bk.blankRows === 2 ? 'صفين' : 'صفوف'} فاضي — مش محسوب في عدد الضيوف`,
-          )}</div>`
-        : ''
-    }
     <h2 class="section">بيانات الباسبور</h2>
     <div class="kv">
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}

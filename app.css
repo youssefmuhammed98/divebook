@@ -533,6 +533,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 #print-area.probe.landscape { width: 281mm; max-width: 281mm; }
 
 @media print {
+  /* Every page of a long CDWS notice is its own sheet: the next one starts at
+     the top of a new page with its own boat, trip and page number. */
+  .cdws-sheet { break-after: page; }
+  .cdws-sheet:last-child { break-after: auto; }
   /* The page rule is not here. It is two rules in index.html, one portrait and
      one landscape, and print.js turns on the one that matches the sheet being
      printed. Both are in the document before any print starts, so the rule that
@@ -700,6 +704,13 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   /* The name takes the room it needs and the rest of the head keeps its place:
      without this a wrapped name printed over the trip beside it. */
   .ds-boat-head .bfit { flex: 1 1 auto; min-width: 0; max-width: none; overflow: visible; }
+  /* A 42-character boat name used to push the Trip label to the far edge and
+     drop the AM/PM boxes under the boat number, so that block sat differently
+     from every other boat on the sheet. The head keeps its one line: the name
+     is the only part that wraps, inside its own box, and every other part of
+     the header stays where it is. */
+  .ds-boat-head { flex-wrap: nowrap; }
+  .ds-boat-head .bfit { white-space: normal; overflow-wrap: anywhere; }
   /* Everything else in the header keeps its own width. A flex item shrinks
      before it wraps, and a shrunken span prints its words over its neighbour —
      that is how «تابع» on a continuation block pushed «ص ☐ م ☐» on top of the
@@ -730,6 +741,9 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .ds-kind .ds-total { margin-inline-start: 0; margin-left: 0; font-size: 7.5pt; }
   .ds-kind + .ds-table { margin-top: 0; }
   .ds-table td.eq { font-size: 6.4pt; }
+  /* The seller's own note, cut to what the column holds: «مش معاه باسبور» fits,
+     a paragraph does not and would push the row onto a second line. */
+  .ds-table td.ds-note { font-size: 6.4pt; line-height: 1.15; overflow: hidden; }
   .ds-slot { font-size: 9pt; direction: ltr; unicode-bidi: isolate; display: inline-flex; gap: 3mm; align-items: baseline; }
   .ds-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   /* The day sheet is portrait again, so it has 281mm of height after the 8mm
@@ -1494,7 +1508,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-pg-mark { font-size: 8pt; color: #55636e; border-bottom: .5pt solid #b08a2e; padding-bottom: 1mm; margin-bottom: 2.5mm; }
 
 .dc-head { display: flex; align-items: center; gap: 4mm; padding-bottom: 2.5mm; }
-.dc-head .doc-logo { flex: none; height: 14mm; width: auto; }
+/* The day-close head carries the centre's logo at the size agreed for A4:
+   12mm, not the 14mm that made the head taller than its own rule. */
+.dc-head .doc-logo { flex: none; height: 12mm; width: auto; }
 .dc-titles { flex: 1 1 auto; text-align: center; }
 .dc-title { font-size: 19pt; font-weight: 800; color: #0d2b47; line-height: 1.1; }
 .dc-centre { font-size: 8.5pt; color: #a8801f; letter-spacing: 1.1pt; margin-top: .8mm; text-transform: uppercase; }
@@ -1554,7 +1570,7 @@ p.money-line .ml-fig { white-space: nowrap; }
      a long centre name into two halves, and nowrap let it run over the
      hotel column. */
   white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; }
-.dc-table .dc-method { text-align: center; }
+.dc-table .dc-method { text-align: center; white-space: nowrap; }
 .dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
 
 .dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }

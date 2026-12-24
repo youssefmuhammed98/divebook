@@ -1308,6 +1308,27 @@ export const DICT = {
   "كود دخول": "Sign-in code",
   "لسه مفيش تكتات": "No tickets yet",
   "لسه مفيش يوم اتقفل": "No day has been closed yet",
+  "{} كيلوبايت": "{} KB",
+  "{} سجلات": "{} records",
+  "{} سجلان": "2 records",
+  "لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال": "This phone has not synced yet — what is on it works",
+  // The diving half of the booking form, and the small words the screens with
+  // data in them build: the ageing chip, the backup row, the log's «of it».
+  "المستوى": "Level",
+  "رقم الشهادة": "Certificate number",
+  "آخر غطسة": "Last dive",
+  "رقم البوكس": "Box no.",
+  "رقم الأسطوانة": "Tank no.",
+  "منها": "of it",
+  "رجّع": "Restore",
+  "نزّل": "Download",
+  "{} يوم": "{} days",
+  "{} سجل": "{} records",
+  "{} · {} كيلوبايت · {} سجل": "{} · {} KB · {} records",
+  "{} · {} كيلوبايت · {} سجلات": "{} · {} KB · {} records",
+  "ورقة الرسابشن — SW-RS-01 (A4)": "Reception sheet — SW-RS-01 (A4)",
+  "ورقة الرسابشن": "Reception sheet",
+  "أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.": "Today's names on every boat, with rooms, hotels and passports, and the kit for the divers. No money.",
 };
 
 // Lines built with numbers or names inside them.
@@ -1392,6 +1413,10 @@ export const RULES = [
 // English, without every screen having to know the table exists.
 const PLACEHOLDER = Object.entries(DICT)
   .filter(([k]) => k.indexOf('{}') !== -1)
+  // The most specific pattern first. «{} سجل» would otherwise match the whole of
+  // «24/12 · 17 كيلوبايت · 40 سجل» and leave the rest in Arabic: a pattern with
+  // more of the line written into it is the one that knows what the line is.
+  .sort((a, b) => b[0].replace(/\{\}/g, '').length - a[0].replace(/\{\}/g, '').length)
   .map(([k, v]) => {
     let i = 0;
     const src = '^' + k

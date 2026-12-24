@@ -362,6 +362,11 @@ function headsOf(b) {
   return Math.max(namedPeople(b), declared);
 }
 
+// A snorkel booking carries no kit and no dive level. The paper tells the two
+// apart by the booking's own flag, and by a trip that is a snorkel trip even
+// when the ticket was written before the flag existed.
+const isSnorkelBooking = (b) => !!b && (b.snorkelOnly || tripIsSnorkel(b.tripName));
+
 function ageAt(dob, onISO) {
   if (!dob || !onISO) return '';
   const [y1, m1, d1] = dob.split('-').map(Number);
@@ -404,7 +409,11 @@ function clockNow() {
 }
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
-function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, extraClass = '' }) {
+function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '', frameLang = 'en' }) {
+  // The centre's own papers were Arabic before the app spoke English, and one
+  // of them still is: the reception sheet prints with its own Arabic frame, so
+  // a paper is never half Arabic and half English.
+  const arFrame = frameLang === 'ar';
   const centreName = String(centre.name || '');
   return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
@@ -415,17 +424,17 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
         <div class="sf-centre">${esc(centreName)}</div>
       </div>
       <div class="sf-meta">
-        ${dateLabel ? `<div><span>Date</span><b>${esc(dateLabel)}</b></div>` : ''}
-        ${printTime ? `<div><span>Printed</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
+        ${dateLabel ? `<div><span>${arFrame ? 'التاريخ' : 'Date'}</span><b>${esc(dateLabel)}</b></div>` : ''}
+        ${printTime ? `<div><span>${arFrame ? 'وقت الطباعة' : 'Printed'}</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
       </div>
     </div>
     <div class="sf-rule"></div>
     ${body}
     <div class="sf-foot">
-      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; Rev. ${esc(rev)}` : ''}</span>
-      ${contactLine(centre)}
-      <span class="sf-od">Octode</span>
-      ${pages ? `<span>Page ${arD(1)} of ${arD(pages)}</span>` : ''}
+      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
+      ${arFrame ? '' : contactLine(centre)}
+      ${arFrame ? '' : '<span class="sf-od">Octode</span>'}
+      ${pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
     </div>
   </div>`;
 }
@@ -465,133 +474,169 @@ function firstGuestName(r) {
 // gangway, not by an inspector. Only the form number stays in Latin, because
 // that is the number the office files it under.
 function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
-  // Twelve rows a block, not eight: eight cut a boat of nine into a block of
+  // Twelve rows a table, not eight: eight cut a boat of nine into a block of
   // eight and a block of one with the whole head repeated and half a page left
-  // empty. Twelve is what four blocks still fit on one sheet at this row height.
-  const PER_BOAT = 12;
+  // empty.
+  const PER_TABLE = 12;
   const MIN_ROWS = 4;
   // A boat with nobody on it is not a boat of the day: four empty blocks and a
-  // page of paper saying «0 حجز» is paper nobody reads.
+  // page of paper saying «0» is paper nobody reads.
   const live = (groups || []).filter((g) => (g.rows || []).length);
-  const block = (g, i, part = 0, parts = 1) => {
-    const all = [...g.rows];
-    const paxTotal = all.reduce((n, r) => n + headsOf(r), 0);
-    const rows = all.slice(part * PER_BOAT, part * PER_BOAT + PER_BOAT);
-    const filled = rows.map((r) => {
-      const price = Number(r.price || 0);
-      const paid = Number(r.amountPaid || 0);
-      // A balance the manager wrote off is not owed: the day sheet says so in the
-      // column where the figure would have been, and the write-off is named under
-      // the block, so the paper and the close screen tell the same story.
-      const rest = r.writtenOff ? 0 : Math.max(price - paid, 0);
-      return `<tr>
-        <td class="c"></td>
+
+  // One row of the paper. The kit is the ticket's own: the seller's ticks at
+  // booking, in the order he ticked them, and nothing at all for a guest he
+  // ticked nothing for.
+  const rowHtml = (r, n, withKit) => {
+    const price = Number(r.price || 0);
+    const paid = Number(r.amountPaid || 0);
+    // A balance the manager wrote off is not owed: the day sheet says so in the
+    // column where the figure would have been, so the paper and the close
+    // screen tell the same story.
+    const rest = r.writtenOff ? 0 : Math.max(price - paid, 0);
+    return `<tr>
+        <td class="c">${arD(n)}</td>
         <td class="ltr" style="white-space:nowrap;font-size:6.6pt;padding-right:2mm">${esc(padSerial(r.serial))}${boardTime(r) ? `<br><span class="boarded">${boardTime(r)}</span>` : ''}</td>
         <td style="overflow:hidden">${esc(firstGuestName(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td class="c">${esc(Math.max(1, headsOf(r) - infantsOf(r)))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
+        ${withKit ? `<td class="eq">${esc(kitWordsEn(r))}</td>` : ''}
         <td class="num">${r.writtenOff ? '<span class="cxl-tag">WRITTEN OFF</span>' : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td class="c">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
         <td></td>
       </tr>`;
-    });
-    // A short boat keeps a short block: padding every boat to eight rows is what
-    // pushed the footer onto a page of its own.
-    const pad = Math.min(PER_BOAT, Math.max(rows.length, MIN_ROWS));
-    while (filled.length < pad) filled.push('<tr><td class="c"></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>');
-    // The number runs on across a continuation block: page two of a boat starts
-    // at 13, not at 1 again.
-    filled.forEach((row, n) => {
-      if (n < rows.length) filled[n] = row.replace('<td class="c">', `<td class="c">${arD(part * PER_BOAT + n + 1)}</td>`);
-    });
-    const slot = String(g.slot || '').toUpperCase();
-    const am = slot === 'AM' ? ticked : tick;
-    const pm = slot === 'PM' ? ticked : tick;
-    // Each box sits with its own letter, in order, right after the trip: the
-    // pair is its own isolated run, so «☑ ص  ☐ م» cannot come out as «☐ م ☑» with
-    // the «ص» stranded at the far edge of the row.
-    // AM then PM, always that way round on paper. The sheet is read in Arabic
-    // order, which put the right-hand box first and ticked PM for a morning
-    // trip: the pair is its own left-to-right run so the tick cannot swap ends.
-    const slots = `<span class="ds-slot" dir="ltr"><span class="ds-box"><b>${am}</b> AM</span><span class="ds-box"><b>${pm}</b> PM</span></span>`;
-    return `<section class="ds-boat">
-      <div class="ds-boat-head">
-        ${part === 0 ? `<span class="ds-num">${arD(i + 1)}</span>` : '<span class="ds-num ds-cont">cont.</span>'}
-        <span class="ds-k">Boat</span> ${boatField(g.boatName)}
-        <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b>
-        ${g.time ? `<span class="ds-k">Departs</span> <b class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</b>` : ''}
-        ${slots}
-        <span class="ds-total">${enPlural(all.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(paxTotal, 'guest', 'guests')}</span>
-      </div>
-      <table class="ds-table">
-        <thead><tr>
-          <th class="c" style="width:6mm">#</th>
-          <th style="width:25mm">Ticket No.</th>
-          <th style="width:31mm">Name</th>
-          <th class="c" style="width:13mm">Room</th>
-          <th>Hotel</th>
-          <th class="c" style="width:9mm">Pax</th>
-          <th class="c" style="width:8mm">Inf</th>
-          <th class="num" style="width:19mm">Balance</th>
-          <th class="num" style="width:17mm">Paid</th>
-          <th class="c" style="width:12mm">Arrived</th>
-          <th style="width:13mm">Notes</th>
-        </tr></thead>
-        <tbody>${filled.join('')}</tbody>
-      </table>
-      ${(() => {
-        // The money total for this boat: the man counting the drawer should not
-        // add nine lines in his head on a moving boat.
-        const paid = new Map();
-        const due = new Map();
-        for (const r of all) {
-          const c = r.currency || currency;
-          paid.set(c, Math.round(((paid.get(c) || 0) + Number(r.amountPaid || 0)) * 100) / 100);
-          const rest = r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100);
-          due.set(c, Math.round(((due.get(c) || 0) + rest) * 100) / 100);
-        }
-        const figs = (m) => [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
-        return `<div class="ds-money-total" style="display:flex;justify-content:flex-end;font-size:8.5pt;padding:1.2mm 2mm;border-top:.35mm solid #000;font-weight:700"><b style="margin-inline-end:8mm">Total</b> <span style="margin-inline-end:8mm">Paid ${esc(figs(paid))}</span> <span>Remaining ${esc(figs(due))}</span></div>`;
-      })()}
-    </section>`;
   };
 
-  const sections = [];
-  for (const g of live) {
-    const parts = Math.max(1, Math.ceil((g.rows || []).length / PER_BOAT));
-    for (let p = 0; p < parts; p++) sections.push({ g, p, parts });
-  }
-  if (!sections.length) return '';
-  // Pages are filled by what fits, not four to a sheet: four was a fixed count
-  // that pushed a fifth boat onto a page of its own with two thirds of the paper
-  // empty. The heights are the sheet's own — a block head, the column heads, and
-  // a row each — with a margin kept back so the footer never lands alone.
+  const openTable = (withKit) => `<table class="ds-table">
+        <thead><tr>
+          <th class="c" style="width:6mm">#</th>
+          <th style="width:24mm">Ticket No.</th>
+          <th style="width:28mm">Name</th>
+          <th class="c" style="width:12mm">Room</th>
+          <th>Hotel</th>
+          <th class="c" style="width:8mm">Pax</th>
+          <th class="c" style="width:7mm">Inf</th>
+          ${withKit ? '<th style="width:22mm">Equipment</th>' : ''}
+          <th class="num" style="width:17mm">Balance</th>
+          <th class="num" style="width:15mm">Paid</th>
+          <th class="c" style="width:11mm">Arrived</th>
+          <th style="width:12mm">Notes</th>
+        </tr></thead><tbody>`;
+
+  // The money total for a boat: the man counting the drawer should not add nine
+  // lines in his head on a moving boat. It is the whole boat, divers and
+  // snorkelers together, and it sits once, at the end of the boat's tables.
+  const moneyTotal = (all) => {
+    const paid = new Map();
+    const due = new Map();
+    for (const r of all) {
+      const c = r.currency || currency;
+      paid.set(c, Math.round(((paid.get(c) || 0) + Number(r.amountPaid || 0)) * 100) / 100);
+      const rest = r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100);
+      due.set(c, Math.round(((due.get(c) || 0) + rest) * 100) / 100);
+    }
+    const figs = (m) => [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
+    return `<div class="ds-money-total" style="display:flex;justify-content:flex-end;font-size:8.5pt;padding:1.2mm 2mm;border-top:.35mm solid #000;font-weight:700"><b style="margin-inline-end:8mm">Total</b> <span style="margin-inline-end:8mm">Paid ${esc(figs(paid))}</span> <span>Remaining ${esc(figs(due))}</span></div>`;
+  };
+
+  // Every table on the paper, in reading order: the divers of a boat, then its
+  // snorkelers, each cut into pages of twelve. A boat of only one kind gets one
+  // table, and a snorkel ticket never reaches the table that carries the
+  // equipment column.
+  const units = [];
+  live.forEach((g, i) => {
+    const rows = g.rows || [];
+    const kinds = [
+      { kind: 'divers', rows: rows.filter((r) => !isSnorkelBooking(r)) },
+      { kind: 'snorkelers', rows: rows.filter((r) => isSnorkelBooking(r)) },
+    ].filter((k) => k.rows.length);
+    kinds.forEach((k, ki) => {
+      const parts = Math.max(1, Math.ceil(k.rows.length / PER_TABLE));
+      for (let p = 0; p < parts; p++) {
+        units.push({
+          g,
+          i,
+          kind: k.kind,
+          all: k.rows,
+          part: p,
+          parts,
+          slice: k.rows.slice(p * PER_TABLE, p * PER_TABLE + PER_TABLE),
+          last: ki === kinds.length - 1 && p === parts - 1,
+        });
+      }
+    });
+  });
+  if (!units.length) return '';
+
+  // A table is drawn on its own: the boat line above it when it starts a page or
+  // follows another boat, its own kind and its own count always, then its rows.
+  const drawUnit = (u, showHead) => {
+    const slot = String(u.g.slot || '').toUpperCase();
+    const am = slot === 'AM' ? ticked : tick;
+    const pm = slot === 'PM' ? ticked : tick;
+    // AM then PM, always that way round on paper. The pair is its own
+    // left-to-right run so the tick cannot swap ends.
+    const slots = `<span class="ds-slot" dir="ltr"><span class="ds-box"><b>${am}</b> AM</span><span class="ds-box"><b>${pm}</b> PM</span></span>`;
+    const head = showHead
+      ? `<div class="ds-boat-head">
+        <span class="ds-num${u.part ? ' ds-cont' : ''}">${u.part ? 'cont.' : arD(u.i + 1)}</span>
+        <span class="ds-k">Boat</span> ${boatField(u.g.boatName)}
+        <span class="ds-k">Trip</span> <b>${esc(u.g.tripName || '')}</b>
+        ${u.g.time ? `<span class="ds-k">Departs</span> <b class="nw" dir="ltr">${esc(timeText(u.g.time, u.g.slot))}</b>` : ''}
+        ${slots}
+      </div>`
+      : '';
+    const paxTotal = u.all.reduce((n, r) => n + headsOf(r), 0);
+    const label = u.kind === 'divers' ? 'Divers' : 'Snorkelers';
+    const kindLine = `<div class="ds-kind"><b>${label}</b> <span class="ds-total">${enPlural(u.all.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(paxTotal, 'guest', 'guests')}</span>${
+      u.parts > 1 ? ` <span class="ds-k">— rows ${arD(u.part * PER_TABLE + 1)}–${arD(Math.min((u.part + 1) * PER_TABLE, u.all.length))} of ${arD(u.all.length)}</span>` : ''
+    }</div>`;
+    // A short table keeps a short shape: padding every table to twelve rows is
+    // what pushed the footer onto a page of its own.
+    const filled = u.slice.map((r, n) => rowHtml(r, u.part * PER_TABLE + n + 1, u.kind === 'divers'));
+    const pad = Math.min(PER_TABLE, Math.max(u.slice.length, MIN_ROWS));
+    const blanks = u.kind === 'divers' ? 12 : 11;
+    while (filled.length < pad) filled.push(`<tr>${'<td></td>'.repeat(blanks)}</tr>`);
+    return `<section class="ds-boat">${head}${kindLine}${openTable(u.kind === 'divers')}${filled.join('')}</tbody></table>${u.last ? moneyTotal(u.g.rows || []) : ''}</section>`;
+  };
+
+  // Pages are filled by what fits, not a fixed count per sheet: a block head,
+  // the kind line, the column heads and a row each, with a margin kept back so
+  // the footer never lands alone.
   const BUDGET = 232; // mm of blocks a page holds, after the frame and footer
-  const heightOf = (sl) => {
-    const rows = Math.min((sl.g.rows || []).length - sl.p * PER_BOAT, PER_BOAT);
-    const shown = Math.max(rows, MIN_ROWS);
-    return 8 + 5 + shown * 4 + 1;
+  const heightOf = (u) => {
+    const shown = Math.max(u.slice.length, MIN_ROWS);
+    return 8 + 4 + 5 + shown * 4 + (u.last ? 6 : 0);
   };
   const pages = [];
   let page = [];
   let used = 0;
-  for (const sl of sections) {
-    const h = heightOf(sl);
+  for (const u of units) {
+    const h = heightOf(u);
     if (page.length && used + h > BUDGET) {
       pages.push(page);
       page = [];
       used = 0;
     }
-    page.push(sl);
+    page.push(u);
     used += h;
   }
   if (page.length) pages.push(page);
-  const pageHtml = (pageSections) => {
-    const slots = [...pageSections];
-    while (slots.length < 4) slots.push(null);
+
+  const pageHtml = (pageUnits) => {
+    let prev = null;
+    const blocks = pageUnits.map((u) => {
+      // The boat line prints when the page starts, when the boat changes, and
+      // on every continuation table: a table that carries on from the top of a
+      // page still names its boat. The snorkelers under the divers do not
+      // repeat it, because they are the same boat.
+      const showHead = !prev || prev.g !== u.g || u.part > 0;
+      const html = drawUnit(u, showHead);
+      prev = u;
+      return html;
+    });
     return `<div class="ds-page">
       ${sheetFrame({
         centre,
@@ -605,7 +650,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
           <td class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
           <td class="ds-meta-note">Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b></td>
         </tr></table>
-        ${slots.map((sl, i) => (sl ? block(sl.g, i, sl.p, sl.parts) : '')).join('')}`,
+        ${blocks.join('')}`,
       })}
     </div>`;
   };
@@ -707,7 +752,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <div class="form-title">
         <div class="ft-en">BOAT LIST</div>
         <div class="ft-sub">${snorkel ? 'Snorkeling Trip' : 'Diving Trip'}${
-          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total} — continued</b>` : ''
+          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total}${pageNo < total ? ' — continued' : ''}</b>` : ''
         }</div>
       </div>
       <table class="hdr">
@@ -1404,9 +1449,7 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
       ${cell('Dives so far', b.loggedDives == null ? '' : String(b.loggedDives))}
       ${cell('Last dive', b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
       ${cell('Gas', gasLabel(b), 'dt-wide')}
-      ${cell('Instructor / guide', b.guide)}
       ${cell('Box no.', b.boxNo)}
-      ${cell('Equipment rented', kitLabel(b), 'dt-wide')}
     </div>
     <div class="dt-money">
       <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>
@@ -1713,51 +1756,167 @@ export function printCdwsNotice(opts) {
 // section names the page rule it belongs to and the print service switches
 // paper between them. Proved on the rendered PDF, not assumed.
 // The reception sheet: who is on the boat today, for the desk that hands out
-// towels and checks a name against a passport. Names, boat, trip, room, hotel
-// and whether a passport was checked — and no money at all, because the desk
-// that checks a name is not the desk that counts the cash.
+// towels and checks a name against a passport. This is the centre's own paper,
+// the one it has printed since the first week: Arabic, right to left,
+// «ورقة الرسابشن» over «الأسماء والمراكب والأوض — من غير فلوس», the centre's name
+// under it, then one block per boat and trip with «المركب / الرحلة» and the
+// columns # / الاسم / الأوضة / الفندق / أفراد/رضّع / الباسبور / وصل؟. No money on
+// it at all: the desk that checks a name is not the desk that counts the cash.
+//
+// Two changes were asked for on top of that paper and nothing else. The divers
+// and the snorkelers of a boat print in their own table, each with its own
+// count, because the desk hands kit to the divers and nothing to the
+// snorkelers. And the divers' table carries the kit — read from the ticket the
+// seller filled, in Arabic, blank for a guest he ticked nothing for. The
+// snorkelers' table has no equipment column at all: an empty column is a column
+// of dashes to read past.
+const KIT_WORDS = {
+  bcd: 'BCD',
+  reg: 'Regulator',
+  wetsuit: 'Wetsuit 5 mm',
+  computer: 'Computer',
+  mask: 'Mask and fins',
+  torch: 'Torch',
+};
+
+// The kit the seller ticked on the ticket, written out. The Day Sheet is an
+// English paper, so its column is English; a booking with nothing ticked prints
+// an empty cell, never «none».
+function kitWordsEn(b) {
+  const list = Array.isArray(b && b.kit) ? b.kit : [];
+  return list.map((k) => KIT_WORDS[k]).filter(Boolean).join(', ');
+}
+
+const KIT_AR = {
+  bcd: 'بي سي دي',
+  reg: 'منظم',
+  wetsuit: 'بدلة 5 مم',
+  computer: 'كمبيوتر',
+  mask: 'ماسك وزعانف',
+  torch: 'كشاف',
+};
+
+// The words are the ticket's own ticks, in the order the seller ticked them.
+// Nothing is typed at print time and nothing is carried from the guest before:
+// a booking with no kit prints an empty cell.
+function kitWordsAr(b) {
+  const list = Array.isArray(b && b.kit) ? b.kit : [];
+  return list.map((k) => KIT_AR[k]).filter(Boolean).join('، ');
+}
+
+// 1 «حجز», 2 «حجزان», 3-10 «4 حجوزات», 11+ «21 حجزاً»: the paper never writes
+// «1 حجوزات».
+function arCount(n, [one, two, few, many]) {
+  const v = Math.abs(Number(n) || 0);
+  if (v <= 1) return one;
+  if (v === 2) return two;
+  if (v <= 10) return `${arD(v)} ${few}`;
+  return `${arD(v)} ${many}`;
+}
+
 export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
+  const PER_PAGE = 20;
   const live = (groups || []).filter((g) => (g.rows || []).length);
   const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
-  const block = (g) => {
-    const rows = (g.rows || [])
-      .map(
-        (b, i) => `<tr>
+
+  const rowHtml = (b, i, withKit) => `<tr>
         <td class="c">${arD(i + 1)}</td>
-        <td class="ltr" style="white-space:nowrap">${esc(padSerial(b.serial) || '—')}</td>
         <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
-        <td class="c" dir="ltr">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
+        <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
+        ${withKit ? `<td class="eq">${esc(kitWordsAr(b))}</td>` : ''}
         <td class="c"></td>
-      </tr>`,
-      )
-      .join('');
-    return `<section class="rs-boat">
-      <div class="rs-head"><span class="ds-k">Boat</span> ${boatField(g.boatName)} <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b></div>
-      <table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th style="width:30mm">Ticket No.</th><th>Name</th><th class="c" style="width:15mm">Room</th><th>Hotel</th>
-        <th class="c" style="width:15mm">Pax / Inf</th><th class="c" style="width:30mm">Passport</th><th class="c" style="width:17mm">Arrived?</th>
-      </tr></thead><tbody>${rows}</tbody></table>
-    </section>`;
-  };
-  const body = `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${enPlural(bookings, 'booking', 'bookings')}</div>
-    ${live.map(block).join('') || '<div class="empty">No bookings on this day</div>'}`;
-  return sheetFrame({
+      </tr>`;
+
+  const openTable = (withKit) => `<table class="ds-table"><thead><tr>
+        <th class="c" style="width:8mm">#</th><th>الاسم</th><th class="c" style="width:16mm">الأوضة</th><th>الفندق</th>
+        <th class="c" style="width:16mm">أفراد/رضّع</th><th class="c" style="width:32mm">الباسبور</th>
+        ${withKit ? '<th class="c" style="width:26mm">العدة</th>' : ''}
+        <th class="c" style="width:18mm">وصل؟</th>
+      </tr></thead><tbody>`;
+
+  // The boat and the trip, once per block. The count sits on the table under it,
+  // because the divers and the snorkelers are counted apart.
+  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> ${boatField(g.boatName)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
+  const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? 'غواصين' : 'سنوركل'}</span> <b>${arD(total)}</b>${
+    parts > 1 ? ` <span class="ds-k">— صفوف ${arD(part * PER_PAGE + 1)}–${arD(Math.min((part + 1) * PER_PAGE, total))} من ${arD(total)}</span>` : ''
+  }</div>`;
+
+  // One table per kind of guest. A boat carrying both gets two, each with its
+  // own heading and its own count; a boat with only one kind gets one.
+  const tables = [];
+  for (const g of live) {
+    const rows = (g.rows || []).slice();
+    const divers = rows.filter((b) => !isSnorkelBooking(b));
+    const snorkels = rows.filter((b) => isSnorkelBooking(b));
+    if (divers.length) tables.push({ g, kind: 'divers', rows: divers });
+    if (snorkels.length) tables.push({ g, kind: 'snorkelers', rows: snorkels });
+  }
+
+  // Pages are cut on rows, and a table that does not fit carries its boat and
+  // its heading onto the next page: a page of names with no boat on it is a page
+  // the desk cannot hand to anyone.
+  const pages = [];
+  let current = { blocks: [], used: 0 };
+  const ROOM = 200; // mm of table a page holds under the frame and the footer
+  for (const t of tables) {
+    const parts = Math.max(1, Math.ceil(t.rows.length / PER_PAGE));
+    for (let part = 0; part < parts; part++) {
+      const slice = t.rows.slice(part * PER_PAGE, part * PER_PAGE + PER_PAGE);
+      const h = 14 + slice.length * 4.4;
+      if (current.used + h > ROOM && current.blocks.length) {
+        pages.push(current);
+        current = { blocks: [], used: 0 };
+      }
+      current.blocks.push({ t, part, parts, slice });
+      current.used += h;
+    }
+  }
+  if (current.blocks.length) pages.push(current);
+
+  const body = pages
+    .map(
+      (pg, pageIdx) => `<div class="ds-page">${sheetFrame({
+        centre,
+        title: 'ورقة الرسابشن',
+        sub: 'الأسماء والمراكب والأوض — من غير فلوس',
+        dateLabel: arabicDay(date),
+        printTime: clockNow(),
+        form: 'SW-RS-01',
+        pages: pages.length,
+        pageNo: pageIdx + 1,
+        frameLang: 'ar',
+        body: `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']))}</div>
+        ${pg.blocks
+          .map(
+            (bl) => `<section class="rs-boat">${blockHead(bl.t.g)}${kindLine(bl.t.kind, bl.t.rows.length, bl.part, bl.parts)}${openTable(bl.t.kind === 'divers')}${bl.slice
+              .map((b, i) => rowHtml(b, i, bl.t.kind === 'divers'))
+              .join('')}</tbody></table></section>`,
+          )
+          .join('')}`,
+      })}</div>`,
+    )
+    .join('');
+
+  return body || `<div class="ds-page">${sheetFrame({
     centre,
-    title: 'Reception Sheet',
-    sub: 'Names, boats and rooms — no money',
-    dateLabel: fmtDate(date),
+    title: 'ورقة الرسابشن',
+    sub: 'الأسماء والمراكب والأوض — من غير فلوس',
+    dateLabel: arabicDay(date),
     printTime: clockNow(),
     form: 'SW-RS-01',
     pages: 1,
-    body,
-  });
+    frameLang: 'ar',
+    body: `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))}</div><div class="empty">مفيش حجوزات في اليوم ده</div>`,
+  })}</div>`;
 }
 
+// The paper is Arabic: it is laid out right to left even when the app around it
+// is being read in English.
 export function printReceptionSheet(opts) {
-  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'ltr' });
+  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'rtl' });
 }
 
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
@@ -1827,8 +1986,8 @@ const dcMethod = (v) => DC_METHOD[v] || '';
 // One figure per currency, each on its own line: euros and dollars are never
 // added together, and a figure is never broken across a line.
 function dcFigs(list, empty = '') {
-  if (!list || !list.length) return `<div class="dc-fig dc-fig-zero">${esc(empty || money(0, 'EUR'))}</div>`;
-  return list.map((r) => `<div class="dc-fig">${esc(money(r.total, r.cur))}</div>`).join('');
+  if (!list || !list.length) return `<div class="dc-fig dc-fig-zero">${esc(empty || moneyEn(0, 'EUR'))}</div>`;
+  return list.map((r) => `<div class="dc-fig">${esc(moneyEn(r.total, r.cur))}</div>`).join('');
 }
 
 // The sheet itself. Every figure is handed in already worked out by the screen
@@ -1852,7 +2011,7 @@ function ppCell(r) {
 }
 
 export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, cash = [], currency = 'EUR' }) {
-  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money(0, currency))}</td>`;
+  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, moneyEn(0, currency))}</td>`;
   const body = live
     .map(
       (r) => `<tr>
@@ -1862,9 +2021,9 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-boat">${esc(r.boat || '—')}</td>
         <td>${esc(r.place || '—')}</td>
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">written off</span>' : esc(money(r.due, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.total, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.paid, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">written off</span>' : esc(moneyEn(r.due, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
       </tr>`,
     )
@@ -1875,7 +2034,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
           (r) => `<tr>
         <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
@@ -1888,7 +2047,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
           (r) => `<tr>
         <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.amount, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
@@ -1910,12 +2069,12 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     return acc;
   }, []);
   const surplusBox = surplus.length
-    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money(0, currency))}</b><span>overpaid</span></div>`
+    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, moneyEn(0, currency))}</b><span>overpaid</span></div>`
     : '';
   // What came in today on any ticket, and how much of it belongs to another
   // day's ticket. The band above counts today's trips; this is the drawer, and
   // the sheet is signed against the cash he hands over, so it has to be here.
-  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
+  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(moneyEn(r.total, r.cur))}</b>`).join(' · ');
   const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
   const cashLine = cash && cash.length
     ? `<div class="dc-cashline"><span class="dc-cash-lb">Cash received on this date, on any ticket</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
@@ -1942,11 +2101,25 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money(0, currency))}</b><span>collected</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>refunded</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>still unpaid</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, moneyEn(0, currency))}</b><span>collected</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, moneyEn(0, currency))}</b><span>refunded</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, moneyEn(0, currency))}</b><span>still unpaid</span></div>
     </div>
-    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">Written off: <b dir="ltr">${dcFigs(sums.wo, money(0, currency))}</b> — not part of what is still unpaid.</div>` : ''}
+    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">Written off: <b dir="ltr">${dcFigs(sums.wo, moneyEn(0, currency))}</b> — not part of what is still unpaid.</div>` : ''}
+    ${(() => {
+      // Only when it explains something: a cancelled ticket that had money on it
+      // is in Paid and not in the totals, and a man adding the column up would
+      // otherwise find the paper wrong.
+      const took = (cancelled || []).filter((r) => Number((r.cancelled && r.cancelled.moneyAmount) || 0) > 0);
+      if (!took.length) return '';
+      const by = new Map();
+      for (const r of took) {
+        const cur = (r.cancelled && r.cancelled.moneyCurrency) || r.currency || currency;
+        by.set(cur, Math.round(((by.get(cur) || 0) + Number(r.cancelled.moneyAmount || 0)) * 100) / 100);
+      }
+      const figs = [...by.entries()].map(([cur, v]) => `<b dir="ltr">${esc(moneyEn(v, cur))}</b>`).join(' + ');
+      return `<div class="sr-note">Cancelled tickets: ${figs} was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals.</div>`;
+    })()}
     ${cashLine}
     <table class="dc-table">
       <colgroup>

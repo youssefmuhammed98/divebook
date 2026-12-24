@@ -263,7 +263,7 @@ const printLogoReady = Promise.resolve();
 // An empty framed box, the size the logo prints at, for a centre that has not
 // uploaded one. The sheet is obviously waiting for its own mark.
 function emptyLogoBox(w, h) {
-  return `<span class="doc-logo doc-logo-empty" style="width:${Number(w) || 120}px;height:${Number(h) || 40}px" aria-hidden="true"></span>`;
+  return `<span class="doc-logo doc-logo-empty" style="width:${Number(w) || 120}px;height:${Number(h) || 40}px"><i>LOGO</i></span>`;
 }
 
 // The company identity on the papers that leave the office: the logo and the
@@ -303,7 +303,7 @@ function brandHead(centre = {}) {
   return `<div class="doc-brand-head">
     ${own ? `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
     <div class="doc-brand-text">${
-      name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty" aria-hidden="true"></span>'
+      name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'
     }</div>
   </div>`;
 }
@@ -1197,7 +1197,7 @@ function centreHead(centre = {}) {
   return `<div class="doc-brand-head paper-brand">
     ${own ? `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
     <div class="doc-brand-text">
-      ${name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty" aria-hidden="true"></span>'}
+      ${name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'}
       ${bits.length ? `<div class="doc-brand-meta">${bits.join('<i class="psep">\u00b7</i>')}</div>` : ''}
     </div>
   </div>`;
@@ -1376,7 +1376,7 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
       <div class="dt-logo">${logoFor(centre, 120, 40) || '<span>LOGO</span>'}</div>
       <div class="dt-id">
         <div class="dt-centre">${
-          centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty" aria-hidden="true"></span>'
+          centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'
         }</div>
         <div class="dt-contact">${esc([centre.phone, centre.website || centre.location].filter(Boolean).join(' \u00b7 '))}</div>
       </div>

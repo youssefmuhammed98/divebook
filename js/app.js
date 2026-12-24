@@ -1352,8 +1352,9 @@ function listSep() {
 }
 
 function centreSub() {
-  // The centre's own name, nothing else: this is in daily use, not a demo.
-  return String(state.centre.name || '').trim() || PRODUCT;
+  // The centre's own name and nothing else. A centre that has not written its
+  // name yet has no name: the app never stands in for it with its own.
+  return String(state.centre.name || '').trim();
 }
 
 // --- the red dot ---------------------------------------------------------
@@ -1420,7 +1421,11 @@ function topbar({ back = null, action = null } = {}) {
   return `<header class="topbar">
     <div class="brand">
       ${brandLogo()}
-      <div class="brand-name">${esc((state.centre && state.centre.name) || PRODUCT)}</div>
+      <div class="brand-name">${
+        state.centre && state.centre.name
+          ? esc(state.centre.name)
+          : `<span class="brand-name-empty">${esc(t('اسم السنتر'))}</span>`
+      }</div>
       <span id="health-dot" class="health-dot" hidden></span>
     </div>
     ${side}
@@ -1434,7 +1439,7 @@ function brandLogo() {
   const own = String((state.centre && state.centre.logo) || '').trim();
   const name = String((state.centre && state.centre.name) || '').trim();
   if (!own) return '';
-  return `<img class="brand-logo" src="${esc(own)}" alt="${esc(name || PRODUCT)}">`;
+  return `<img class="brand-logo" src="${esc(own)}" alt="${esc(name)}">`;
 }
 
 // The bottom bar keeps its three slots; the middle one is the role's main job.

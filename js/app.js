@@ -6627,12 +6627,31 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `${bk.cancelled ? `<div class="warn cancelled-banner">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(dayOf(bk.cancelled.at)))}. الضيف مش على المركب. ${
-      bk.cancelled.money === 'kept' ? 'الفلوس فضلت مع السنتر، وهي في حساب اليوم.' : bk.cancelled.money === 'credited' ? 'الفلوس اتحولت لتكت تاني.' : 'الفلوس مش في حساب اليوم.'
-    }${
-      cancelReasonLine(bk.cancelled) ? `<br><b>${esc(t('السبب'))}:</b> ${esc(cancelReasonLine(bk.cancelled))}` : ''
-    }${bk.cancelled.money ? `<br><b>الفلوس:</b> ${esc(moneyWord(bk.cancelled.money))}${bk.cancelled.moneyAmount ? ' — ' + esc(money(bk.cancelled.moneyAmount, bk.cancelled.moneyCurrency || bk.currency)) : ''}` : ''
-    }</div>` : ''}
+    `${
+      bk.cancelled
+        ? `<div class="warn cancelled-banner">${esc(t('الحجز ملغي'))}${
+            bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''
+          } ${esc(fmtDate(dayOf(bk.cancelled.at)))}. ${esc(t('الضيف مش على المركب.'))} ${esc(
+            bk.cancelled.money === 'kept'
+              ? t('الفلوس فضلت مع السنتر، وهي في حساب اليوم.')
+              : bk.cancelled.money === 'credited'
+                ? t('الفلوس اتحولت لتكت تاني.')
+                : t('الفلوس مش في حساب اليوم.'),
+          )}${
+            cancelReasonLine(bk.cancelled)
+              ? `<br><b>${esc(t('السبب'))}:</b> ${esc(cancelReasonLine(bk.cancelled))}`
+              : ''
+          }${
+            bk.cancelled.money
+              ? `<br><b>${esc(t('الفلوس:'))}</b> ${esc(moneyWord(bk.cancelled.money))}${
+                  bk.cancelled.moneyAmount
+                    ? ' — ' + esc(money(bk.cancelled.moneyAmount, bk.cancelled.moneyCurrency || bk.currency))
+                    : ''
+                }`
+              : ''
+          }</div>`
+        : ''
+    }
     <div class="seg s4" id="doc-tabs">
       <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
       <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">ورقة اليوم</button>

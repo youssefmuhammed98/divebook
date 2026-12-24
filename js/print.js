@@ -1714,13 +1714,23 @@ export function printCdwsNotice(opts) {
 // towels and checks a name against a passport. Names, boat, trip, room, hotel
 // and whether a passport was checked — and no money at all, because the desk
 // that checks a name is not the desk that counts the cash.
-// The kit, written out in the words the desk says. A snorkeler has no kit line
-// at all, so the cell stays empty rather than printing «none».
-const KIT_AR = { bcd: 'BCD', reg: 'ريجوليتور', wetsuit: 'بدلة 5 مم', computer: 'كمبيوتر', mask: 'ماسك وفرنز', torch: 'تورش' };
+// The kit, written out in full on the paper the desk hands over. This sheet is
+// English from its title to its footer — «Reception Sheet», «Divers»,
+// «Equipment» — so the words inside the column are English too: one paper, one
+// language. If the whole sheet ever turns Arabic, this column turns with it.
+// A snorkeler has no kit line at all, so the cell stays empty, never «none».
+const KIT_WORDS = {
+  bcd: 'BCD',
+  reg: 'Regulator',
+  wetsuit: 'Wetsuit 5 mm',
+  computer: 'Computer',
+  mask: 'Mask and fins',
+  torch: 'Torch',
+};
 
-function kitWordsAr(b) {
+function kitWordsEn(b) {
   const list = Array.isArray(b && b.kit) ? b.kit : [];
-  return list.map((k) => KIT_AR[k]).filter(Boolean).join('، ');
+  return list.map((k) => KIT_WORDS[k]).filter(Boolean).join(', ');
 }
 
 const isSnorkelRow = (b) => !!b && (b.snorkelOnly || tripIsSnorkel(b.tripName));
@@ -1751,14 +1761,14 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         <td>${esc(b.hotel || '')}</td>
         <td class="c" dir="ltr">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
-        <td class="eq" dir="rtl" style="text-align:right">${esc(isSnorkelRow(b) ? '' : kitWordsAr(b))}</td>
+        <td class="eq">${esc(isSnorkelRow(b) ? '' : kitWordsEn(b))}</td>
         <td class="c"></td>
       </tr>`;
 
   const head = (t, part, parts) => `<div class="rs-head"><span class="ds-k">Boat</span> ${boatField(t.g.boatName)} <span class="ds-k">Trip</span> <b>${esc(t.g.tripName || '')}</b> <span class="ds-k">${t.kind === 'divers' ? 'Divers' : 'Snorkelers'}</span> <b>${t.rows.length}</b>${parts > 1 ? ` <span class="ds-k">— rows ${part * PER_PAGE + 1}–${Math.min((part + 1) * PER_PAGE, t.rows.length)} of ${t.rows.length}</span>` : ''}</div>
       <table class="ds-table"><thead><tr>
         <th class="c" style="width:8mm">#</th><th style="width:28mm">Ticket No.</th><th>Name</th><th class="c" style="width:13mm">Room</th><th style="width:34mm">Hotel</th>
-        <th class="c" style="width:13mm">Pax / Inf</th><th class="c" style="width:28mm">Passport</th><th class="eq" style="width:34mm">Equipment</th><th class="c" style="width:16mm">Arrived?</th>
+        <th class="c" style="width:13mm">Pax / Inf</th><th class="c" style="width:28mm">Passport</th><th class="eq" style="width:31mm">Equipment</th><th class="c" style="width:16mm">Arrived?</th>
       </tr></thead><tbody>`;
 
   // Pages are cut on rows, and a table that does not fit carries its boat and

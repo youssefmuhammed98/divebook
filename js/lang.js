@@ -391,6 +391,7 @@ export const DICT = {
   'SW-DS-01 — ورقة اليوم': 'SW-DS-01 — Daily sheet',
   'SW-BL-01 — قائمة المركب': 'SW-BL-01 — Boat list',
   'الدايف لست': 'Diving list',
+  'لغة الورقة': 'Language of the paper',
   'أوراق السنتر': "The centre's papers",
   'كل ورق التطبيق في مكان واحد — اطبع أي ورقة في أي وقت.': 'Every paper the app prints, in one place — print any of them at any time.',
   'أسماء الغطاسين وشهاداتهم من تكتات اليوم، والأوقات والأعماق بتتكتب بالقلم على المركب.': "The divers' names and certificates come from today's tickets; the times and depths are written on the boat, by hand.",

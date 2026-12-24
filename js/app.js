@@ -11027,8 +11027,8 @@ const PAPERS = [
 
 // A paper that needs nothing but a number of copies: one call for every one of
 // them, and the code is what decides which sheet comes out of the printer.
-function printPaperRow(paper, copies) {
-  printBlankPaper(paper.code, { centre: state.centre, copies });
+function printPaperRow(paper, copies, lang) {
+  printBlankPaper(paper.code, { centre: state.centre, copies, lang: lang || 'en' });
   logFormPrint(paper.code, { date: todayISO(), boatName: '', tripName: '', count: copies });
 }
 
@@ -11080,14 +11080,36 @@ function paperPrintSheet(paper) {
   const sh = sheet(`<div class="sheet-head"><b>${esc(t(paper.name))}</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <p class="hint" dir="auto">${esc(t(paper.line))}</p>
+    ${
+      paper.code === 'SW-MD-01'
+        ? `<div class="field-block"><span class="lbl-row">${esc(t('لغة الورقة'))}</span>
+            <div class="seg s3" id="pp-lang">
+              <button type="button" class="seg-item on" data-lang="en">English</button>
+              <button type="button" class="seg-item" data-lang="de">Deutsch</button>
+              <button type="button" class="seg-item" data-lang="ru">Русский</button>
+            </div>
+            <input type="hidden" id="pp-lang-value" value="en">
+          </div>`
+        : ''
+    }
     <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
       <span class="input-wrap"><input id="pp-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
     <button class="primary" id="pp-go">${icon('print')} ${esc(t('اطبع'))}</button>`);
+  const langWrap = sh.el.querySelector('#pp-lang');
+  if (langWrap) {
+    langWrap.querySelectorAll('[data-lang]').forEach((b) => {
+      b.onclick = () => {
+        langWrap.querySelectorAll('[data-lang]').forEach((x) => x.classList.toggle('on', x === b));
+        sh.el.querySelector('#pp-lang-value').value = b.dataset.lang;
+      };
+    });
+  }
   sh.el.querySelector('#pp-go').onclick = () => {
     const raw = Number(sh.el.querySelector('#pp-copies').value);
     const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
+    const langEl = sh.el.querySelector('#pp-lang-value');
     sh.close();
-    printPaperRow(paper, n);
+    printPaperRow(paper, n, langEl ? langEl.value : 'en');
   };
 }
 

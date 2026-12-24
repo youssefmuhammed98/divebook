@@ -1293,6 +1293,16 @@ export function printBlankPaper(code, { centre = {}, copies = 1, lang = 'en' } =
 // Everything on it is what the seller wrote on the booking — the level, the
 // gas, the kit and the box number are the desk's record of what the diver
 // actually took to the water, so the paper and the app cannot disagree.
+// Money on a paper that is English only. money() in ui.js prints the Egyptian
+// pound as «ج.م», which is right on an Arabic screen and wrong on the ticket the
+// guest keeps: the ticket is English, so its currency is the Latin code.
+const LATIN_CUR = { EUR: '\u20ac', USD: '$', GBP: '\u00a3', EGP: 'EGP' };
+function moneyEn(amount, currency = 'EUR') {
+  const n = Number(amount || 0);
+  const s = n % 1 === 0 ? String(n) : n.toFixed(2);
+  return `${LATIN_CUR[currency] || currency} ${s}`;
+}
+
 const GAS_LABEL = {
   air: 'Air',
   nx32: 'Nitrox 32 \u00b7 analysed and signed at the fill station',
@@ -1356,9 +1366,9 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
     <div class="dt-money">
       <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>
       <div class="dt-figs">
-        <div class="dt-line"><span>Price</span><b>${esc(money(price, b.currency || currency))}</b></div>
-        <div class="dt-line"><span>Paid</span><b>${esc(money(paid, b.currency || currency))}</b></div>
-        <div class="dt-line dt-balance"><span>Balance</span><b>${esc(money(balance, b.currency || currency))}</b></div>
+        <div class="dt-line"><span>Price</span><b>${esc(moneyEn(price, b.currency || currency))}</b></div>
+        <div class="dt-line"><span>Paid</span><b>${esc(moneyEn(paid, b.currency || currency))}</b></div>
+        <div class="dt-line dt-balance"><span>Balance</span><b>${esc(moneyEn(balance, b.currency || currency))}</b></div>
         <div class="dt-serial" dir="ltr">${esc(b.serial || '')}</div>
       </div>
     </div>
@@ -1370,7 +1380,7 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
 export function printDiveTicket({ centre = {}, b = {}, currency = 'EUR' }) {
   const html = `<div class="dt-sheet">
     ${ticketCopy({ centre, b, copy: 'guest', currency })}
-    <div class="dt-cut"><i></i><span>CUT / \u0642\u0635</span><i></i></div>
+    <div class="dt-cut"><i></i><span>CUT</span><i></i></div>
     ${ticketCopy({ centre, b, copy: 'office', currency })}
   </div>`;
   printDoc(html, { page: 'page-dt', landscape: false, paper: 'portrait' });

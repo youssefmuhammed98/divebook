@@ -1570,7 +1570,10 @@ p.money-line .ml-fig { white-space: nowrap; }
      a long centre name into two halves, and nowrap let it run over the
      hotel column. */
   white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; }
-.dc-table .dc-method { text-align: center; white-space: nowrap; }
+.dc-table .dc-method { text-align: center; white-space: normal; overflow-wrap: break-word;
+  /* «not recorded» was a single line in a narrow column and the page edge
+     cut it to «not recorde». The cell wraps now, on its own two lines. */
+  hyphens: none; }
 .dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
 
 .dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }

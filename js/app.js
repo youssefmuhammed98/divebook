@@ -6406,9 +6406,9 @@ function cancelReasonSheet(onSend, opts = {}) {
 // One line naming the reason, in the language the screen is in.
 // What happened to the money, in his words, everywhere it is written.
 function moneyWord(kind) {
-  if (kind === 'refunded') return 'اترجعت للضيف';
-  if (kind === 'credited') return 'اتحولت لتكت تاني';
-  if (kind === 'kept') return 'فضلت مع السنتر';
+  if (kind === 'refunded') return t('اترجعت للضيف');
+  if (kind === 'credited') return t('اتحولت لتكت تاني');
+  if (kind === 'kept') return t('فضلت مع السنتر');
   return '';
 }
 
@@ -6421,22 +6421,41 @@ function moneyWord(kind) {
 function askCancelMoney(amount, cur) {
   return new Promise((resolve) => {
     let answered = false;
-    const s = sheet(`<h2 class="section">فلوس التكت</h2>
+    const s = sheet(`<h2 class="section">${esc(t('فلوس التكت'))}</h2>
       <div class="card form">
-        <p class="hint">${esc('التكت ده عليه ' + money(amount, cur) + '. الفلوس دي راحت فين؟')}</p>
-        <button class="primary" id="cm-refund" type="button">${esc('اترجعت للضيف')}</button>
-        <button class="ghost" id="cm-kept" type="button">${esc('فضلت مع السنتر')}</button>
-        <button class="ghost" id="cm-credit" type="button">${esc('اتحولت لتكت تاني')}</button>
-        <button class="link" id="cm-cancel" type="button">${esc('رجوع — مش هلغيه')}</button>
+        <p class="hint">${esc(`${t('التكت ده عليه')} ${money(amount, cur)}. ${t('الفلوس دي راحت فين؟')}`)}</p>
+        <button class="primary" id="cm-refund" type="button">${esc(t('اترجعت للضيف'))}</button>
+        <button class="ghost" id="cm-kept" type="button">${esc(t('فضلت مع السنتر'))}</button>
+        <button class="ghost" id="cm-credit" type="button">${esc(t('اتحولت لتكت تاني'))}</button>
+        <button class="link" id="cm-cancel" type="button">${esc(t('رجوع — مش هلغيه'))}</button>
       </div>`,
-      { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '' }); } },
+      { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '', method: '' }); } },
     );
-    const pick = (kind, movedTo = '') => {
+    const pick = (kind, movedTo = '', method = '') => {
       answered = true;
       s.close();
-      resolve({ kind, movedTo });
+      resolve({ kind, movedTo, method });
     };
-    s.el.querySelector('#cm-refund').onclick = () => pick('refunded');
+    // A refund has a way back as well as a reason: the Excel money sheet and the
+    // day-close refund table both print a Method cell, and it was empty on every
+    // refund because nobody was ever asked. The same three ways the money comes
+    // in, because it goes back the way it came.
+    s.el.querySelector('#cm-refund').onclick = () => {
+      const s2 = sheet(`<h2 class="section">${esc(t('اترجعت للضيف'))}</h2>
+        <div class="card form">
+          <p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
+          ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="primary${i ? ' ghost' : ''}" data-refund-method="${esc(k)}">${esc(t(label))}</button>`).join('')}
+        </div>`,
+        { onClose: () => { if (!answered) pick('refunded', '', ''); } },
+      );
+      s2.el.querySelectorAll('[data-refund-method]').forEach((b) => {
+        b.onclick = () => {
+          answered = true;
+          s2.close();
+          resolve({ kind: 'refunded', movedTo: '', method: b.dataset.refundMethod });
+        };
+      });
+    };
     s.el.querySelector('#cm-kept').onclick = () => pick('kept');
     s.el.querySelector('#cm-credit').onclick = () => {
       const s2 = sheet(`<h2 class="section">${esc(t('اتحولت لتكت تاني'))}</h2>
@@ -6973,6 +6992,7 @@ function renderBooking(id) {
           byName: by.name,
           day: todayISO(),
           refund: true,
+          method: answer.method || '',
         });
         await logEvent(`رجّع ${money(paid, cur)} للضيف — إلغاء ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
       }
@@ -7767,7 +7787,9 @@ function renderReception() {
       <div class="stat rev money inrow"><b class="rev-figs">${paidLine}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
       <p class="hint">${
         owed.length
-          ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
+          ? (getLang() === 'en'
+              ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? 'with a balance' : 'with a balance')} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
+              : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`)
           : `${esc(t('مفيش باقي على حد'))} · ${esc(t('محصّل النهاردة'))}&nbsp;${paidLine}`
       }</p>
       ${
@@ -11211,7 +11233,7 @@ function renderOwed() {
     ${
       groups.length > 1
         ? `<div class="owed-ages">${groups
-            .map((g) => `<span class="nw">${esc(g.label)}: ${esc(arDigits(g.rows.length))} · ${esc(g.line)}</span>`)
+            .map((g) => `<span class="nw">${esc(t(g.label))}: ${esc(arDigits(g.rows.length))} · ${esc(g.line)}</span>`)
             .join('')}</div>`
         : ''
     }</div>
@@ -11219,7 +11241,7 @@ function renderOwed() {
       groups.length
         ? groups
             .map(
-              (g) => `<h2 class="section">${esc(g.label)} — ${esc(g.line)}</h2>
+              (g) => `<h2 class="section">${esc(t(g.label))} — ${esc(g.line)}</h2>
       <div class="card list">${g.rows.map(rowHtml).join('')}</div>`,
             )
             .join('')
@@ -11594,7 +11616,10 @@ function langPickerSheet() {
       await meta.set('lang', b.dataset.pickLang);
       setLang(b.dataset.pickLang);
       s.close();
-      renderSettings();
+      // The whole screen, not just the settings list: a switch that only redrew
+      // this page left every other screen in the old language until the app was
+      // reloaded, which read as strings that had never been translated.
+      route(location.hash || '#/home');
     };
   });
 }

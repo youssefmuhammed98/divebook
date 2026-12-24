@@ -6682,7 +6682,7 @@ function askPastDate(date) {
     let answered = false;
     const s = sheet(`<h2 class="section">التاريخ فات</h2>
       <div class="card form">
-        <p class="hint">${esc(t('التاريخ اللي اخترته'))} ${esc(arabicDateLong(date))} — ${esc(t('قبل النهاردة. التكت هيدخل على ورقة اليوم ده، ومش هيظهر في تقفيل النهاردة.'))}</p>
+        <p class="hint">${esc(t('التاريخ اللي اخترته'))} ${esc(dateLong(date))} — ${esc(t('قبل النهاردة. التكت هيدخل على ورقة اليوم ده، ومش هيظهر في تقفيل النهاردة.'))}</p>
         <button class="primary" id="past-go" type="button">أيوه — التاريخ صح</button>
         <button class="ghost" id="past-back" type="button">رجوع — أغيّر التاريخ</button>
       </div>`,
@@ -8697,6 +8697,12 @@ function arabicDateLong(iso) {
   return `${AR_WEEKDAY[wd]} ${arDigits(d)} ${AR_MONTH[m - 1]} ${arDigits(y)}`;
 }
 
+// A date dropped into a sentence follows the language of that sentence: an
+// English screen showing «الأربعاء 23 ديسمبر 2026» reads as a bug, not a date.
+function dateLong(iso) {
+  return getLang() === 'en' ? englishDateLong(iso) : arabicDateLong(iso);
+}
+
 // Everything the day close shows and prints, worked out once.
 function closeData(date, sellerId) {
   const rows = visibleBookings().filter((b) => b.tripDate === date && (!sellerId || b.sellerId === sellerId));
@@ -9149,7 +9155,7 @@ function renderCloses() {
               const rev = g.count > 1;
               return `<div class="row stack">
                 <span class="row-main">
-                  <span class="row-title">${esc(arabicDateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
+                  <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
                   <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span><span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}

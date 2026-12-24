@@ -1570,7 +1570,10 @@ p.money-line .ml-fig { white-space: nowrap; }
      a long centre name into two halves, and nowrap let it run over the
      hotel column. */
   white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; }
-.dc-table .dc-method { text-align: center; white-space: nowrap; }
+.dc-table .dc-method { text-align: center; white-space: normal; overflow-wrap: break-word;
+  /* «not recorded» was a single line in a narrow column and the page edge
+     cut it to «not recorde». The cell wraps now, on its own two lines. */
+  hyphens: none; }
 .dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
 
 .dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }
@@ -1731,7 +1734,13 @@ p.money-line .ml-fig { white-space: nowrap; }
 @media print {
   .rs-meta { font-size: 10pt; margin-bottom: 5px; }
   .rs-boat { margin-bottom: 5mm; break-inside: avoid; }
-  .rs-boat .rs-head { display: flex; gap: 7px; align-items: baseline; font-size: 10.5pt; margin-bottom: 3px; }
+  .rs-boat .rs-head { display: flex; gap: 7px; align-items: baseline; font-size: 10.5pt; margin-bottom: 3px;
+    flex-wrap: wrap; }
+  /* The boat name is the one thing in this head that can be a fused run of
+     letters: it gets its own box, allowed to shrink and to break inside a
+     word, so a long name wraps on the head's second line instead of being
+     cut at the page edge («…MarineD / ivingCenterBoat»). */
+  .rs-boat .rs-head .rs-boat-name { min-width: 0; overflow-wrap: anywhere; word-break: normal; }
   .rs-boat .rs-head .ds-k { color: #555; font-size: 9pt; }
   .rs-boat .rs-kind { display: flex; gap: 6px; align-items: baseline; font-size: 9.5pt; margin: 1mm 0 1mm; }
   .rs-boat .rs-kind .ds-k { color: #555; font-size: 9pt; }

@@ -6246,6 +6246,20 @@ function welcomeMessage(b, centre = {}) {
   return lines.join('\n');
 }
 
+// A picture the mail server can carry: base64 without the data: prefix.
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const out = String(reader.result || '');
+      const comma = out.indexOf(',');
+      resolve(comma >= 0 ? out.slice(comma + 1) : out);
+    };
+    reader.onerror = () => reject(reader.error || new Error('read failed'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function ticketCaption(b) {
   return welcomeMessage(b, state.centre || {});
 }
@@ -6798,13 +6812,29 @@ function renderBooking(id) {
         // the footer, because it is a chat and not a letter.
         const centreName = String((state.centre && state.centre.name) || '').trim();
         const letterText = `${caption}\n\n${centreName}${from ? '\n' + from : ''}`;
-        const letter = to && from
-          ? mailGuest({
-              to,
-              subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
-              text: letterText,
-            })
-          : Promise.resolve({ skipped: true });
+        // The ticket itself travels with the letter: the words already written
+        // say the ticket is in the picture, and in an email that is only true if
+        // the picture is on it. If the picture cannot be built there is nothing
+        // to attach, and a letter pointing at nothing is worse than no letter,
+        // so the email is skipped and the line under the button says it did not
+        // go.
+        const letter = (async () => {
+          if (!to || !from) return { skipped: true };
+          let picture = null;
+          try {
+            const file = await ticketFile(bk, state.centre);
+            picture = await blobToBase64(file.blob);
+          } catch (e) {
+            picture = null;
+          }
+          if (!picture) return { error: 'no-image' };
+          return mailGuest({
+            to,
+            subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
+            text: letterText,
+            attachment: { name: `ticket-${padSerial(bk.serial)}.png`, content: picture },
+          });
+        })();
         letter
           .then((res) => {
             if (res && res.ok) say(t('الإيميل اتبعت على العميل — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'ok');

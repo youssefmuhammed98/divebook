@@ -334,6 +334,17 @@ async function mailRoute(request, env) {
   const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : "";
   const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 200) : "";
   const text = typeof body.text === "string" ? body.text.slice(0, 20000) : "";
+  // One picture, the ticket. The guest gets a ticket he can show, not a note
+  // saying he has one. Anything bigger than a few megabytes is not a ticket and
+  // is refused rather than passed on.
+  let attachment = null;
+  if (body.attachment && typeof body.attachment === "object") {
+    const name = typeof body.attachment.name === "string" ? body.attachment.name.trim().slice(0, 80) : "";
+    const content = typeof body.attachment.content === "string" ? body.attachment.content : "";
+    if (!/^[A-Za-z0-9+/=]+$/.test(content) || content.length > 8e6)
+      return badRequest("attachment must be base64 and under 6MB");
+    attachment = { name: name || "ticket.png", content };
+  }
   if (!isEmail(to))
     return badRequest("to must be an email address");
   if (!isEmail(replyTo))
@@ -362,7 +373,8 @@ async function mailRoute(request, env) {
       replyTo: { email: replyTo, name: fromName || undefined },
       to: [{ email: to }],
       subject,
-      textContent: text
+      textContent: text,
+      ...(attachment ? { attachment: [attachment] } : {})
     })
   });
   let data = {};

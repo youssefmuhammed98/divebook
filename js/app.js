@@ -10845,9 +10845,10 @@ const PAPERS = [
   {
     code: 'SW-DL-01',
     name: 'الدايف لست',
+    line: 'أسماء الغطاسين وشهاداتهم من تكتات اليوم، والأوقات والأعماق بتتكتب بالقلم على المركب.',
     sub: 'Diving list · A4 landscape',
     copies: false,
-    // The names come off today's tickets, so this row opens the sheet that
+    // The names come off today's tickets, so this tile opens the sheet that
     // asks which boat and what the desk has to type, exactly as the reception
     // screen does — one paper, one way to fill it.
     open: () => {
@@ -10860,24 +10861,28 @@ const PAPERS = [
   {
     code: 'SW-MD-01',
     name: 'الإقرار الطبي',
+    line: 'أسئلة الصحة اللي الضيف بيجاوب عليها بنفسه قبل ما ينزل.',
     sub: 'Diver medical declaration · blank · A4 portrait',
     copies: true,
   },
   {
     code: 'SW-RL-01',
     name: 'إخلاء المسؤولية',
+    line: 'الورقة اللي الضيف بيوقّعها قبل أول غطسة في الرحلة.',
     sub: 'Diving release · blank · A4 portrait',
     copies: true,
   },
   {
     code: 'SW-DR-01',
     name: 'تشيك إن الضيف',
-    sub: 'Guest check-in · blank · two guests a sheet · A4 portrait',
+    line: 'بيانات الضيف اللي الغرفة بتطلبها — ضيفين في الورقة.',
+    sub: 'Guest check-in · blank · A4 portrait',
     copies: true,
   },
   {
     code: 'SW-NX-01',
     name: 'سجل النيتروكس',
+    line: 'كل أسطوانة بتتحلل وتتوقّع قبل ما تسيب المحطة.',
     sub: 'Nitrox fill log · blank · A4 landscape',
     copies: true,
   },
@@ -10890,40 +10895,63 @@ function printPaperRow(paper, copies) {
   logFormPrint(paper.code, { date: todayISO(), boatName: '', tripName: '', count: copies });
 }
 
-function papersCardHtml() {
-  return `<h2 class="section">${esc(t('الورق'))}</h2>
-    <div class="card papers-card">
-      <p class="hint">${esc(t('كل ورقة من هنا في أي وقت، والنسخ بتتحدد جنبها. الورق اللي محتاج أسماء اليوم بيسأل عن المركب الأول.'))}</p>
-      ${PAPERS.map(
-        (p) => `<div class="paper-row" data-paper="${esc(p.code)}">
-        <div class="paper-main">
-          <b dir="auto">${esc(t(p.name))}</b>
-          <span class="paper-code" dir="ltr">${esc(p.code)} · ${esc(p.sub)}</span>
-        </div>
-        ${
-          p.copies
-            ? `<input class="paper-copies" type="number" inputmode="numeric" min="1" max="40" value="1" aria-label="${esc(t('عدد النسخ'))}">`
-            : ''
-        }
-        <button class="chip-btn paper-go" type="button">${icon('print')} ${esc(t('اطبع'))}</button>
-      </div>`,
-      ).join('')}
-    </div>`;
+// The door in settings: one card, and every paper lives behind it. A list of
+// rows put the whole set in the settings page itself, which is a page about
+// the app, not about the paper on the desk.
+function papersEntryHtml() {
+  return `<button class="card set-row" id="papers-open" type="button">
+      <span class="set-ico">${icon('doc')}</span>
+      <span class="set-main">
+        <b>${esc(t('أوراق السنتر'))}</b>
+        <span class="set-sub">${esc(t('كل ورق التطبيق في مكان واحد — اطبع أي ورقة في أي وقت.'))}</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>`;
 }
 
-function bindPapers(root) {
-  (root || document).querySelectorAll('.paper-row').forEach((row) => {
-    const paper = PAPERS.find((p) => p.code === row.dataset.paper);
+// The papers themselves: one tile each, the name and one line saying what it
+// is. The tile is the whole button, so the next paper is a tile in this grid and
+// nothing else — no row to lay out, no button to add.
+function papersSheet() {
+  const sh = sheet(
+    `<div class="sheet-head"><b>${esc(t('أوراق السنتر'))}</b>
+      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
+    <div class="paper-grid">
+      ${PAPERS.map(
+        (p) => `<button class="paper-tile" type="button" data-paper="${esc(p.code)}">
+        <span class="pt-code" dir="ltr">${esc(p.code)}</span>
+        <b dir="auto">${esc(t(p.name))}</b>
+        <span class="pt-line" dir="auto">${esc(t(p.line))}</span>
+      </button>`,
+      ).join('')}
+    </div>`,
+    { full: true },
+  );
+  sh.el.querySelectorAll('.paper-tile').forEach((tile) => {
+    const paper = PAPERS.find((p) => p.code === tile.dataset.paper);
     if (!paper) return;
-    const go = row.querySelector('.paper-go');
-    if (!go) return;
-    go.onclick = () => {
+    tile.onclick = () => {
       if (paper.open) return paper.open();
-      const raw = Number((row.querySelector('.paper-copies') || {}).value);
-      const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
-      printPaperRow(paper, n);
+      paperPrintSheet(paper);
     };
   });
+}
+
+// A paper that prints as it is: the only question is how many, and the answer
+// belongs on the print dialog rather than on the tile the desk tapped.
+function paperPrintSheet(paper) {
+  const sh = sheet(`<div class="sheet-head"><b>${esc(t(paper.name))}</b>
+      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
+    <p class="hint" dir="auto">${esc(t(paper.line))}</p>
+    <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
+      <span class="input-wrap"><input id="pp-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
+    <button class="primary" id="pp-go">${icon('print')} ${esc(t('اطبع'))}</button>`);
+  sh.el.querySelector('#pp-go').onclick = () => {
+    const raw = Number(sh.el.querySelector('#pp-copies').value);
+    const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
+    sh.close();
+    printPaperRow(paper, n);
+  };
 }
 
 async function renderSettings() {
@@ -10958,7 +10986,7 @@ async function renderSettings() {
       </span>
       <span class="set-chev">›</span>
     </button>
-    ${isManager() ? papersCardHtml() : ''}
+    ${isManager() ? papersEntryHtml() : ''}
     ${
       isManager()
         ? `    <button class="card set-row" data-go="#/sellers">
@@ -11023,7 +11051,8 @@ async function renderSettings() {
 
   const langOpen = $('#lang-open');
   if (langOpen) langOpen.onclick = () => langPickerSheet();
-  bindPapers(document);
+  const papersOpen = $('#papers-open');
+  if (papersOpen) papersOpen.onclick = () => papersSheet();
   $('#s-out').onclick = () => {
     state.account = null;
     setSession(null);

@@ -6792,11 +6792,17 @@ function renderBooking(id) {
         // button when it comes.
         const to = String(bk.guestEmail || '').trim();
         const from = String((state.centre && state.centre.email) || '').trim();
+        // The letter ends with the centre's name and the address the guest can
+        // answer, and nothing else: no street, no postcode, no placeholder
+        // standing in for one. WhatsApp gets the message on its own, without
+        // the footer, because it is a chat and not a letter.
+        const centreName = String((state.centre && state.centre.name) || '').trim();
+        const letterText = `${caption}\n\n${centreName}${from ? '\n' + from : ''}`;
         const letter = to && from
           ? mailGuest({
               to,
-              subject: `${String(state.centre.name || '').trim() || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
-              text: caption,
+              subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
+              text: letterText,
             })
           : Promise.resolve({ skipped: true });
         letter

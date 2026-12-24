@@ -602,7 +602,7 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      the dashed line between them is where the scissors go. */
   /* The seller's report is eleven columns on one landscape sheet: the type is
      small and the padding tight so a line never wraps into two. */
-  .report-lines { font-size: 7.4pt; }
+  .report-lines { font-size: 8pt; }
   .report-lines th, .report-lines td { padding: 2.5px 3px; }
   .report-lines .nowrap { white-space: nowrap; }
   .report-lines tfoot td { font-weight: 700; background: #f2f6f9; }
@@ -1686,7 +1686,7 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sf-meta span { color: #55636e; }
 .sf-meta b { color: #0d2b47; font-weight: 700; }
 .sf-rule { height: 1.6mm; border-top: 1.4pt solid #0d2b47; border-bottom: .7pt solid #b08a2e; margin-bottom: 2.5mm; }
-.sf-foot { display: flex; justify-content: space-between; align-items: center; font-size: 7pt; color: #55636e; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+.sf-foot { display: flex; justify-content: space-between; align-items: center; gap: 3mm; font-size: 8pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
 /* The company's name in the printed foot, quiet, between the centre's own name
    and the page number. It never replaces them. */
 .sf-od { opacity: .75; letter-spacing: .3px; }

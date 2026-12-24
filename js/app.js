@@ -2447,6 +2447,7 @@ function renderHome() {
   const job = [];
   // What today actually needs, not a second copy of the tool list.
   const cancelAsks = state.bookings.filter((b) => b.cancelAsk && !b.cancelled);
+  const priceAsks = state.bookings.filter((b) => b.priceAsk && !b.cancelled);
   const owedToday = moneyTotals(dueOf(today), 'amountPaid');
   // «حجز جديد» is the big button under the trip list, so it is not repeated
   // here, and «مسح QR للصعود» is here and not in the row below.
@@ -2466,6 +2467,7 @@ function renderHome() {
   if (isAssistant()) job.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' الحجوزات'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
+    if (priceAsks.length) job.push([`#/list?price=1`, ` طلبات تعديل السعر (${priceAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
     job.push(['#/close', ' ' + t('تقفيل اليوم')]);
@@ -2674,22 +2676,27 @@ function tripPricesSheet(item, done) {
     <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
       .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
       .join('')}</select></label>
+    <label class="check"><input type="checkbox" id="tp-fixed" ${item.fixed ? 'checked' : ''}><span>سعر ثابت — البائع مايغيّروش، وأي سعر تاني محتاج موافقة المدير</span></label>
     <button class="primary" id="tp-save">احفظ</button>
   </div>`);
   $('#tp-save', s.el).onclick = async () => {
     const price = String($('#tp-price', s.el).value || '').trim();
     const child = String($('#tp-child', s.el).value || '').trim();
     const c = $('#tp-cur', s.el).value;
+    const fixed = !!($('#tp-fixed', s.el) && $('#tp-fixed', s.el).checked);
     const patch = {
       price: price === '' ? null : Number(price),
       priceChild: child === '' ? null : Number(child),
       currency: c,
+      // A fixed price is the manager's number: from now on the ticket takes it
+      // and a seller who needs another one asks for it.
+      fixed: fixed && price !== '',
     };
     await store.patch('list', item.id, patch);
     await logEvent(
       `غيّر أسعار ${item.name}: كبير ${price === '' ? 'بدون' : money(Number(price), c)}${
         child === '' ? '' : ` · طفل ${money(Number(child), c)}`
-      }`,
+      }${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
       { kind: 'list', targetId: item.id },
     );
     await reload();
@@ -4103,6 +4110,12 @@ function renderTrip() {
           ${listPickerField('hotel', { span2: true })}
           ${textField('room', 'رقم الغرفة', '', { hint: 'مطلوب لو فيه فندق — أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          <div class="span2" id="price-lock" hidden>
+            <p class="hint">سعر الرحلة ثابت عند المدير — مش هينفع تغيّره. لو محتاج سعر تاني، اطلب موافقة المدير والسعر الثابت هو اللي هيتحفظ.</p>
+            <button type="button" class="link" id="price-ask-btn">طلب تعديل السعر</button>
+          </div>
+          <input type="hidden" name="priceAskPrice" id="price-ask-price">
+          <input type="hidden" name="priceAskReason" id="price-ask-reason">
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t('فاضي = السعر كامل') })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
@@ -4605,6 +4618,53 @@ function renderTrip() {
     const setup = await tripSetupFor(dt, bn, tn);
     if (setup && setup.price != null && setup.price !== '') priceEl.value = String(setup.price);
   };
+  // A fixed trip price is the manager's, and the seller's box is the same box
+  // with the number written in it and the keys taken away. He can still ask for
+  // another price; the ticket saves at the fixed one until the manager says yes.
+  const fixedTrip = () => {
+    const tn = form.querySelector('[name="tripName"]').value.trim();
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+    const price = trip && trip.price != null && String(trip.price).trim() !== '' ? Number(trip.price) : null;
+    return trip && trip.fixed && Number.isFinite(price) && price > 0 ? { trip, price } : null;
+  };
+  const lockPrice = () => {
+    const priceEl = form.querySelector('[name="price"]');
+    const box = form.querySelector('#price-lock');
+    if (!priceEl || !box) return;
+    const locked = fixedTrip();
+    const on = !!locked && !isManager();
+    priceEl.readOnly = on;
+    box.hidden = !on;
+    // The number itself is the trip's own prices for the party on the ticket,
+    // which autoPrice() already writes; the lock only takes the keys away.
+    if (on) autoPrice();
+  };
+  const priceAskBtn = form.querySelector('#price-ask-btn');
+  if (priceAskBtn)
+    priceAskBtn.onclick = () => {
+      const locked = fixedTrip();
+      if (!locked) return;
+      const s = sheet(`<div class="pad form">
+        <h3>طلب تعديل السعر</h3>
+        <p class="hint">السعر الثابت ${esc(money(locked.price, locked.trip.currency || currency()))} — اكتب السعر اللي محتاجه والسبب، والمدير هو اللي يوافق.</p>
+        <label>السعر المطلوب<input id="pa-price" type="number" step="0.01" min="0" max="${MAX_TICKET_MONEY}" value="${esc(String(locked.price))}"></label>
+        <label>السبب<input id="pa-reason" type="text" autocomplete="off" placeholder="ليه السعر مختلف؟"></label>
+        <button class="primary" id="pa-save" type="button">ابعت الطلب</button>
+        <button class="ghost" type="button" data-close>رجوع</button>
+      </div>`);
+      s.el.querySelector('#pa-save').onclick = () => {
+        const price = String(s.el.querySelector('#pa-price').value || '').trim();
+        const reason = String(s.el.querySelector('#pa-reason').value || '').trim();
+        const num = Number(price);
+        if (!price || !Number.isFinite(num) || num <= 0) return toast('اكتب سعر صحيح', 'err');
+        if (!reason) return toast('اكتب سبب التعديل', 'err');
+        form.querySelector('#price-ask-price').value = String(num);
+        form.querySelector('#price-ask-reason').value = reason;
+        s.close();
+        toast('الطلب هيروح للمدير مع التكت', 'ok');
+      };
+    };
+
   // The departure time is the schedule's, not the seller's memory: when the
   // trip, the boat and the date name a departure on the day's schedule, the
   // ticket takes that time. Typing one stops the app from touching it again.
@@ -4621,10 +4681,14 @@ function renderTrip() {
   if (timeEl) timeEl.addEventListener('input', () => { timeEl.dataset.typed = '1'; });
   for (const name of ['tripName', 'boatName', 'tripDate']) {
     const el = form.querySelector(`[name="${name}"]`);
-    if (el) el.addEventListener('change', prefillPrice);
+    if (el) el.addEventListener('change', () => {
+      prefillPrice();
+      lockPrice();
+    });
     if (el) el.addEventListener('change', prefillTime);
   }
   prefillTime();
+  lockPrice();
   const setMode = (snorkel) => {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
@@ -5376,6 +5440,37 @@ async function saveBooking(v, opts = {}) {
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
   };
+  {
+    const tripRec = state.lists.find((l) => l.type === 'trip' && l.name === record.tripName);
+    // A fixed trip price is the manager's number. The ticket takes it whatever
+    // the box said, and a seller who asked for another price has that request
+    // written on the ticket for the manager to answer.
+    if (tripRec && tripRec.fixed && tripRec.price != null && String(tripRec.price).trim() !== '') {
+      // The same arithmetic the ticket screen shows: the trip's adult and child
+      // prices for the people actually on this ticket.
+      const fixedAuto = priceFromTrip(tripRec, partySplit(record));
+      const fixedPrice = fixedAuto ? Number(fixedAuto.total) : Number(tripRec.price);
+      if (Number.isFinite(fixedPrice) && fixedPrice > 0) {
+        const asked = Number(String(v.priceAskPrice == null ? '' : v.priceAskPrice).trim());
+        const reason = String(v.priceAskReason == null ? '' : v.priceAskReason).trim();
+        if (Number.isFinite(asked) && asked > 0 && Math.abs(asked - fixedPrice) > 0.004 && reason) {
+          record.priceAsk = {
+            price: asked,
+            reason,
+            byId: state.account.id,
+            byName: state.account.name,
+            at: stampLocal(),
+          };
+        }
+        if (Math.abs(Number(record.price) - fixedPrice) > 0.004) {
+          record.price = fixedPrice;
+          record.priceAuto = true;
+          // Nothing can be taken that is more than the ticket now costs.
+          if (Number(record.amountPaid) > fixedPrice) record.amountPaid = fixedPrice;
+        }
+      }
+    }
+  }
   {
     const tripRec = state.lists.find((l) => l.type === 'trip' && l.name === record.tripName);
     // The saved party, not the counter: the price is charged for the rows the
@@ -6264,6 +6359,16 @@ function renderBooking(id) {
             }
             <button class="ghost" id="del-btn"> إلغاء الحجز</button>
           </div>
+          ${
+            bk.priceAsk
+              ? `<div class="card" style="margin-top:12px">
+                  <p class="hint">طلب سعر من ${esc(bk.priceAsk.byName || '')}: ${esc(
+                    money(bk.priceAsk.price, bk.currency),
+                  )} بدل ${esc(money(bk.price, bk.currency))} — ${esc(bk.priceAsk.reason || '')}</p>
+                  <div class="btn-row"><button class="ghost" id="price-ok">وافق على السعر</button><button class="ghost" id="price-no">ارفض الطلب</button></div>
+                </div>`
+              : ''
+          }
           ${bk.cancelAsk ? `<p class="hint center">طلب إلغاء من ${esc(bk.cancelAsk.byName || '')}${cancelReasonLine(bk.cancelAsk) ? ': ' + esc(cancelReasonLine(bk.cancelAsk)) : ''}</p>` : ''}`
         : editable && !bk.cancelled
           ? bk.cancelAsk
@@ -6323,27 +6428,32 @@ function renderBooking(id) {
         send.disabled = true;
         try {
           const pic = await ticketFile(bk, state.centre);
+          // One tap, picture and all: the phone's own share sheet carries the
+          // image file and the caption, and WhatsApp is one of the apps in it.
+          // This is the only route that sends the picture itself — a wa.me link
+          // carries text and nothing else — so it is tried first whether or not
+          // the booking has a number.
+          const res = await shareTicket(bk, state.centre, { caption });
+          if (res === 'shared') {
+            toast('التكت اتبعت كصورة', 'ok');
+            return;
+          }
+          if (res === 'cancelled') {
+            toast('اتلغى الإرسال — مفيش حاجة اتبعتت');
+            return;
+          }
+          // The phone cannot share a file (a desktop browser, an old WebView):
+          // the picture is saved and WhatsApp opens on the guest's chat with
+          // the words, and he attaches the file it just saved.
+          const saved = saveTicketFile(pic);
           if (digits) {
-            // One tap: the picture is put on the phone and WhatsApp opens on
-            // the guest's own chat, with the same words already in the box.
-            // The save comes first, while this page is still in front: a
-            // download started from a page that has already handed over to
-            // WhatsApp is the one thing the phone can drop. WhatsApp takes no
-            // file through a link, so the picture is attached in the chat —
-            // and the chat is always the right number.
-            const saved = saveTicketFile(pic);
             const link = waComposeLink(digits, caption);
             const win = window.open(link, '_blank');
             if (!win) location.href = link;
             toast(saved ? 'الصورة اتحفظت — ارفقها من واتساب' : 'افتح واتساب وارفق الصورة', saved ? 'ok' : 'warn');
-            return;
+          } else {
+            toast('اتنزّلت صورة التكت — ابعتها من واتساب', 'ok');
           }
-          // No number on the booking: the share sheet is the one route where
-          // the picture itself travels with the tap, and he picks the chat.
-          const res = await shareTicket(bk, state.centre, { caption });
-          if (res === 'shared') toast('التكت اتبعت كصورة', 'ok');
-          else if (res === 'cancelled') toast('اتلغى الإرسال — مفيش حاجة اتبعتت');
-          else toast('اتنزّلت صورة التكت — ابعتها من واتساب', 'ok');
         } catch (e) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {
@@ -6628,6 +6738,33 @@ function renderBooking(id) {
     if (!isManager()) return;
     await cancelBooking(state.account, bk.cancelAsk || {});
   };
+  const priceOk = $('#price-ok');
+  if (priceOk)
+    priceOk.onclick = async () => {
+      if (!isManager() || !bk.priceAsk) return;
+      const ask = bk.priceAsk;
+      const before = Number(bk.price || 0);
+      await patchBk(bk.id, { price: ask.price, priceAsk: null, priceAuto: false });
+      await logEvent(`وافق على سعر ${money(ask.price, bk.currency)} في تكت ${logWho(bk)} — كان ${money(before, bk.currency)}`, {
+        kind: 'booking',
+        targetId: bk.id,
+      });
+      await reload();
+      syncNow();
+      toast('اتوافق على السعر');
+      renderBooking(bk.id);
+    };
+  const priceNo = $('#price-no');
+  if (priceNo)
+    priceNo.onclick = async () => {
+      if (!isManager()) return;
+      await patchBk(bk.id, { priceAsk: null });
+      await logEvent(`رفض طلب تعديل السعر في تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
+      await reload();
+      syncNow();
+      toast('اترفض الطلب');
+      renderBooking(bk.id);
+    };
   const cancelNo = $('#cancel-no');
   if (cancelNo)
     cancelNo.onclick = async () => {
@@ -6953,6 +7090,9 @@ function renderList(arg, query) {
   // A cancellation request needs somewhere to land: the manager's home links
   // here with ?cancels=1 and sees only what is waiting for him.
   const onlyCancels = /cancels=1/.test(String(query || ''));
+  // The same door for a price the seller asked for: the manager's home links
+  // here with ?price=1 and sees only the tickets waiting on his answer.
+  const onlyPrice = /price=1/.test(String(query || ''));
   // The filters are the centre's own boats and trips, not the names that happen
   // to be on today's bookings: a boat with nothing booked still shows.
   const trips = itemsOf('trip').map((i) => i.name);
@@ -7030,7 +7170,8 @@ function renderList(arg, query) {
       (b) =>
         (!onlyOwed || (!b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0)) &&
         (!onlyCancels || (b.cancelAsk && !b.cancelled)) &&
-        (onlyCancels || !date || b.tripDate === date) &&
+        (!onlyPrice || (b.priceAsk && !b.cancelled)) &&
+        (onlyCancels || onlyPrice || !date || b.tripDate === date) &&
         (!trip || b.tripName === trip) &&
         (!boat || b.boatName === boat),
     );
@@ -7047,6 +7188,8 @@ function renderList(arg, query) {
             ? // The queue covers every date, so its empty state says nothing about
               // a day: a day with three live bookings still has no requests.
               `<div class="empty">${esc(t('مفيش طلبات إلغاء'))}</div>`
+            : onlyPrice
+              ? `<div class="empty">مفيش طلبات تعديل سعر</div>`
             : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
                 allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
               }</div>`

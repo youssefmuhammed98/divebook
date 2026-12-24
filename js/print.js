@@ -320,13 +320,15 @@ function brandHead(centre = {}) {
   const uploaded = centre.logo || '';
   const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
   const src = !uploaded || shipped ? printLogoData || 'assets/logo-print.png' : uploaded;
-  // The logo carries the wordmark. When the centre is Scubaworld itself there
-  // is nothing to add; any other centre name prints once, beside the logo.
+  // The mark on the paper is the whale alone — the wordmark under it is too
+  // small to print — so the centre's name goes beside it on every head this
+  // draws, the centre the app was built for included. A ticket that prints a
+  // whale and a phone number with no name on it cannot be handed back to the
+  // right desk, and the app's own name is a name like any other.
   const name = String(centre.name || '').trim();
-  const sameAsWordmark = !name || name.toLowerCase() === 'scubaworld';
   return `<div class="doc-brand-head">
-    <img class="doc-logo" src="${esc(src)}" alt="Scubaworld" decoding="sync" width="120" height="40">
-    ${sameAsWordmark ? '' : `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>`}
+    <img class="doc-logo" src="${esc(src)}" alt="${esc(name || 'Scubaworld')}" decoding="sync" width="120" height="40">
+    ${name ? `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>` : ''}
   </div>`;
 }
 
@@ -919,85 +921,148 @@ export function printDiveList(opts) {
 // he asked: the guest writes his own name and answers, so not one box on the
 // sheet carries a value the app put there. Copies: a boat of twenty needs
 // twenty, and the desk says how many before it prints.
-const MD_QUESTIONS = [
-  'I have had problems with my lungs, breathing, heart or blood affecting my normal physical or mental performance.',
-  'I am over 45 years of age.',
-  'I struggle to perform moderate exercise, or I have been unable to take part in normal physical activity in the past 12 months.',
-  'I have had problems with my eyes, ears, nasal passages or sinuses.',
-  'I have had surgery in the last 12 months, or ongoing problems from past surgery.',
-  'I have lost consciousness, had migraine headaches, seizures, stroke, significant head injury, or a persistent neurological condition.',
-  'I am having, or have had in the last five years, treatment for psychological problems, panic attacks, addiction, or I have a learning or developmental disability.',
-  'I have had back problems, hernia, ulcers or diabetes.',
-  'I have had stomach or intestine problems, including recent diarrhoea.',
-  'I am taking prescription medication (except birth control, or anti-malarial other than mefloquine).',
-];
+const MD_LANGS = {
+  en: {
+    title: 'DIVER MEDICAL DECLARATION',
+    sub: 'Diver Medical Participant Questionnaire \u00b7 page 1 \u00b7 every diver, every trip',
+    date: 'Date', boat: 'Boat', trip: 'Trip', guide: 'Guide',
+    hash: '#', question: 'Question', yes: 'YES', no: 'NO',
+    statementLead: 'Participant statement.',
+    statement: 'I have answered all questions honestly. I understand that a YES to question 3, 5 or 10, or to any item on the follow-up pages, means I must be evaluated by a physician before I dive. I accept responsibility for any consequence of an answer I gave inaccurately, or of a condition I did not disclose.',
+    signature: 'SIGNATURE', name: 'NAME', born: 'BORN', guardian: 'GUARDIAN',
+    physician: 'PHYSICIAN \u2014 ONLY IF A QUESTION WAS ANSWERED YES',
+    doctor: 'DOCTOR', approved: 'Approved to dive', notApproved: 'Not approved', stamp: 'Doctor stamp',
+    note: 'The Diver Medical Participant Questionnaire, page one. A YES sends the diver to the doctor before the dive list prints his name. The follow-up pages print from the app when they are needed. Signed per trip, not once per guest.',
+    questions: [
+      'I have had problems with my lungs, breathing, heart or blood affecting my normal physical or mental performance.',
+      'I am over 45 years of age.',
+      'I struggle to perform moderate exercise, or I have been unable to take part in normal physical activity in the past 12 months.',
+      'I have had problems with my eyes, ears, nasal passages or sinuses.',
+      'I have had surgery in the last 12 months, or ongoing problems from past surgery.',
+      'I have lost consciousness, had migraine headaches, seizures, stroke, significant head injury, or a persistent neurological condition.',
+      'I am having, or have had in the last five years, treatment for psychological problems, panic attacks, addiction, or I have a learning or developmental disability.',
+      'I have had back problems, hernia, ulcers or diabetes.',
+      'I have had stomach or intestine problems, including recent diarrhoea.',
+      'I am taking prescription medication (except birth control, or anti-malarial other than mefloquine).',
+    ],
+  },
+  de: {
+    title: 'TAUCHER \u2014 GESUNDHEITSERKL\u00c4RUNG',
+    sub: 'Fragebogen f\u00fcr Taucher \u00b7 Seite 1 \u00b7 jeder Taucher, jede Fahrt',
+    date: 'Datum', boat: 'Boot', trip: 'Fahrt', guide: 'Guide',
+    hash: '#', question: 'Frage', yes: 'JA', no: 'NEIN',
+    statementLead: 'Erkl\u00e4rung des Teilnehmers.',
+    statement: 'Ich habe alle Fragen wahrheitsgem\u00e4\u00df beantwortet. Mir ist bekannt, dass ein JA bei Frage 3, 5 oder 10 oder bei einem Punkt auf den Folgeseiten bedeutet, dass ich vor dem Tauchen \u00e4rztlich untersucht werden muss. Ich \u00fcbernehme die Verantwortung f\u00fcr alle Folgen einer ungenauen Antwort oder einer nicht angegebenen Erkrankung.',
+    signature: 'UNTERSCHRIFT', name: 'NAME', born: 'GEBOREN', guardian: 'ERZIEHUNGSBERECHTIGTE(R)',
+    physician: 'ARZT \u2014 NUR WENN EINE FRAGE MIT JA BEANTWORTET WURDE',
+    doctor: 'ARZT', approved: 'Zum Tauchen geeignet', notApproved: 'Nicht geeignet', stamp: 'Arztstempel',
+    note: 'Fragebogen f\u00fcr Taucher, Seite eins. Ein JA schickt den Taucher zum Arzt, bevor sein Name auf der Tauchliste steht. Die Folgeseiten druckt die App, wenn sie gebraucht werden. Pro Fahrt unterschrieben, nicht einmal pro Gast.',
+    questions: [
+      'Ich hatte Probleme mit Lunge, Atmung, Herz oder Blut, die meine normale k\u00f6rperliche oder geistige Leistungsf\u00e4higkeit beeinflussen.',
+      'Ich bin \u00fcber 45 Jahre alt.',
+      'Ich habe M\u00fche mit m\u00e4\u00dfiger k\u00f6rperlicher Belastung oder konnte in den letzten 12 Monaten nicht an normaler k\u00f6rperlicher Aktivit\u00e4t teilnehmen.',
+      'Ich hatte Probleme mit Augen, Ohren, Naseng\u00e4ngen oder Nebenh\u00f6hlen.',
+      'Ich wurde in den letzten 12 Monaten operiert oder habe anhaltende Probleme nach einer Operation.',
+      'Ich habe das Bewusstsein verloren, hatte Migr\u00e4neattacken, Kr\u00e4mpfe, einen Schlaganfall, eine schwere Kopfverletzung oder eine anhaltende neurologische Erkrankung.',
+      'Ich bin in Behandlung oder war in den letzten f\u00fcnf Jahren in Behandlung wegen psychischer Probleme, Panikattacken oder Sucht, oder ich habe eine Lern- oder Entwicklungsbeeintr\u00e4chtigung.',
+      'Ich hatte R\u00fcckenprobleme, einen Bruch, Geschw\u00fcre oder Diabetes.',
+      'Ich hatte Magen- oder Darmprobleme, auch k\u00fcrzlich Durchfall.',
+      'Ich nehme verschreibungspflichtige Medikamente (au\u00dfer Verh\u00fctungsmitteln oder Malariaprophylaxe, ausgenommen Mefloquin).',
+    ],
+  },
+  ru: {
+    title: '\u041c\u0415\u0414\u0418\u0426\u0418\u041d\u0421\u041a\u0410\u042f \u0414\u0415\u041a\u041b\u0410\u0420\u0410\u0426\u0418\u042f \u0414\u0410\u0419\u0412\u0415\u0420\u0410',
+    sub: '\u041e\u043f\u0440\u043e\u0441\u043d\u0438\u043a \u0434\u043b\u044f \u0434\u0430\u0439\u0432\u0435\u0440\u0430 \u00b7 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430 1 \u00b7 \u043a\u0430\u0436\u0434\u044b\u0439 \u0434\u0430\u0439\u0432\u0435\u0440, \u043a\u0430\u0436\u0434\u044b\u0439 \u0432\u044b\u0435\u0437\u0434',
+    date: '\u0414\u0430\u0442\u0430', boat: '\u041a\u0430\u0442\u0435\u0440', trip: '\u0412\u044b\u0435\u0437\u0434', guide: '\u0413\u0438\u0434',
+    hash: '\u2116', question: '\u0412\u043e\u043f\u0440\u043e\u0441', yes: '\u0414\u0410', no: '\u041d\u0415\u0422',
+    statementLead: '\u0417\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435 \u0443\u0447\u0430\u0441\u0442\u043d\u0438\u043a\u0430.',
+    statement: '\u042f \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u043d\u0430 \u0432\u0441\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0447\u0435\u0441\u0442\u043d\u043e. \u042f \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u043e\u0442\u0432\u0435\u0442 \u00ab\u0414\u0410\u00bb \u043d\u0430 \u0432\u043e\u043f\u0440\u043e\u0441 3, 5 \u0438\u043b\u0438 10, \u0430 \u0442\u0430\u043a\u0436\u0435 \u043d\u0430 \u043b\u044e\u0431\u043e\u0439 \u043f\u0443\u043d\u043a\u0442 \u043d\u0430 \u0441\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430\u0445, \u043e\u0437\u043d\u0430\u0447\u0430\u0435\u0442, \u0447\u0442\u043e \u043f\u0435\u0440\u0435\u0434 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u043c\u0435\u043d\u044f \u0434\u043e\u043b\u0436\u0435\u043d \u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0432\u0440\u0430\u0447. \u042f \u043d\u0435\u0441\u0443 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u0441\u0442\u0432\u0438\u044f \u043d\u0435\u0442\u043e\u0447\u043d\u043e\u0433\u043e \u043e\u0442\u0432\u0435\u0442\u0430 \u0438\u043b\u0438 \u0441\u043a\u0440\u044b\u0442\u043e\u0433\u043e \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f.',
+    signature: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c', name: '\u0418\u041c\u042f', born: '\u0414\u0410\u0422\u0410 \u0420\u041e\u0416\u0414\u0415\u041d\u0418\u042f', guardian: '\u0417\u0410\u041a\u041e\u041d\u041d\u042b\u0419 \u041f\u0420\u0415\u0414\u0421\u0422\u0410\u0412\u0418\u0422\u0415\u041b\u042c',
+    physician: '\u0412\u0420\u0410\u0427 \u2014 \u0422\u041e\u041b\u042c\u041a\u041e \u0415\u0421\u041b\u0418 \u041d\u0410 \u0412\u041e\u041f\u0420\u041e\u0421 \u041e\u0422\u0412\u0415\u0427\u0415\u041d\u041e \u00ab\u0414\u0410\u00bb',
+    doctor: '\u0412\u0420\u0410\u0427', approved: '\u0414\u043e\u043f\u0443\u0449\u0435\u043d \u043a \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044e', notApproved: '\u041d\u0435 \u0434\u043e\u043f\u0443\u0449\u0435\u043d', stamp: '\u041f\u0435\u0447\u0430\u0442\u044c \u0432\u0440\u0430\u0447\u0430',
+    note: '\u041e\u043f\u0440\u043e\u0441\u043d\u0438\u043a \u0434\u043b\u044f \u0434\u0430\u0439\u0432\u0435\u0440\u0430, \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430 \u043f\u0435\u0440\u0432\u0430\u044f. \u041e\u0442\u0432\u0435\u0442 \u00ab\u0414\u0410\u00bb \u043d\u0430\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u0442 \u0434\u0430\u0439\u0432\u0435\u0440\u0430 \u043a \u0432\u0440\u0430\u0447\u0443 \u0434\u043e \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u0435\u0433\u043e \u0438\u043c\u044f \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u0432 \u0441\u043f\u0438\u0441\u043a\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0439. \u0421\u043b\u0435\u0434\u0443\u044e\u0449\u0438\u0435 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u044b \u043f\u0435\u0447\u0430\u0442\u0430\u0435\u0442 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d\u0438\u0435, \u043a\u043e\u0433\u0434\u0430 \u043e\u043d\u0438 \u043d\u0443\u0436\u043d\u044b. \u041f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043d\u0430 \u043a\u0430\u0436\u0434\u044b\u0439 \u0432\u044b\u0435\u0437\u0434, \u0430 \u043d\u0435 \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u043d\u0430 \u0433\u043e\u0441\u0442\u044f.',
+    questions: [
+      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u043b\u0451\u0433\u043a\u0438\u043c\u0438, \u0434\u044b\u0445\u0430\u043d\u0438\u0435\u043c, \u0441\u0435\u0440\u0434\u0446\u0435\u043c \u0438\u043b\u0438 \u043a\u0440\u043e\u0432\u044c\u044e, \u0432\u043b\u0438\u044f\u044e\u0449\u0438\u0435 \u043d\u0430 \u043c\u043e\u044e \u043e\u0431\u044b\u0447\u043d\u0443\u044e \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0438\u043b\u0438 \u0443\u043c\u0441\u0442\u0432\u0435\u043d\u043d\u0443\u044e \u0440\u0430\u0431\u043e\u0442\u043e\u0441\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c.',
+      '\u041c\u043d\u0435 \u0431\u043e\u043b\u044c\u0448\u0435 45 \u043b\u0435\u0442.',
+      '\u041c\u043d\u0435 \u0442\u0440\u0443\u0434\u043d\u043e \u0434\u0430\u044e\u0442\u0441\u044f \u0443\u043c\u0435\u0440\u0435\u043d\u043d\u044b\u0435 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438, \u0438\u043b\u0438 \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 12 \u043c\u0435\u0441\u044f\u0446\u0435\u0432 \u044f \u043d\u0435 \u043c\u043e\u0433 \u0443\u0447\u0430\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432 \u043e\u0431\u044b\u0447\u043d\u043e\u0439 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438.',
+      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u0433\u043b\u0430\u0437\u0430\u043c\u0438, \u0443\u0448\u0430\u043c\u0438, \u043d\u043e\u0441\u043e\u0432\u044b\u043c\u0438 \u0445\u043e\u0434\u0430\u043c\u0438 \u0438\u043b\u0438 \u043f\u0430\u0437\u0443\u0445\u0430\u043c\u0438.',
+      '\u041c\u0435\u043d\u044f \u043e\u043f\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u043b\u0438 \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 12 \u043c\u0435\u0441\u044f\u0446\u0435\u0432, \u0438\u043b\u0438 \u0443 \u043c\u0435\u043d\u044f \u0435\u0441\u0442\u044c \u043d\u0435\u0437\u0430\u0436\u0438\u0432\u0430\u044e\u0449\u0438\u0435 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u043f\u043e\u0441\u043b\u0435 \u043e\u043f\u0435\u0440\u0430\u0446\u0438\u0438.',
+      '\u042f \u0442\u0435\u0440\u044f\u043b \u0441\u043e\u0437\u043d\u0430\u043d\u0438\u0435, \u0443 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043c\u0438\u0433\u0440\u0435\u043d\u043e\u0437\u043d\u044b\u0435 \u043f\u0440\u0438\u0441\u0442\u0443\u043f\u044b, \u0441\u0443\u0434\u043e\u0440\u043e\u0433\u0438, \u0438\u043d\u0441\u0443\u043b\u044c\u0442, \u0441\u0435\u0440\u044c\u0451\u0437\u043d\u0430\u044f \u0442\u0440\u0430\u0432\u043c\u0430 \u0433\u043e\u043b\u043e\u0432\u044b \u0438\u043b\u0438 \u0445\u0440\u043e\u043d\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u043d\u0435\u0432\u0440\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0435.',
+      '\u042f \u043f\u0440\u043e\u0445\u043e\u0436\u0443 \u0438\u043b\u0438 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u043b \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u043f\u044f\u0442\u044c \u043b\u0435\u0442 \u043b\u0435\u0447\u0435\u043d\u0438\u0435 \u043f\u0441\u0438\u0445\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0440\u0430\u0441\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432, \u043f\u0430\u043d\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0430\u0442\u0430\u043a \u0438\u043b\u0438 \u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438, \u0438\u043b\u0438 \u0443 \u043c\u0435\u043d\u044f \u0435\u0441\u0442\u044c \u043e\u0441\u043e\u0431\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u044f \u0438\u043b\u0438 \u0440\u0430\u0437\u0432\u0438\u0442\u0438\u044f.',
+      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441\u043e \u0441\u043f\u0438\u043d\u043e\u0439, \u0433\u0440\u044b\u0436\u0430, \u044f\u0437\u0432\u0430 \u0438\u043b\u0438 \u0434\u0438\u0430\u0431\u0435\u0442.',
+      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u0436\u0435\u043b\u0443\u0434\u043a\u043e\u043c \u0438\u043b\u0438 \u043a\u0438\u0448\u0435\u0447\u043d\u0438\u043a\u043e\u043c, \u0432\u043a\u043b\u044e\u0447\u0430\u044f \u043d\u0435\u0434\u0430\u0432\u043d\u0438\u0439 \u043f\u043e\u043d\u043e\u0441.',
+      '\u042f \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u044e \u043b\u0435\u043a\u0430\u0440\u0441\u0442\u0432\u0430 \u043f\u043e \u0440\u0435\u0446\u0435\u043f\u0442\u0443 (\u043a\u0440\u043e\u043c\u0435 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u0437\u0430\u0447\u0430\u0442\u043e\u0447\u043d\u044b\u0445 \u0438 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043c\u0430\u043b\u044f\u0440\u0438\u0439\u043d\u044b\u0445 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0432, \u043a\u0440\u043e\u043c\u0435 \u043c\u0435\u0444\u043b\u043e\u0445\u0438\u043d\u0430).',
+    ],
+  },
+};
 
-function medicalFormHtml({ centre = {} }) {
-  return `<div class="md-sheet">
+function medicalFormHtml({ centre = {}, lang = 'en' }) {
+  const L = MD_LANGS[lang] || MD_LANGS.en;
+  return `<div class="md-sheet" dir="${lang === 'ru' ? 'ltr' : 'ltr'}">
     ${centreHead(centre)}
     <div class="form-title md-title">
-      <div class="ft-en">DIVER MEDICAL DECLARATION</div>
-      <div class="ft-sub">Diver Medical Participant Questionnaire &nbsp;·&nbsp; page 1 &nbsp;·&nbsp; every diver, every trip</div>
+      <div class="ft-en">${esc(L.title)}</div>
+      <div class="ft-sub">${esc(L.sub)}</div>
     </div>
     <table class="hdr md-hdr">
       <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
       <tr>
-        <td><span>Date</span><b></b></td>
-        <td><span>Boat</span><b></b></td>
-        <td><span>Trip</span><b></b></td>
-        <td><span>Guide</span><b></b></td>
+        <td><span>${esc(L.date)}</span><b></b></td>
+        <td><span>${esc(L.boat)}</span><b></b></td>
+        <td><span>${esc(L.trip)}</span><b></b></td>
+        <td><span>${esc(L.guide)}</span><b></b></td>
       </tr>
     </table>
     <table class="grid md-grid">
       <thead><tr>
-        <th class="c" style="width:5.4%">#</th>
-        <th style="width:78.6%">Question</th>
-        <th class="c" style="width:8%">YES</th>
-        <th class="c" style="width:8%">NO</th>
+        <th class="c" style="width:5.4%">${esc(L.hash)}</th>
+        <th style="width:78.6%">${esc(L.question)}</th>
+        <th class="c" style="width:8%">${esc(L.yes)}</th>
+        <th class="c" style="width:8%">${esc(L.no)}</th>
       </tr></thead>
-      <tbody>${MD_QUESTIONS.map((q, i) => `<tr>
+      <tbody>${L.questions.map((q, i) => `<tr>
         <td class="c md-n">${i + 1}</td>
         <td class="md-q">${esc(q)}</td>
         <td class="c md-tick">${tick}</td>
         <td class="c md-tick">${tick}</td>
       </tr>`).join('')}</tbody>
     </table>
-    <p class="md-statement"><b>Participant statement.</b> I have answered all questions honestly. I understand that a YES to question 3, 5 or 10, or to any item on the follow-up pages, means I must be evaluated by a physician before I dive. I accept responsibility for any consequence of an answer I gave inaccurately, or of a condition I did not disclose.</p>
+    <p class="md-statement"><b>${esc(L.statementLead)}</b> ${esc(L.statement)}</p>
     <table class="md-sign">
-      <colgroup><col style="width:9%"><col style="width:40%"><col style="width:9%"><col style="width:42%"></colgroup>
+      <colgroup><col style="width:13%"><col style="width:36%"><col style="width:11%"><col style="width:40%"></colgroup>
       <tr>
-        <td class="md-lab">SIGNATURE</td><td class="md-line"></td>
-        <td class="md-lab">DATE</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.signature)}</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
       <tr>
-        <td class="md-lab">NAME</td><td class="md-line"></td>
-        <td class="md-lab">BORN</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.name)}</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.born)}</td><td class="md-line"></td>
       </tr>
       <tr>
-        <td class="md-lab">GUARDIAN</td><td class="md-line"></td>
-        <td class="md-lab">DATE</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.guardian)}</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
     <div class="md-rule"></div>
-    <div class="md-phys">PHYSICIAN — ONLY IF A QUESTION WAS ANSWERED YES</div>
+    <div class="md-phys">${esc(L.physician)}</div>
     <table class="md-sign md-sign-doc">
-      <colgroup><col style="width:9%"><col style="width:40%"><col style="width:9%"><col style="width:42%"></colgroup>
+      <colgroup><col style="width:13%"><col style="width:36%"><col style="width:11%"><col style="width:40%"></colgroup>
       <tr>
-        <td class="md-lab">DOCTOR</td><td class="md-line"></td>
-        <td class="md-lab">DATE</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.doctor)}</td><td class="md-line"></td>
+        <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
     <div class="md-boxes">
-      <div class="md-box"><span>Approved to dive ${tick}</span><span>Not approved ${tick}</span></div>
-      <div class="md-box md-stamp">Doctor stamp</div>
+      <div class="md-box"><span>${esc(L.approved)} ${tick}</span><span>${esc(L.notApproved)} ${tick}</span></div>
+      <div class="md-box md-stamp">${esc(L.stamp)}</div>
     </div>
-    <div class="form-note">The Diver Medical Participant Questionnaire, page one. A YES sends the diver to the doctor before the dive list prints his name. The follow-up pages print from the app when they are needed. Signed per trip, not once per guest.</div>
+    <div class="form-note">${esc(L.note)}</div>
     <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
   </div>`;
 }
 
-export function printMedicalForm({ centre = {}, copies = 1 } = {}) {
-  printBlankPaper('SW-MD-01', { centre, copies });
+export function printMedicalForm({ centre = {}, copies = 1, lang = 'en' } = {}) {
+  printBlankPaper('SW-MD-01', { centre, copies, lang });
 }
 
 // --- the blank papers: SW-RL-01, SW-DR-01, SW-NX-01 ---------------------
@@ -1215,12 +1280,112 @@ const BLANK_PAPERS = {
   'SW-NX-01': { landscape: true, page: 'page-bl page-nx', html: (o) => nitroxLogHtml(o) },
 };
 
-export function printBlankPaper(code, { centre = {}, copies = 1 } = {}) {
+export function printBlankPaper(code, { centre = {}, copies = 1, lang = 'en' } = {}) {
   const paper = BLANK_PAPERS[code];
   if (!paper) throw new Error('Unknown paper: ' + code);
   const n = Math.max(1, Math.min(40, Math.round(Number(copies) || 1)));
-  const html = Array.from({ length: n }, () => paper.html({ centre })).join('');
+  const html = Array.from({ length: n }, () => paper.html({ centre, lang })).join('');
   printDoc(html, { page: paper.page, landscape: paper.landscape, paper: paper.landscape ? 'landscape' : 'portrait' });
+}
+
+// --- the dive ticket, SW-DT-01 -----------------------------------------
+//
+// The guest's own ticket for a diving trip: one A4 portrait sheet carrying two
+// copies of the same ticket, the guest's above the cut and the office's below.
+// Everything on it is what the seller wrote on the booking — the level, the
+// gas, the kit and the box number are the desk's record of what the diver
+// actually took to the water, so the paper and the app cannot disagree.
+// Money on a paper that is English only. money() in ui.js prints the Egyptian
+// pound as «ج.م», which is right on an Arabic screen and wrong on the ticket the
+// guest keeps: the ticket is English, so its currency is the Latin code.
+const LATIN_CUR = { EUR: '\u20ac', USD: '$', GBP: '\u00a3', EGP: 'EGP' };
+function moneyEn(amount, currency = 'EUR') {
+  const n = Number(amount || 0);
+  const s = n % 1 === 0 ? String(n) : n.toFixed(2);
+  return `${LATIN_CUR[currency] || currency} ${s}`;
+}
+
+const GAS_LABEL = {
+  air: 'Air',
+  nx32: 'Nitrox 32 \u00b7 analysed and signed at the fill station',
+  nx36: 'Nitrox 36 \u00b7 analysed and signed at the fill station',
+};
+const KIT_LABEL = {
+  bcd: 'BCD',
+  reg: 'regulator',
+  wetsuit: '5 mm suit',
+  computer: 'computer',
+  mask: 'mask and fins',
+  torch: 'torch',
+};
+
+function gasLabel(b) {
+  if (b && b.gas && GAS_LABEL[b.gas]) return GAS_LABEL[b.gas];
+  return 'Air';
+}
+
+function kitLabel(b) {
+  const list = Array.isArray(b && b.kit) ? b.kit : [];
+  const words = list.map((k) => KIT_LABEL[k]).filter(Boolean);
+  return words.length ? words.join(' \u00b7 ') : 'none';
+}
+
+function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
+  const paid = Number(b.amountPaid || 0);
+  const price = Number(b.price || 0);
+  const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
+  const cell = (label, value, cls = '') =>
+    `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(value || '\u2014')}</b></div>`;
+  return `<div class="dt-copy">
+    <div class="dt-head">
+      <div class="dt-logo">${logoFor(centre, 120, 40) || '<span>LOGO</span>'}</div>
+      <div class="dt-id">
+        <div class="dt-centre">${esc(String(centre.name || ''))}</div>
+        <div class="dt-contact">${esc([centre.phone, centre.website || centre.location].filter(Boolean).join(' \u00b7 '))}</div>
+      </div>
+      <div class="dt-kind"><b>DIVING</b><span>${copy === 'office' ? 'OFFICE COPY' : 'GUEST COPY'}</span></div>
+    </div>
+    <div class="dt-fields">
+      ${cell('Guest', `${b.firstName || ''} ${b.lastName || ''}`.trim())}
+      ${cell('Trip', b.tripName)}
+      ${cell('Date', paperDate(b.tripDate))}
+      ${cell('Boat', b.boatName)}
+      ${cell('Time', b.tripTime ? `${b.tripTime}` : '')}
+      ${cell('Hotel / Room', [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
+      ${cell('Pax', `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? 'child' : 'adult'}${Number(b.infants || 0) ? ` + ${b.infants} infant` : ''}`)}
+      ${cell('Seller', b.sellerName)}
+    </div>
+    <div class="dt-dive">
+      ${cell('Level', b.certLevel)}
+      ${cell('Certified by', b.certOrg)}
+      ${cell('Dives so far', b.loggedDives == null ? '' : String(b.loggedDives))}
+      ${cell('Last dive', b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
+      ${cell('Gas', gasLabel(b), 'dt-wide')}
+      ${cell('Instructor / guide', b.guide)}
+      ${cell('Box no.', b.boxNo)}
+      ${cell('Equipment rented', kitLabel(b), 'dt-wide')}
+    </div>
+    <div class="dt-money">
+      <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>
+      <div class="dt-figs">
+        <div class="dt-line"><span>Price</span><b>${esc(moneyEn(price, b.currency || currency))}</b></div>
+        <div class="dt-line"><span>Paid</span><b>${esc(moneyEn(paid, b.currency || currency))}</b></div>
+        <div class="dt-line dt-balance"><span>Balance</span><b>${esc(moneyEn(balance, b.currency || currency))}</b></div>
+        <div class="dt-serial" dir="ltr">${esc(b.serial || '')}</div>
+      </div>
+    </div>
+    <div class="dt-note">Show this ticket at the desk and on the boat. Each dive and depth goes on the diving list. Not a medical or a release.</div>
+    <div class="dt-foot">Form SW-DT-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
+
+export function printDiveTicket({ centre = {}, b = {}, currency = 'EUR' }) {
+  const html = `<div class="dt-sheet">
+    ${ticketCopy({ centre, b, copy: 'guest', currency })}
+    <div class="dt-cut"><i></i><span>CUT</span><i></i></div>
+    ${ticketCopy({ centre, b, copy: 'office', currency })}
+  </div>`;
+  printDoc(html, { page: 'page-dt', landscape: false, paper: 'portrait' });
 }
 
 // --- manager sales report ---------------------------------------------
@@ -1817,7 +1982,9 @@ export function printTicketPlaceholder({ centre, b, currency }) {
   // copy, and the guest is not reading the seller's screen.
   const hasMoney = b.price != null && b.price !== '';
   const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
-  const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency || currency));
+  // The guest's copy is English, so its money is written the English way: the
+  // Latin code, never the Arabic pound sign the screens use.
+  const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, b.currency || currency));
   const party = partyOf(b);
   // Two tickets on one sheet, cut down the middle: the guest takes one and the
   // office keeps the other, and each carries its own QR so either can be
@@ -1852,7 +2019,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
       <div class="print-ticket-foot">Powered by Octode</div>
     </div>`;
   printDoc(
-    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT / قص</span></div>${card}</div>`,
+    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT</span></div>${card}</div>`,
     { dir: 'ltr', page: 'page-ticket-pair' },
   );
 }

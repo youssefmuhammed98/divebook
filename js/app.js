@@ -26,6 +26,7 @@ import {
   printBoatList,
   printBoatLists,
   printDiveList,
+  printDiveTicket,
   printBlankPaper,
   printDayClose,
   printMorningPack,
@@ -983,6 +984,9 @@ async function checkForNewBuild() {
 function onSyncStatus(r) {
   {
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    // A sync that came back clean means the server is reachable: any ticket
+    // written with a provisional number takes a real one now.
+    if (!r.error && !r.offline) renumberProvisional();
     let wasWaiting = false;
     // 403 is the server saying this account may not write: the manager stopped
     // it. That is the lock, and it is remembered so a restart cannot walk past
@@ -2195,8 +2199,12 @@ function groupTrips(list) {
   const map = new Map();
   for (const b of list) {
     const key = `${b.tripName} || ${b.boatName}`;
-    const row = map.get(key) || { tripName: b.tripName, boatName: b.boatName, count: 0, dive: false, snorkel: false };
+    const row = map.get(key) || { tripName: b.tripName, boatName: b.boatName, count: 0, heads: 0, dive: false, snorkel: false };
     row.count += 1;
+    // The people on the boat, by the same count the boat list and the day sheet
+    // print. A trip card that says «3 حجوزات» on a boat with nine guests is a
+    // number nobody can use.
+    row.heads += headsOf(b);
     // The badge comes from the trip itself, not from a flag the ticket may not
     // carry: every trip on the home screen was badged «غوص», snorkel trips
     // included, because the flag was the only thing asked.
@@ -2403,15 +2411,22 @@ function renderHome() {
   // A cancelled guest is not on the boat and his money is not in the day: the
   // counts on this card have to say the same thing the revenue already does.
   const today = mine.filter((b) => b.tripDate === todayISO() && !b.cancelled);
-  const trips = groupTrips(today);
-  // The boats that go out today are the schedule's, not only the ones this
-  // seller has sold: a seller opening the app in the morning read «مفيش رحلات»
-  // while three trips were leaving.
+  // His own figures, for the band under the list: his trips, his guests, his
+  // money. Nothing of anybody else's work is in those three numbers.
+  const myTrips = groupTrips(today);
+  // The trips on the card are the whole centre's, not one seller's: a seller
+  // opening the app in the morning read «مفيش رحلات» while three boats were
+  // going out and his colleagues had sold onto all of them. What he sees of
+  // other people's tickets is the head count on the boat — no money, no names.
+  const allToday = state.bookings.filter((b) => b.tripDate === todayISO() && !b.cancelled);
+  const trips = groupTrips(allToday);
+  // The boats that go out today are also the schedule's, before anyone has sold
+  // a seat on them.
   for (const e of scheduleOn(todayISO())) {
     if (!e || !e.tripName) continue;
     if (trips.some((x) => x.tripName === e.tripName && x.boatName === e.boatName)) continue;
     const snorkel = tripIsSnorkel(e.tripName);
-    trips.push({ tripName: e.tripName, boatName: e.boatName, count: 0, dive: !snorkel, snorkel });
+    trips.push({ tripName: e.tripName, boatName: e.boatName, count: 0, heads: 0, dive: !snorkel, snorkel });
   }
   // The same head count the day sheet and the coast guard's notice print, so the
   // number on the phone and the number on the paper are one number.
@@ -2484,7 +2499,7 @@ function renderHome() {
                 <span class="trip-meta">
                   ${tr.dive ? '<span class="pill dive">غوص</span>' : ''}
                   ${tr.snorkel ? '<span class="pill snorkel">سنوركل</span>' : ''}
-                  <span class="pill count">${esc(countPhrase(tr.count, 'booking'))}</span>
+                  <span class="pill count">${esc(countPhrase(tr.heads || 0, 'guest'))}</span>
                 </span>
               </button>`,
             )
@@ -2493,7 +2508,7 @@ function renderHome() {
     </div>
     <div id="sync-note">${syncNote()}</div>
     ${isSeller() ? `<div class="stat-grid home-band">
-      <div class="stat">${statCard(trips.length, 'trip')}</div>
+      <div class="stat">${statCard(myTrips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${(() => {
@@ -4127,6 +4142,89 @@ function renderTrip() {
         </div>
       </div>
 
+      <h2 class="section" id="dive-sec">الغوص</h2>
+      <div class="card" id="dive-card">
+        <div class="field-grid">
+          ${selectField('certLevel', 'المستوى', '', [
+            ['', '—'],
+            ['Intro / Discover Scuba', 'Intro / Discover Scuba'],
+            ['Open Water', 'Open Water'],
+            ['Advanced Open Water', 'Advanced Open Water'],
+            ['Rescue', 'Rescue'],
+            ['Divemaster', 'Divemaster'],
+            ['Instructor', 'Instructor'],
+            ['Technical / other', 'Technical / other'],
+            ['No card yet', 'No card yet'],
+          ])}
+          ${selectField('certOrg', 'جهة الإصدار', '', [
+            ['', '—'],
+            ['PADI', 'PADI'],
+            ['SSI', 'SSI'],
+            ['CMAS', 'CMAS'],
+            ['NAUI', 'NAUI'],
+            ['TDI', 'TDI'],
+            ['RAID', 'RAID'],
+            ['Other', 'Other'],
+          ])}
+          ${textField('certNo', 'رقم الشهادة', '', { ltr: true })}
+          ${textField('loggedDives', 'عدد الغطسات', '', { type: 'number', min: 0 })}
+          ${textField('lastDiveDate', 'آخر غطسة', '', { type: 'date' })}
+          ${textField('guide', 'الإنستراكتور / الجايد', '')}
+          <div class="span2 field-block"><span class="lbl-row">الجاز</span>
+            <div class="seg s3" id="gas-seg">
+              <button type="button" class="seg-item on" data-gas="air">Air</button>
+              <button type="button" class="seg-item" data-gas="nx32">Nitrox 32</button>
+              <button type="button" class="seg-item" data-gas="nx36">Nitrox 36</button>
+            </div>
+            <input type="hidden" name="gas" id="gas-input" value="air">
+          </div>
+          <div class="span2 field-block"><span class="lbl-row">كارت النيتروكس اتشاف؟</span>
+            <div class="seg s2" id="nx-seg">
+              <button type="button" class="seg-item on" data-nx="no">لأ</button>
+              <button type="button" class="seg-item" data-nx="yes">أيوه — اتشاف</button>
+            </div>
+            <input type="hidden" name="nitroxCard" id="nx-input" value="no">
+          </div>
+        </div>
+      </div>
+
+      <h2 class="section" id="kit-sec">العدة والبوكس</h2>
+      <div class="card" id="kit-card">
+        <div class="kit-grid">
+          <label class="check"><input type="checkbox" data-kit="bcd"><span>BCD</span></label>
+          <label class="check"><input type="checkbox" data-kit="reg"><span>Regulator</span></label>
+          <label class="check"><input type="checkbox" data-kit="wetsuit"><span>Wetsuit 5 mm</span></label>
+          <label class="check"><input type="checkbox" data-kit="computer"><span>Computer</span></label>
+          <label class="check"><input type="checkbox" data-kit="mask"><span>Mask and fins</span></label>
+          <label class="check"><input type="checkbox" data-kit="torch"><span>Torch</span></label>
+        </div>
+        <input type="hidden" name="kit" id="kit-input" value="">
+        <div class="field-grid">
+          ${textField('boxNo', 'رقم البوكس', '')}
+          ${textField('tankNo', 'رقم الأسطوانة', '', { ltr: true })}
+        </div>
+      </div>
+
+      <h2 class="section">الورق</h2>
+      <div class="card">
+        <div class="field-grid">
+          <div class="field-block"><span class="lbl-row">الإقرار الطبي</span>
+            <div class="seg s2" id="med-seg">
+              <button type="button" class="seg-item on" data-med="no">لسه</button>
+              <button type="button" class="seg-item" data-med="yes">اتسلّم</button>
+            </div>
+            <input type="hidden" name="medicalDone" id="med-input" value="no">
+          </div>
+          <div class="field-block"><span class="lbl-row">إخلاء المسؤولية</span>
+            <div class="seg s2" id="rel-seg">
+              <button type="button" class="seg-item on" data-rel="no">لسه</button>
+              <button type="button" class="seg-item" data-rel="yes">اتسلّم</button>
+            </div>
+            <input type="hidden" name="releaseDone" id="rel-input" value="no">
+          </div>
+        </div>
+      </div>
+
       <h2 class="section">ملاحظات الضيف</h2>
       <div class="card">
         <label class="span2">ملاحظات (اختياري)
@@ -4140,6 +4238,7 @@ function renderTrip() {
         <input type="hidden" name="party" id="party-json" value="">
       </div>
       <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
+      <div class="serial-low" id="serial-warn" hidden></div>
       <button class="primary" type="submit">إنشاء التكت </button>
       <button class="link" type="button" id="draft-drop">امسح المسودة وأبدأ من جديد</button>
       <div id="trip-err" class="err"></div>
@@ -4529,11 +4628,57 @@ function renderTrip() {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
     $('#mode-snorkel').classList.toggle('on', snorkel);
+    // A snorkel booking has no level, no gas, no kit and no box: the three
+    // sections belong to the diving ticket and they leave the screen with it.
+    for (const id of ['#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
+      const el = $(id);
+      if (el) el.style.display = snorkel ? 'none' : '';
+    }
     // The mode is part of the draft like anything else he chose.
     keep();
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
+
+  // The diving half of the form is the diving half of the ticket: on a snorkel
+  // booking it is not shown and it is not saved. The segments write into hidden
+  // inputs, because a button that looks chosen and a value the form sends are
+  // two different things until they are wired together.
+  const segPick = (root, attr, input, multi) => {
+    const wrap = $(root);
+    if (!wrap || !$(input)) return;
+    wrap.querySelectorAll(`[data-${attr}]`).forEach((b) => {
+      b.onclick = () => {
+        wrap.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.toggle('on', x === b));
+        $(input).value = b.dataset[attr];
+        keep();
+      };
+    });
+  };
+  segPick('#gas-seg', 'gas', '#gas-input');
+  segPick('#nx-seg', 'nx', '#nx-input');
+  segPick('#med-seg', 'med', '#med-input');
+  segPick('#rel-seg', 'rel', '#rel-input');
+  const kitBoxes = form.querySelectorAll('[data-kit]');
+  const kitSync = () => {
+    const picked = [...kitBoxes].filter((c) => c.checked).map((c) => c.dataset.kit);
+    const hid = $('#kit-input');
+    if (hid) hid.value = picked.join(',');
+  };
+  kitBoxes.forEach((c) => (c.onchange = kitSync));
+
+  // The numbers on the phone are what the boat sells from. When they run low he
+  // is told here, before he is in front of a guest with no signal — and the
+  // ticket still writes, with a provisional number, if they run out.
+  serialBlocks()
+    .then((b) => {
+      const n = heldTotal(b);
+      const box = $('#serial-warn');
+      if (!box || n >= SERIAL_LOW) return;
+      box.hidden = false;
+      box.textContent = `فاضل ${n} رقم تكت على الموبايل — لو النت قطع، التكت هيتكتب برقم مؤقت ويتظبط لوحده لما يرجع.`;
+    })
+    .catch(() => {});
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -4812,19 +4957,71 @@ function topUpSoon() {
   setTimeout(() => { topUpNow(); }, 50);
 }
 
-// The serial, or nothing at all. A ticket is never written without a number the
-// phone can prove nobody else holds: with no block left and no server to ask,
-// this returns null and the caller refuses to save rather than print a number
-// twice.
+// A number this phone mints for itself when it holds no block and cannot reach
+// the server: the day's count it can see, with the device tag on the end. Two
+// phones selling on the same boat with no signal cannot land on the same
+// string, and the paper still reads as a ticket number. It is provisional on
+// the record, and takes a real number the moment the server is reached.
+async function provisionalSerial(tripDate) {
+  const issue = (tripDate || todayISO()).slice(0, 10);
+  const tag = await deviceTag();
+  let n = Math.max(centreFloor(), highestHeld(await serialBlocks())) + 1;
+  let candidate = `${formatSerial(n, issue)}-${tag}`;
+  let guard = 0;
+  while (state.bookings.some((x) => x.serial === candidate) && guard++ < 500) {
+    n += 1;
+    candidate = `${formatSerial(n, issue)}-${tag}`;
+  }
+  return candidate;
+}
+
+// The serial. A number from the phone's own block when it holds one; with no
+// block and no server, the ticket is still written — a guest standing at the
+// desk on a boat with no signal is sold a ticket, not sent away — and carries a
+// provisional number this phone minted. `provisional` says which kind it is,
+// and the record keeps it so the number can be set right later.
 async function nextSerial(tripDate) {
   const issue = (tripDate || todayISO()).slice(0, 10);
   for (let i = 0; i < 3; i++) {
     const n = await takeBlockNumber();
-    if (n == null) return null;
+    if (n == null) break;
     const candidate = formatSerial(n, issue);
-    if (!state.bookings.some((x) => x.serial === candidate)) return candidate;
+    if (!state.bookings.some((x) => x.serial === candidate)) return { serial: candidate, provisional: false };
   }
-  return null;
+  return { serial: await provisionalSerial(tripDate), provisional: true };
+}
+
+// A provisional number is a promise, not a name: as soon as a real block lands,
+// the ticket takes a number the centre handed out, and the number it carried
+// stays on the record so a ticket already on paper can still be found by it.
+let renumberBusy = false;
+async function renumberProvisional() {
+  if (renumberBusy) return 0;
+  const rows = (state.bookings || []).filter((b) => b.serialProvisional && !b.cancelled);
+  if (!rows.length) return 0;
+  renumberBusy = true;
+  try {
+    let done = 0;
+    for (const b of rows) {
+      const n = await takeBlockNumber();
+      if (n == null) break;
+      const issue = (b.tripDate || todayISO()).slice(0, 10);
+      const candidate = formatSerial(n, issue);
+      if (state.bookings.some((x) => x.serial === candidate)) continue;
+      const r = await patchBk(b.id, { serial: candidate, serialPrev: b.serial, serialProvisional: false });
+      if (!r) continue;
+      b.serial = candidate;
+      b.serialProvisional = false;
+      done += 1;
+    }
+    if (done) {
+      await logEvent(`اتظبط رقم ${done} تكت كان برقم مؤقت — الأرقام الحقيقية وصلت`, { kind: 'booking' });
+      syncNow();
+    }
+    return done;
+  } finally {
+    renumberBusy = false;
+  }
 }
 
 // Blocks for the days he is likely to sell into, fetched once a day while there
@@ -5022,11 +5219,13 @@ async function saveBooking(v, opts = {}) {
   }
   const scan = state.scan;
   const id = uid();
-  const serial = await nextSerial(v.tripDate);
+  // The number: from the phone's block, or — with no block and no signal —
+  // minted here with this device's tag, so the guest is sold a ticket and the
+  // number is set right when the server is reached.
+  const issued = await nextSerial(v.tripDate);
+  const serial = issued.serial;
   if (!serial) {
-    // No number, no ticket. What he typed stays on the screen, and the guest is
-    // not sold a ticket that could carry someone else's number.
-    toast('محتاج نت عشان رقم التكت — مفيش تكت اتحفظ، وكل اللي كتبته زي ما هو', 'err');
+    toast('مش عارف يطلع رقم للتكت — جرّب تاني', 'err');
     return null;
   }
   // A row with nothing in it is not a guest: it is a block he opened and did
@@ -5062,6 +5261,9 @@ async function saveBooking(v, opts = {}) {
   const record = {
     id,
     serial,
+    // True when this phone minted the number itself because it had no block and
+    // no signal: renumberProvisional() replaces it once the server answers.
+    serialProvisional: !!issued.provisional,
     tripDate: v.tripDate,
     tripName: String(v.tripName || '').trim(),
     boatName: String(v.boatName || '').trim(),
@@ -5157,6 +5359,18 @@ async function saveBooking(v, opts = {}) {
     certOrg: v.snorkelOnly ? '' : String(v.certOrg || '').trim(),
     loggedDives: v.snorkelOnly ? null : v.loggedDives === '' || v.loggedDives == null ? null : Number(v.loggedDives),
     lastDiveDate: v.snorkelOnly ? '' : v.lastDiveDate || '',
+    // The diving half of the ticket: what he actually dives with and what the
+    // desk checked at the counter. Empty on a snorkel booking, because none of
+    // it applies to a snorkeller.
+    certNo: v.snorkelOnly ? '' : String(v.certNo || '').trim(),
+    guide: v.snorkelOnly ? '' : String(v.guide || '').trim(),
+    gas: v.snorkelOnly ? '' : ['air', 'nx32', 'nx36'].includes(v.gas) ? v.gas : 'air',
+    nitroxCard: v.snorkelOnly ? false : v.nitroxCard === 'yes',
+    kit: v.snorkelOnly ? [] : String(v.kit || '').split(',').map((x) => x.trim()).filter(Boolean),
+    boxNo: v.snorkelOnly ? '' : String(v.boxNo || '').trim(),
+    tankNo: v.snorkelOnly ? '' : String(v.tankNo || '').trim(),
+    medicalDone: v.medicalDone === 'yes',
+    releaseDone: v.releaseDone === 'yes',
     notes: String(v.notes || '').trim(),
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
@@ -5229,6 +5443,11 @@ async function saveBooking(v, opts = {}) {
   }
   await reload();
   syncNow();
+  // A provisional number is not silent: he is told the ticket carries one and
+  // that it sets itself right when the phone reaches the server.
+  if (record.serialProvisional) {
+    toast(`التكت اتحفظ برقم مؤقت ${record.serial} — هيتظبط لوحده أول ما النت يرجع`, 'warn');
+  }
   return record;
 }
 
@@ -5732,16 +5951,27 @@ function askOk({ title, body = '', ok = 'أيوه', cancel = 'رجوع', danger 
   });
 }
 
-function cancelReasonSheet(onSend) {
-  const s = sheet(`<div class="pad form">
+function cancelReasonSheet(onSend, opts = {}) {
+  const { sendLabel = 'ابعت الطلب للمدير', onCancel = null } = opts;
+  let sent = false;
+  const s = sheet(
+    `<div class="pad form">
     <h3>سبب الإلغاء</h3>
     <div class="reason-chips" id="cancel-reasons">
       ${CANCEL_REASONS.map(([k, label]) => `<button type="button" class="chip-btn" data-reason="${k}">${esc(t(label))}</button>`).join('')}
     </div>
     <input id="cancel-note" type="text" dir="auto" autocomplete="off" placeholder="${esc(t('تفاصيل (اختياري)'))}">
-    <button class="primary" id="cancel-send" type="button" disabled>${esc(t('ابعت الطلب للمدير'))}</button>
+    <button class="primary" id="cancel-send" type="button" disabled>${esc(t(sendLabel))}</button>
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
-  </div>`);
+  </div>`,
+    {
+      // Closing the sheet without a reason cancels the cancellation: the caller
+      // is waiting for an answer either way.
+      onClose: () => {
+        if (!sent && onCancel) onCancel();
+      },
+    },
+  );
   let code = '';
   s.el.querySelectorAll('[data-reason]').forEach((b) => {
     b.onclick = () => {
@@ -5753,6 +5983,7 @@ function cancelReasonSheet(onSend) {
   s.el.querySelector('#cancel-send').onclick = () => {
     const note = s.el.querySelector('#cancel-note').value.trim();
     const label = (CANCEL_REASONS.find(([k]) => k === code) || [])[1] || '';
+    sent = true;
     s.close();
     onSend({ reasonCode: code, reasonLabel: label, reason: note });
   };
@@ -6134,6 +6365,14 @@ function renderBooking(id) {
         const c = bk.check || null;
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
+        // A diving booking prints the dive ticket SW-DT-01: two copies on one
+        // sheet, the guest's and the office's. A snorkel booking keeps the
+        // sheet it always had.
+        if (!bk.snorkelOnly) {
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+          return;
+        }
         printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
       };
     const pds = $('#print-ds');
@@ -6419,12 +6658,19 @@ function renderBooking(id) {
         ok: 'أيوه، الغيه',
       });
       if (!go) return;
+      // Why, before the money question, with the same chips a seller's request
+      // uses: the day close prints the reason against every cancelled ticket,
+      // and the manager's own cancellations were leaving that column empty.
+      const ask = await new Promise((resolve) => {
+        cancelReasonSheet((a) => resolve(a), { sendLabel: 'أيوه، الغيه', onCancel: () => resolve(null) });
+      });
+      if (!ask) return;
       // A tap that ends in silence is the worst answer the screen can give: the
       // audit pressed yes twice and could not tell whether anything happened. If
       // anything in here throws, he is told, and the reason is kept in the log
       // rather than dying inside an unhandled promise.
       try {
-        await cancelBooking(state.account, '');
+        await cancelBooking(state.account, ask);
         await reload();
         syncNow();
         location.hash = '#/list';
@@ -8305,7 +8551,7 @@ function renderManager() {
     <div class="stat-grid">
       <div class="stat">${statCard(groupTrips(today).length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>الإيرادات</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
+      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('المحصّل النهاردة'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
     <h2 class="section">${esc(t('الشهر'))} — ${esc(monthLabel(m))}</h2>
     <div class="card chart-card">
@@ -8380,7 +8626,7 @@ function revenueSheet(today) {
         })
         .join('')
     : `<div class="empty">مفيش حجوزات النهاردة</div>`;
-  sheet(`<h2 class="section">الإيرادات — ${esc(fmtDate(todayISO()))}</h2>
+  sheet(`<h2 class="section">المحصّل النهاردة — ${esc(fmtDate(todayISO()))}</h2>
     <div class="card">${body}</div>
     <p class="hint">كل عملة لوحدها: مفيش جمع بين عملتين، ومفيش تحويل.</p>`);
 }
@@ -8544,11 +8790,11 @@ async function renderSellers() {
   if (!isManager()) return goHome();
   // Only an account that is actually locked gets the unlock button: a row of
   // «فك القفل» beside accounts that never locked reads as a fault in the app.
+  // The lock lives behind an async read, and waiting for it before the screen
+  // was drawn left «أضف الموظف» dead for the first moment it was open. The
+  // screen is drawn and its buttons bound first; the unlock chip arrives when
+  // the answer does.
   const lockedIds = new Set();
-  for (const a of state.accounts) {
-    const rec = await pinLockOf(a.id).catch(() => null);
-    if (rec && lockMinutesLeft(rec) > 0) lockedIds.add(a.id);
-  }
   const active = state.accounts.filter((a) => a.active !== false);
   const inactive = state.accounts.filter((a) => a.active === false);
 
@@ -8557,7 +8803,7 @@ async function renderSellers() {
     <div class="card">
       ${active
         .map(
-          (a) => `<div class="staff-row">
+          (a) => `<div class="staff-row" data-acc="${esc(a.id)}">
           <div class="staff-main">
             <div class="staff-name">${esc(a.name)}${a.id === state.account.id ? ' <span class="chip ok">حسابك</span>' : ''}</div>
             <div class="staff-role">${roleLabel(a.role)}</div>
@@ -8683,6 +8929,18 @@ async function renderSellers() {
     toast(pushed && pushed.error ? 'اتضاف على الجهاز — السيرفر مش متاح دلوقتي' : 'اتضاف');
     renderSellers();
   };
+
+  // The lock check, after the screen is up and every button on it is bound.
+  (async () => {
+    for (const a of state.accounts) {
+      const rec = await pinLockOf(a.id).catch(() => null);
+      if (!rec || lockMinutesLeft(rec) <= 0) continue;
+      const row = document.querySelector(`.staff-row[data-acc="${a.id}"] .staff-actions`);
+      if (row && !row.querySelector('[data-unlock]')) {
+        row.insertAdjacentHTML('beforeend', `<button class="chip-btn" data-unlock="${esc(a.id)}">${esc(t('فك القفل'))}</button>`);
+      }
+    }
+  })();
 }
 
 // --- handing an employee his phone ------------------------------------
@@ -10650,7 +10908,6 @@ async function renderCentreInfo() {
         <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
         <div class="btn-row">
           <button class="ghost" id="s-sync-save">احفظ العنوان</button>
-          <button class="ghost" id="s-sync-test">زامن الآن</button>
         </div>
         <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
       </div>
@@ -10667,17 +10924,6 @@ async function renderCentreInfo() {
     syncSave.onclick = async () => {
       await setSyncUrl($('#s-sync').value);
       toast('اتحفظ عنوان المزامنة');
-    };
-  const syncTest = $('#s-sync-test');
-  if (syncTest)
-    syncTest.onclick = async () => {
-      const r = await syncNow({ force: true });
-      $('#s-sync-out').textContent = r.error
-        ? 'فشل: ' + (await meta.get('lastSyncError', ''))
-        : r.offline
-          ? 'مفيش نت'
-          : `تم — ${r.pushed || 0} ${t('رفع')}${listSep()}${r.pulled || 0} ${t('تنزيل')}`;
-      paintHealth();
     };
   // The centre code is a key to every record on the centre's server, and this
   // screen is one anyone can be handed. It stays hidden until he asks for it.
@@ -10890,8 +11136,8 @@ const PAPERS = [
 
 // A paper that needs nothing but a number of copies: one call for every one of
 // them, and the code is what decides which sheet comes out of the printer.
-function printPaperRow(paper, copies) {
-  printBlankPaper(paper.code, { centre: state.centre, copies });
+function printPaperRow(paper, copies, lang) {
+  printBlankPaper(paper.code, { centre: state.centre, copies, lang: lang || 'en' });
   logFormPrint(paper.code, { date: todayISO(), boatName: '', tripName: '', count: copies });
 }
 
@@ -10943,14 +11189,36 @@ function paperPrintSheet(paper) {
   const sh = sheet(`<div class="sheet-head"><b>${esc(t(paper.name))}</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <p class="hint" dir="auto">${esc(t(paper.line))}</p>
+    ${
+      paper.code === 'SW-MD-01'
+        ? `<div class="field-block"><span class="lbl-row">${esc(t('لغة الورقة'))}</span>
+            <div class="seg s3" id="pp-lang">
+              <button type="button" class="seg-item on" data-lang="en">English</button>
+              <button type="button" class="seg-item" data-lang="de">Deutsch</button>
+              <button type="button" class="seg-item" data-lang="ru">Русский</button>
+            </div>
+            <input type="hidden" id="pp-lang-value" value="en">
+          </div>`
+        : ''
+    }
     <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
       <span class="input-wrap"><input id="pp-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
     <button class="primary" id="pp-go">${icon('print')} ${esc(t('اطبع'))}</button>`);
+  const langWrap = sh.el.querySelector('#pp-lang');
+  if (langWrap) {
+    langWrap.querySelectorAll('[data-lang]').forEach((b) => {
+      b.onclick = () => {
+        langWrap.querySelectorAll('[data-lang]').forEach((x) => x.classList.toggle('on', x === b));
+        sh.el.querySelector('#pp-lang-value').value = b.dataset.lang;
+      };
+    });
+  }
   sh.el.querySelector('#pp-go').onclick = () => {
     const raw = Number(sh.el.querySelector('#pp-copies').value);
     const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
+    const langEl = sh.el.querySelector('#pp-lang-value');
     sh.close();
-    printPaperRow(paper, n);
+    printPaperRow(paper, n, langEl ? langEl.value : 'en');
   };
 }
 

@@ -268,6 +268,9 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .pay-line { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.5; }
 .pay-line:empty { display: none; }
 
+/* The ticket numbers on this phone are running out: said once, quietly, before
+   the seller is standing in front of a guest with no signal. */
+.serial-low { color: var(--amber); font-size: 12.5px; margin: 8px 0 2px; display: block; line-height: 1.5; }
 .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; }
 .err div { margin-top: 4px; }
 .ok { color: var(--ok); }
@@ -622,6 +625,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      التكت / اليومية / البوت لست buttons, cut by the paper edge. */
   #doc-tabs { display: none !important; }
   .print-ticket-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #0d2b47; padding-bottom: 8px; margin-bottom: 10px; }
+  /* The name beside the whale on the ticket: the mark carries no wordmark, so
+     this line is the only thing on the paper that says whose ticket it is. */
+  .print-ticket-head .doc-brand-head { margin-bottom: 0; }
+  .print-ticket-head .doc-brand-head .doc-brand-centre { font-size: 11pt; font-weight: 800; color: #0d2b47; letter-spacing: .2px; line-height: 1.05; }
   .print-ticket-qr { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
   .print-ticket-qr svg { display: block; }
 }
@@ -872,6 +879,43 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .a4.page-nx .nx-rule { margin: 1mm 0 1.6mm; font-size: 6.6pt; }
   .a4.page-nx .nx-grid th { font-size: 7pt; padding: .6mm .5mm; }
   .a4.page-nx .nx-grid td { height: 5.2mm; font-size: 11px; }
+
+  /* SW-DT-01 — the dive ticket. Two copies of the same ticket on one portrait
+     sheet: the guest's above the cut, the office's below. It is the only paper
+     the guest keeps, so it says who he is, what he booked, what he dives with
+     and what he still owes, and nothing else. */
+  .a4.page-dt .dt-sheet { color: #12222e; }
+  .a4.page-dt .dt-copy { border: 1.4pt solid #12222e; border-radius: 2.2mm; padding: 1.8mm 2.6mm 1.2mm; }
+  .a4.page-dt .dt-head { display: flex; align-items: flex-start; gap: 3mm; border-bottom: 1pt dashed #12222e; padding-bottom: 1.6mm; }
+  .a4.page-dt .dt-logo { width: 21mm; height: 12mm; border: .8pt dashed #9fb0bd; border-radius: 1.5mm; display: flex; align-items: center; justify-content: center; }
+  .a4.page-dt .dt-logo img { max-width: 19mm; max-height: 10mm; object-fit: contain; }
+  .a4.page-dt .dt-logo span { font-size: 6.5pt; color: #9fb0bd; letter-spacing: .5px; }
+  .a4.page-dt .dt-id { flex: 1 1 auto; min-width: 0; }
+  .a4.page-dt .dt-centre { font-size: 13.5pt; font-weight: 800; line-height: 1.05; }
+  .a4.page-dt .dt-contact { font-size: 7.2pt; color: #445; margin-top: .4mm; }
+  .a4.page-dt .dt-kind { text-align: right; flex: 0 0 auto; }
+  .a4.page-dt .dt-kind b { display: block; font-size: 9.5pt; letter-spacing: .6px; }
+  .a4.page-dt .dt-kind span { display: block; font-size: 6.6pt; letter-spacing: .5px; color: #55636e; }
+  .a4.page-dt .dt-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .7mm 6mm; padding: 1.1mm 0 1mm; }
+  .a4.page-dt .dt-cell span { display: block; font-size: 6.4pt; color: #55636e; }
+  .a4.page-dt .dt-cell b { display: block; font-size: 8.8pt; font-weight: 700; }
+  .a4.page-dt .dt-dive { background: #eef3f7; border-radius: 1.6mm; padding: 1.2mm 2.4mm; display: grid; grid-template-columns: 1fr 1fr; gap: .6mm 6mm; }
+  .a4.page-dt .dt-dive .dt-cell span { color: #445; }
+  .a4.page-dt .dt-dive .dt-cell b { font-size: 8.4pt; }
+  .a4.page-dt .dt-dive .dt-wide { grid-column: 1 / -1; }
+  .a4.page-dt .dt-money { display: flex; align-items: stretch; gap: 4mm; margin-top: 1.6mm; }
+  .a4.page-dt .dt-qr { flex: 0 0 auto; width: 21mm; border: .8pt dashed #9fb0bd; border-radius: 1.5mm; display: flex; align-items: center; justify-content: center; }
+  .a4.page-dt .dt-qr svg { width: 16mm; height: 16mm; }
+  .a4.page-dt .dt-figs { flex: 1 1 auto; min-width: 0; }
+  .a4.page-dt .dt-line { display: flex; justify-content: space-between; align-items: baseline; font-size: 8.8pt; padding: .2mm 0; }
+  .a4.page-dt .dt-line b { font-size: 9.6pt; font-weight: 700; }
+  .a4.page-dt .dt-balance { border-top: 1pt solid #12222e; margin-top: .8mm; padding-top: 1mm; }
+  .a4.page-dt .dt-balance b { font-size: 12.5pt; font-weight: 800; }
+  .a4.page-dt .dt-serial { font-size: 9.4pt; font-weight: 700; margin-top: .6mm; }
+  .a4.page-dt .dt-note { font-size: 6pt; color: #445; margin-top: .8mm; }
+  .a4.page-dt .dt-foot { font-size: 6pt; text-align: right; color: #55636e; margin-top: .6mm; }
+  .a4.page-dt .dt-cut { display: flex; align-items: center; gap: 3mm; margin: 2mm 0; font-size: 6.6pt; letter-spacing: .6px; color: #55636e; }
+  .a4.page-dt .dt-cut i { flex: 1 1 auto; border-top: 1pt dashed #9fb0bd; }
 
   /* A cell never spills into the one beside it, and a word is never cut in
      half to make it fit: the text wraps between words, and a single long word
@@ -1747,3 +1791,8 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .paper-tile .pt-code { font-size: 10.5px; letter-spacing: .4px; color: var(--muted); }
 .paper-tile b { font-size: 14.5px; line-height: 1.25; }
 .paper-tile .pt-line { font-size: 11.5px; line-height: 1.45; color: var(--muted); }
+
+/* The diving half of the booking form: the kit is six ticks, so it is a grid
+   rather than six rows, and the three gas choices share one line. */
+.kit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-bottom: 10px; }
+.seg.s3 { grid-template-columns: 1fr 1fr 1fr; }

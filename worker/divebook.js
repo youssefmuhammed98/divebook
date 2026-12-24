@@ -350,6 +350,10 @@ function authError(who) {
 __name(authError, "authError");
 
 async function identify(env, centre, body) {
+  // The throttle reads a table, and this is the first thing on this path that
+  // touches the database: without the schema the first wrong PIN is a 500
+  // instead of a 401, and a 500 is not a refusal.
+  await ensureSchema(env);
   const token = body && body.token;
   const fresh = await bootstrapCheck(env, centre, body);
   if (fresh)

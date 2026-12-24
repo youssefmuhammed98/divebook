@@ -915,7 +915,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         </tr>
         <tr><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td></tr>
       </table>`;
-  const tailHtml = `<div class="dl-strip">
+  const tailHtml = (pageNo) => `<div class="dl-strip">
         <span>Surface interval ${DL_FILL('12mm')} min</span>
         <span>Boat back ${DL_FILL('14mm')}</span>
         <span>Tanks: air ${DL_FILL('8mm')} nx ${DL_FILL('8mm')}</span>
@@ -929,7 +929,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <span>Dive 3 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
       </div>
       <div class="form-note">The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.</div>
-      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-DL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>`;
+      <div class="form-foot"><span>${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-DL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</span> &nbsp;·&nbsp; <span>Page ${pageNo} of ${total}</span></div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
@@ -961,7 +961,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         </thead>
         <tbody>${body.join('')}</tbody>
       </table>
-      ${tailHtml}
+      ${tailHtml(p + 1)}
     </div>`);
   }
   return sheets.join('');

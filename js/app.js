@@ -1148,6 +1148,7 @@ function route(hash) {
     scan: renderScan,
     excel: renderExcel,
     notifications: renderNotifications,
+    papers: renderPapers,
     settings: renderSettings,
     centreinfo: renderCentreInfo,
     backup: renderBackup,
@@ -6552,7 +6553,7 @@ function renderBooking(id) {
     }</div>` : ''}
     <div class="seg s4" id="doc-tabs">
       <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
-      <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">اليومية</button>
+      <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">ورقة اليوم</button>
       <button class="seg-item${docTab === 'boat' ? ' on' : ''}" data-tab="boat">البوت لست</button>
     </div>
     <div id="doc-panel"></div>
@@ -11673,80 +11674,327 @@ async function renderBackup() {
 
 // --- the papers -------------------------------------------------------
 //
-// Every form the centre prints, in one list, reachable at any time: the name,
-// how many copies, and a print button. The list is data — adding the next
-// paper is one entry here and one print function behind it, and this screen
-// does not change shape. A paper that needs the day's guests before it can
-// print says so in its own `open`, and that is the only difference between one
-// row and another.
+// Every paper the app prints, on one screen: the seven that come off today's
+// tickets, then the four blank forms. Each card is the print button — tapping
+// it opens what that paper needs under the card itself (a date, a boat, a
+// ticket number, a seller, a number of copies) with the print beside it, so
+// nothing has to leave this screen to reach a paper.
+//
+// The list is data: the next paper is one entry here and one print function
+// behind it, and this screen does not change shape. Every paper also keeps the
+// button it already has on the screen that owns it — this is the one place that
+// has all of them, not the only way to reach one.
+
+// The date a paper prints for, already holding today: nine times out of ten
+// that is the day the desk wants, and the field is there for the tenth.
+function paperDateField(id) {
+  return `<label><span class="lbl-row">${esc(t('اليوم'))}</span>
+      <span class="input-wrap"><input id="${id}" type="date" value="${todayISO()}"></span></label>`;
+}
+
+// The boats of one day as the tickets have them: boat — trip. A day with no
+// tickets has no boats, and the card says so rather than printing a sheet with
+// nobody on it.
+function paperBoatPicker(date) {
+  const out = [];
+  for (const b of visibleBookings()) {
+    if (b.cancelled || b.tripDate !== date) continue;
+    const k = `${b.boatName}||${b.tripName}`;
+    if (!out.some((x) => x.k === k)) out.push({ k, boatName: b.boatName, tripName: b.tripName });
+  }
+  return out;
+}
+
+function paperBoatSelectHtml(id, opts) {
+  if (!opts.length) return `<p class="hint">${esc(t('مفيش مراكب في اليوم ده.'))}</p>`;
+  return `<label><span class="lbl-row">${esc(t('المركب والرحلة'))}</span>
+      <span class="input-wrap"><select id="${id}">${opts
+        .map((o) => `<option value="${esc(o.k)}">${esc(`${o.boatName} — ${o.tripName}`)}</option>`)
+        .join('')}</select></span></label>`;
+}
+
+// The seller a money paper is closed for: one name, or everybody, which is what
+// the manager prints when he closes the drawer for the day.
+function paperSellerSelectHtml(id) {
+  if (!isManager()) return '';
+  return `<label><span class="lbl-row">${esc(t('البائع'))}</span>
+      <span class="input-wrap"><select id="${id}"><option value="">${esc(t('كل البائعين'))}</option>${sellerChoices()
+        .map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`)
+        .join('')}</select></span></label>`;
+}
+
+// A blank form needs two things at most: how many copies, and the language the
+// paper is written in. The sheet leaves the printer empty on purpose.
+function blankPaperBuild(paper) {
+  return (body) => {
+    body.innerHTML = `${
+      paper.langs
+        ? `<div class="field-block"><span class="lbl-row">${esc(t('لغة الورقة'))}</span>
+            <div class="seg s3" id="pw-lang">
+              <button type="button" class="seg-item on" data-lang="en">English</button>
+              <button type="button" class="seg-item" data-lang="de">Deutsch</button>
+              <button type="button" class="seg-item" data-lang="ru">Русский</button>
+            </div>
+            <input type="hidden" id="pw-lang-value" value="en">
+          </div>`
+        : ''
+    }
+    <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
+      <span class="input-wrap"><input id="pw-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
+    <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع'))}</button></div>`;
+    const langWrap = body.querySelector('#pw-lang');
+    if (langWrap) {
+      langWrap.querySelectorAll('[data-lang]').forEach((b) => {
+        b.onclick = () => {
+          langWrap.querySelectorAll('[data-lang]').forEach((x) => x.classList.toggle('on', x === b));
+          body.querySelector('#pw-lang-value').value = b.dataset.lang;
+        };
+      });
+    }
+    body.querySelector('#pw-go').onclick = () => {
+      const raw = Number(body.querySelector('#pw-copies').value);
+      const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
+      const langEl = body.querySelector('#pw-lang-value');
+      printBlankPaper(paper.code, { centre: state.centre, copies: n, lang: langEl ? langEl.value : 'en' });
+      logFormPrint(paper.code, { date: todayISO(), boatName: '', tripName: '', count: n });
+    };
+  };
+}
+
 const PAPERS = [
   {
+    code: 'SW-DS-01',
+    group: 'day',
+    name: 'ورقة اليوم',
+    line: 'كل تكتات النهاردة على ورقة واحدة — كل مركب واسمه، والملاحظات، والفلوس اللي على كل ضيف.',
+    needs: 'محتاجة اليوم بس، وبيتيجي على النهاردة لوحدها.',
+    build(body) {
+      body.innerHTML = `${paperDateField('pw-ds-date')}
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع ورقة اليوم'))}</button></div>`;
+      body.querySelector('#pw-go').onclick = () => {
+        const d = body.querySelector('#pw-ds-date').value || todayISO();
+        const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d);
+        if (!rows.length) return toast(t('مفيش حجوزات في اليوم ده'), 'err');
+        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(rows), currency: currency() });
+        logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: rows.length });
+      };
+    },
+  },
+  {
+    code: 'SW-BL-01',
+    group: 'day',
+    name: 'البوت لست',
+    line: 'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا — من غير فلوس.',
+    needs: 'محتاجة اليوم والمركب والرحلة.',
+    build(body) {
+      body.innerHTML = `${paperDateField('pw-bl-date')}<div id="pw-bl-boats"></div>
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع البوت لست'))}</button></div>`;
+      const dateEl = body.querySelector('#pw-bl-date');
+      const wrap = body.querySelector('#pw-bl-boats');
+      const paint = () => {
+        wrap.innerHTML = paperBoatSelectHtml('pw-bl-pick', paperBoatPicker(dateEl.value || todayISO()));
+      };
+      paint();
+      dateEl.onchange = paint;
+      body.querySelector('#pw-go').onclick = async () => {
+        const d = dateEl.value || todayISO();
+        const pick = wrap.querySelector('#pw-bl-pick');
+        if (!pick) return toast(t('مفيش مراكب في اليوم ده'), 'err');
+        const [bn, tn] = pick.value.split('||');
+        const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d && b.boatName === bn && b.tripName === tn);
+        const setup = await tripSetupFor(d, bn, tn);
+        printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: boatRows(rows) });
+        logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
+      };
+    },
+  },
+  {
     code: 'SW-DL-01',
+    group: 'day',
     name: 'الدايف لست',
-    line: 'أسماء الغطاسين وشهاداتهم من تكتات اليوم، والأوقات والأعماق بتتكتب بالقلم على المركب.',
-    sub: 'Diving list · A4 landscape',
-    copies: false,
-    // The names come off today's tickets, so this tile opens the sheet that
-    // asks which boat and what the desk has to type, exactly as the reception
-    // screen does — one paper, one way to fill it.
-    open: () => {
-      const date = todayISO();
-      const groups = groupDayRows(visibleBookings().filter((b) => !b.cancelled && b.tripDate === date));
-      if (!groups.length) return toast(t('مفيش حجوزات النهاردة'), 'err');
-      diveListSheet({ date, groups });
+    line: 'أسماء الغطاسين وشهاداتهم، والجاز والنسبة والبوكس. الأوقات والأعماق بتتكتب بالقلم على المركب.',
+    needs: 'محتاجة اليوم والمركب والرحلة. الجاز والبوكس اللي اتكتبوا قبل كده بيطلعوا معاهم.',
+    build(body) {
+      body.innerHTML = `${paperDateField('pw-dl-date')}<div id="pw-dl-boats"></div>
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع الدايف لست'))}</button></div>`;
+      const dateEl = body.querySelector('#pw-dl-date');
+      const wrap = body.querySelector('#pw-dl-boats');
+      const paint = () => {
+        wrap.innerHTML = paperBoatSelectHtml('pw-dl-pick', paperBoatPicker(dateEl.value || todayISO()));
+      };
+      paint();
+      dateEl.onchange = paint;
+      body.querySelector('#pw-go').onclick = async () => {
+        const d = dateEl.value || todayISO();
+        const pick = wrap.querySelector('#pw-dl-pick');
+        if (!pick) return toast(t('مفيش مراكب في اليوم ده'), 'err');
+        const [bn, tn] = pick.value.split('||');
+        const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d && b.boatName === bn && b.tripName === tn);
+        const groups = groupDayRows(rows);
+        const g = groups.find((x) => x.boatName === bn && x.tripName === tn);
+        const guests = diveGuestRows(g ? g.rows : rows);
+        if (!guests.some((r) => !r.snorkelOnly)) return toast(t('مفيش غطاسين في اليوم ده — الدايف لست للغطس'), 'err');
+        const setup = await tripSetupFor(d, bn, tn);
+        const memo = await diveMemoFor(d, bn, tn);
+        const printRows = guests.map((r) => {
+          const m = memo[r.dkey] || {};
+          const gas = m.gas != null && m.gas !== '' ? m.gas : r.snorkelOnly ? 'SN' : '';
+          return { first: r.firstName || '', last: r.lastName || '', cert: diveCertOf(r), gas, nx: m.nx || '', box: m.box || '' };
+        });
+        printDiveList({
+          centre: state.centre,
+          date: d,
+          boatName: bn,
+          tripName: tn,
+          setup: { guide: setup.guide1, site1: setup.site1, site2: setup.site2, departure: setup.departure, returnTime: setup.returnTime },
+          rows: printRows,
+        });
+        logFormPrint('SW-DL-01', { date: d, boatName: bn, tripName: tn, count: printRows.length });
+      };
     },
   },
   {
     code: 'SW-RS-01',
+    group: 'day',
     name: 'ورقة الرسابشن',
     line: 'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.',
-    sub: 'Reception sheet · A4 portrait',
-    copies: false,
-    open: () => {
-      const date = todayISO();
-      const groups = groupDayRows(visibleBookings().filter((b) => !b.cancelled && b.tripDate === date));
-      if (!groups.length) return toast(t('مفيش حجوزات النهاردة'), 'err');
-      printReceptionSheet({ centre: state.centre, date, groups, currency: currency() });
+    needs: 'محتاجة اليوم بس.',
+    build(body) {
+      body.innerHTML = `${paperDateField('pw-rs-date')}
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع ورقة الرسابشن'))}</button></div>`;
+      body.querySelector('#pw-go').onclick = () => {
+        const d = body.querySelector('#pw-rs-date').value || todayISO();
+        const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d);
+        if (!rows.length) return toast(t('مفيش حجوزات في اليوم ده'), 'err');
+        printReceptionSheet({ centre: state.centre, date: d, groups: groupDayRows(rows), currency: currency() });
+        logFormPrint('SW-RS-01', { date: d, boatName: '', tripName: '', count: rows.length });
+      };
+    },
+  },
+  {
+    code: 'SW-DT-01',
+    group: 'day',
+    name: 'التكت',
+    line: 'تكت الضيف — نسختين على ورقة واحدة: نسخة الضيف ونسخة المكتب.',
+    needs: 'محتاج رقم التكت (السيريال).',
+    build(body) {
+      body.innerHTML = `<label><span class="lbl-row">${esc(t('رقم التكت'))}</span>
+        <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="1001"></span></label>
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التكت'))}</button></div>`;
+      body.querySelector('#pw-go').onclick = () => {
+        const raw = String(body.querySelector('#pw-dt-ser').value || '').replace(/[^\d]/g, '');
+        if (!raw) return toast(t('اكتب رقم التكت'), 'err');
+        const bk = (state.bookings || []).find((b) => serialNumber(b.serial) === Number(raw));
+        if (!bk) return toast(t('مفيش تكت بالرقم ده'), 'err');
+        if (bk.cancelled) return toast(t('التكت ده ملغي'), 'err');
+        const c = bk.check || null;
+        const doubtful = c && (c.docNumber === false || c.composite === false);
+        if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
+        if (!bk.snorkelOnly) {
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+          return;
+        }
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+        logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+      };
+    },
+  },
+  {
+    code: 'SW-DC-01',
+    group: 'day',
+    name: 'تقفيل اليوم',
+    line: 'المحصّل والاسترجاع والكاش اللي في الإيد، على تكتات اليوم — الورقة اللي بتتقفل بيها الدرج.',
+    needs: 'محتاج اليوم والبائع.',
+    build(body) {
+      body.innerHTML = `${paperDateField('pw-dc-date')}${paperSellerSelectHtml('pw-dc-seller')}
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع تقفيل اليوم'))}</button></div>`;
+      body.querySelector('#pw-go').onclick = () => {
+        // A sheet that leaves the building with a figure still being written is
+        // worse than a sheet that waits: while the money is settling this
+        // prints nothing and says why.
+        if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
+        const d = body.querySelector('#pw-dc-date').value || todayISO();
+        const sel = body.querySelector('#pw-dc-seller');
+        const sellerId = sel ? sel.value || null : me.id;
+        const data = closeData(d, sellerId);
+        const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'All sellers';
+        printDayClose({
+          centre: state.centre,
+          dateLabel: englishDateLong(d),
+          sellerName: who,
+          printTime: fmtTime(new Date().toISOString()),
+          live: data.liveRows,
+          cancelled: data.cxlRows,
+          refunds: data.backRows,
+          sums: data.sums,
+          cash: cashOn(d, sellerId),
+          currency: currency(),
+        });
+        logFormPrint('SW-DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });
+      };
+    },
+  },
+  {
+    code: 'SW-SR-01',
+    group: 'day',
+    name: 'تقرير مبيعات',
+    line: 'من تاريخ لتاريخ: إيراد الرحلات، والمحصّل، والباقي، واللي اتشطب.',
+    needs: 'محتاج من تاريخ، لتاريخ، والبائع.',
+    build(body) {
+      body.innerHTML = `<div class="field-grid">
+          <label><span class="lbl-row">${esc(t('من'))}</span><span class="input-wrap"><input id="pw-sr-from" type="date" value="${todayISO().slice(0, 7)}-01"></span></label>
+          <label><span class="lbl-row">${esc(t('إلى'))}</span><span class="input-wrap"><input id="pw-sr-to" type="date" value="${todayISO()}"></span></label>
+        </div>
+        ${paperSellerSelectHtml('pw-sr-seller')}
+        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التقرير'))}</button></div>`;
+      body.querySelector('#pw-go').onclick = () => {
+        const from = body.querySelector('#pw-sr-from').value || `${todayISO().slice(0, 7)}-01`;
+        const to = body.querySelector('#pw-sr-to').value || todayISO();
+        if (from > to) return toast(t('المدى مقلوب — «من» بعد «إلى»'), 'err');
+        const sel = body.querySelector('#pw-sr-seller');
+        const sellerId = sel ? sel.value || null : me.id;
+        const rows = state.bookings
+          .filter((b) => b.tripDate >= from && b.tripDate <= to && (!sellerId || b.sellerId === sellerId))
+          .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
+        if (!rows.length) return toast(t('مفيش حجوزات في المدى ده — التقرير فاضي'), 'err');
+        const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'كل البائعين';
+        printSalesReport({ centre: state.centre, sellerName: who, from, to, rows, currency: currency() });
+        logFormPrint('SW-SR-01', { date: to, boatName: '', tripName: '', count: rows.length });
+      };
     },
   },
   {
     code: 'SW-MD-01',
+    group: 'blank',
     name: 'الإقرار الطبي',
     line: 'أسئلة الصحة اللي الضيف بيجاوب عليها بنفسه قبل ما ينزل.',
-    sub: 'Diver medical declaration · blank · A4 portrait',
-    copies: true,
+    needs: 'محتاج اللغة وعدد النسخ.',
     langs: true,
   },
   {
     code: 'SW-RL-01',
+    group: 'blank',
     name: 'إخلاء المسؤولية',
     line: 'الورقة اللي الضيف بيوقّعها قبل أول غطسة في الرحلة.',
-    sub: 'Diving release · blank · A4 portrait',
-    copies: true,
+    needs: 'محتاج اللغة وعدد النسخ.',
     langs: true,
   },
   {
     code: 'SW-DR-01',
+    group: 'blank',
     name: 'تشيك إن الضيف',
     line: 'بيانات الضيف اللي الغرفة بتطلبها — ضيفين في الورقة.',
-    sub: 'Guest check-in · blank · A4 portrait',
-    copies: true,
+    needs: 'محتاج عدد النسخ.',
   },
   {
     code: 'SW-NX-01',
+    group: 'blank',
     name: 'سجل النيتروكس',
     line: 'كل أسطوانة بتتحلل وتتوقّع قبل ما تسيب المحطة.',
-    sub: 'Nitrox fill log · blank · A4 landscape',
-    copies: true,
+    needs: 'محتاج عدد النسخ.',
   },
-];
-
-// A paper that needs nothing but a number of copies: one call for every one of
-// them, and the code is what decides which sheet comes out of the printer.
-function printPaperRow(paper, copies, lang) {
-  printBlankPaper(paper.code, { centre: state.centre, copies, lang: lang || 'en' });
-  logFormPrint(paper.code, { date: todayISO(), boatName: '', tripName: '', count: copies });
-}
+].map((p) => ({ ...p, build: p.build || blankPaperBuild(p) }));
 
 // The door in settings: one card, and every paper lives behind it. A list of
 // rows put the whole set in the settings page itself, which is a page about
@@ -11762,71 +12010,127 @@ function papersEntryHtml() {
     </button>`;
 }
 
-// The papers themselves: one tile each, the name and one line saying what it
-// is. The tile is the whole button, so the next paper is a tile in this grid and
-// nothing else — no row to lay out, no button to add.
-function papersSheet() {
-  const sh = sheet(
-    `<div class="sheet-head"><b>${esc(t('أوراق السنتر'))}</b>
-      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
-    <div class="paper-grid">
-      ${PAPERS.map(
-        (p) => `<button class="paper-tile" type="button" data-paper="${esc(p.code)}">
-        <span class="pt-code" dir="ltr">${esc(p.code)}</span>
+// One card: the name, one line saying what the paper is, a small line saying
+// what it needs before it prints, and the form code small at the foot. The card
+// is the button; the paper's body opens under it.
+function paperCardHtml(p) {
+  return `<div class="card paper-card" data-paper="${esc(p.code)}">
+    <button class="paper-head" type="button" data-open="${esc(p.code)}" aria-expanded="false">
+      <span class="set-ico">${icon('doc')}</span>
+      <span class="paper-main">
         <b dir="auto">${esc(t(p.name))}</b>
-        <span class="pt-line" dir="auto">${esc(t(p.line))}</span>
-      </button>`,
-      ).join('')}
+        <span class="paper-line" dir="auto">${esc(t(p.line))}</span>
+        <span class="paper-needs" dir="auto">${esc(t(p.needs))}</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>
+    <div class="paper-body" hidden></div>
+    <div class="paper-code" dir="ltr">${esc(p.code)}</div>
+  </div>`;
+}
+
+function renderPapers() {
+  const day = PAPERS.filter((p) => p.group === 'day');
+  const blank = PAPERS.filter((p) => p.group === 'blank');
+  page(
+    `<h2 class="section">${esc(t('أوراق السنتر'))}</h2>
+    <p class="hint">${esc(t('كل ورقة التطبيق في مكان واحد. اضغط على الورقة، واملا اللي ناقصها، واطبع.'))}</p>
+    <h3 class="section">${esc(t('أوراق النهاردة'))}</h3>
+    <div class="set-list">${day.map(paperCardHtml).join('')}</div>
+    <div class="set-list">${blank.map(paperCardHtml).join('')}</div>`,
+    { active: 'manager', back: '#/settings' },
+  );
+  for (const card of $$('.paper-card')) {
+    const paper = PAPERS.find((p) => p.code === card.dataset.paper);
+    if (!paper) continue;
+    const head = card.querySelector('.paper-head');
+    const body = card.querySelector('.paper-body');
+    head.onclick = () => {
+      const wasOpen = !body.hidden;
+      // One card open at a time: two papers half-filled on one screen is how the
+      // desk prints the wrong day on the right boat.
+      for (const other of $$('.paper-card')) {
+        other.classList.remove('open');
+        other.querySelector('.paper-body').hidden = true;
+        other.querySelector('.paper-head').setAttribute('aria-expanded', 'false');
+      }
+      if (wasOpen) return;
+      card.classList.add('open');
+      head.setAttribute('aria-expanded', 'true');
+      body.hidden = false;
+      body.innerHTML = '';
+      paper.build(body);
+    };
+  }
+}
+
+// Everything he keeps a copy of, behind one row. The four were rows in the
+// settings list, which is a page about the app, not about his data; the manager
+// asked for one entry named البيانات with the four in front of him, and that is
+// what this is. The rows and their words are the ones that were there before.
+function dataSheet() {
+  const sh = sheet(
+    `<div class="sheet-head"><b>البيانات</b>
+      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
+    <div class="set-list">
+      <button class="card set-row" id="ds-export" type="button">
+        <span class="set-ico">${icon('download')}</span>
+        <span class="set-main">
+          <b>نزّل نسخة</b>
+          <span class="set-sub">نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+      <button class="card set-row" id="ds-handover" type="button">
+        <span class="set-ico">${icon('doc')}</span>
+        <span class="set-main">
+          <b>نزّل ملف المدير (Excel)</b>
+          <span class="set-sub">كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+      <button class="card set-row danger" id="ds-restore" type="button">
+        <span class="set-ico">${icon('warn')}</span>
+        <span class="set-main">
+          <b>رجّع من ملف</b>
+          <span class="set-sub">ترجّع البيانات من نسخة نزّلتها قبل كده. بيستبدل اللي على التليفون.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+      <button class="card set-row" id="ds-backup" type="button">
+        <span class="set-ico">${icon('backup')}</span>
+        <span class="set-main">
+          <b>النسخ اليومية</b>
+          <span class="set-sub">نسخة لوحدها كل يوم، بيحتفظ بآخر ٧ أيام.</span>
+          <span class="set-sub-state" id="ds-autobk-sum">${esc(state.backupSummary || 'لسه مفيش نسخة')}</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
     </div>`,
     { full: true },
   );
-  sh.el.querySelectorAll('.paper-tile').forEach((tile) => {
-    const paper = PAPERS.find((p) => p.code === tile.dataset.paper);
-    if (!paper) return;
-    tile.onclick = () => {
-      if (paper.open) return paper.open();
-      paperPrintSheet(paper);
-    };
-  });
-}
-
-// A paper that prints as it is: the only question is how many, and the answer
-// belongs on the print dialog rather than on the tile the desk tapped.
-function paperPrintSheet(paper) {
-  const sh = sheet(`<div class="sheet-head"><b>${esc(t(paper.name))}</b>
-      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
-    <p class="hint" dir="auto">${esc(t(paper.line))}</p>
-    ${
-      paper.langs
-        ? `<div class="field-block"><span class="lbl-row">${esc(t('لغة الورقة'))}</span>
-            <div class="seg s3" id="pp-lang">
-              <button type="button" class="seg-item on" data-lang="en">English</button>
-              <button type="button" class="seg-item" data-lang="de">Deutsch</button>
-              <button type="button" class="seg-item" data-lang="ru">Русский</button>
-            </div>
-            <input type="hidden" id="pp-lang-value" value="en">
-          </div>`
-        : ''
-    }
-    <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
-      <span class="input-wrap"><input id="pp-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
-    <button class="primary" id="pp-go">${icon('print')} ${esc(t('اطبع'))}</button>`);
-  const langWrap = sh.el.querySelector('#pp-lang');
-  if (langWrap) {
-    langWrap.querySelectorAll('[data-lang]').forEach((b) => {
-      b.onclick = () => {
-        langWrap.querySelectorAll('[data-lang]').forEach((x) => x.classList.toggle('on', x === b));
-        sh.el.querySelector('#pp-lang-value').value = b.dataset.lang;
-      };
-    });
-  }
-  sh.el.querySelector('#pp-go').onclick = () => {
-    const raw = Number(sh.el.querySelector('#pp-copies').value);
-    const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
-    const langEl = sh.el.querySelector('#pp-lang-value');
+  sh.el.querySelector('#ds-handover').onclick = () => exportHandover();
+  sh.el.querySelector('#ds-export').onclick = () => exportBackup();
+  sh.el.querySelector('#ds-restore').onclick = () => {
+    const input = $('#s-restore-file');
+    if (!input) return;
     sh.close();
-    printPaperRow(paper, n, langEl ? langEl.value : 'en');
+    input.click();
   };
+  sh.el.querySelector('#ds-backup').onclick = () => {
+    sh.close();
+    location.hash = '#/backup';
+  };
+  // The newest daily copy, in one grey line on its row.
+  (async () => {
+    const list = await autoBackupIndex();
+    const el = sh.el.querySelector('#ds-autobk-sum');
+    if (!el) return;
+    const newest = list[0];
+    el.textContent = newest
+      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} كيلوبايت · ${newest.live} ${arPlural(newest.live, ['سجل', 'سجلان', 'سجلات', 'سجل'])}`
+      : 'لسه مفيش نسخة';
+  })();
 }
 
 async function renderSettings() {
@@ -11878,42 +12182,14 @@ async function renderSettings() {
 
     ${
       isManager()
-        ? `<h2 class="section">بيانات</h2>
-    <div class="set-list">
-      <button class="card set-row" id="s-handover" type="button">
-        <span class="set-ico">${icon('doc')}</span>
-        <span class="set-main">
-          <b>نزّل ملف المدير (Excel)</b>
-          <span class="set-sub">كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.</span>
-        </span>
-        <span class="set-chev">›</span>
-      </button>
-      <button class="card set-row" id="s-export" type="button">
-        <span class="set-ico">${icon('download')}</span>
-        <span class="set-main">
-          <b>نزّل نسخة</b>
-          <span class="set-sub">نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق.</span>
-        </span>
-        <span class="set-chev">›</span>
-      </button>
-      <button class="card set-row danger" id="s-restore" type="button">
-        <span class="set-ico">${icon('warn')}</span>
-        <span class="set-main">
-          <b>رجّع من ملف</b>
-          <span class="set-sub">ترجّع البيانات من نسخة نزّلتها قبل كده. بيستبدل اللي على التليفون.</span>
-        </span>
-        <span class="set-chev">›</span>
-      </button>
-      <button class="card set-row" data-go="#/backup" type="button">
-        <span class="set-ico">${icon('backup')}</span>
-        <span class="set-main">
-          <b>النسخ اليومية</b>
-          <span class="set-sub">نسخة لوحدها كل يوم، بيحتفظ بآخر ٧ أيام.</span>
-          <span class="set-sub-state" id="s-autobk-sum">${esc(state.backupSummary || 'لسه مفيش نسخة')}</span>
-        </span>
-        <span class="set-chev">›</span>
-      </button>
-    </div>
+        ? `<button class="card set-row" id="data-open" type="button">
+      <span class="set-ico">${icon('download')}</span>
+      <span class="set-main">
+        <b>البيانات</b>
+        <span class="set-sub">ملف المدير (Excel)، ونسخة كاملة، والرجوع من ملف، والنسخ اليومية.</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>`
         : ''
     }
@@ -11927,40 +12203,27 @@ async function renderSettings() {
   const langOpen = $('#lang-open');
   if (langOpen) langOpen.onclick = () => langPickerSheet();
   const papersOpen = $('#papers-open');
-  if (papersOpen) papersOpen.onclick = () => papersSheet();
+  if (papersOpen) papersOpen.onclick = () => (location.hash = '#/papers');
+  const dataOpen = $('#data-open');
+  if (dataOpen) dataOpen.onclick = () => dataSheet();
   $('#s-out').onclick = () => {
     state.account = null;
     setSession(null);
     location.hash = '#/login';
   };
-  const handoverBtn = $('#s-handover');
-  if (handoverBtn) handoverBtn.onclick = exportHandover;
-  const exportBtn = $('#s-export');
-  if (exportBtn) exportBtn.onclick = exportBackup;
   const resetBtn = $('#reset-start');
   if (resetBtn) resetBtn.onclick = startReset;
-  const restoreBtn = $('#s-restore');
+  // The restore reads the file the picker hands it; the picker itself sits
+  // behind the البيانات sheet, so the input stays on the page and only the
+  // reading lives here.
   const restoreFile = $('#s-restore-file');
-  if (restoreBtn && restoreFile) {
-    restoreBtn.onclick = () => restoreFile.click();
+  if (restoreFile)
     restoreFile.onchange = async () => {
       const f = restoreFile.files && restoreFile.files[0];
       restoreFile.value = '';
       if (!f) return;
       await restoreBackup(f);
     };
-  }
-  // The daily copies, named and dated, with the two things he can do with one.
-  // The summary on the settings row: the newest copy, in one grey line.
-  (async () => {
-    const list = await autoBackupIndex();
-    const el = $('#s-autobk-sum');
-    if (!el) return;
-    const newest = list[0];
-    el.textContent = newest
-      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} كيلوبايت · ${newest.live} ${arPlural(newest.live, ['سجل', 'سجلان', 'سجلات', 'سجل'])}`
-      : 'لسه مفيش نسخة';
-  })();
 
 
 }

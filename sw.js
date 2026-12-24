@@ -63,6 +63,49 @@ self.addEventListener('install', (e) => {
   );
 });
 
+// --- the manager's notifications -----------------------------------------
+// A booking or a cancellation reaches this phone with the app closed. The sync
+// server sends the push; this shows it and opens the ticket it names when it is
+// tapped. Nothing else on the phone is touched.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try {
+    d = e.data ? e.data.json() : {};
+  } catch (err) {
+    d = { body: e.data ? e.data.text() : '' };
+  }
+  const title = d.title || 'DiveDesk';
+  const body = d.body || '';
+  e.waitUntil(
+    self.registration.showNotification(title, {
+      body,
+      tag: d.tag || 'divebook',
+      icon: 'icons/icon-192.png',
+      badge: 'icons/icon-192.png',
+      dir: 'rtl',
+      lang: 'ar',
+      data: { url: d.url || './' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(
+    (async () => {
+      const all = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      for (const c of all) {
+        if (c.url.startsWith(self.location.origin) && 'focus' in c) {
+          if ('navigate' in c) await c.navigate(url).catch(() => {});
+          return c.focus();
+        }
+      }
+      return self.clients.openWindow(url);
+    })(),
+  );
+});
+
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches

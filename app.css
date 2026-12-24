@@ -268,6 +268,9 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .pay-line { font-size: 14px; font-weight: 600; color: var(--text); line-height: 1.5; }
 .pay-line:empty { display: none; }
 
+/* The ticket numbers on this phone are running out: said once, quietly, before
+   the seller is standing in front of a guest with no signal. */
+.serial-low { color: var(--amber); font-size: 12.5px; margin: 8px 0 2px; display: block; line-height: 1.5; }
 .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; }
 .err div { margin-top: 4px; }
 .ok { color: var(--ok); }
@@ -622,6 +625,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      التكت / اليومية / البوت لست buttons, cut by the paper edge. */
   #doc-tabs { display: none !important; }
   .print-ticket-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px dashed #0d2b47; padding-bottom: 8px; margin-bottom: 10px; }
+  /* The name beside the whale on the ticket: the mark carries no wordmark, so
+     this line is the only thing on the paper that says whose ticket it is. */
+  .print-ticket-head .doc-brand-head { margin-bottom: 0; }
+  .print-ticket-head .doc-brand-head .doc-brand-centre { font-size: 11pt; font-weight: 800; color: #0d2b47; letter-spacing: .2px; line-height: 1.05; }
   .print-ticket-qr { display: flex; align-items: center; gap: 12px; margin-top: 10px; }
   .print-ticket-qr svg { display: block; }
 }

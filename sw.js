@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v221';
+const VERSION = 'divebook-v222';
 const ASSETS = [
   './',
   'index.html',
@@ -24,7 +24,6 @@ const ASSETS = [
   'js/licence.js',
   'js/licence-core.js',
   'js/version.js',
-  'assets/logo-white.png',
   'vendor/tesseract.min.js',
   'vendor/qrcode.js',
   'vendor/jsqr.js',
@@ -32,9 +31,6 @@ const ASSETS = [
   'vendor/tesseract/tesseract-core-simd-lstm.wasm.js',
   'vendor/tesseract/tesseract-core-lstm.wasm.js',
   'vendor/model/mrz.traineddata.gz',
-  'assets/logo-scubaworld.png',
-  'assets/logo-mark-white.png',
-  'assets/logo-print.png',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',

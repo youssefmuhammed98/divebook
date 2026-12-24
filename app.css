@@ -1080,6 +1080,14 @@ body { padding-top: 28px; }
 .doc-brand-head .doc-logo { height: 34px; width: auto; max-width: 120px; object-fit: contain; }
 .doc-brand-head .doc-brand-name { font-size: 15pt; font-weight: 800; letter-spacing: .4px; color: #0d2b47; line-height: 1.05; }
 .doc-brand-head .doc-brand-centre { font-size: 9pt; color: #445; }
+/* A paper whose centre has not filled its details in yet: an empty frame where
+   the logo goes and a rule where the name goes. The sheet then says it is
+   waiting for them instead of carrying a name that is not the centre's. */
+.doc-brand-head .doc-logo-empty { display: inline-block; border: 1px dashed #9aa7b1; border-radius: 2px; background: #fff; box-sizing: border-box; }
+.doc-brand-head .doc-name-empty { display: block; width: 52mm; height: 3.4mm; border-bottom: 1px solid #9aa7b1; }
+.dt-centre .doc-name-empty { display: inline-block; width: 40mm; height: 3.6mm; border-bottom: 1px solid #9aa7b1; vertical-align: middle; }
+/* The ticket card on the screen, before the centre has a name. */
+.ticket-centre .centre-empty { color: var(--muted-2); font-weight: 500; }
 .doc-brand-head .doc-brand-phone { font-size: 8.5pt; color: #55636e; margin-top: .6mm; unicode-bidi: isolate; }
 /* The head the papers in the papers list wear: the centre's mark, its name and
    the details from settings on a line under it. A detail he left empty is not
@@ -1491,7 +1499,7 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-table .dc-guest { font-weight: 600; line-height: 1.2; }
 .dc-table .dc-boat { line-height: 1.15; font-size: 7pt; letter-spacing: -.1pt;
   /* A name breaks between words and never inside one: break-word cut
-     «Scubaworld» into «Scubaworl» + «d», and nowrap let a long name run over the
+     a long centre name into two halves, and nowrap let it run over the
      hotel column. */
   white-space: normal; word-break: normal; overflow-wrap: normal; hyphens: none; }
 .dc-table .dc-method { text-align: center; }

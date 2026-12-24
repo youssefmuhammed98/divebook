@@ -1,21 +1,21 @@
-// The centre's nine boats, in the order he sent them.
+// A starter fleet for a fresh install, so the lists screen is not empty on the
+// first day. A boat belongs to the centre and is renamed or replaced from
+// القوائم; nothing here is anybody's brand.
 //
-// Each boat carries the Arabic name he uses and the English name that goes with
-// it. Everywhere a boat is shown or printed the two travel together, Arabic
-// first: "اسكوبا وولد (Scubaworld)". A printed field that cannot hold both drops
-// the bracket rather than shrinking the type, which the print code does by
-// measuring the line after layout.
+// Each boat may carry an English name beside the Arabic one, and a printed
+// field that cannot hold both drops the bracket rather than shrinking the type,
+// which the print code does by measuring the line after layout.
 
 export const BOATS = [
-  { name: 'Scubaworld' },
+  { name: 'Boat 1' },
   { name: 'Mr. O' },
   { name: 'Blue Diamond' },
-  { name: 'Scubaworld Diver' },
+  { name: 'Boat 2' },
   { name: 'Black Eye' },
   { name: 'Makadi Explorer' },
-  { name: 'Scubaworld 1' },
-  { name: 'Scubaworld 2' },
-  { name: 'Scubaworld 5' },
+  { name: 'Boat 3' },
+  { name: 'Boat 4' },
+  { name: 'Boat 5' },
 ];
 
 // Lookups cover the seeded boats and any boat the manager adds in the lists

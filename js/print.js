@@ -96,14 +96,10 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
       el.style.fontSize = (el.tagName === 'TH' ? (el.closest('.bl-grid') ? 8.5 : 6.4) : 10.4) + 'px';
     });
   }
-  // The header's mark is swapped for the decoded copy here, after the sheet
-  // exists: a sheet built a moment ago may still carry the file path.
+  // The centre's logo is the only image on the sheet, and it is already the
+  // centre's own data URI from settings: nothing to swap in here, only to make
+  // sure it has decoded before the printer reads the page.
   await printLogoReady.catch(() => {});
-  if (printLogoData) {
-    area.querySelectorAll('img.doc-logo').forEach((img) => {
-      if (!String(img.getAttribute('src') || '').startsWith('data:')) img.src = printLogoData;
-    });
-  }
   await Promise.all([...area.querySelectorAll('img')].map((img) => (img.decode ? img.decode().catch(() => {}) : null)));
   fitBoats(area);
   fitCells(area, hidden);
@@ -258,30 +254,17 @@ function boatField(name) {
   return `<b class="bfit">${esc(String(name || ''))}</b>`;
 }
 
-// The mark on the paper, inlined. A phone that starts printing before the file
-// has decoded draws the header without it — his Boat List came out with the
-// words «Scuba World» and no whale — so the file is read once, turned into a
-// data URI, and decoded before any sheet is drawn.
-let printLogoData = '';
-const printLogoReady = (async () => {
-  try {
-    const r = await fetch('assets/logo-print.png', { cache: 'force-cache' });
-    const blob = await r.blob();
-    printLogoData = await new Promise((res, rej) => {
-      const fr = new FileReader();
-      fr.onload = () => res(String(fr.result || ''));
-      fr.onerror = rej;
-      fr.readAsDataURL(blob);
-    });
-    const img = new Image();
-    img.src = printLogoData;
-    if (img.decode) await img.decode().catch(() => {});
-  } catch (e) {
-    printLogoData = '';
-    if (typeof window !== 'undefined') window.__printLogoErr = String(e && e.message || e);
-  }
-  if (typeof window !== 'undefined') window.__printLogoLen = printLogoData.length;
-})();
+// The papers carry the centre's own logo from settings and nothing else: the
+// app ships no brand mark, so there is nothing to load or decode here. A centre
+// that has not uploaded a logo yet prints an empty frame instead, which is
+// honest, where another company's mark would not be.
+const printLogoReady = Promise.resolve();
+
+// An empty framed box, the size the logo prints at, for a centre that has not
+// uploaded one. The sheet is obviously waiting for its own mark.
+function emptyLogoBox(w, h) {
+  return `<span class="doc-logo doc-logo-empty" style="width:${Number(w) || 120}px;height:${Number(h) || 40}px" aria-hidden="true"></span>`;
+}
 
 // The company identity on the papers that leave the office: the logo and the
 // name at the top of the sheet. The centre's own logo when he uploaded one,
@@ -310,25 +293,18 @@ function contactLine(centre = {}) {
 }
 
 function brandHead(centre = {}) {
-  // On paper the mark has to be dark: the logo he approved is a white whale on
-  // a blue field, and printed as it is the white half disappears into the
-  // sheet. assets/logo-print.png is that mark lifted off the blue, drawn in the
-  // sheets' own navy, and cut down to the whale alone — at the 24px height the
-  // landscape sheets give it, the wordmark under the whale prints as a smudge,
-  // so it is not on the paper. A logo he uploads himself is used as it is,
-  // unless it is the blue one the app ships, which has this dark twin.
-  const uploaded = centre.logo || '';
-  const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
-  const src = !uploaded || shipped ? printLogoData || 'assets/logo-print.png' : uploaded;
-  // The mark on the paper is the whale alone — the wordmark under it is too
-  // small to print — so the centre's name goes beside it on every head this
-  // draws, the centre the app was built for included. A ticket that prints a
-  // whale and a phone number with no name on it cannot be handed back to the
-  // right desk, and the app's own name is a name like any other.
+  // The head of a sheet is the centre's own identity. Nothing of the app's own
+  // branding goes on paper: the maker is named once, in the footer.
+  const own = String(centre.logo || '').trim();
   const name = String(centre.name || '').trim();
+  // The centre's own mark and its own name, or an empty frame and a rule where
+  // they go. A paper is never given a name or a logo that is not the centre's:
+  // a sheet in a guest's hand has to say which centre sold it.
   return `<div class="doc-brand-head">
-    <img class="doc-logo" src="${esc(src)}" alt="${esc(name || 'Scubaworld')}" decoding="sync" width="120" height="40">
-    ${name ? `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>` : ''}
+    ${own ? `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
+    <div class="doc-brand-text">${
+      name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty" aria-hidden="true"></span>'
+    }</div>
   </div>`;
 }
 
@@ -338,12 +314,8 @@ function brandHead(centre = {}) {
 function logoFor(centre = {}, w = 150, h = 50) {
   const name = String(centre.name || '').trim();
   const own = String(centre.logo || '').trim();
-  const shipped = /logo-(mark-white|print|white)\.png$/.test(own);
-  const useShipped = !own || shipped;
-  const ours = !name || name.toLowerCase() === 'scubaworld';
-  if (!useShipped && own) return `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="${w}" height="${h}">`;
-  if (!ours) return '';
-  return `<img class="doc-logo" src="${esc(printLogoData || 'assets/logo-print.png')}" alt="Scubaworld" decoding="sync" width="${w}" height="${h}">`;
+  if (own) return `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="${w}" height="${h}">`;
+  return emptyLogoBox(w, h);
 }
 
 function header(centre, title, sub) {
@@ -1078,20 +1050,123 @@ export function printMedicalForm({ centre = {}, copies = 1, lang = 'en' } = {}) 
 // of papers in the app is a list of codes, and the next form is one more case
 // here and one more row there.
 
-const RL_DECLARATIONS = [
-  'I am a certified diver at the level on my check-in sheet, or I dive as an Intro diver under an instructor, and I will not dive beyond that level.',
-  'I understand that diving and snorkelling carry a risk of serious injury or death, including decompression illness, barotrauma, drowning, equipment failure and sea conditions, and I take part at my own risk.',
-  'I have completed the medical declaration for this trip and I am fit to dive. I will tell the guide before the dive if anything changes.',
-  "I will follow the guide's briefing: the site, the planned depth and time, the buddy system and the boat's rules.",
-  'I will check my own cylinder, gas and equipment before each dive, and I will dive with the gas I analysed and signed for.',
-  'I will not dive after alcohol or drugs, and I will not fly within 18 hours of my last dive.',
-  'I will not touch or feed marine life, and I will follow the environmental rules briefed on the boat.',
-  'In return for being taken on this trip I release the centre, its owners, guides and crew from liability for injury, loss or damage suffered on the trip, except where Egyptian law does not allow it.',
-  'I understand this document is governed by Egyptian law, and that any dispute is heard in Egypt.',
-  'I am responsible for any equipment I rent, and I will report damage or loss before I leave the boat.',
-  'I have been given the safety briefing for this trip, I understand it, and I have had the chance to ask questions.',
-  'Photographs taken on this trip may be used by the centre on its own pages. I may refuse by ticking here \u2610.',
-];
+// The release, in the three languages the centre prints. Same rule as the
+// medical declaration: the sheet is entirely in the language the desk chose
+// before it printed, because a guest signs what he can read, and a release he
+// cannot read is not a release. English is what the form was approved in; the
+// German and Russian are translations of it, word for word.
+const RL_LANGS = {
+  en: {
+    title: 'DIVING RELEASE',
+    sub: 'Risk acknowledgement and release \u00b7 signed before the first dive',
+    date: 'Date', boat: 'Boat', trip: 'Trip', guide: 'Guide',
+    diver: 'Diver', idNo: 'Passport / ID No.',
+    hash: '#', declaration: 'Declaration', initials: 'Initials',
+    signature: 'SIGNATURE', name: 'NAME', guardian: 'GUARDIAN', cardNo: 'CARD NO.', time: 'TIME',
+    closing: 'I have read this release, it was given to me in a language I understand, and I sign it for this trip.',
+    note: "One per trip. The Chamber keeps the release, the medical declaration and the check-in record in the guest file. The wording is a place to start: it goes past the centre's lawyer before a guest sees it.",
+    decls: [
+      'I am a certified diver at the level on my check-in sheet, or I dive as an Intro diver under an instructor, and I will not dive beyond that level.',
+      'I understand that diving and snorkelling carry a risk of serious injury or death, including decompression illness, barotrauma, drowning, equipment failure and sea conditions, and I take part at my own risk.',
+      'I have completed the medical declaration for this trip and I am fit to dive. I will tell the guide before the dive if anything changes.',
+      "I will follow the guide's briefing: the site, the planned depth and time, the buddy system and the boat's rules.",
+      'I will check my own cylinder, gas and equipment before each dive, and I will dive with the gas I analysed and signed for.',
+      'I will not dive after alcohol or drugs, and I will not fly within 18 hours of my last dive.',
+      'I will not touch or feed marine life, and I will follow the environmental rules briefed on the boat.',
+      'In return for being taken on this trip I release the centre, its owners, guides and crew from liability for injury, loss or damage suffered on the trip, except where Egyptian law does not allow it.',
+      'I understand this document is governed by Egyptian law, and that any dispute is heard in Egypt.',
+      'I am responsible for any equipment I rent, and I will report damage or loss before I leave the boat.',
+      'I have been given the safety briefing for this trip, I understand it, and I have had the chance to ask questions.',
+      'Photographs taken on this trip may be used by the centre on its own pages. I may refuse by ticking here \u2610.',
+    ],
+  },
+  de: {
+    title: 'HAFTUNGSVERZICHT BEIM TAUCHEN',
+    sub: 'Risikoanerkennung und Haftungsverzicht \u00b7 vor dem ersten Tauchgang unterschrieben',
+    date: 'Datum', boat: 'Boot', trip: 'Fahrt', guide: 'Guide',
+    diver: 'Taucher', idNo: 'Reisepass / Ausweis-Nr.',
+    hash: '#', declaration: 'Erkl\u00e4rung', initials: 'Initialen',
+    signature: 'UNTERSCHRIFT', name: 'NAME', guardian: 'ERZIEHUNGSBERECHTIGTE(R)', cardNo: 'AUSWEIS-NR.', time: 'ZEIT',
+    closing: 'Ich habe diesen Haftungsverzicht gelesen, er wurde mir in einer Sprache vorgelegt, die ich verstehe, und ich unterschreibe ihn f\u00fcr diese Fahrt.',
+    note: 'Einer pro Fahrt. Die Kammer bewahrt Haftungsverzicht, Gesundheitserkl\u00e4rung und Anmeldeformular in der G\u00e4stemappe auf. Der Wortlaut ist ein Ausgangspunkt: er geht durch die Anw\u00e4ltin oder den Anwalt des Zentrums, bevor ein Gast ihn sieht.',
+    decls: [
+      'Ich bin zertifizierter Taucher auf dem Niveau meines Check-in-Bogens, oder ich tauche als Schnuppertaucher unter Anleitung eines Instructors, und ich tauche nicht \u00fcber dieses Niveau hinaus.',
+      'Mir ist bekannt, dass Tauchen und Schnorcheln das Risiko schwerer Verletzungen oder des Todes mit sich bringen, einschlie\u00dflich Dekompressionskrankheit, Barotrauma, Ertrinken, Materialversagen und Seegangsbedingungen, und ich nehme auf eigenes Risiko teil.',
+      'Ich habe die Gesundheitserkl\u00e4rung f\u00fcr diese Fahrt ausgef\u00fcllt und bin tauchtauglich. Ich sage dem Guide vor dem Tauchgang Bescheid, wenn sich etwas \u00e4ndert.',
+      'Ich befolge das Briefing des Guides: Tauchplatz, geplante Tiefe und Zeit, Buddy-System und die Regeln des Bootes.',
+      'Ich pr\u00fcfe vor jedem Tauchgang meine eigene Flasche, mein Gas und meine Ausr\u00fcstung, und ich tauche mit dem Gas, das ich analysiert und quittiert habe.',
+      'Ich tauche nicht nach Alkohol oder Drogen und fliege nicht innerhalb von 18 Stunden nach meinem letzten Tauchgang.',
+      'Ich ber\u00fchre und f\u00fcttere keine Meerestiere und halte die Umweltregeln ein, die auf dem Boot erkl\u00e4rt werden.',
+      'Im Gegenzug f\u00fcr die Teilnahme an dieser Fahrt entbinde ich das Zentrum, seine Inhaber, Guides und die Crew von der Haftung f\u00fcr Verletzungen, Verluste oder Sch\u00e4den auf dieser Fahrt, soweit \u00e4gyptisches Recht dies zul\u00e4sst.',
+      'Mir ist bekannt, dass dieses Dokument \u00e4gyptischem Recht unterliegt und dass Streitigkeiten in \u00c4gypten verhandelt werden.',
+      'Ich bin f\u00fcr jede von mir gemietete Ausr\u00fcstung verantwortlich und melde Sch\u00e4den oder Verlust, bevor ich das Boot verlasse.',
+      'Ich habe das Sicherheitsbriefing f\u00fcr diese Fahrt erhalten, ich habe es verstanden, und ich hatte Gelegenheit, Fragen zu stellen.',
+      'Fotos von dieser Fahrt darf das Zentrum auf seinen eigenen Seiten verwenden. Ich kann ablehnen, indem ich hier ein Kreuz mache. \u2610',
+    ],
+  },
+  ru: {
+    title: '\u041e\u0422\u041a\u0410\u0417 \u041e\u0422 \u041e\u0422\u0412\u0415\u0422\u0421\u0422\u0412\u0415\u041d\u041d\u041e\u0421\u0422\u0418 \u041f\u0420\u0418 \u0414\u0410\u0419\u0412\u0418\u041d\u0413\u0415',
+    sub: '\u041f\u0440\u0438\u0437\u043d\u0430\u043d\u0438\u0435 \u0440\u0438\u0441\u043a\u0430 \u0438 \u043e\u0442\u043a\u0430\u0437 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u00b7 \u043f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0435\u0440\u0435\u0434 \u043f\u0435\u0440\u0432\u044b\u043c \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c',
+    date: '\u0414\u0430\u0442\u0430', boat: '\u041a\u0430\u0442\u0435\u0440', trip: '\u0412\u044b\u0435\u0437\u0434', guide: '\u0413\u0438\u0434',
+    diver: '\u0414\u0430\u0439\u0432\u0435\u0440', idNo: '\u041f\u0430\u0441\u043f\u043e\u0440\u0442 / \u2116 \u0443\u0434\u043e\u0441\u0442\u043e\u0432\u0435\u0440\u0435\u043d\u0438\u044f',
+    hash: '\u2116', declaration: '\u0417\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435', initials: '\u0418\u043d\u0438\u0446\u0438\u0430\u043b\u044b',
+    signature: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c', name: '\u0418\u041c\u042f', guardian: '\u0417\u0410\u041a\u041e\u041d\u041d\u042b\u0419 \u041f\u0420\u0415\u0414\u0421\u0422\u0410\u0412\u0418\u0422\u0415\u041b\u042c', cardNo: '\u2116 \u0423\u0414\u041e\u0421\u0422\u041e\u0412\u0415\u0420\u0415\u041d\u0418\u042f', time: '\u0412\u0420\u0415\u041c\u042f',
+    closing: '\u042f \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043b \u044d\u0442\u043e\u0442 \u043e\u0442\u043a\u0430\u0437 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438, \u043e\u043d \u043f\u0440\u0435\u0434\u043e\u0441\u0442\u0430\u0432\u043b\u0435\u043d \u043c\u043d\u0435 \u043d\u0430 \u043f\u043e\u043d\u044f\u0442\u043d\u043e\u043c \u043c\u043d\u0435 \u044f\u0437\u044b\u043a\u0435, \u0438 \u044f \u043f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u044e \u0435\u0433\u043e \u0434\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0432\u044b\u0435\u0437\u0434\u0430.',
+    note: '\u041e\u0434\u0438\u043d \u043d\u0430 \u0432\u044b\u0435\u0437\u0434. \u041f\u0430\u043b\u0430\u0442\u0430 \u0445\u0440\u0430\u043d\u0438\u0442 \u043e\u0442\u043a\u0430\u0437, \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u0443\u044e \u0434\u0435\u043a\u043b\u0430\u0440\u0430\u0446\u0438\u044e \u0438 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u043e\u043d\u043d\u0443\u044e \u0437\u0430\u043f\u0438\u0441\u044c \u0432 \u0434\u0435\u043b\u0435 \u0433\u043e\u0441\u0442\u044f. \u0422\u0435\u043a\u0441\u0442 \u2014 \u043e\u0442\u043f\u0440\u0430\u0432\u043d\u0430\u044f \u0442\u043e\u0447\u043a\u0430: \u0435\u0433\u043e \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u044e\u0440\u0438\u0441\u0442 \u0446\u0435\u043d\u0442\u0440\u0430, \u043f\u0440\u0435\u0436\u0434\u0435 \u0447\u0435\u043c \u0433\u043e\u0441\u0442\u044c \u0435\u0433\u043e \u0443\u0432\u0438\u0434\u0438\u0442.',
+    decls: [
+      '\u042f \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u0446\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0439 \u0434\u0430\u0439\u0432\u0435\u0440 \u0443\u0440\u043e\u0432\u043d\u044f, \u0443\u043a\u0430\u0437\u0430\u043d\u043d\u043e\u0433\u043e \u0432 \u043c\u043e\u0435\u0439 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u043e\u043d\u043d\u043e\u0439 \u043a\u0430\u0440\u0442\u0435, \u043b\u0438\u0431\u043e \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u043a\u0430\u043a \u043d\u043e\u0432\u0438\u0447\u043e\u043a (Intro) \u043f\u043e\u0434 \u0440\u0443\u043a\u043e\u0432\u043e\u0434\u0441\u0442\u0432\u043e\u043c \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0442\u043e\u0440\u0430, \u0438 \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u0432\u044b\u0448\u0435 \u044d\u0442\u043e\u0433\u043e \u0443\u0440\u043e\u0432\u043d\u044f.',
+      '\u042f \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u0434\u0430\u0439\u0432\u0438\u043d\u0433 \u0438 \u0441\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433 \u0441\u0432\u044f\u0437\u0430\u043d\u044b \u0441 \u0440\u0438\u0441\u043a\u043e\u043c \u0442\u044f\u0436\u0451\u043b\u044b\u0445 \u0442\u0440\u0430\u0432\u043c \u0438\u043b\u0438 \u0441\u043c\u0435\u0440\u0442\u0438, \u0432\u043a\u043b\u044e\u0447\u0430\u044f \u0434\u0435\u043a\u043e\u043c\u043f\u0440\u0435\u0441\u0441\u0438\u043e\u043d\u043d\u0443\u044e \u0431\u043e\u043b\u0435\u0437\u043d\u044c, \u0431\u0430\u0440\u043e\u0442\u0440\u0430\u0432\u043c\u0443, \u0443\u0442\u043e\u043f\u043b\u0435\u043d\u0438\u0435, \u043e\u0442\u043a\u0430\u0437 \u043e\u0431\u043e\u0440\u0443\u0434\u043e\u0432\u0430\u043d\u0438\u044f \u0438 \u0443\u0441\u043b\u043e\u0432\u0438\u044f \u043c\u043e\u0440\u044f, \u0438 \u0443\u0447\u0430\u0441\u0442\u0432\u0443\u044e \u043d\u0430 \u0441\u0432\u043e\u0439 \u0440\u0438\u0441\u043a.',
+      '\u042f \u0437\u0430\u043f\u043e\u043b\u043d\u0438\u043b \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u0443\u044e \u0434\u0435\u043a\u043b\u0430\u0440\u0430\u0446\u0438\u044e \u0434\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0432\u044b\u0435\u0437\u0434\u0430 \u0438 \u0433\u043e\u0434\u0435\u043d \u043a \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044e. \u042f \u0441\u043e\u043e\u0431\u0449\u0443 \u0433\u0438\u0434\u0443 \u043f\u0435\u0440\u0435\u0434 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c, \u0435\u0441\u043b\u0438 \u0447\u0442\u043e-\u0442\u043e \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u0441\u044f.',
+      '\u042f \u0441\u043b\u0435\u0434\u0443\u044e \u0431\u0440\u0438\u0444\u0438\u043d\u0433\u0443 \u0433\u0438\u0434\u0430: \u043c\u0435\u0441\u0442\u043e, \u043f\u043b\u0430\u043d\u0438\u0440\u0443\u0435\u043c\u0430\u044f \u0433\u043b\u0443\u0431\u0438\u043d\u0430 \u0438 \u0432\u0440\u0435\u043c\u044f, \u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u043d\u0430\u043f\u0430\u0440\u043d\u0438\u043a\u043e\u0432 \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u043a\u0430\u0442\u0435\u0440\u0430.',
+      '\u041f\u0435\u0440\u0435\u0434 \u043a\u0430\u0436\u0434\u044b\u043c \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u044f \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e \u0441\u0432\u043e\u0439 \u0431\u0430\u043b\u043b\u043e\u043d, \u0433\u0430\u0437 \u0438 \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435 \u0438 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u0441 \u0442\u0435\u043c \u0433\u0430\u0437\u043e\u043c, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u044f \u043f\u0440\u043e\u0430\u043d\u0430\u043b\u0438\u0437\u0438\u0440\u043e\u0432\u0430\u043b \u0438 \u0437\u0430 \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0440\u0430\u0441\u043f\u0438\u0441\u0430\u043b\u0441\u044f.',
+      '\u042f \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u043f\u043e\u0441\u043b\u0435 \u0430\u043b\u043a\u043e\u0433\u043e\u043b\u044f \u0438\u043b\u0438 \u043d\u0430\u0440\u043a\u043e\u0442\u0438\u043a\u043e\u0432 \u0438 \u043d\u0435 \u043b\u0435\u0447\u0443 \u0432 \u0442\u0435\u0447\u0435\u043d\u0438\u0435 18 \u0447\u0430\u0441\u043e\u0432 \u043f\u043e\u0441\u043b\u0435 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0433\u043e \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044f.',
+      '\u042f \u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u044e \u0438 \u043d\u0435 \u043a\u043e\u0440\u043c\u043b\u044e \u043c\u043e\u0440\u0441\u043a\u0438\u0445 \u043e\u0431\u0438\u0442\u0430\u0442\u0435\u043b\u0435\u0439 \u0438 \u0441\u043e\u0431\u043b\u044e\u0434\u0430\u044e \u044d\u043a\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430, \u043e \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u0433\u043e\u0432\u043e\u0440\u044f\u0442 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
+      '\u0412 \u043e\u0431\u043c\u0435\u043d \u043d\u0430 \u0443\u0447\u0430\u0441\u0442\u0438\u0435 \u0432 \u044d\u0442\u043e\u043c \u0432\u044b\u0435\u0437\u0434\u0435 \u044f \u043e\u0441\u0432\u043e\u0431\u043e\u0436\u0434\u0430\u044e \u0446\u0435\u043d\u0442\u0440, \u0435\u0433\u043e \u0432\u043b\u0430\u0434\u0435\u043b\u044c\u0446\u0435\u0432, \u0433\u0438\u0434\u043e\u0432 \u0438 \u043a\u043e\u043c\u0430\u043d\u0434\u0443 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u0437\u0430 \u0442\u0440\u0430\u0432\u043c\u044b, \u0443\u0442\u0440\u0430\u0442\u0443 \u0438\u043b\u0438 \u0443\u0449\u0435\u0440\u0431 \u0432 \u044d\u0442\u043e\u043c \u0432\u044b\u0435\u0437\u0434\u0435, \u043a\u0440\u043e\u043c\u0435 \u0441\u043b\u0443\u0447\u0430\u0435\u0432, \u043a\u043e\u0433\u0434\u0430 \u044d\u0442\u043e \u0437\u0430\u043f\u0440\u0435\u0449\u0435\u043d\u043e \u0435\u0433\u0438\u043f\u0435\u0442\u0441\u043a\u0438\u043c \u0437\u0430\u043a\u043e\u043d\u043e\u0434\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u043e\u043c.',
+      '\u042f \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u044d\u0442\u043e\u0442 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u0440\u0435\u0433\u0443\u043b\u0438\u0440\u0443\u0435\u0442\u0441\u044f \u0435\u0433\u0438\u043f\u0435\u0442\u0441\u043a\u0438\u043c \u0437\u0430\u043a\u043e\u043d\u043e\u0434\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u043e\u043c \u0438 \u0447\u0442\u043e \u0441\u043f\u043e\u0440\u044b \u0440\u0430\u0441\u0441\u043c\u0430\u0442\u0440\u0438\u0432\u0430\u044e\u0442\u0441\u044f \u0432 \u0415\u0433\u0438\u043f\u0442\u0435.',
+      '\u042f \u043e\u0442\u0432\u0435\u0447\u0430\u044e \u0437\u0430 \u043b\u044e\u0431\u043e\u0435 \u0430\u0440\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u043e\u0435 \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435 \u0438 \u0441\u043e\u043e\u0431\u0449\u0430\u044e \u043e \u043f\u043e\u0432\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0438 \u0438\u043b\u0438 \u0443\u0442\u0440\u0430\u0442\u0435 \u0434\u043e \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u043f\u043e\u043a\u0438\u043d\u0443 \u043a\u0430\u0442\u0435\u0440.',
+      '\u042f \u043f\u043e\u043b\u0443\u0447\u0438\u043b \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0442\u0430\u0436 \u043f\u043e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 \u0434\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0432\u044b\u0435\u0437\u0434\u0430, \u044f \u0435\u0433\u043e \u043f\u043e\u043d\u044f\u043b, \u0438 \u0443 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0430 \u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u044c \u0437\u0430\u0434\u0430\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b.',
+      '\u0424\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438, \u0441\u0434\u0435\u043b\u0430\u043d\u043d\u044b\u0435 \u0432 \u044d\u0442\u043e\u043c \u0432\u044b\u0435\u0437\u0434\u0435, \u0446\u0435\u043d\u0442\u0440 \u043c\u043e\u0436\u0435\u0442 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c \u043d\u0430 \u0441\u0432\u043e\u0438\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430\u0445. \u042f \u043c\u043e\u0433\u0443 \u043e\u0442\u043a\u0430\u0437\u0430\u0442\u044c\u0441\u044f, \u043f\u043e\u0441\u0442\u0430\u0432\u0438\u0432 \u043e\u0442\u043c\u0435\u0442\u043a\u0443 \u0437\u0434\u0435\u0441\u044c. \u2610',
+    ],
+  },
+};
+
+function releaseHtml({ centre = {}, lang = 'en' } = {}) {
+  const L = RL_LANGS[lang] || RL_LANGS.en;
+  const sign = (cells) =>
+    `<tr>${cells
+      .map(([lab, w]) =>
+        lab ? `<td class="md-lab" style="width:${w}">${esc(lab)}</td>` : `<td class="md-line" style="width:${w}"></td>`,
+      )
+      .join('')}</tr>`;
+  return `<div class="rl-sheet">
+    ${paperHead(centre, L.title, L.sub, [
+      [[L.date], [L.boat], [L.trip], [L.guide]],
+      [[L.diver, 2], [L.idNo], [L.date]],
+    ])}
+    <table class="grid rl-grid">
+      <thead><tr>
+        <th class="c" style="width:5%">${esc(L.hash)}</th>
+        <th style="width:84%">${esc(L.declaration)}</th>
+        <th class="c" style="width:11%">${esc(L.initials)}</th>
+      </tr></thead>
+      <tbody>${L.decls.map(
+        (d, i) => `<tr>
+        <td class="c rl-n">${i + 1}</td>
+        <td class="rl-d">${esc(d)}</td>
+        <td class="c"><i class="rl-init"></i></td>
+      </tr>`,
+      ).join('')}</tbody>
+    </table>
+    <p class="rl-line">${esc(L.closing)}</p>
+    <table class="md-sign rl-sign">
+      ${sign([[L.signature, '12%'], ['', '33%'], [L.name, '10%'], ['', '21%'], [L.date, '9%'], ['', '15%']])}
+      ${sign([[L.guardian, '12%'], ['', '33%'], [L.name, '10%'], ['', '21%'], [L.date, '9%'], ['', '15%']])}
+      ${sign([[L.guide, '12%'], ['', '33%'], [L.cardNo, '10%'], ['', '21%'], [L.time, '9%'], ['', '15%']])}
+    </table>
+    <div class="form-note">${esc(L.note)}</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-RL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
 
 // The centre's identity at the top of every paper in the papers list: its own
 // mark, its name, and the details the manager typed once in settings — address,
@@ -1113,19 +1188,16 @@ function centreDetails(centre = {}) {
 }
 
 function centreHead(centre = {}) {
-  const uploaded = String(centre.logo || '');
-  const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
-  const src = !uploaded || shipped ? printLogoData || 'assets/logo-print.png' : uploaded;
+  const own = String(centre.logo || '').trim();
   const name = String(centre.name || '').trim();
-  // The mark on the paper is the whale alone — the wordmark under it is too
-  // small to print — so the centre's name goes on every sheet, even the
-  // centre the app was built for. A paper with no name on its head is a paper
-  // nobody can hand back to the right desk.
+  // The centre's own mark, its own name and the details it filled in. What it
+  // has not filled in yet is an empty frame and a rule, so the paper says it is
+  // waiting for them instead of borrowing somebody else's identity.
   const bits = centreDetails(centre);
   return `<div class="doc-brand-head paper-brand">
-    <img class="doc-logo" src="${esc(src)}" alt="${esc(name || 'Scubaworld')}" decoding="sync" width="120" height="40">
+    ${own ? `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
     <div class="doc-brand-text">
-      ${name ? `<div class="doc-brand-centre">${esc(name)}</div>` : ''}
+      ${name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty" aria-hidden="true"></span>'}
       ${bits.length ? `<div class="doc-brand-meta">${bits.join('<i class="psep">\u00b7</i>')}</div>` : ''}
     </div>
   </div>`;
@@ -1155,43 +1227,6 @@ function paperHead(centre, title, sub, rows) {
         .map((r) => `<tr>${cells(r)}</tr>`)
         .join('')}
     </table>`;
-}
-
-function releaseHtml({ centre = {} }) {
-  const sign = (cells) =>
-    `<tr>${cells
-      .map(([lab, w]) =>
-        lab ? `<td class="md-lab" style="width:${w}">${esc(lab)}</td>` : `<td class="md-line" style="width:${w}"></td>`,
-      )
-      .join('')}</tr>`;
-  return `<div class="rl-sheet">
-    ${paperHead(centre, 'DIVING RELEASE', 'Risk acknowledgement and release \u00b7 signed before the first dive', [
-      [['Date'], ['Boat'], ['Trip'], ['Guide']],
-      [['Diver', 2], ['Passport / ID No.'], ['Date']],
-    ])}
-    <table class="grid rl-grid">
-      <thead><tr>
-        <th class="c" style="width:5%">#</th>
-        <th style="width:87%">Declaration</th>
-        <th class="c" style="width:8%">Initials</th>
-      </tr></thead>
-      <tbody>${RL_DECLARATIONS.map(
-        (d, i) => `<tr>
-        <td class="c rl-n">${i + 1}</td>
-        <td class="rl-d">${esc(d)}</td>
-        <td class="c"><i class="rl-init"></i></td>
-      </tr>`,
-      ).join('')}</tbody>
-    </table>
-    <p class="rl-line">I have read this release, it was given to me in a language I understand, and I sign it for this trip.</p>
-    <table class="md-sign rl-sign">
-      ${sign([['SIGNATURE', '12%'], ['', '33%'], ['NAME', '10%'], ['', '21%'], ['DATE', '9%'], ['', '15%']])}
-      ${sign([['GUARDIAN', '12%'], ['', '33%'], ['NAME', '10%'], ['', '21%'], ['DATE', '9%'], ['', '15%']])}
-      ${sign([['GUIDE', '12%'], ['', '33%'], ['CARD NO.', '10%'], ['', '21%'], ['TIME', '9%'], ['', '15%']])}
-    </table>
-    <div class="form-note">One per trip. The Chamber keeps the release, the medical declaration and the check-in record in the guest file. The wording is a place to start: it goes past the centre's lawyer before a guest sees it.</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-RL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
-  </div>`;
 }
 
 // One guest block: the six facts the Chamber wants, the guest's signature, and
@@ -1340,7 +1375,9 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
     <div class="dt-head">
       <div class="dt-logo">${logoFor(centre, 120, 40) || '<span>LOGO</span>'}</div>
       <div class="dt-id">
-        <div class="dt-centre">${esc(String(centre.name || ''))}</div>
+        <div class="dt-centre">${
+          centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty" aria-hidden="true"></span>'
+        }</div>
         <div class="dt-contact">${esc([centre.phone, centre.website || centre.location].filter(Boolean).join(' \u00b7 '))}</div>
       </div>
       <div class="dt-kind"><b>DIVING</b><span>${copy === 'office' ? 'OFFICE COPY' : 'GUEST COPY'}</span></div>
@@ -2095,14 +2132,14 @@ export function loadLogo(src) {
       const img = new Image();
       img.onload = () => resolve(img);
       img.onerror = () => resolve(null);
-      img.src = src || 'assets/logo-scubaworld.png';
+      img.src = src;
     });
   }
   return logoPromise;
 }
 
 export async function ticketCanvas(b, centre) {
-  const logo = await loadLogo(centre.logo || 'assets/logo-scubaworld.png');
+  const logo = centre.logo ? await loadLogo(centre.logo) : null;
   const T = TICKET_TEXT;
   const rtl = false;
   const W = 900;
@@ -2118,8 +2155,17 @@ export async function ticketCanvas(b, centre) {
   // trip type under the name. The name is the point of this line — the guest
   // reads it on a phone at WhatsApp's size — so it is set as large as the
   // guest's name in the card, not as a small grey caption in the corner.
-  const name = String(centre.name || 'Scubaworld').trim() || 'Scubaworld';
+  const name = String(centre.name || '').trim();
   let logoRight = 56;
+  if (!logo) {
+    // No logo on this centre yet: an empty frame where it goes.
+    x.strokeStyle = 'rgba(255,255,255,.45)';
+    x.lineWidth = 3;
+    x.setLineDash([10, 8]);
+    x.strokeRect(56, 20, 300, 84);
+    x.setLineDash([]);
+    logoRight = 356;
+  }
   if (logo) {
     const maxW = 300;
     const maxH = 84;
@@ -2132,14 +2178,16 @@ export async function ticketCanvas(b, centre) {
   x.direction = 'ltr';
   x.textAlign = 'left';
   const nameX = logo ? logoRight + 26 : 56;
-  let nameSize = 52;
-  x.font = `bold ${nameSize}px system-ui, sans-serif`;
-  while (x.measureText(name).width > W - 60 - nameX && nameSize > 26) {
-    nameSize -= 2;
+  if (name) {
+    let nameSize = 52;
     x.font = `bold ${nameSize}px system-ui, sans-serif`;
+    while (x.measureText(name).width > W - 60 - nameX && nameSize > 26) {
+      nameSize -= 2;
+      x.font = `bold ${nameSize}px system-ui, sans-serif`;
+    }
+    x.fillStyle = '#ffffff';
+    x.fillText(name, nameX, 70);
   }
-  x.fillStyle = '#ffffff';
-  x.fillText(name, nameX, 70);
   x.fillStyle = '#e9b94a';
   x.font = 'bold 26px system-ui, sans-serif';
   x.fillText(b.snorkelOnly ? T.snorkel : T.dive, nameX, 110);

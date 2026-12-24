@@ -1,8 +1,8 @@
-// Scubaworld — the dive centre booking app: state, routing and screens.
+// DiveDesk — the dive centre booking app: state, routing and screens.
 //
 // The engine is unchanged: passport MRZ reading (mrz.js), encrypted storage
 // (db.js), sync (sync.js) and the printable documents (print.js). This file is
-// the interface: the Scubaworld skin, three roles, and the screens each reaches.
+// the interface: the dark navy skin, three roles, and the screens each reaches.
 //
 // Roles:
 //   seller     — name + PIN. Scans passports, makes tickets, sees only his own.
@@ -46,7 +46,9 @@ import { BOATS, boatPair, boatEn, registerBoats } from './seed-boats.js';
 import { buildXlsx } from './xlsx.js';
 import { setLang, getLang, applyLang, applyEnglish, watchLang, t } from './lang.js';
 
-const PRODUCT = 'Scubaworld';
+// The app's own name. It is the maker's name on the screens — never on a
+// paper, where the centre's own name is the only name that belongs.
+const PRODUCT = 'Octode';
 
 const state = {
   accounts: [],
@@ -436,11 +438,6 @@ const EXAMPLE_TRIPS = [
 // typed himself matches nothing here and is left exactly as it is.
 const NAME_EN = {
   boat: {
-    'اسكوبا وولد': 'Scubaworld',
-    'اسكوبا وولد ١': 'Scubaworld 1',
-    'اسكوبا وولد ٢': 'Scubaworld 2',
-    'اسكوبا وولد ٥': 'Scubaworld 5',
-    'اسكوبا وولد دايڤر': 'Scubaworld Diver',
     'بلاك اي': 'Black Eye',
     'بلو دايموند': 'Blue Diamond',
     'مستر او': 'Mr. O',
@@ -705,16 +702,16 @@ async function latiniseHotelsNow() {
   return out;
 }
 
-// The centre's logo. Until now the centre record carried none, so every screen
-// and every sheet fell back to the app's placeholder mark. His own mark ships
-// with the build — the whale in white for the dark screens, the same whale in
-// navy for the printed sheets — and this puts it on the centre once. A logo he
-// uploads later from الإعدادات replaces it, because that writes this same field.
-const CENTRE_LOGO = 'assets/logo-mark-white.png';
+// The centre's logo comes from the centre and nowhere else. Earlier builds
+// wrote the app's own mark onto every centre record; that mark belongs to a
+// different company, so a centre still carrying it is cleared once. The screens
+// and the papers then show an empty frame until the manager uploads his own.
+const SHIPPED_LOGO_RE = /^\.?\/?assets\/logo-(mark-white|print|white|scubaworld)\.png$/;
 
 async function ensureCentreLogo() {
-  if (state.centre && state.centre.logo) return 0;
-  state.centre = { ...state.centre, logo: CENTRE_LOGO };
+  const own = String((state.centre && state.centre.logo) || '').trim();
+  if (!own || !SHIPPED_LOGO_RE.test(own)) return 0;
+  state.centre = { ...state.centre, logo: '' };
   await meta.set('centre', state.centre).catch(() => {});
   await store.put('centre', state.centre, 'centre').catch(() => null);
   return 1;
@@ -1430,16 +1427,14 @@ function topbar({ back = null, action = null } = {}) {
   </header>`;
 }
 
-// The top bar's mark: the centre's own logo when it has one, and the app's mark
-// on a fresh install that has not chosen one yet. A centre never shows the mark
-// that belongs to a different centre.
+// The top bar's mark: the centre's own logo when it has one, and nothing at all
+// when it has not. The app has no mark of its own to fall back to, and a centre
+// must never wear another centre's.
 function brandLogo() {
   const own = String((state.centre && state.centre.logo) || '').trim();
   const name = String((state.centre && state.centre.name) || '').trim();
-  const ours = !name || name.toLowerCase() === 'scubaworld';
-  if (own) return `<img class="brand-logo" src="${esc(own)}" alt="${esc(name || PRODUCT)}">`;
-  if (!ours) return '';
-  return `<img class="brand-logo" src="./assets/logo-white.png" alt="${esc(PRODUCT)}">`;
+  if (!own) return '';
+  return `<img class="brand-logo" src="${esc(own)}" alt="${esc(name || PRODUCT)}">`;
 }
 
 // The bottom bar keeps its three slots; the middle one is the role's main job.
@@ -2219,7 +2214,7 @@ function groupTrips(list) {
 // his screen; he needs to know when his bookings are not leaving the phone.
 // The name on the phone's home screen is the centre's name, not the one that
 // was hard-coded into the manifest when the app was built: a second centre, a
-// branch, or a renamed centre installed an app called «Scubaworld».
+// branch, or a centre that renamed itself after installing the app.
 async function applyAppName() {
   const name = String((state.centre && state.centre.name) || '').trim();
   if (!name) return;
@@ -3555,7 +3550,7 @@ function lockScreen() {
   wrap.id = 'lock-screen';
   wrap.className = 'lock-screen';
   wrap.innerHTML = `<div class="lock-card">
-      <img class="lock-logo" src="${esc(state.centre.logo || './assets/logo-white.png')}" alt="">
+      ${state.centre.logo ? `<img class="lock-logo" src="${esc(state.centre.logo)}" alt="">` : ''}
       <div class="lock-title">التطبيق مقفول</div>
       <div class="lock-who">${esc((state.account && state.account.name) || '')}</div>
       <div class="lock-dots" id="lock-dots">••••</div>
@@ -5655,7 +5650,7 @@ function ticketPanel(bk) {
     // Nothing to collect and nothing to hand out: the guest is not going.
     return `<div class="ticket-card cancelled">
       <div class="ticket-head">
-        <div class="ticket-centre">${esc(state.centre.name || PRODUCT)}</div>
+        <div class="ticket-centre">${state.centre.name ? esc(state.centre.name) : `<span class="centre-empty">${esc(t('اسم السنتر'))}</span>`}</div>
         <span class="pill">${esc(t('ملغي'))}</span>
       </div>
       <hr class="ticket-dash">
@@ -5672,7 +5667,7 @@ function ticketPanel(bk) {
   }
   return `<div class="ticket-card">
       <div class="ticket-head">
-        <div class="ticket-centre">${esc(state.centre.name || PRODUCT)}</div>
+        <div class="ticket-centre">${state.centre.name ? esc(state.centre.name) : `<span class="centre-empty">${esc(t('اسم السنتر'))}</span>`}</div>
         <span class="pill ${bk.snorkelOnly ? 'snorkel' : 'dive'}">${bk.snorkelOnly ? 'سنوركل' : 'غوص'}</span>
       </div>
       <hr class="ticket-dash">
@@ -10888,7 +10883,7 @@ async function renderCentreInfo() {
     <div class="card form">
       <label>اسم السنتر<input id="ci-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="ci-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
-      <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="scubaworld.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
+      <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
@@ -11110,6 +11105,7 @@ const PAPERS = [
     line: 'أسئلة الصحة اللي الضيف بيجاوب عليها بنفسه قبل ما ينزل.',
     sub: 'Diver medical declaration · blank · A4 portrait',
     copies: true,
+    langs: true,
   },
   {
     code: 'SW-RL-01',
@@ -11117,6 +11113,7 @@ const PAPERS = [
     line: 'الورقة اللي الضيف بيوقّعها قبل أول غطسة في الرحلة.',
     sub: 'Diving release · blank · A4 portrait',
     copies: true,
+    langs: true,
   },
   {
     code: 'SW-DR-01',
@@ -11190,7 +11187,7 @@ function paperPrintSheet(paper) {
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <p class="hint" dir="auto">${esc(t(paper.line))}</p>
     ${
-      paper.code === 'SW-MD-01'
+      paper.langs
         ? `<div class="field-block"><span class="lbl-row">${esc(t('لغة الورقة'))}</span>
             <div class="seg s3" id="pp-lang">
               <button type="button" class="seg-item on" data-lang="en">English</button>

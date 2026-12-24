@@ -7793,7 +7793,7 @@ function renderReception() {
   if (rsBtn)
     rsBtn.onclick = () => {
       if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
-      printReceptionSheet({ centre: state.centre, date, groups });
+      printReceptionSheet({ centre: state.centre, date, groups, currency: currency() });
       logFormPrint('SW-RS-01', { date, boatName: '', tripName: '', count: live.length });
     };
   const dsBtn = $('#p-ds');
@@ -11639,7 +11639,7 @@ const PAPERS = [
       const date = todayISO();
       const groups = groupDayRows(visibleBookings().filter((b) => !b.cancelled && b.tripDate === date));
       if (!groups.length) return toast(t('مفيش حجوزات النهاردة'), 'err');
-      printReceptionSheet({ centre: state.centre, date, groups });
+      printReceptionSheet({ centre: state.centre, date, groups, currency: currency() });
     },
   },
   {

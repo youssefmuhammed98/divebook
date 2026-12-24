@@ -1735,7 +1735,7 @@ function kitWordsEn(b) {
 
 const isSnorkelRow = (b) => !!b && (b.snorkelOnly || tripIsSnorkel(b.tripName));
 
-export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
+export function receptionSheetHtml({ centre = {}, date, groups = [], currency = 'EGP' }) {
   const PER_PAGE = 20;
   const live = (groups || []).filter((g) => (g.rows || []).length);
   const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
@@ -1753,7 +1753,21 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     if (snorkels.length) tables.push({ g, kind: 'snorkelers', rows: snorkels });
   }
 
-  const rowHtml = (b, i) => `<tr>
+  // What this guest still owes on their own ticket. The sheet carries no
+  // takings — no revenue, no collected figure, no per-table sum — only the
+  // guest's own remaining, because the desk hands a name to a boat and takes the
+  // balance at the same counter. A guest who has paid in full gets an empty
+  // cell, not a zero: a zero on a paper reads as a figure someone wrote.
+  const dueCell = (b) => {
+    const due = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+    if (!due || b.cancelled || b.writtenOff) return '';
+    // The centre's own currency needs no code beside it; a ticket sold in
+    // another one says which, so the number cannot be read as the wrong money.
+    const cur = b.currency || currency;
+    return cur && cur !== currency ? `${due} ${cur}` : String(due);
+  };
+
+  const rowHtml = (b, i, withKit) => `<tr>
         <td class="c">${arD(i + 1)}</td>
         <td class="ltr" style="white-space:nowrap">${esc(padSerial(b.serial) || '—')}</td>
         <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
@@ -1761,14 +1775,19 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         <td>${esc(b.hotel || '')}</td>
         <td class="c" dir="ltr">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
-        <td class="eq">${esc(isSnorkelRow(b) ? '' : kitWordsEn(b))}</td>
+        ${withKit ? `<td class="eq">${esc(kitWordsEn(b))}</td>` : ''}
         <td class="c"></td>
+        <td class="c" dir="ltr">${esc(dueCell(b))}</td>
       </tr>`;
 
+  // The snorkelers' table has no equipment column at all: a snorkeler carries no
+  // kit from the centre, so an empty column would be a column of dashes.
   const head = (t, part, parts) => `<div class="rs-head"><span class="ds-k">Boat</span> ${boatField(t.g.boatName)} <span class="ds-k">Trip</span> <b>${esc(t.g.tripName || '')}</b> <span class="ds-k">${t.kind === 'divers' ? 'Divers' : 'Snorkelers'}</span> <b>${t.rows.length}</b>${parts > 1 ? ` <span class="ds-k">— rows ${part * PER_PAGE + 1}–${Math.min((part + 1) * PER_PAGE, t.rows.length)} of ${t.rows.length}</span>` : ''}</div>
-      <table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th style="width:28mm">Ticket No.</th><th>Name</th><th class="c" style="width:13mm">Room</th><th style="width:34mm">Hotel</th>
-        <th class="c" style="width:13mm">Pax / Inf</th><th class="c" style="width:28mm">Passport</th><th class="eq" style="width:31mm">Equipment</th><th class="c" style="width:16mm">Arrived?</th>
+      <table class="ds-table" style="table-layout:fixed;width:100%"><thead><tr>
+        <th class="c" style="width:4%">#</th><th style="width:13%">Ticket No.</th><th style="width:18%">Name</th><th class="c" style="width:6%">Room</th><th style="width:13%">Hotel</th>
+        <th class="c" style="width:6%">Pax / Inf</th><th class="c" style="width:12%">Passport</th>
+        ${t.kind === 'divers' ? '<th class="eq" style="width:13%">Equipment</th>' : ''}
+        <th class="c" style="width:8%">Arrived?</th><th class="c" style="width:9%">Balance due</th>
       </tr></thead><tbody>`;
 
   // Pages are cut on rows, and a table that does not fit carries its boat and
@@ -1798,7 +1817,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
       ${sheetFrame({
         centre,
         title: 'Reception Sheet',
-        sub: 'Names, boats and rooms — no money',
+        sub: 'Names, boats, rooms and what is left to pay',
         dateLabel: fmtDate(date),
         printTime: clockNow(),
         form: 'SW-RS-01',
@@ -1807,7 +1826,9 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         body: `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${enPlural(bookings, 'booking', 'bookings')}</div>
         ${pg.blocks
           .map(
-            (bl) => `<section class="rs-boat">${head(bl.t, bl.part, bl.parts)}${bl.slice.map(rowHtml).join('')}</tbody></table></section>`,
+            (bl) => `<section class="rs-boat">${head(bl.t, bl.part, bl.parts)}${bl.slice
+              .map((b, i) => rowHtml(b, i, bl.t.kind === 'divers'))
+              .join('')}</tbody></table></section>`,
           )
           .join('')}`,
       })}

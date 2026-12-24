@@ -907,6 +907,15 @@ export async function boot() {
   reportCentreInfo(state.centre || {}).catch(() => {});
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
+  // How long the phone has been waiting for its first pull. Without a clock on
+  // it, the «fetching the centre's data» line sat on a phone whose first sync
+  // never worked — a spinner that would never finish, and no way to tell it
+  // from one that was still going.
+  state.firstPullSince = state.awaitingFirstPull ? Date.now() : 0;
+  if (state.awaitingFirstPull)
+    setTimeout(() => {
+      if (state.awaitingFirstPull && (location.hash || '#/home').split('?')[0] === '#/home') route('#/home');
+    }, FIRST_PULL_PATIENCE_MS + 800);
   applyAppName().catch(() => {});
   await ensureRates().catch(() => null);
   await reload();
@@ -1384,6 +1393,18 @@ const COUNT_WORDS = {
   today: { ar: 'النهاردة', en: 'today' },
 };
 const countWord = (k) => COUNT_WORDS[k][getLang()];
+
+// Arabic counts a noun four ways, not two: one, two, three to ten, and eleven
+// and up. «3 تذكرة» reads as broken Arabic on a printed sheet; «3 تذاكر» is the
+// form. Every count written on a screen or a paper asks this instead.
+const arPlural = (n, [one, two, few, many]) => {
+  const v = Math.abs(Number(n) || 0);
+  if (v === 1) return one;
+  if (v === 2) return two;
+  if (v >= 3 && v <= 10) return few;
+  return many;
+};
+const arTickets = (n) => arPlural(n, ['تذكرة', 'تذكرتان', 'تذاكر', 'تذكرة']);
 
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
@@ -2424,9 +2445,17 @@ function syncLine() {
 // seller opening the app straight after joining used to see a short day and no
 // sign that the rest was still coming; now the screen says it is still fetching
 // and then says when it last agreed with the centre.
+// Twenty seconds is long enough for a phone on a boat's wifi to pull its first
+// rows, and short enough that a phone that will never pull stops looking busy.
+const FIRST_PULL_PATIENCE_MS = 20000;
+
 function syncNote() {
-  if (state.awaitingFirstPull)
-    return `<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
+  if (state.awaitingFirstPull) {
+    const waited = Date.now() - (state.firstPullSince || Date.now());
+    if (waited < FIRST_PULL_PATIENCE_MS)
+      return `<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
+    return `<div class="sync-note-row quiet" id="first-pull-late"><span>لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+  }
   const at = state.lastSyncAt ? new Date(state.lastSyncAt) : null;
   if (!at || isNaN(at.getTime())) return '';
   const hh = String(at.getHours()).padStart(2, '0');
@@ -8457,7 +8486,7 @@ function closeTableHtml(d) {
     </tr></thead>
     <tbody>${body || '<tr><td colspan="10" class="ct-empty">مفيش تكتات على اسمك في اليوم ده</td></tr>'}</tbody>
     <tfoot><tr>
-      <td colspan="5">الإجمالي — ${esc(arDigits(d.liveRows.length))} تذكرة</td>
+      <td colspan="5">الإجمالي — ${esc(arDigits(d.liveRows.length))} ${esc(arTickets(d.liveRows.length))}</td>
       <td class="ct-num" dir="ltr">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
       <td class="ct-money"></td>
       <td class="ct-money"></td>
@@ -10044,6 +10073,7 @@ const EXCEL_COLS = [
   'السعر',
   'المدفوع',
   'الباقي',
+  'الحالة',
   'نوع',
   'ملاحظات',
 ];
@@ -10064,20 +10094,37 @@ function excelRow(b) {
     b.currency || currency(),
     Number(b.price || 0),
     Number(b.amountPaid || 0),
-    Number(b.price || 0) - Number(b.amountPaid || 0),
+    // What is still owed, the same way the handover file and the screen work it
+    // out: a cancelled ticket and a written-off balance owe nothing, and a
+    // ticket paid past its price owes nothing rather than a negative. The row
+    // and the total are the same arithmetic, so they cannot disagree.
+    bookingDue(b),
+    b.cancelled ? 'ملغي' : b.writtenOff ? 'مشطوب' : b.noShow ? 'مجاش' : 'شغال',
     b.snorkelOnly || tripIsSnorkel(b.tripName) ? 'سنوركل' : 'غوص',
     b.notes || '',
   ];
 }
 
+// One place for what a ticket still owes, so the row, the total and the sheet
+// cannot drift apart.
+function bookingDue(b) {
+  if (!b || b.cancelled || b.writtenOff) return 0;
+  return Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+}
+
 function totalsRows(rows) {
   const by = new Map();
   for (const b of rows) {
+    // A cancelled ticket is not revenue and not debt: it stays in the file with
+    // its status, and it stays out of the money at the bottom. This is the
+    // difference the review found — the sheet said 470 sold where the app said
+    // 310, because cancelled money was being added up as if it had been taken.
+    if (b.cancelled) continue;
     const cur = b.currency || currency();
     const t = by.get(cur) || { price: 0, paid: 0, due: 0, count: 0 };
     t.price += Number(b.price || 0);
     t.paid += Number(b.amountPaid || 0);
-    t.due += Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+    t.due += bookingDue(b);
     t.count += 1;
     by.set(cur, t);
   }
@@ -11484,7 +11531,7 @@ async function renderBackup() {
   if (!isManager()) return goHome();
   const list = await autoBackupIndex();
   const err = await meta.get('autoBackupError');
-  const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} كيلو`;
+  const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} كيلوبايت`;
   page(
     `<h2 class="section">النسخ الاحتياطي</h2>
     <div class="card">
@@ -11822,7 +11869,7 @@ async function renderSettings() {
     if (!el) return;
     const newest = list[0];
     el.textContent = newest
-      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} كيلو · ${newest.live} سجل`
+      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} كيلوبايت · ${newest.live} ${arPlural(newest.live, ['سجل', 'سجلان', 'سجلات', 'سجل'])}`
       : 'لسه مفيش نسخة';
   })();
 

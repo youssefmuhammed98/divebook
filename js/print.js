@@ -707,7 +707,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <div class="form-title">
         <div class="ft-en">BOAT LIST</div>
         <div class="ft-sub">${snorkel ? 'Snorkeling Trip' : 'Diving Trip'}${
-          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total} — continued</b>` : ''
+          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total}${pageNo < total ? ' — continued' : ''}</b>` : ''
         }</div>
       </div>
       <table class="hdr">
@@ -1825,8 +1825,8 @@ const dcMethod = (v) => DC_METHOD[v] || '';
 // One figure per currency, each on its own line: euros and dollars are never
 // added together, and a figure is never broken across a line.
 function dcFigs(list, empty = '') {
-  if (!list || !list.length) return `<div class="dc-fig dc-fig-zero">${esc(empty || money(0, 'EUR'))}</div>`;
-  return list.map((r) => `<div class="dc-fig">${esc(money(r.total, r.cur))}</div>`).join('');
+  if (!list || !list.length) return `<div class="dc-fig dc-fig-zero">${esc(empty || moneyEn(0, 'EUR'))}</div>`;
+  return list.map((r) => `<div class="dc-fig">${esc(moneyEn(r.total, r.cur))}</div>`).join('');
 }
 
 // The sheet itself. Every figure is handed in already worked out by the screen
@@ -1850,7 +1850,7 @@ function ppCell(r) {
 }
 
 export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, cash = [], currency = 'EUR' }) {
-  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money(0, currency))}</td>`;
+  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, moneyEn(0, currency))}</td>`;
   const body = live
     .map(
       (r) => `<tr>
@@ -1860,9 +1860,9 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-boat">${esc(r.boat || '—')}</td>
         <td>${esc(r.place || '—')}</td>
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">written off</span>' : esc(money(r.due, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.total, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.paid, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">written off</span>' : esc(moneyEn(r.due, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
       </tr>`,
     )
@@ -1873,7 +1873,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
           (r) => `<tr>
         <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
@@ -1886,7 +1886,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
           (r) => `<tr>
         <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
-        <td class="dc-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(moneyEn(r.amount, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
@@ -1908,12 +1908,12 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     return acc;
   }, []);
   const surplusBox = surplus.length
-    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money(0, currency))}</b><span>overpaid</span></div>`
+    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, moneyEn(0, currency))}</b><span>overpaid</span></div>`
     : '';
   // What came in today on any ticket, and how much of it belongs to another
   // day's ticket. The band above counts today's trips; this is the drawer, and
   // the sheet is signed against the cash he hands over, so it has to be here.
-  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
+  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(moneyEn(r.total, r.cur))}</b>`).join(' · ');
   const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
   const cashLine = cash && cash.length
     ? `<div class="dc-cashline"><span class="dc-cash-lb">Cash received on this date, on any ticket</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
@@ -1940,11 +1940,25 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money(0, currency))}</b><span>collected</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money(0, currency))}</b><span>refunded</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money(0, currency))}</b><span>still unpaid</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, moneyEn(0, currency))}</b><span>collected</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, moneyEn(0, currency))}</b><span>refunded</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, moneyEn(0, currency))}</b><span>still unpaid</span></div>
     </div>
-    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">Written off: <b dir="ltr">${dcFigs(sums.wo, money(0, currency))}</b> — not part of what is still unpaid.</div>` : ''}
+    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">Written off: <b dir="ltr">${dcFigs(sums.wo, moneyEn(0, currency))}</b> — not part of what is still unpaid.</div>` : ''}
+    ${(() => {
+      // Only when it explains something: a cancelled ticket that had money on it
+      // is in Paid and not in the totals, and a man adding the column up would
+      // otherwise find the paper wrong.
+      const took = (cancelled || []).filter((r) => Number((r.cancelled && r.cancelled.moneyAmount) || 0) > 0);
+      if (!took.length) return '';
+      const by = new Map();
+      for (const r of took) {
+        const cur = (r.cancelled && r.cancelled.moneyCurrency) || r.currency || currency;
+        by.set(cur, Math.round(((by.get(cur) || 0) + Number(r.cancelled.moneyAmount || 0)) * 100) / 100);
+      }
+      const figs = [...by.entries()].map(([cur, v]) => `<b dir="ltr">${esc(moneyEn(v, cur))}</b>`).join(' + ');
+      return `<div class="sr-note">Cancelled tickets: ${figs} was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals.</div>`;
+    })()}
     ${cashLine}
     <table class="dc-table">
       <colgroup>

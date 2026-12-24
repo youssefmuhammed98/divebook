@@ -10901,6 +10901,68 @@ async function logEvent(text, extra = {}) {
 const logWho = (b) => (b ? `${b.firstName || ''} ${b.lastName || ''}`.trim() || b.serial || '—' : '—');
 const logMoney = (b) => (b && b.price != null ? money(b.price, b.currency || currency()) : '—');
 
+// The log is written once, in the language the app was in at the time, and read
+// later in whatever language it is in then. Only the app's own words are
+// translated back: a guest's name, a reason the man typed and an amount stay
+// exactly as they were written. Anything the app did not write is left alone.
+const LOG_HEAD = [
+  ['رفض طلب تعديل السعر في تكت', 'Refused the price change on the ticket of'],
+  ['رفض طلب إلغاء حجز', 'Refused the cancellation request for'],
+  ['طلب إلغاء حجز', 'Cancellation requested for'],
+  ['اتلغى شطب الباقي', 'Undid the written-off balance'],
+  ['راجع رقم الباسبور من الباسبور', 'Checked the passport number against the passport'],
+  ['شال علامة «مجاش» عن', 'Cleared the no-show mark from'],
+  ['قفل يوم كل البائعين', 'Closed the day for every seller'],
+  ['قفل يومه', 'Closed his own day'],
+  ['فك قفل الرقم السري عن', 'Unlocked the PIN of'],
+  ['وقف حساب', 'Suspended the account of'],
+  ['رجّع حساب', 'Restored the account of'],
+  ['ضاف حساب', 'Added the account of'],
+  ['حذف فندق', 'Deleted the hotel'],
+  ['حذف', 'Deleted'],
+  ['ضاف', 'Added'],
+  ['وقف', 'Stopped'],
+  ['رجّع نسخة احتياطية', 'Restored a backup'],
+  ['رجّع', 'Returned'],
+  ['شال من الجدول', 'Removed from the schedule'],
+  ['شال', 'Removed'],
+  ['سجّل صعود', 'Recorded the boarding of'],
+  ['سجّل إن', 'Recorded that'],
+  ['سجّل', 'Recorded'],
+  ['عدّل تكت', 'Edited the ticket of'],
+  ['عمل حجز', 'Made the booking of'],
+  ['لغى حجز', 'Cancelled the booking of'],
+  ['محاولة إضافة', 'Tried to add'],
+  ['تحصيل', 'Collected'],
+  ['اتظبط رقم', 'Renumbered'],
+];
+const LOG_ANY = [
+  ['للضيف — إلغاء', 'to the guest — cancelling'],
+  ['اترجعت للضيف', 'returned to the guest'],
+  ['فضلت مع السنتر', 'kept by the centre'],
+  ['اتحولت لتكت تاني', 'moved to another ticket'],
+  ['بقى معاه باسبور', 'now has a passport'],
+  ['تكت كان برقم مؤقت — الأرقام الحقيقية وصلت', 'tickets that had a temporary number — the real numbers arrived'],
+  ['الفلوس:', 'Money:'],
+  ['مرفوضة', 'refused'],
+  ['(مدير)', '(manager)'],
+  ['(بائع)', '(seller)'],
+  ['(مساعد)', '(assistant)'],
+];
+function logText(raw) {
+  const s = String(raw || '');
+  if (getLang() !== 'en') return s;
+  let out = s;
+  for (const [ar, en] of LOG_HEAD) {
+    if (out.startsWith(ar)) {
+      out = en + out.slice(ar.length);
+      break;
+    }
+  }
+  for (const [ar, en] of LOG_ANY) out = out.split(ar).join(en);
+  return out.replace(/ج\.م/g, 'EGP');
+}
+
 function renderLog() {
   if (!isManager()) return goHome();
   const rows = state.logs.slice(0, 300);
@@ -10926,7 +10988,7 @@ function renderLog() {
         .map(
           (r) => `<div class="log-row">
         <span class="log-time" dir="ltr">${esc(fmtTime(r.at))}</span>
-        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(r.text || '')}</span>
+        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(logText(r.text))}</span>
       </div>`,
         )
         .join('')}
@@ -11209,7 +11271,7 @@ function historyBlock(bk) {
           ? rows
               .map(
                 (l) => `<div class="hist-row">
-                  <span class="hist-text">${esc(l.text || '')}</span>
+                  <span class="hist-text">${esc(logText(l.text))}</span>
                   <span class="hist-who">${esc(l.byName || '—')} · ${esc(histStamp(l.at))}</span>
                 </div>`,
               )

@@ -1387,7 +1387,12 @@ function notifSeenKey() {
 function notifItems() {
   const out = [];
   const who = (b) => `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+  // A seller sees what happened to his own tickets and nothing of anybody
+  // else's: the rows carry money, and another seller's takings are not his to
+  // read. The manager and his assistant see the whole centre.
+  const all = isManager() || isAssistant();
   for (const b of state.bookings || []) {
+    if (!all && (!state.account || b.sellerId !== state.account.id)) continue;
     if (b.createdAt) {
       out.push({
         at: b.createdAt,

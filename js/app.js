@@ -6036,7 +6036,7 @@ function ticketPanel(bk) {
       // centre's own address. A letter with nowhere to go is not offered: the
       // button stays shut and says why, rather than opening something empty.
       return `<div class="btn-row">
-        <button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت التكت على واتساب العميل'))}</button>
+        <button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت على واتساب'))}</button>
         <button class="ghost" id="send-email"${noEmail ? ' disabled' : ''}>${icon('mail')} ${esc(t('ابعت على الإيميل'))}</button>
       </div>${
         noNumber

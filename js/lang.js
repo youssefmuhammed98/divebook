@@ -665,6 +665,7 @@ export const DICT = {
   "ابعت التكت": "Send the ticket",
   "ابعت التكت على واتساب العميل": "Send the ticket to the guest on WhatsApp",
   "ابعت على الإيميل": "Send by email",
+  "ابعت على واتساب": "Send on WhatsApp",
   "مفيش إيميل للعميل على الحجز — اكتب الإيميل في الحجز الأول، وبعدها ابعت.": "No guest email on this booking — add the email to the booking first, then send.",
   "السنتر مالوش إيميل في الإعدادات — الإيميل بيتبعت من إيميل السنتر، فاكتبه الأول.": "The centre has no email in settings — the letter goes out from the centre's own address, so add it first.",
   "بيتبعت…": "Sending…",

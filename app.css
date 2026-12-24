@@ -784,6 +784,95 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .a4.page-bl .hdr i { font-size: 5.8pt; }
   .a4.page-bl .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
   .a4.page-bl .form-foot { font-size: 6.4pt; }
+  /* SW-DL-01 — the diving list. The boat list's frame and the boat list's
+     type, with the two things this paper needs and that one does not: a second
+     heading row over the three dive blocks, and three empty boxes per dive for
+     the guide's own pen. Twenty divers to a sheet, a full boat runs on to a
+     second one with the same head. */
+  .a4.page-dl .dl-hdr td { padding: .7mm 1.4mm; }
+  .a4.page-dl .dl-hdr b { min-height: 3.4mm; font-size: 9.4pt; }
+  .a4.page-dl .dl-hdr .dl-hdr-gap { height: 2.8mm; padding: 0; }
+  .a4.page-dl .dl-grid td { height: 4.9mm; font-size: 11.2px; padding: .35mm .8mm; }
+  .a4.page-dl .dl-grid th { font-size: 6.9pt; padding: .5mm .6mm; line-height: 1.1; }
+  .a4.page-dl .dl-grid th.dl-grp { font-size: 7.2pt; letter-spacing: .2px; }
+  /* The strip under the table: what the guide fills in at the end of the day,
+     and the head count that has to agree with the rows above it. */
+  .dl-strip, .dl-count {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 1.2mm 6mm;
+    margin-top: 1.6mm; font-size: 7.6pt;
+  }
+  .dl-count { margin-top: 1.1mm; }
+  .dl-count .dl-count-lead { font-weight: 700; }
+  /* A field on the paper: a rule with room above it for a pen. */
+  .dl-fill { display: inline-block; border-bottom: 1px solid #000; height: 3.2mm; vertical-align: baseline; }
+
+  /* SW-MD-01 — the blank medical declaration. Portrait, one page: the
+     questions are the wide column because the guest reads them, and the doctor's
+     half gets the bottom of the sheet. Nothing is prefilled; every line is
+     written by the guest, or by the doctor, in ink. */
+  .a4.page-md { font-size: 10pt; }
+  .a4.page-md .md-title { border-bottom: 2px solid #000; padding-bottom: 1.4mm; margin-bottom: 2mm; }
+  .a4.page-md .md-title .ft-en { font-size: 15pt; }
+  .a4.page-md .md-title .ft-sub { font-size: 8.6pt; margin-top: 1mm; }
+  .a4.page-md .md-hdr b { min-height: 4.6mm; }
+  .a4.page-md .md-grid th { font-size: 7.8pt; padding: 1mm .8mm; }
+  .a4.page-md .md-grid td { font-size: 8.6pt; padding: 1.15mm 1.6mm; }
+  .a4.page-md .md-grid td.md-n { font-weight: 700; font-size: 9pt; }
+  .a4.page-md .md-grid td.md-q { line-height: 1.25; }
+  .a4.page-md .md-grid td.md-tick { font-size: 11pt; }
+  .md-statement { font-size: 8.4pt; line-height: 1.28; margin: 2.4mm 0 0; }
+  .md-sign { width: 100%; border-collapse: collapse; margin-top: 4mm; table-layout: fixed; }
+  .md-sign tr { height: 9mm; }
+  .md-sign td { padding: 0 0 .8mm; vertical-align: bottom; }
+  .md-sign .md-lab { font-size: 8.4pt; font-weight: 700; letter-spacing: .3px; white-space: nowrap; }
+  .md-sign .md-line { border-bottom: 1px solid #000; }
+  .md-sign-doc { margin-top: 4mm; }
+  .md-rule { border-top: 2px solid #000; margin: 4.5mm 0 2.2mm; }
+  .md-phys { font-size: 9pt; font-weight: 700; letter-spacing: .3px; margin-bottom: 2mm; }
+  .md-boxes { display: flex; gap: 4mm; margin-top: 3mm; }
+  .md-boxes .md-box { border: 1px solid #000; height: 28mm; padding: 2mm 2.5mm; font-size: 8.6pt; }
+  .md-boxes .md-box:first-child { flex: 1 1 46%; }
+  .md-boxes .md-box:last-child { flex: 1 1 54%; }
+  .md-boxes .md-box span + span { margin-inline-start: 8mm; }
+  /* Every copy is its own sheet: ten copies are ten pages, not ten forms
+     squeezed onto one. */
+  .md-sheet + .md-sheet { break-before: page; page-break-before: always; }
+
+  /* SW-RL-01 — the release. Twelve numbered declarations, each with its own
+     initial box, and the signatures under them. The initials column is narrow
+     because a box a pen has to land in is narrow. */
+  .a4.page-rl .rl-grid th { font-size: 7.6pt; padding: 1mm .8mm; }
+  .a4.page-rl .rl-grid td { font-size: 8.6pt; padding: 1.2mm 1.6mm; }
+  .a4.page-rl .rl-grid td.rl-n { font-weight: 700; font-size: 9pt; }
+  .a4.page-rl .rl-grid td.rl-d { line-height: 1.28; }
+  .rl-init { display: inline-block; width: 12mm; border-bottom: 1px solid #000; height: 3.2mm; }
+  .rl-line { font-size: 8.4pt; margin: 3mm 0 0; }
+  .a4.page-rl .md-sign { margin-top: 4mm; }
+  .a4.page-rl .md-sign tr { height: 8mm; }
+
+  /* SW-DR-01 — the guest check-in. Two guests to a portrait sheet with a cut
+     line between them, so a family of four is two sheets rather than four: the
+     desk fills the boxes by hand, and the boxes are the size a hand needs. */
+  .a4.page-dr .dr-guest-head { display: flex; align-items: baseline; gap: 4mm; margin: 2mm 0 1.2mm; font-size: 9pt; }
+  .a4.page-dr .dr-guest-head b { font-size: 9.4pt; letter-spacing: .3px; }
+  .a4.page-dr .dr-grid td { height: 21mm; vertical-align: top; padding: 1.4mm 1.6mm; }
+  .a4.page-dr .dr-grid td span { display: block; font-size: 7.4pt; font-weight: 700; letter-spacing: .3px; }
+  .a4.page-dr .dr-sign { margin-top: 2mm; }
+  .a4.page-dr .dr-sign tr { height: 7mm; }
+  .a4.page-dr .dr-office { border: 1px solid #000; margin-top: 2mm; padding: 1.6mm 2mm; font-size: 8pt; display: flex; gap: 7mm; align-items: baseline; }
+  .a4.page-dr .dr-office b { font-size: 7.4pt; letter-spacing: .4px; }
+  .a4.page-dr .dr-cut { display: flex; align-items: center; gap: 3mm; margin: 4mm 0 2mm; font-size: 7pt; letter-spacing: 1px; }
+  .a4.page-dr .dr-cut i { flex: 1 1 auto; border-top: 1px dashed #000; }
+  .a4.page-dr .dr-checked { display: flex; gap: 8mm; align-items: baseline; margin-top: 3mm; font-size: 8pt; }
+  .a4.page-dr .dr-checked span:first-child { font-weight: 700; letter-spacing: .4px; }
+
+  /* SW-NX-01 — the nitrox log. Landscape like the boat list, twenty fills to a
+     sheet, and the two readings side by side so a disagreement is visible on
+     the paper instead of remembered. */
+  .a4.page-nx .nx-rule { margin: 1mm 0 1.6mm; font-size: 6.6pt; }
+  .a4.page-nx .nx-grid th { font-size: 7pt; padding: .6mm .5mm; }
+  .a4.page-nx .nx-grid td { height: 5.2mm; font-size: 11px; }
+
   /* A cell never spills into the one beside it, and a word is never cut in
      half to make it fit: the text wraps between words, and a single long word
      shrinks its own cell's type instead (fitCells in print.js). */
@@ -948,6 +1037,14 @@ body { padding-top: 28px; }
 .doc-brand-head .doc-brand-name { font-size: 15pt; font-weight: 800; letter-spacing: .4px; color: #0d2b47; line-height: 1.05; }
 .doc-brand-head .doc-brand-centre { font-size: 9pt; color: #445; }
 .doc-brand-head .doc-brand-phone { font-size: 8.5pt; color: #55636e; margin-top: .6mm; unicode-bidi: isolate; }
+/* The head the papers in the papers list wear: the centre's mark, its name and
+   the details from settings on a line under it. A detail he left empty is not
+   here at all, so the line is as long as what he actually filled in. */
+.doc-brand-head.paper-brand { gap: 4mm; align-items: center; }
+.doc-brand-head.paper-brand .doc-brand-text { display: flex; flex-direction: column; gap: .4mm; }
+.doc-brand-head.paper-brand .doc-brand-centre { font-size: 10pt; font-weight: 700; color: #12222e; }
+.doc-brand-head.paper-brand .doc-brand-meta { font-size: 7.4pt; color: #333; line-height: 1.3; }
+.doc-brand-head.paper-brand .doc-brand-meta .psep { font-style: normal; padding: 0 1.6mm; }
 
 /* The login screen: the real wordmark, a compact language switch, nothing else. */
 .login-head { display: flex; flex-direction: column; align-items: center; gap: 14px; margin-bottom: 8px; }
@@ -1621,3 +1718,30 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
   text-align: center; font-size: 12px; color: #7f93a5;
   letter-spacing: .5px; padding: 22px 0 10px;
 }
+
+/* --- the dive list's rows, on the phone --------------------------------
+   One line per guest: who he is and what the ticket says about him on the
+   left, the three things the desk types on the right. The inputs are narrow
+   because they hold a gas, a blend and a tank number, nothing longer. */
+.dl-rows { padding: 6px 10px; }
+.dl-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.dl-row:last-child { border-bottom: none; }
+.dl-who { flex: 1 1 auto; min-width: 0; }
+.dl-who b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
+.dl-who span { font-size: 11.5px; color: var(--muted); }
+.dl-in { display: flex; gap: 4px; flex: 0 0 auto; }
+.dl-in input { width: 56px; text-align: center; }
+
+/* --- the papers card, in settings --------------------------------------
+   One row per paper: what it is on the left, how many copies and the button on
+   the right. The row is the same shape for a paper that prints straight away
+   and for one that has to ask about the boat first, so the list can grow
+   without being redesigned. */
+.papers-card { padding: 10px 12px; }
+.papers-card .hint { margin: 0 0 6px; }
+.paper-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.paper-main { flex: 1 1 auto; min-width: 0; }
+.paper-main b { display: block; font-size: 14px; }
+.paper-code { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+.paper-copies { width: 58px; text-align: center; flex: 0 0 auto; }
+.paper-go { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; }

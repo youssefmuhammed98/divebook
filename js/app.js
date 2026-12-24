@@ -5440,6 +5440,10 @@ function confirmDuplicates({ date, guests, ignoreId }) {
 }
 
 async function saveBooking(v, opts = {}) {
+  // The write path itself refuses a role that cannot sell, not only the screen
+  // in front of it: a ticket must never be writable from a screen that was
+  // added later and forgot the check.
+  if (!canSell()) return null;
   if (await licenceReadonly()) {
     toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
     return null;
@@ -6659,6 +6663,7 @@ function renderBooking(id) {
     const woUndo = $('#wo-undo');
     if (woUndo)
       woUndo.onclick = async () => {
+        if (!isManager()) return;
         const w = bk.writtenOff || {};
         await patchBk(bk.id, { writtenOff: null });
         await logEvent(`اتلغى شطب الباقي ${money(w.amount || 0, w.currency || bk.currency)}`, {
@@ -6978,6 +6983,7 @@ function renderBooking(id) {
   const noShowUndo = $('#noshow-undo');
   if (noShowUndo)
     noShowUndo.onclick = async () => {
+      if (!isManager()) return;
       await patchBk(bk.id, { noShow: null });
       await logEvent(`شال علامة «مجاش» عن ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
@@ -7029,6 +7035,7 @@ function renderBooking(id) {
   const cancelNo = $('#cancel-no');
   if (cancelNo)
     cancelNo.onclick = async () => {
+      if (!isManager()) return;
       await patchBk(bk.id, { cancelAsk: null });
       await logEvent(`رفض طلب إلغاء حجز ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
@@ -9836,6 +9843,17 @@ function scanResult(b, serial) {
   const boarded = at(b.boardedAt);
   const due = Number(b.price || 0) - Number(b.amountPaid || 0);
   const ok = onToday && mineOk;
+  // A ticket that is not this person's is not his to read either. The gangway
+  // scan printed the guest's name, hotel, room and balance for any serial it
+  // found, so a seller could hold another seller's QR up to the camera and read
+  // his guest. Only the verdict and the serial go back now.
+  if (!mineOk) {
+    return `<div class="card warn">
+      <div class="scan-verdict">${onToday ? ' الحجز ده مش بتاعك' : ' مش على رحلة النهاردة'}</div>
+      <div class="kv">${kv('السريل', b.serial || '—')}</div>
+      <p class="hint">${esc(t('التكت ده مش بتاعك — بيتفتح لصاحبه أو للمدير بس'))}</p>
+    </div>`;
+  }
   const partyBlock =
     gs.length > 1
       ? `<div class="scan-party">${gs
@@ -9872,6 +9890,9 @@ function scanResult(b, serial) {
 }
 
 function renderScan() {
+  // Boarding is the assistant's job at reception, with the manager beside him.
+  // The screen had no role check at all, so a seller could open it by address.
+  if (!(isAssistant() || isManager())) return goHome();
   page(
     `<h2 class="section">مسح QR عند الصعود</h2>
     <div class="card">
@@ -10903,6 +10924,9 @@ function canCollect(b) {
 }
 
 function collectSheet(bk) {
+  // Taking money is a write: it asks the same question the button asks, so a
+  // future screen cannot open it for a role that may not collect.
+  if (!canCollect(bk)) return;
   const due = dueOfBooking(bk);
   const cur = bk.currency || currency();
   const s = sheet(`<div class="pad form">
@@ -11804,6 +11828,8 @@ async function buildBackupPayload() {
 }
 
 async function exportBackup() {
+  // A file with the centre key in it is the manager's to take.
+  if (!isManager()) return null;
   const all = await new Promise((resolve) => {
     openDb().then((db) => {
       const t = db.transaction('records', 'readonly');
@@ -11897,6 +11923,7 @@ async function restoreAutoBackup(day) {
 // outside the app. The backup (نزّل نسخة) is the other file: the app's own, with
 // the key in it, and it never leaves his hands.
 async function exportHandover() {
+  if (!isManager()) return;
   const rows = (state.bookings || [])
     .slice()
     .sort((a, b) => String(a.tripDate || '').localeCompare(String(b.tripDate || '')) || String(a.serial || '').localeCompare(String(b.serial || '')));
@@ -11971,6 +11998,7 @@ const RESET_KINDS = ['booking', 'payment', 'capture', 'formprint', 'dayclose', '
 const RESET_KEEP = 'الحسابات، الفنادق، الرحلات، المراكب، اسم السنتر ولوجو، كود السنتر، الاشتراك';
 
 async function wipeCentreData() {
+  if (!isManager()) return 0;
   let n = 0;
   for (const kind of RESET_KINDS) {
     const rows = await store.list(kind).catch(() => []);
@@ -12052,6 +12080,8 @@ async function startReset() {
 // made after the backup was taken stays deleted: a restore is not a way to
 // bring back something somebody removed on purpose.
 async function restoreBackup(file) {
+  // Restoring replaces every record on this phone and pushes it to the centre.
+  if (!isManager()) return toast('ده للمدير بس', 'err');
   let data = null;
   try {
     data = JSON.parse(await file.text());
@@ -12071,7 +12101,7 @@ async function restoreBackup(file) {
   const here = state.bookings.length;
   const ok = await askOk({
     title: 'تستورد النسخة دي؟',
-    body: `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف. الملف: سنتر «${centreName}» — ${when}، فيه ${live} سجل حي من ${recs.length} سطر في الملف (منهم ${bookings} حجز). على الجهاز دلوقتي: ${here} حجز. مفيش رجوع بعد كده.`,
+    body: `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف. الملف: سنتر «${centreName}» — ${when}، فيه ${live} سجل حي من ${recs.length} سطر في الملف (منهم ${bookings} حجز). على الجهاز دلوقتي: ${here} حجز. اللي اتكتب على تليفون تاني بعد تاريخ النسخة مش في الملف، وهيرجع للتليفون ده مع أول مزامنة. مفيش رجوع بعد كده.`,
     ok: 'امسح وحط النسخة',
     danger: true,
   });
@@ -12092,6 +12122,15 @@ async function restoreBackup(file) {
     return toast('الرجوع فشل — البيانات القديمة زي ما هي', 'err');
   }
   await setCentreKey(key);
+  // The file carries the device tag and the block of numbers the phone was
+  // selling from. Restored onto a second phone, both would mint the same
+  // offline serials — the same ticket number on two boats. This phone gets its
+  // own tag and takes a fresh block from the centre, so the two can never
+  // collide, and the numbers already on the file's tickets are protected by the
+  // floor the server is asked for.
+  await meta.set('deviceTag', null).catch(() => {});
+  await meta.set('serialBlocks', {}).catch(() => {});
+  await meta.set('serialBlocksTried', 0).catch(() => {});
   // The patches this phone was holding describe the data that has just been
   // replaced: replaying them over the file is what corrupted the restore.
   await store.clearPatches().catch(() => {});

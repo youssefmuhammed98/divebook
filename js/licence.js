@@ -157,7 +157,7 @@ export function licenceBanner(st) {
     return `<div class="lic-strip warn">${st.reason === 'expiring' ? `الاشتراك قرب يخلص${left}` : 'الاشتراك محتاج نت عشان يتأكد'}</div>`;
   }
   const why = st.reason === 'device-limit' ? `الاشتراك متسجل على ${st.cap || 0} أجهزة — كلمنا نزود العدد` : st.reason === 'suspended' ? 'الاشتراك موقوف' : st.reason === 'offline' ? st.detail : st.reason === 'no-licence' ? 'مفيش اشتراك متسجل للسنتر ده' : 'الاشتراك خلص';
-  return `<div class="lic-strip stop">${why} — التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل جديد</div>`;
+  return `<div class="lic-strip stop">${why} — التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع</div>`;
 }
 
 // What the centre calls itself, sent to the licence server so the owner sees a

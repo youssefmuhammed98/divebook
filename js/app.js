@@ -5488,10 +5488,7 @@ async function saveBooking(v, opts = {}) {
   // in front of it: a ticket must never be writable from a screen that was
   // added later and forgot the check.
   if (!canSell()) return null;
-  if (await licenceReadonly()) {
-    toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
-    return null;
-  }
+  if (await licenceLock('مش هينفع تسجل جديد')) return null;
   // The second refusal, on the way to the record: the box can be bypassed by a
   // screen that sets the value itself, and the ticket is the thing that must
   // never carry a negative or an absurd amount.
@@ -6323,6 +6320,19 @@ function licenceStops(go) {
   return stop && (go === '#/new' || go === '#/owed') ? ' disabled title="الاشتراك موقوف"' : '';
 }
 
+// What a suspended centre may still do, and what it may not.
+//
+// It opens, it reads and it prints everything it already has: the tickets, the
+// papers, the day's records are the centre's own, and taking them away mid-day
+// would leave a boat with no list. What it may not do is write — no new ticket,
+// no edit, no cancel, no collection and no refund. The gate sits on the write
+// itself, not on the button, so a screen added later cannot miss it.
+async function licenceLock(what) {
+  if (!(await licenceReadonly())) return false;
+  toast(`${t('الاشتراك موقوف')} — ${what || t('الحفظ مقفول')}`, 'err');
+  return true;
+}
+
 const isPastBooking = (b) => !!b && String(b.tripDate || '') < todayISO();
 const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);
 
@@ -6895,6 +6905,7 @@ function renderBooking(id) {
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {
     const a = ask || {};
+    if (await licenceLock('الإلغاء مقفول')) return;
     if (isPastBooking(bk)) {
       toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       return;
@@ -7043,6 +7054,7 @@ function renderBooking(id) {
   if (priceOk)
     priceOk.onclick = async () => {
       if (!isManager() || !bk.priceAsk) return;
+      if (await licenceLock('الموافقة على السعر مقفولة')) return;
       const ask = bk.priceAsk;
       const before = Number(bk.price || 0);
       const paidBefore = Number(bk.amountPaid || 0);
@@ -7327,6 +7339,7 @@ function renderEditBooking(id) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (!isManager()) return goHome();
+    if (await licenceLock('التعديل مقفول')) return;
     const v = Object.fromEntries(new FormData(form).entries());
     const next = {
       tripDate: String(v.tripDate || '').trim(),
@@ -11044,6 +11057,7 @@ function collectSheet(bk) {
     };
   });
   s.el.querySelector('#col-go').onclick = async () => {
+    if (await licenceLock('التحصيل مقفول')) return;
     const amount = Math.round(Number(String(input.value || '').replace(',', '.')) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return toast(t('اكتب مبلغ أكبر من صفر'), 'err');
     if (amount > due + 0.004) return toast(`${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`, 'err');

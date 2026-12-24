@@ -5131,7 +5131,9 @@ function renderTrip() {
     // still gets a ticket, and the ticket simply prints no hotel.
     // A missing field is named in the screen's own language: the label and the
     // word after it, both through the dictionary.
-    const missing = (label) => (getLang() === 'en' ? `${label} is missing` : `${label} ناقص`);
+    // The field's own name, through the dictionary the form's labels use, so a
+    // field can never be Arabic on the form and English in the error.
+    const missing = (label) => (getLang() === 'en' ? `${t(label)} is missing` : `${label} ناقص`);
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push(missing(fieldLabel(field)));
     }
@@ -6209,7 +6211,8 @@ function ticketPanel(bk) {
       // part that can be finished here; WhatsApp is only opened, never sent, so
       // nothing on this screen claims the guest has the ticket until the man
       // presses send in WhatsApp himself.
-      return `<button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>`;
+      return `<button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>
+        <div class="hint center" id="send-note" role="status" aria-live="polite"></div>`;
     })()}
     ${
       bk.writtenOff
@@ -7019,7 +7022,12 @@ function renderBooking(id) {
     const send = $('#send-ticket');
     const note = $('#send-note');
     const say = (text, kind) => {
-      if (!note) return;
+      // A refusal that draws nothing is a dead button. If the line is not on the
+      // screen, say it out loud instead of saying nothing.
+      if (!note) {
+        toast(text, kind === 'err' ? 'err' : 'ok');
+        return;
+      }
       note.textContent = text;
       note.className = 'hint center' + (kind ? ' ' + kind : '');
     };
@@ -11147,7 +11155,13 @@ function renderLists() {
       return;
     }
     const go = await askOk({
-      title: item.type === 'boat' ? t('تحذف المركب؟') : t('تحذف الرحلة؟'),
+      title: getLang() === 'en'
+        ? item.type === 'boat'
+          ? 'Delete the boat?'
+          : 'Delete the trip?'
+        : item.type === 'boat'
+          ? 'تحذف المركب؟'
+          : 'تحذف الرحلة؟',
       body: `${item.name} — مش هيرجع تاني.`,
       ok: 'احذفه',
     });

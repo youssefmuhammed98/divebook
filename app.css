@@ -1627,7 +1627,12 @@ p.money-line .ml-fig { white-space: nowrap; }
 .close-table .ct-empty { text-align: center; color: var(--muted-2); padding: 14px; }
 .close-mini { padding: 10px 0 4px; }
 .close-mini-head { font-size: 12.5px; color: var(--muted); margin: 0 12px 8px; font-weight: 600; }
+/* The two tables under the day close are a glance, not the record: one line per
+   row, so a long guest name cannot make one row taller than its neighbours. The
+   table scrolls sideways rather than folding a name onto a second line. */
 .close-mini-table { min-width: 420px; }
+.close-mini-table .ct-guest { white-space: nowrap; }
+.close-mini-table td { height: 34px; vertical-align: middle; }
 
 /* The setup card he was just sent to, marked for a moment so he knows which one
    opened when the day sheet has several trips on it. */

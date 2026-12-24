@@ -1732,16 +1732,18 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .dl-in { display: flex; gap: 4px; flex: 0 0 auto; }
 .dl-in input { width: 56px; text-align: center; }
 
-/* --- the papers card, in settings --------------------------------------
-   One row per paper: what it is on the left, how many copies and the button on
-   the right. The row is the same shape for a paper that prints straight away
-   and for one that has to ask about the boat first, so the list can grow
-   without being redesigned. */
-.papers-card { padding: 10px 12px; }
-.papers-card .hint { margin: 0 0 6px; }
-.paper-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
-.paper-main { flex: 1 1 auto; min-width: 0; }
-.paper-main b { display: block; font-size: 14px; }
-.paper-code { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
-.paper-copies { width: 58px; text-align: center; flex: 0 0 auto; }
-.paper-go { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; }
+/* --- the papers: a grid of tiles ---------------------------------------
+   One tile per paper, two to a row: the form code small at the top, the name,
+   and one line saying what it is. The tile is the button, so the grid grows by
+   adding a tile and nothing else moves. */
+.paper-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 4px 2px 8px; }
+.paper-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+  text-align: start; font-family: inherit; color: inherit; cursor: pointer;
+  background: var(--card, #0f2338); border: 1px solid var(--line); border-radius: 14px;
+  padding: 12px 12px 14px; min-height: 104px;
+}
+.paper-tile:active { transform: scale(.99); }
+.paper-tile .pt-code { font-size: 10.5px; letter-spacing: .4px; color: var(--muted); }
+.paper-tile b { font-size: 14.5px; line-height: 1.25; }
+.paper-tile .pt-line { font-size: 11.5px; line-height: 1.45; color: var(--muted); }

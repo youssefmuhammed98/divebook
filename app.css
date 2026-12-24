@@ -1630,9 +1630,13 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* The two tables under the day close are a glance, not the record: one line per
    row, so a long guest name cannot make one row taller than its neighbours. The
    table scrolls sideways rather than folding a name onto a second line. */
-.close-mini-table { min-width: 420px; }
-.close-mini-table .ct-guest { white-space: nowrap; }
-.close-mini-table td { height: 34px; vertical-align: middle; }
+.close-mini-table { min-width: 0; }
+.close-mini-table td { vertical-align: middle; }
+.close-mini-table td.ct-guest { white-space: normal; min-width: 92px; }
+/* Every row is the same height: the guest's name on one line and the reason on
+   the next, with a dash where there is no reason, so a row with a reason and a
+   row without do not come out different sizes. */
+.close-mini-table .cell-sub { display: block; font-size: 11px; color: var(--muted-2); margin-top: 2px; }
 
 /* The setup card he was just sent to, marked for a moment so he knows which one
    opened when the day sheet has several trips on it. */

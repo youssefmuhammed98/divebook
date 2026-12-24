@@ -8854,15 +8854,14 @@ function renderClose() {
     <h2 class="section">الملغي والاسترجاع</h2>
     ${closeMiniHtml(
       `الملغي — ${arDigits(d.cxlRows.length)}`,
-      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['اللي لغى'], ['السبب']],
+      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['اللي لغى']],
       d.cxlRows
         .map(
           (r) => `<tr>
             <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
-            <td class="ct-guest">${esc(r.guest || '—')}</td>
+            <td class="ct-guest"><span class="cell-main">${esc(r.guest || '—')}</span><span class="cell-sub">${esc(r.reason || '—')}</span></td>
             <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
             <td>${esc(r.by || '—')}</td>
-            <td>${esc(r.reason || '—')}</td>
           </tr>`,
         )
         .join(''),
@@ -8870,15 +8869,14 @@ function renderClose() {
     )}
     ${closeMiniHtml(
       `الاسترجاع — ${arDigits(d.backRows.length)}`,
-      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['الطريقة', 'ct-method'], ['السبب']],
+      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['الطريقة', 'ct-method']],
       d.backRows
         .map(
           (r) => `<tr>
             <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
-            <td class="ct-guest">${esc(r.guest || '—')}</td>
+            <td class="ct-guest"><span class="cell-main">${esc(r.guest || '—')}</span><span class="cell-sub">${esc(r.reason || '—')}</span></td>
             <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
             <td class="ct-method">${esc(payMethodLabel(r.method) || t('مش مسجّل'))}</td>
-            <td>${esc(r.reason || '—')}</td>
           </tr>`,
         )
         .join(''),

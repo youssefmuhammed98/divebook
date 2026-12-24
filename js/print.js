@@ -404,7 +404,11 @@ function clockNow() {
 }
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
-function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '' }) {
+function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '', frameLang = 'en' }) {
+  // The centre's own papers were Arabic before the app spoke English, and one
+  // of them still is: the reception sheet prints with its own Arabic frame, so
+  // a paper is never half Arabic and half English.
+  const arFrame = frameLang === 'ar';
   const centreName = String(centre.name || '');
   return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
@@ -415,17 +419,17 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
         <div class="sf-centre">${esc(centreName)}</div>
       </div>
       <div class="sf-meta">
-        ${dateLabel ? `<div><span>Date</span><b>${esc(dateLabel)}</b></div>` : ''}
-        ${printTime ? `<div><span>Printed</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
+        ${dateLabel ? `<div><span>${arFrame ? 'التاريخ' : 'Date'}</span><b>${esc(dateLabel)}</b></div>` : ''}
+        ${printTime ? `<div><span>${arFrame ? 'وقت الطباعة' : 'Printed'}</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
       </div>
     </div>
     <div class="sf-rule"></div>
     ${body}
     <div class="sf-foot">
-      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; Rev. ${esc(rev)}` : ''}</span>
-      ${contactLine(centre)}
-      <span class="sf-od">Octode</span>
-      ${pages ? `<span>Page ${arD(pageNo)} of ${arD(pages)}</span>` : ''}
+      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
+      ${arFrame ? '' : contactLine(centre)}
+      ${arFrame ? '' : '<span class="sf-od">Octode</span>'}
+      ${pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
     </div>
   </div>`;
 }
@@ -1711,84 +1715,89 @@ export function printCdwsNotice(opts) {
 // section names the page rule it belongs to and the print service switches
 // paper between them. Proved on the rendered PDF, not assumed.
 // The reception sheet: who is on the boat today, for the desk that hands out
-// towels and checks a name against a passport. Names, boat, trip, room, hotel
-// and whether a passport was checked — and no money at all, because the desk
-// that checks a name is not the desk that counts the cash.
-// The kit, written out in full on the paper the desk hands over. This sheet is
-// English from its title to its footer — «Reception Sheet», «Divers»,
-// «Equipment» — so the words inside the column are English too: one paper, one
-// language. If the whole sheet ever turns Arabic, this column turns with it.
-// A snorkeler has no kit line at all, so the cell stays empty, never «none».
-const KIT_WORDS = {
-  bcd: 'BCD',
-  reg: 'Regulator',
-  wetsuit: 'Wetsuit 5 mm',
-  computer: 'Computer',
-  mask: 'Mask and fins',
-  torch: 'Torch',
+// towels and checks a name against a passport. This is the centre's own paper,
+// the one it has printed since the first week: Arabic, right to left,
+// «ورقة الرسابشن» over «الأسماء والمراكب والأوض — من غير فلوس», the centre's name
+// under it, then one block per boat and trip with «المركب / الرحلة» and the
+// columns # / الاسم / الأوضة / الفندق / أفراد/رضّع / الباسبور / وصل؟. No money on
+// it at all: the desk that checks a name is not the desk that counts the cash.
+//
+// Two changes were asked for on top of that paper and nothing else. The divers
+// and the snorkelers of a boat print in their own table, each with its own
+// count, because the desk hands kit to the divers and nothing to the
+// snorkelers. And the divers' table carries the kit — read from the ticket the
+// seller filled, in Arabic, blank for a guest he ticked nothing for. The
+// snorkelers' table has no equipment column at all: an empty column is a column
+// of dashes to read past.
+const KIT_AR = {
+  bcd: 'بي سي دي',
+  reg: 'منظم',
+  wetsuit: 'بدلة 5 مم',
+  computer: 'كمبيوتر',
+  mask: 'ماسك وزعانف',
+  torch: 'كشاف',
 };
 
-function kitWordsEn(b) {
+// The words are the ticket's own ticks, in the order the seller ticked them.
+// Nothing is typed at print time and nothing is carried from the guest before:
+// a booking with no kit prints an empty cell.
+function kitWordsAr(b) {
   const list = Array.isArray(b && b.kit) ? b.kit : [];
-  return list.map((k) => KIT_WORDS[k]).filter(Boolean).join(', ');
+  return list.map((k) => KIT_AR[k]).filter(Boolean).join('، ');
 }
 
-const isSnorkelRow = (b) => !!b && (b.snorkelOnly || tripIsSnorkel(b.tripName));
+// 1 «حجز», 2 «حجزان», 3-10 «4 حجوزات», 11+ «21 حجزاً»: the paper never writes
+// «1 حجوزات».
+function arCount(n, [one, two, few, many]) {
+  const v = Math.abs(Number(n) || 0);
+  if (v <= 1) return one;
+  if (v === 2) return two;
+  if (v <= 10) return `${arD(v)} ${few}`;
+  return `${arD(v)} ${many}`;
+}
 
-export function receptionSheetHtml({ centre = {}, date, groups = [], currency = 'EGP' }) {
+const isSnorkRow = (b) => !!b && (b.snorkelOnly || tripIsSnorkel(b.tripName));
+
+export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
   const PER_PAGE = 20;
   const live = (groups || []).filter((g) => (g.rows || []).length);
   const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
 
-  // One table per kind of guest on the boat. A boat carrying both gets two, each
-  // with its own heading and its own count, because the desk hands out kit to
-  // the divers and nothing to the snorkelers, and a mixed table makes them read
-  // every row to find out which is which. A boat with only one kind gets one.
-  const tables = [];
-  for (const g of live) {
-    const rows = (g.rows || []).slice();
-    const divers = rows.filter((b) => !isSnorkelRow(b));
-    const snorkels = rows.filter((b) => isSnorkelRow(b));
-    if (divers.length) tables.push({ g, kind: 'divers', rows: divers });
-    if (snorkels.length) tables.push({ g, kind: 'snorkelers', rows: snorkels });
-  }
-
-  // What this guest still owes on their own ticket. The sheet carries no
-  // takings — no revenue, no collected figure, no per-table sum — only the
-  // guest's own remaining, because the desk hands a name to a boat and takes the
-  // balance at the same counter. A guest who has paid in full gets an empty
-  // cell, not a zero: a zero on a paper reads as a figure someone wrote.
-  const dueCell = (b) => {
-    const due = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
-    if (!due || b.cancelled || b.writtenOff) return '';
-    // The centre's own currency needs no code beside it; a ticket sold in
-    // another one says which, so the number cannot be read as the wrong money.
-    const cur = b.currency || currency;
-    return cur && cur !== currency ? `${due} ${cur}` : String(due);
-  };
-
   const rowHtml = (b, i, withKit) => `<tr>
         <td class="c">${arD(i + 1)}</td>
-        <td class="ltr" style="white-space:nowrap">${esc(padSerial(b.serial) || '—')}</td>
         <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
-        <td class="c" dir="ltr">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
+        <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
-        ${withKit ? `<td class="eq">${esc(kitWordsEn(b))}</td>` : ''}
+        ${withKit ? `<td class="eq">${esc(kitWordsAr(b))}</td>` : ''}
         <td class="c"></td>
-        <td class="c" dir="ltr">${esc(dueCell(b))}</td>
       </tr>`;
 
-  // The snorkelers' table has no equipment column at all: a snorkeler carries no
-  // kit from the centre, so an empty column would be a column of dashes.
-  const head = (t, part, parts) => `<div class="rs-head"><span class="ds-k">Boat</span> ${boatField(t.g.boatName)} <span class="ds-k">Trip</span> <b>${esc(t.g.tripName || '')}</b> <span class="ds-k">${t.kind === 'divers' ? 'Divers' : 'Snorkelers'}</span> <b>${t.rows.length}</b>${parts > 1 ? ` <span class="ds-k">— rows ${part * PER_PAGE + 1}–${Math.min((part + 1) * PER_PAGE, t.rows.length)} of ${t.rows.length}</span>` : ''}</div>
-      <table class="ds-table" style="table-layout:fixed;width:100%"><thead><tr>
-        <th class="c" style="width:4%">#</th><th style="width:13%">Ticket No.</th><th style="width:18%">Name</th><th class="c" style="width:6%">Room</th><th style="width:13%">Hotel</th>
-        <th class="c" style="width:6%">Pax / Inf</th><th class="c" style="width:12%">Passport</th>
-        ${t.kind === 'divers' ? '<th class="eq" style="width:13%">Equipment</th>' : ''}
-        <th class="c" style="width:8%">Arrived?</th><th class="c" style="width:9%">Balance due</th>
+  const openTable = (withKit) => `<table class="ds-table"><thead><tr>
+        <th class="c" style="width:8mm">#</th><th>الاسم</th><th class="c" style="width:16mm">الأوضة</th><th>الفندق</th>
+        <th class="c" style="width:16mm">أفراد/رضّع</th><th class="c" style="width:32mm">الباسبور</th>
+        ${withKit ? '<th class="c" style="width:26mm">العدة</th>' : ''}
+        <th class="c" style="width:18mm">وصل؟</th>
       </tr></thead><tbody>`;
+
+  // The boat and the trip, once per block. The count sits on the table under it,
+  // because the divers and the snorkelers are counted apart.
+  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> ${boatField(g.boatName)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
+  const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? 'غواصين' : 'سنوركل'}</span> <b>${arD(total)}</b>${
+    parts > 1 ? ` <span class="ds-k">— صفوف ${arD(part * PER_PAGE + 1)}–${arD(Math.min((part + 1) * PER_PAGE, total))} من ${arD(total)}</span>` : ''
+  }</div>`;
+
+  // One table per kind of guest. A boat carrying both gets two, each with its
+  // own heading and its own count; a boat with only one kind gets one.
+  const tables = [];
+  for (const g of live) {
+    const rows = (g.rows || []).slice();
+    const divers = rows.filter((b) => !isSnorkRow(b));
+    const snorkels = rows.filter((b) => isSnorkRow(b));
+    if (divers.length) tables.push({ g, kind: 'divers', rows: divers });
+    if (snorkels.length) tables.push({ g, kind: 'snorkelers', rows: snorkels });
+  }
 
   // Pages are cut on rows, and a table that does not fit carries its boat and
   // its heading onto the next page: a page of names with no boat on it is a page
@@ -1800,7 +1809,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [], currency = 
     const parts = Math.max(1, Math.ceil(t.rows.length / PER_PAGE));
     for (let part = 0; part < parts; part++) {
       const slice = t.rows.slice(part * PER_PAGE, part * PER_PAGE + PER_PAGE);
-      const h = 12 + slice.length * 4.2;
+      const h = 14 + slice.length * 4.4;
       if (current.used + h > ROOM && current.blocks.length) {
         pages.push(current);
         current = { blocks: [], used: 0 };
@@ -1813,43 +1822,45 @@ export function receptionSheetHtml({ centre = {}, date, groups = [], currency = 
 
   const body = pages
     .map(
-      (pg, pageIdx) => `<div class="ds-page">
-      ${sheetFrame({
+      (pg, pageIdx) => `<div class="ds-page">${sheetFrame({
         centre,
-        title: 'Reception Sheet',
-        sub: 'Names, boats, rooms and what is left to pay',
-        dateLabel: fmtDate(date),
+        title: 'ورقة الرسابشن',
+        sub: 'الأسماء والمراكب والأوض — من غير فلوس',
+        dateLabel: arabicDay(date),
         printTime: clockNow(),
         form: 'SW-RS-01',
         pages: pages.length,
         pageNo: pageIdx + 1,
-        body: `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${enPlural(bookings, 'booking', 'bookings')}</div>
+        frameLang: 'ar',
+        body: `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']))}</div>
         ${pg.blocks
           .map(
-            (bl) => `<section class="rs-boat">${head(bl.t, bl.part, bl.parts)}${bl.slice
+            (bl) => `<section class="rs-boat">${blockHead(bl.t.g)}${kindLine(bl.t.kind, bl.t.rows.length, bl.part, bl.parts)}${openTable(bl.t.kind === 'divers')}${bl.slice
               .map((b, i) => rowHtml(b, i, bl.t.kind === 'divers'))
               .join('')}</tbody></table></section>`,
           )
           .join('')}`,
-      })}
-    </div>`,
+      })}</div>`,
     )
     .join('');
 
   return body || `<div class="ds-page">${sheetFrame({
     centre,
-    title: 'Reception Sheet',
-    sub: 'Names, boats and rooms — no money',
-    dateLabel: fmtDate(date),
+    title: 'ورقة الرسابشن',
+    sub: 'الأسماء والمراكب والأوض — من غير فلوس',
+    dateLabel: arabicDay(date),
     printTime: clockNow(),
     form: 'SW-RS-01',
     pages: 1,
-    body: `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))}</div><div class="empty">No bookings on this day</div>`,
+    frameLang: 'ar',
+    body: `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))}</div><div class="empty">مفيش حجوزات في اليوم ده</div>`,
   })}</div>`;
 }
 
+// The paper is Arabic: it is laid out right to left even when the app around it
+// is being read in English.
 export function printReceptionSheet(opts) {
-  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'ltr' });
+  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'rtl' });
 }
 
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {

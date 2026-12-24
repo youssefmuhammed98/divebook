@@ -1708,6 +1708,10 @@ p.money-line .ml-fig { white-space: nowrap; }
   .rs-boat { margin-bottom: 5mm; break-inside: avoid; }
   .rs-boat .rs-head { display: flex; gap: 7px; align-items: baseline; font-size: 10.5pt; margin-bottom: 3px; }
   .rs-boat .rs-head .ds-k { color: #555; font-size: 9pt; }
+  .rs-boat .rs-kind { display: flex; gap: 6px; align-items: baseline; font-size: 9.5pt; margin: 1mm 0 1mm; }
+  .rs-boat .rs-kind .ds-k { color: #555; font-size: 9pt; }
+  .rs-boat .ds-table { margin-bottom: 3mm; }
+  .rs-boat .ds-table td.eq { font-size: 9pt; }
 }
 
 /* --- the national ID --------------------------------------------------- */

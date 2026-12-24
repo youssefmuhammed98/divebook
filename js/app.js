@@ -6030,23 +6030,17 @@ function ticketPanel(bk) {
       // gallery.
       if (!sendable) return '';
       const noNumber = !waDigits(bk.guestPhone);
-      const noEmail = !String(bk.guestEmail || '').trim();
-      // Two ways to hand the guest his ticket, side by side: the picture through
-      // the phone's own share sheet, and the same words as a letter from the
-      // centre's own address. A letter with nowhere to go is not offered: the
-      // button stays shut and says why, rather than opening something empty.
-      return `<div class="btn-row">
-        <button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت على واتساب'))}</button>
-        <button class="ghost" id="send-email"${noEmail ? ' disabled' : ''}>${icon('mail')} ${esc(t('ابعت على الإيميل'))}</button>
-      </div>${
-        noNumber
-          ? `<div class="hint center">${esc(t('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.'))}</div>`
-          : ''
-      }${
-        noEmail
-          ? `<div class="hint center">${esc(t('مفيش إيميل للعميل على الحجز — اكتب الإيميل في الحجز الأول، وبعدها ابعت.'))}</div>`
-          : ''
-      }`;
+      // One button, two roads: the letter goes from the centre's own address,
+      // and WhatsApp opens with the same words already in it. The letter is the
+      // part that can be finished here; WhatsApp is only opened, never sent, so
+      // nothing on this screen claims the guest has the ticket until the man
+      // presses send in WhatsApp himself.
+      return `<button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>
+        <div class="hint center" id="send-note">${esc(
+          noNumber
+            ? t('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.')
+            : '',
+        )}</div>`;
     })()}
     ${
       bk.writtenOff
@@ -6781,11 +6775,37 @@ function renderBooking(id) {
         renderBooking(bk.id);
       };
     const send = $('#send-ticket');
+    const note = $('#send-note');
+    const say = (text, kind) => {
+      if (!note) return;
+      note.textContent = text;
+      note.className = 'hint center' + (kind ? ' ' + kind : '');
+    };
     if (send)
       send.onclick = async () => {
         const caption = ticketCaption(bk);
         const digits = waDigits(bk.guestPhone);
         send.disabled = true;
+        // The letter is started first and never waited for: the share sheet
+        // needs the tap that is happening now, and a second of waiting for the
+        // mail server would spend it. Its answer arrives on the line under the
+        // button when it comes.
+        const to = String(bk.guestEmail || '').trim();
+        const from = String((state.centre && state.centre.email) || '').trim();
+        const letter = to && from
+          ? mailGuest({
+              to,
+              subject: `${String(state.centre.name || '').trim() || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
+              text: caption,
+            })
+          : Promise.resolve({ skipped: true });
+        letter
+          .then((res) => {
+            if (res && res.ok) say(t('الإيميل اتبعت على العميل — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'ok');
+            else if (res && res.skipped) say(t('مفيش إيميل على التكت، فواتساب بس. التكت لسه ما اتبعتش من واتساب.'), 'warn');
+            else say(t('الإيميل ما اتبعتش — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'err');
+          })
+          .catch(() => say(t('الإيميل ما اتبعتش — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'err'));
         try {
           const pic = await ticketFile(bk, state.centre);
           // One tap, picture and all: the phone's own share sheet carries the
@@ -6819,47 +6839,6 @@ function renderBooking(id) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {
           send.disabled = false;
-        }
-      };
-    const mail = $('#send-email');
-    if (mail)
-      mail.onclick = async () => {
-        const to = String(bk.guestEmail || '').trim();
-        const from = String((state.centre && state.centre.email) || '').trim();
-        if (!to) {
-          toast(t('مفيش إيميل للعميل على الحجز — اكتب الإيميل في الحجز الأول، وبعدها ابعت.'), 'warn');
-          return;
-        }
-        if (!from) {
-          // The letter goes out as the centre or it does not go out at all.
-          toast(t('السنتر مالوش إيميل في الإعدادات — الإيميل بيتبعت من إيميل السنتر، فاكتبه الأول.'), 'warn');
-          return;
-        }
-        const label = mail.innerHTML;
-        mail.disabled = true;
-        mail.innerHTML = `${icon('mail')} ${esc(t('بيتبعت…'))}`;
-        try {
-          const res = await mailGuest({
-            to,
-            subject: `${String(state.centre.name || '').trim() || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
-            text: welcomeMessage(bk, state.centre || {}),
-          });
-          if (res.ok) {
-            toast(t('الإيميل اتبعت على العميل'), 'ok');
-            return;
-          }
-          if (res.error === 'sender not verified')
-            toast(t('مزوّد الإرسال لسه معتمدش إيميل السنتر — اتأكد من الإيميل في الإعدادات.'), 'err');
-          else if (res.error === 'mail not configured')
-            toast(t('الإرسال مش متظبط على السيرفر.'), 'err');
-          else if (res.error === 'signed-out')
-            toast(t('لازم تدخل بالـ PIN الأول.'), 'err');
-          else if (res.error === 'network')
-            toast(t('مفيش نت — جرّب تاني.'), 'err');
-          else toast(t('مقدرتش أبعت الإيميل — جرّب تاني بعد شوية.'), 'err');
-        } finally {
-          mail.innerHTML = label;
-          mail.disabled = false;
         }
       };
     const ppOk = $('#pp-ok');

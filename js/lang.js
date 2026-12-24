@@ -663,6 +663,10 @@ export const DICT = {
   "أو صورة من الجهاز": "or a photo from the device",
   "⌨ اكتب البيانات بالإيد": "⌨ Type the details by hand",
   "ابعت التكت": "Send the ticket",
+
+  "يوم — {}": "Day — {}",
+  "رحلات اليوم": "Trips that day",
+  "رحلات النهارده": "Today's trips",
   "الأكواد بتاعتك": "Your codes",
   "كود السنتر بيفتح نفس البيانات على تليفون تاني. كود استرجاع المدير هو اللي بيرجّع حساب المدير لو نسي الرقم السري — محدش غيرك يعرفه.": "The centre code opens the same data on another phone. The manager recovery code is what brings the manager account back if the PIN is forgotten — nobody else knows it.",
   "الكودين دول بيظهروا مرة واحدة بس ومش هيظهروا تاني — انسخهم أو صوّرهم قبل ما تكمّل.": "These two codes are shown once and will not be shown again — copy them or photograph them before you continue.",

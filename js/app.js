@@ -7934,7 +7934,9 @@ function renderReception() {
     </div>`;
   };
   page(
-    `<h2 class="section">${isToday ? 'النهارده' : 'يوم'} — ${esc(fmtDate(date))}</h2>
+    `<h2 class="section">${esc(isToday ? t('النهارده') : t(`يوم — ${fmtDate(date)}`))}${
+      isToday ? ' — ' + esc(fmtDate(date)) : ''
+    }</h2>
     <div class="card">
       <div class="stat-grid">
         <div class="stat">${statCard(groups.length, 'trip')}</div>
@@ -7972,11 +7974,11 @@ function renderReception() {
       <button class="primary" id="p-bl">${icon('print')} البوت لست — SW-BL-01 (A4)</button>
       <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست — SW-DL-01 (A4)'))}</button>
       <button class="primary" id="p-rs">${icon('print')} ${esc(t('ورقة الرسابشن — SW-RS-01 (A4)'))}</button>
-      <button class="ghost" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي — SW-MD-01 (A4)'))}</button>
+      <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي — SW-MD-01 (A4)'))}</button>
     </div>
     <p class="hint">ورقة اليوم فيها الفلوس والأوض — صف لكل أوضة · البوت لست أسماء وباسبورات من غير فلوس · الدايف لست للغطس، والجايد بيكتب الأوقات والأعماق بالقلم.</p>
 
-    <h2 class="section">رحلات ${isToday ? 'النهارده' : 'اليوم'}</h2>
+    <h2 class="section">${esc(isToday ? t('رحلات النهارده') : t('رحلات اليوم'))}</h2>
     <div class="card sheet-rows">
       ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div>`}
     </div>`,
@@ -8669,7 +8671,7 @@ function closeData(date, sellerId) {
     guests: live.reduce((n, b) => n + partySize(b), 0),
     cancelled: dead.length,
     paid: cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
-    back: refundTotals(rows, date),
+    back: refundTotals(rows, date, sellerId || null),
     due: totalsByCurrency(dueOf(live.filter((b) => !b.writtenOff)), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     wo: (() => {
       const m = new Map();
@@ -11120,7 +11122,7 @@ function renderSellerReport() {
 // saved close and the sales report all disagreed with the cash on the same
 // sheet. A phone whose ledger has no refund rows yet still reads the
 // cancellations, so an older record keeps printing what it always printed.
-function refundTotals(rows, onlyDay = '') {
+function refundTotals(rows, onlyDay = '', sellerId = null) {
   const map = new Map();
   const add = (cur, amount) => {
     const row = map.get(cur) || { total: 0, count: 0 };
@@ -11138,7 +11140,13 @@ function refundTotals(rows, onlyDay = '') {
   const back = ledger.filter((p) => {
     if (!p || !p.refund) return false;
     const day = String(p.day || String(p.at || '').slice(0, 10)).slice(0, 10);
-    return days.has(day);
+    if (!days.has(day)) return false;
+    // A seller's own close is his drawer: another seller's refund on the same
+    // day is not his figure, and showing it beside his own zero cancellations
+    // read as one broken number next to another.
+    if (!sellerId) return true;
+    const owner = (state.bookings.find((x) => x.id === p.bookingId) || {}).sellerId || p.sellerId || '';
+    return owner === sellerId;
   });
   if (back.length) {
     for (const p of back) add(p.currency || currency(), Math.abs(Number(p.amount || 0)));

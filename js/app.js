@@ -6063,7 +6063,7 @@ function customerMessage(b) {
 // off his passport. A German guest reads German, a Russian reads Russian, and
 // everybody else reads English. The ticket image itself stays English — it is
 // the guest's copy of a form, not a letter.
-const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU' };
+const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU', ar: 'ar-EG' };
 
 function welcomeLang(b = {}) {
   const nat = String(b.nationality || '').trim().toUpperCase();
@@ -6072,6 +6072,7 @@ function welcomeLang(b = {}) {
   // well prefer English to Russian, and that is his choice to make, not ours.
   if (['DEU', 'AUT', 'CHE'].includes(nat)) return 'de';
   if (['RUS', 'BLR', 'KAZ'].includes(nat)) return 'ru';
+  if (nat === 'EGY') return 'ar';
   return 'en';
 }
 
@@ -6094,7 +6095,7 @@ const WELCOME_TEXTS = {
     thanks: (centre) => `Thank you for choosing ${centre}. We are delighted to welcome you aboard.`,
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
     ticket: 'Your ticket is in the picture above. Please show it at reception and again on the boat.',
-    phone: (phone) => `If you need anything before the trip, call us on ${phone}.`,
+    phone: (phone) => `If you need anything at all, message the centre on WhatsApp any time and we will get back to you as soon as we can \u2014 ${phone}`,
     closing: 'We look forward to a great day on the water with you.',
   },
   de: {
@@ -6102,15 +6103,23 @@ const WELCOME_TEXTS = {
     thanks: (centre) => `vielen Dank, dass Sie sich f\u00fcr ${centre} entschieden haben. Wir freuen uns, Sie an Bord begr\u00fc\u00dfen zu d\u00fcrfen.`,
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
     ticket: 'Ihre Buchung finden Sie im Bild oben. Bitte zeigen Sie sie am Empfang und erneut auf dem Boot vor.',
-    phone: (phone) => `Wenn Sie vor der Fahrt etwas ben\u00f6tigen, erreichen Sie uns unter ${phone}.`,
+    phone: (phone) => `Wenn Sie etwas brauchen, schreiben Sie dem Zentrum jederzeit \u00fcber WhatsApp und wir melden uns so schnell wie m\u00f6glich bei Ihnen \u2014 ${phone}`,
     closing: 'Wir w\u00fcnschen Ihnen einen wunderbaren Tag auf dem Wasser.',
+  },
+  ar: {
+    greet: (guest) => `\u0639\u0632\u064a\u0632\u064a ${guest}\u060c`,
+    thanks: (centre) => `\u0634\u0643\u0631\u0627 \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 ${centre}. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: '\u062a\u0643\u062a\u0643 \u0641\u064a \u0627\u0644\u0635\u0648\u0631\u0629 \u0641\u0648\u0642 \u2014 \u064a\u0627\u0631\u064a\u062a \u062a\u0639\u0631\u0636\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0648\u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628.',
+    phone: (phone) => `\u0644\u0648 \u0645\u062d\u062a\u0627\u062c \u0627\u064a \u062d\u0627\u062c\u0629 \u0627\u0628\u0639\u062a \u0639\u0644\u064a \u0648\u062a\u0633 \u0627\u0644\u0633\u0646\u062a\u0631 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648 \u0647\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0648\u0642\u062a \u0645\u0645\u0643\u0646 \u2014 ${phone}.`,
+    closing: '\u0646\u062a\u0637\u0644\u0639 \u0644\u064a\u0648\u0645 \u063a\u0637\u0633 \u062c\u0645\u064a\u0644 \u0645\u0639\u0627\u0643.',
   },
   ru: {
     greet: (guest) => `\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, ${guest}!`,
     thanks: (centre) => `\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u044b\u0431\u043e\u0440 ${centre}. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443.`,
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
     ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u2014 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
-    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0443 \u0432\u0430\u0441 \u0435\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0434\u043e \u0432\u044b\u0435\u0437\u0434\u0430, \u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435 \u043d\u0430\u043c: ${phone}.`,
+    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0432\u0430\u043c \u0447\u0442\u043e-\u043d\u0438\u0431\u0443\u0434\u044c \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f, \u043d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0446\u0435\u043d\u0442\u0440\u0443 \u0432 WhatsApp \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f, \u0438 \u043c\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043c \u043a\u0430\u043a \u043c\u043e\u0436\u043d\u043e \u0441\u043a\u043e\u0440\u0435\u0435 \u2014 ${phone}`,
     closing: '\u0416\u0435\u043b\u0430\u0435\u043c \u0432\u0430\u043c \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
   },
 };

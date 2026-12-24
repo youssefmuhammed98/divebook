@@ -6067,8 +6067,11 @@ const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU' };
 
 function welcomeLang(b = {}) {
   const nat = String(b.nationality || '').trim().toUpperCase();
-  if (nat === 'DEU') return 'de';
-  if (nat === 'RUS') return 'ru';
+  // German for Germany, Austria and Switzerland; Russian for Russia, Belarus
+  // and Kazakhstan. Ukraine stays on English on purpose: a Ukrainian guest may
+  // well prefer English to Russian, and that is his choice to make, not ours.
+  if (['DEU', 'AUT', 'CHE'].includes(nat)) return 'de';
+  if (['RUS', 'BLR', 'KAZ'].includes(nat)) return 'ru';
   return 'en';
 }
 

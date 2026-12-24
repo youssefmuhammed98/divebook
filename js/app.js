@@ -1377,8 +1377,10 @@ function statCard(n, kind) {
   const forms = COUNT_NOUNS[kind];
   if (!forms) throw new Error('no count noun for: ' + kind);
   if (getLang() === 'en') return `<b>${v}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}</span>`;
+  // This card prints the digit itself, so the word beside it must be one that
+  // takes a digit in front: «2 رحلة», never «2 رحلتان», which says two twice.
   const f = forms.card;
-  const noun = v <= 1 ? f[0] : v === 2 ? f[1] : v >= 3 && v <= 10 ? f[2] : f[3];
+  const noun = v >= 3 && v <= 10 ? f[2] : f[0];
   return `<b>${v}</b><span>${esc(noun)}</span>`;
 }
 

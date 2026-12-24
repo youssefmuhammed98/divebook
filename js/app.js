@@ -167,6 +167,7 @@ async function reload() {
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
+  notifSeen = Number(await meta.get(notifSeenKey()).catch(() => 0)) || 0;
   state.lists = await store.list('list');
   state.schedule = (await store.list('schedule')).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
   // Newest first: the log is read from the top.
@@ -1124,6 +1125,7 @@ function route(hash) {
     notify: renderNotify,
     scan: renderScan,
     excel: renderExcel,
+    notifications: renderNotifications,
     settings: renderSettings,
     centreinfo: renderCentreInfo,
     backup: renderBackup,
@@ -1197,6 +1199,26 @@ function bare(html) {
 }
 
 // A normal screen: top bar, content, bottom nav.
+const SCREEN_NAMES = {
+  '': 'تسجيل الدخول', login: 'تسجيل الدخول', setup: 'إعداد السنتر', join: 'دخول بكود',
+  home: 'الرئيسية', new: 'تكت جديد', review: 'مراجعة الباسبور', trip: 'بيانات الرحلة',
+  booking: 'تكت محفوظ', edit: 'تعديل تكت', list: 'البوت لست', sheets: 'أوراق الرسابشن',
+  reception: 'ورقة الرسابشن', close: 'تقفيل اليوم', mysales: 'مبيعاتي', manager: 'لوحة المدير',
+  today: 'تكتات النهاردة', report: 'تقرير المبيعات', sellerreport: 'تقرير بائع', log: 'سجل الحركة',
+  rank: 'ترتيب البائعين', owed: 'الباقي', search: 'دوّر على تكت', closes: 'سجل تقفيل الأيام',
+  sellers: 'الحسابات', lists: 'القوائم', noshow: 'اللي مجاش', schedule: 'رحلات النهاردة',
+  notify: 'إشعار CDWS', scan: 'مسح QR', excel: 'تصدير Excel', settings: 'الإعدادات',
+  centreinfo: 'بيانات السنتر', backup: 'نسخة احتياطية', notifications: 'الإشعارات',
+};
+
+// The name of the screen he is standing on, from the address in the bar. It is
+// the last line of every screen, so no page can be opened without saying what
+// it is.
+function screenName() {
+  const path = String(location.hash || '').replace(/^#\/?/, '').split(/[/?]/)[0];
+  return SCREEN_NAMES[path] || '';
+}
+
 function page(inner, { nav = true, active = '', back = null, action = null } = {}) {
   wipeSheets();
   // A fresh screen starts untouched; whatever was half-typed on the old one is
@@ -1209,7 +1231,9 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   const here = location.hash || '#/home';
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}${
+    screenName() ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
+  }<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
   // read after the paint so it can never show a stale answer.
   paintHealth();
@@ -1347,6 +1371,109 @@ const countWord = (k) => COUNT_WORDS[k][getLang()];
 
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
+// --- الإشعارات -----------------------------------------------------------
+//
+// What happened while he was not looking: a ticket written, a ticket cancelled,
+// a price the seller asked him to change. It is built from the bookings already
+// on the phone, so it works on a boat with no signal and needs nothing from a
+// server. «Read» is one timestamp per account: everything written before it has
+// been seen, everything after it is the badge.
+let notifSeen = 0;
+
+function notifSeenKey() {
+  return `notifSeen:${state.account ? state.account.id : ''}`;
+}
+
+function notifItems() {
+  const out = [];
+  const who = (b) => `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+  // A seller sees what happened to his own tickets and nothing of anybody
+  // else's: the rows carry money, and another seller's takings are not his to
+  // read. The manager and his assistant see the whole centre.
+  const all = isManager() || isAssistant();
+  for (const b of state.bookings || []) {
+    if (!all && (!state.account || b.sellerId !== state.account.id)) continue;
+    if (b.createdAt) {
+      out.push({
+        at: b.createdAt,
+        when: b.createdAt,
+        kind: 'new',
+        id: b.id,
+        title: 'حجز جديد',
+        sub: `${who(b)} · ${b.tripName || '—'} · ${money(b.price, b.currency)}`,
+      });
+    }
+    if (b.cancelled && b.cancelled.at) {
+      out.push({
+        at: b.cancelled.at,
+        when: b.cancelled.at,
+        kind: 'cancel',
+        id: b.id,
+        title: 'إلغاء حجز',
+        sub: `${who(b)} · ${b.tripName || '—'}${b.cancelled.byName ? ` · ${b.cancelled.byName}` : ''}`,
+      });
+    }
+    if (b.priceAsk && b.priceAsk.at && !b.cancelled) {
+      out.push({
+        at: b.priceAsk.at,
+        when: b.priceAsk.at,
+        kind: 'price',
+        id: b.id,
+        title: 'طلب تعديل سعر',
+        sub: `${who(b)} · ${money(b.priceAsk.price, b.currency)} · ${b.priceAsk.reason || ''}`,
+      });
+    }
+  }
+  return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+}
+
+function notifNewCount() {
+  return notifItems().filter((n) => new Date(n.at).getTime() > notifSeen).length;
+}
+
+function notifBell() {
+  const n = notifNewCount();
+  return `<button class="round-btn bell" data-go="#/notifications" aria-label="الإشعارات">${icon('bell') || '🔔'}${
+    n ? `<span class="bell-badge">${n > 99 ? '99+' : n}</span>` : ''
+  }</button>`;
+}
+
+async function markNotificationsSeen() {
+  notifSeen = Date.now();
+  await meta.set(notifSeenKey(), notifSeen).catch(() => {});
+  const b = document.querySelector('.bell-badge');
+  if (b) b.remove();
+}
+
+function renderNotifications() {
+  if (!state.account) return renderLogin();
+  const items = notifItems().slice(0, 200);
+  page(
+    `<h2 class="section">الإشعارات</h2>
+    <div class="card notif-list">
+      ${
+        items.length
+          ? items
+              .map(
+                (n) => `<a class="notif-row" href="#/booking/${esc(n.id)}">
+                  <span class="notif-dot ${esc(n.kind)}"></span>
+                  <span class="notif-main">
+                    <span class="notif-title">${esc(t(n.title))}</span>
+                    <span class="notif-sub" dir="auto">${esc(n.sub)}</span>
+                  </span>
+                  <span class="notif-when" dir="ltr">${esc(fmtTime(new Date(n.when)) || '')}</span>
+                </a>`,
+              )
+              .join('')
+          : '<div class="empty">مفيش إشعارات</div>'
+      }
+    </div>`,
+    { active: 'home', back: '#/home' },
+  );
+  // Opening the list is reading it: the badge goes, the rows stay.
+  markNotificationsSeen();
+}
+
 function listSep() {
   return getLang() === 'en' ? ', ' : '، ';
 }
@@ -1428,7 +1555,7 @@ function topbar({ back = null, action = null } = {}) {
       }</div>
       <span id="health-dot" class="health-dot" hidden></span>
     </div>
-    ${side}
+    <div class="top-actions">${state.account ? notifBell() : ''}${side}</div>
   </header>`;
 }
 
@@ -2446,6 +2573,7 @@ function renderHome() {
   const job = [];
   // What today actually needs, not a second copy of the tool list.
   const cancelAsks = state.bookings.filter((b) => b.cancelAsk && !b.cancelled);
+  const priceAsks = state.bookings.filter((b) => b.priceAsk && !b.cancelled);
   const owedToday = moneyTotals(dueOf(today), 'amountPaid');
   // «حجز جديد» is the big button under the trip list, so it is not repeated
   // here, and «مسح QR للصعود» is here and not in the row below.
@@ -2465,6 +2593,7 @@ function renderHome() {
   if (isAssistant()) job.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' الحجوزات'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS']);
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
+    if (priceAsks.length) job.push([`#/list?price=1`, ` طلبات تعديل السعر (${priceAsks.length})`]);
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
     job.push(['#/close', ' ' + t('تقفيل اليوم')]);
@@ -2673,22 +2802,27 @@ function tripPricesSheet(item, done) {
     <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
       .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
       .join('')}</select></label>
+    <label class="check"><input type="checkbox" id="tp-fixed" ${item.fixed ? 'checked' : ''}><span>سعر ثابت — البائع مايغيّروش، وأي سعر تاني محتاج موافقة المدير</span></label>
     <button class="primary" id="tp-save">احفظ</button>
   </div>`);
   $('#tp-save', s.el).onclick = async () => {
     const price = String($('#tp-price', s.el).value || '').trim();
     const child = String($('#tp-child', s.el).value || '').trim();
     const c = $('#tp-cur', s.el).value;
+    const fixed = !!($('#tp-fixed', s.el) && $('#tp-fixed', s.el).checked);
     const patch = {
       price: price === '' ? null : Number(price),
       priceChild: child === '' ? null : Number(child),
       currency: c,
+      // A fixed price is the manager's number: from now on the ticket takes it
+      // and a seller who needs another one asks for it.
+      fixed: fixed && price !== '',
     };
     await store.patch('list', item.id, patch);
     await logEvent(
       `غيّر أسعار ${item.name}: كبير ${price === '' ? 'بدون' : money(Number(price), c)}${
         child === '' ? '' : ` · طفل ${money(Number(child), c)}`
-      }`,
+      }${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
       { kind: 'list', targetId: item.id },
     );
     await reload();
@@ -4102,6 +4236,12 @@ function renderTrip() {
           ${listPickerField('hotel', { span2: true })}
           ${textField('room', 'رقم الغرفة', '', { hint: 'مطلوب لو فيه فندق — أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          <div class="span2" id="price-lock" hidden>
+            <p class="hint">سعر الرحلة ثابت عند المدير — مش هينفع تغيّره. لو محتاج سعر تاني، اطلب موافقة المدير والسعر الثابت هو اللي هيتحفظ.</p>
+            <button type="button" class="link" id="price-ask-btn">طلب تعديل السعر</button>
+          </div>
+          <input type="hidden" name="priceAskPrice" id="price-ask-price">
+          <input type="hidden" name="priceAskReason" id="price-ask-reason">
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
           ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t('فاضي = السعر كامل') })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
@@ -4137,6 +4277,7 @@ function renderTrip() {
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
             ${contactsSupported() ? `<button type="button" class="link" id="pick-contact">${esc(t('اختار من جهات الاتصال'))}</button>` : ''}
+            <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
@@ -4604,6 +4745,53 @@ function renderTrip() {
     const setup = await tripSetupFor(dt, bn, tn);
     if (setup && setup.price != null && setup.price !== '') priceEl.value = String(setup.price);
   };
+  // A fixed trip price is the manager's, and the seller's box is the same box
+  // with the number written in it and the keys taken away. He can still ask for
+  // another price; the ticket saves at the fixed one until the manager says yes.
+  const fixedTrip = () => {
+    const tn = form.querySelector('[name="tripName"]').value.trim();
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+    const price = trip && trip.price != null && String(trip.price).trim() !== '' ? Number(trip.price) : null;
+    return trip && trip.fixed && Number.isFinite(price) && price > 0 ? { trip, price } : null;
+  };
+  const lockPrice = () => {
+    const priceEl = form.querySelector('[name="price"]');
+    const box = form.querySelector('#price-lock');
+    if (!priceEl || !box) return;
+    const locked = fixedTrip();
+    const on = !!locked && !isManager();
+    priceEl.readOnly = on;
+    box.hidden = !on;
+    // The number itself is the trip's own prices for the party on the ticket,
+    // which autoPrice() already writes; the lock only takes the keys away.
+    if (on) autoPrice();
+  };
+  const priceAskBtn = form.querySelector('#price-ask-btn');
+  if (priceAskBtn)
+    priceAskBtn.onclick = () => {
+      const locked = fixedTrip();
+      if (!locked) return;
+      const s = sheet(`<div class="pad form">
+        <h3>طلب تعديل السعر</h3>
+        <p class="hint">السعر الثابت ${esc(money(locked.price, locked.trip.currency || currency()))} — اكتب السعر اللي محتاجه والسبب، والمدير هو اللي يوافق.</p>
+        <label>السعر المطلوب<input id="pa-price" type="number" step="0.01" min="0" max="${MAX_TICKET_MONEY}" value="${esc(String(locked.price))}"></label>
+        <label>السبب<input id="pa-reason" type="text" autocomplete="off" placeholder="ليه السعر مختلف؟"></label>
+        <button class="primary" id="pa-save" type="button">ابعت الطلب</button>
+        <button class="ghost" type="button" data-close>رجوع</button>
+      </div>`);
+      s.el.querySelector('#pa-save').onclick = () => {
+        const price = String(s.el.querySelector('#pa-price').value || '').trim();
+        const reason = String(s.el.querySelector('#pa-reason').value || '').trim();
+        const num = Number(price);
+        if (!price || !Number.isFinite(num) || num <= 0) return toast('اكتب سعر صحيح', 'err');
+        if (!reason) return toast('اكتب سبب التعديل', 'err');
+        form.querySelector('#price-ask-price').value = String(num);
+        form.querySelector('#price-ask-reason').value = reason;
+        s.close();
+        toast('الطلب هيروح للمدير مع التكت', 'ok');
+      };
+    };
+
   // The departure time is the schedule's, not the seller's memory: when the
   // trip, the boat and the date name a departure on the day's schedule, the
   // ticket takes that time. Typing one stops the app from touching it again.
@@ -4620,10 +4808,14 @@ function renderTrip() {
   if (timeEl) timeEl.addEventListener('input', () => { timeEl.dataset.typed = '1'; });
   for (const name of ['tripName', 'boatName', 'tripDate']) {
     const el = form.querySelector(`[name="${name}"]`);
-    if (el) el.addEventListener('change', prefillPrice);
+    if (el) el.addEventListener('change', () => {
+      prefillPrice();
+      lockPrice();
+    });
     if (el) el.addEventListener('change', prefillTime);
   }
   prefillTime();
+  lockPrice();
   const setMode = (snorkel) => {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
@@ -5333,6 +5525,7 @@ async function saveBooking(v, opts = {}) {
     slot: String(v.tripTime || '').slice(0, 2) >= '12' ? 'PM' : 'AM',
     tripTime: String(v.tripTime || '').trim(),
     guestPhone: String(v.guestPhone || '').trim(),
+    guestEmail: String(v.guestEmail || '').trim(),
     sellerId: state.account.id,
     sellerName: state.account.name,
     firstName: String(v.firstName || '').trim(),
@@ -5375,6 +5568,37 @@ async function saveBooking(v, opts = {}) {
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
   };
+  {
+    const tripRec = state.lists.find((l) => l.type === 'trip' && l.name === record.tripName);
+    // A fixed trip price is the manager's number. The ticket takes it whatever
+    // the box said, and a seller who asked for another price has that request
+    // written on the ticket for the manager to answer.
+    if (tripRec && tripRec.fixed && tripRec.price != null && String(tripRec.price).trim() !== '') {
+      // The same arithmetic the ticket screen shows: the trip's adult and child
+      // prices for the people actually on this ticket.
+      const fixedAuto = priceFromTrip(tripRec, partySplit(record));
+      const fixedPrice = fixedAuto ? Number(fixedAuto.total) : Number(tripRec.price);
+      if (Number.isFinite(fixedPrice) && fixedPrice > 0) {
+        const asked = Number(String(v.priceAskPrice == null ? '' : v.priceAskPrice).trim());
+        const reason = String(v.priceAskReason == null ? '' : v.priceAskReason).trim();
+        if (Number.isFinite(asked) && asked > 0 && Math.abs(asked - fixedPrice) > 0.004 && reason) {
+          record.priceAsk = {
+            price: asked,
+            reason,
+            byId: state.account.id,
+            byName: state.account.name,
+            at: stampLocal(),
+          };
+        }
+        if (Math.abs(Number(record.price) - fixedPrice) > 0.004) {
+          record.price = fixedPrice;
+          record.priceAuto = true;
+          // Nothing can be taken that is more than the ticket now costs.
+          if (Number(record.amountPaid) > fixedPrice) record.amountPaid = fixedPrice;
+        }
+      }
+    }
+  }
   {
     const tripRec = state.lists.find((l) => l.type === 'trip' && l.name === record.tripName);
     // The saved party, not the counter: the price is charged for the rows the
@@ -5834,13 +6058,84 @@ function customerMessage(b) {
 // The line that goes under the ticket picture. The picture already carries the
 // guest, the trip and every amount, so this is only what a chat needs to be
 // found again: the centre, the trip, the date and the balance.
+// The words that go to the guest with the picture. They follow the guest, not
+// the app: the language comes from the nationality on the booking, which came
+// off his passport. A German guest reads German, a Russian reads Russian, and
+// everybody else reads English. The ticket image itself stays English — it is
+// the guest's copy of a form, not a letter.
+const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU' };
+
+function welcomeLang(b = {}) {
+  const nat = String(b.nationality || '').trim().toUpperCase();
+  // German for Germany, Austria and Switzerland; Russian for Russia, Belarus
+  // and Kazakhstan. Ukraine stays on English on purpose: a Ukrainian guest may
+  // well prefer English to Russian, and that is his choice to make, not ours.
+  if (['DEU', 'AUT', 'CHE'].includes(nat)) return 'de';
+  if (['RUS', 'BLR', 'KAZ'].includes(nat)) return 'ru';
+  return 'en';
+}
+
+function welcomeDate(iso, lang) {
+  const d = new Date(String(iso || ''));
+  if (Number.isNaN(d.getTime())) return fmtDate(iso);
+  try {
+    return d.toLocaleDateString(WELCOME_LOCALE[lang] || 'en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+  } catch (e) {
+    return fmtDate(iso);
+  }
+}
+
+// One text per language: the guest's name, the centre's thank you, the trip on
+// its own line, the ticket, the phone when there is one, and a closing line.
+// The three are written in their own voice, not translated from one another.
+const WELCOME_TEXTS = {
+  en: {
+    greet: (guest) => `Dear ${guest},`,
+    thanks: (centre) => `Thank you for choosing ${centre}. We are delighted to welcome you aboard.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: 'Your ticket is in the picture above. Please show it at reception and again on the boat.',
+    phone: (phone) => `If you need anything before the trip, call us on ${phone}.`,
+    closing: 'We look forward to a great day on the water with you.',
+  },
+  de: {
+    greet: (guest) => `Guten Tag ${guest},`,
+    thanks: (centre) => `vielen Dank, dass Sie sich f\u00fcr ${centre} entschieden haben. Wir freuen uns, Sie an Bord begr\u00fc\u00dfen zu d\u00fcrfen.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: 'Ihre Buchung finden Sie im Bild oben. Bitte zeigen Sie sie am Empfang und erneut auf dem Boot vor.',
+    phone: (phone) => `Wenn Sie vor der Fahrt etwas ben\u00f6tigen, erreichen Sie uns unter ${phone}.`,
+    closing: 'Wir w\u00fcnschen Ihnen einen wunderbaren Tag auf dem Wasser.',
+  },
+  ru: {
+    greet: (guest) => `\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, ${guest}!`,
+    thanks: (centre) => `\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u044b\u0431\u043e\u0440 ${centre}. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u2014 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
+    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0443 \u0432\u0430\u0441 \u0435\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0434\u043e \u0432\u044b\u0435\u0437\u0434\u0430, \u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435 \u043d\u0430\u043c: ${phone}.`,
+    closing: '\u0416\u0435\u043b\u0430\u0435\u043c \u0432\u0430\u043c \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
+  },
+};
+
+function welcomeMessage(b, centre = {}) {
+  const lang = welcomeLang(b);
+  const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
+  const name = String(centre.name || '').trim();
+  const phone = String(centre.phone || '').trim();
+  // The guest's own name opens the message. With no name on the ticket the
+  // message opens on the centre's line instead, so it never starts blank.
+  const guest = [b.firstName, b.lastName].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+  const lines = [];
+  if (guest) lines.push(T.greet(guest));
+  lines.push(T.thanks(name || 'the dive centre'));
+  const when = T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang));
+  if (when) lines.push(when);
+  lines.push(T.ticket);
+  if (phone) lines.push(T.phone(phone));
+  lines.push(T.closing);
+  return lines.join('\n');
+}
+
 function ticketCaption(b) {
-  const left = Number(b.price || 0) - Number(b.amountPaid || 0);
-  return [
-    `${state.centre.name || ''} — ${b.tripName || ''}`,
-    `${fmtDate(b.tripDate)}${b.boatName ? ' · ' + b.boatName : ''} · ${b.serial}`,
-    `Balance: ${money(left, b.currency)}`,
-  ].join('\n');
+  return welcomeMessage(b, state.centre || {});
 }
 
 // The link WhatsApp takes: the guest's number in international form, no plus,
@@ -6263,6 +6558,16 @@ function renderBooking(id) {
             }
             <button class="ghost" id="del-btn"> إلغاء الحجز</button>
           </div>
+          ${
+            bk.priceAsk
+              ? `<div class="card" style="margin-top:12px">
+                  <p class="hint">طلب سعر من ${esc(bk.priceAsk.byName || '')}: ${esc(
+                    money(bk.priceAsk.price, bk.currency),
+                  )} بدل ${esc(money(bk.price, bk.currency))} — ${esc(bk.priceAsk.reason || '')}</p>
+                  <div class="btn-row"><button class="ghost" id="price-ok">وافق على السعر</button><button class="ghost" id="price-no">ارفض الطلب</button></div>
+                </div>`
+              : ''
+          }
           ${bk.cancelAsk ? `<p class="hint center">طلب إلغاء من ${esc(bk.cancelAsk.byName || '')}${cancelReasonLine(bk.cancelAsk) ? ': ' + esc(cancelReasonLine(bk.cancelAsk)) : ''}</p>` : ''}`
         : editable && !bk.cancelled
           ? bk.cancelAsk
@@ -6322,27 +6627,32 @@ function renderBooking(id) {
         send.disabled = true;
         try {
           const pic = await ticketFile(bk, state.centre);
+          // One tap, picture and all: the phone's own share sheet carries the
+          // image file and the caption, and WhatsApp is one of the apps in it.
+          // This is the only route that sends the picture itself — a wa.me link
+          // carries text and nothing else — so it is tried first whether or not
+          // the booking has a number.
+          const res = await shareTicket(bk, state.centre, { caption });
+          if (res === 'shared') {
+            toast('التكت اتبعت كصورة', 'ok');
+            return;
+          }
+          if (res === 'cancelled') {
+            toast('اتلغى الإرسال — مفيش حاجة اتبعتت');
+            return;
+          }
+          // The phone cannot share a file (a desktop browser, an old WebView):
+          // the picture is saved and WhatsApp opens on the guest's chat with
+          // the words, and he attaches the file it just saved.
+          const saved = saveTicketFile(pic);
           if (digits) {
-            // One tap: the picture is put on the phone and WhatsApp opens on
-            // the guest's own chat, with the same words already in the box.
-            // The save comes first, while this page is still in front: a
-            // download started from a page that has already handed over to
-            // WhatsApp is the one thing the phone can drop. WhatsApp takes no
-            // file through a link, so the picture is attached in the chat —
-            // and the chat is always the right number.
-            const saved = saveTicketFile(pic);
             const link = waComposeLink(digits, caption);
             const win = window.open(link, '_blank');
             if (!win) location.href = link;
             toast(saved ? 'الصورة اتحفظت — ارفقها من واتساب' : 'افتح واتساب وارفق الصورة', saved ? 'ok' : 'warn');
-            return;
+          } else {
+            toast('اتنزّلت صورة التكت — ابعتها من واتساب', 'ok');
           }
-          // No number on the booking: the share sheet is the one route where
-          // the picture itself travels with the tap, and he picks the chat.
-          const res = await shareTicket(bk, state.centre, { caption });
-          if (res === 'shared') toast('التكت اتبعت كصورة', 'ok');
-          else if (res === 'cancelled') toast('اتلغى الإرسال — مفيش حاجة اتبعتت');
-          else toast('اتنزّلت صورة التكت — ابعتها من واتساب', 'ok');
         } catch (e) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {
@@ -6627,6 +6937,33 @@ function renderBooking(id) {
     if (!isManager()) return;
     await cancelBooking(state.account, bk.cancelAsk || {});
   };
+  const priceOk = $('#price-ok');
+  if (priceOk)
+    priceOk.onclick = async () => {
+      if (!isManager() || !bk.priceAsk) return;
+      const ask = bk.priceAsk;
+      const before = Number(bk.price || 0);
+      await patchBk(bk.id, { price: ask.price, priceAsk: null, priceAuto: false });
+      await logEvent(`وافق على سعر ${money(ask.price, bk.currency)} في تكت ${logWho(bk)} — كان ${money(before, bk.currency)}`, {
+        kind: 'booking',
+        targetId: bk.id,
+      });
+      await reload();
+      syncNow();
+      toast('اتوافق على السعر');
+      renderBooking(bk.id);
+    };
+  const priceNo = $('#price-no');
+  if (priceNo)
+    priceNo.onclick = async () => {
+      if (!isManager()) return;
+      await patchBk(bk.id, { priceAsk: null });
+      await logEvent(`رفض طلب تعديل السعر في تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
+      await reload();
+      syncNow();
+      toast('اترفض الطلب');
+      renderBooking(bk.id);
+    };
   const cancelNo = $('#cancel-no');
   if (cancelNo)
     cancelNo.onclick = async () => {
@@ -6952,6 +7289,9 @@ function renderList(arg, query) {
   // A cancellation request needs somewhere to land: the manager's home links
   // here with ?cancels=1 and sees only what is waiting for him.
   const onlyCancels = /cancels=1/.test(String(query || ''));
+  // The same door for a price the seller asked for: the manager's home links
+  // here with ?price=1 and sees only the tickets waiting on his answer.
+  const onlyPrice = /price=1/.test(String(query || ''));
   // The filters are the centre's own boats and trips, not the names that happen
   // to be on today's bookings: a boat with nothing booked still shows.
   const trips = itemsOf('trip').map((i) => i.name);
@@ -7029,7 +7369,8 @@ function renderList(arg, query) {
       (b) =>
         (!onlyOwed || (!b.cancelled && Number(b.price || 0) - Number(b.amountPaid || 0) > 0)) &&
         (!onlyCancels || (b.cancelAsk && !b.cancelled)) &&
-        (onlyCancels || !date || b.tripDate === date) &&
+        (!onlyPrice || (b.priceAsk && !b.cancelled)) &&
+        (onlyCancels || onlyPrice || !date || b.tripDate === date) &&
         (!trip || b.tripName === trip) &&
         (!boat || b.boatName === boat),
     );
@@ -7046,6 +7387,8 @@ function renderList(arg, query) {
             ? // The queue covers every date, so its empty state says nothing about
               // a day: a day with three live bookings still has no requests.
               `<div class="empty">${esc(t('مفيش طلبات إلغاء'))}</div>`
+            : onlyPrice
+              ? `<div class="empty">مفيش طلبات تعديل سعر</div>`
             : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
                 allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
               }</div>`
@@ -10891,6 +11234,7 @@ async function renderCentreInfo() {
       <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
+      <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
         <input type="file" id="ci-logo" accept="image/*">
       </label>
@@ -10959,6 +11303,10 @@ async function renderCentreInfo() {
         website: $('#ci-site').value.trim(),
         address: $('#ci-addr').value.trim(),
         licenceNo: $('#ci-lic').value.trim(),
+        // Kept for the guest's copy of the ticket and for the centre's own
+        // records. Nothing sends mail from here: this is an address, not a
+        // mail service.
+        email: $('#ci-email').value.trim(),
         location: undefined,
       };
       const logoInput = $('#ci-logo');

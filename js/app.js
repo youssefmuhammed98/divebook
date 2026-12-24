@@ -7908,7 +7908,13 @@ function renderList(arg, query) {
         (!boat || b.boatName === boat),
     );
     $('#list-body').innerHTML = `
-      <div class="list-total">${countPhrase(rows.filter((r) => !r.cancelled).length, 'booking')}${
+      <div class="list-total">${esc(
+        trip
+          ? `${trip}${boat ? ' · ' + boat : ''}`
+          : allDates
+            ? t('كل الحجوزات')
+            : `${t('كل الرحلات')} · ${fmtDate(date)}`,
+      )} — ${countPhrase(rows.filter((r) => !r.cancelled).length, 'booking')}${
         showMoney()
           ? ` · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}`
           : ''
@@ -12047,6 +12053,7 @@ async function renderCentreInfo() {
   page(
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
+      <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
       <label>اسم السنتر<input id="ci-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="ci-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
       <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
@@ -12061,7 +12068,6 @@ async function renderCentreInfo() {
           ? `<div class="hint"><img src="${esc(state.centre.logo)}" alt="" style="height:44px;border-radius:8px"></div>`
           : ''
       }
-      <button class="primary" id="ci-save">احفظ</button>
     </div>
     <p class="hint">الاسم واللوجو والعنوان والتليفون والموقع ورقم الترخيص بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.</p>
     <h2 class="section">المزامنة والكود</h2>

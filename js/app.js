@@ -6211,8 +6211,11 @@ function ticketPanel(bk) {
       // part that can be finished here; WhatsApp is only opened, never sent, so
       // nothing on this screen claims the guest has the ticket until the man
       // presses send in WhatsApp himself.
-      return `<button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>
-        <div class="hint center" id="send-note" role="status" aria-live="polite"></div>`;
+      // The line comes before the button, not after it: the send button is the
+      // last control on the ticket, and the fixed bottom bar covered the line
+      // underneath it, so a refusal drew itself where nobody could see it.
+      return `<div class="hint center" id="send-note" role="status" aria-live="polite"></div>
+        <button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>`;
     })()}
     ${
       bk.writtenOff

@@ -7,6 +7,8 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'رحلات اليوم المجدولة': 'The day\'s scheduled trips',
+  '＋ ضيف بيضيف ضيف على الرحلة دي.': '+ Guest adds a guest to that trip.',
   'كل الحجوزات': 'All bookings',
   'الصعود — دوس على الاسم': 'Arrivals — tap the name',
   'اتسجل الصعود': 'Marked aboard',

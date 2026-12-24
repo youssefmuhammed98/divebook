@@ -6214,8 +6214,11 @@ function ticketPanel(bk) {
       // The line comes before the button, not after it: the send button is the
       // last control on the ticket, and the fixed bottom bar covered the line
       // underneath it, so a refusal drew itself where nobody could see it.
-      return `<div class="hint center" id="send-note" role="status" aria-live="polite"></div>
-        <button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>`;
+      // The line and the button travel together, and the block carries the bar's
+      // own height as a floor: the last control on the ticket must be reachable
+      // without a scroll, and the line must be readable when it speaks.
+      return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite"></div>
+        <button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
     })()}
     ${
       bk.writtenOff
@@ -7869,12 +7872,16 @@ function renderList(arg, query) {
   const paintStrip = (day) => {
     const box = $('#sched-strip');
     if (!box) return;
-    const entries = scheduleOn(day);
+    const pickedTrip = (document.getElementById('f-trip') || {}).value || '';
+    const entries = scheduleOn(day).filter((e) => !pickedTrip || e.tripName === pickedTrip);
     if (!entries.length) {
       box.innerHTML = '';
       return;
     }
-    box.innerHTML = `<h2 class="section">رحلات ${esc(fmtDate(day))}</h2>
+    // This card is the day's schedule, not a description of the rows below it:
+    // it says so, and it follows the trip filter when one is chosen.
+    box.innerHTML = `<h2 class="section">${esc(t('رحلات اليوم المجدولة'))} — ${esc(fmtDate(day))}</h2>
+      <p class="hint">${esc(t('＋ ضيف بيضيف ضيف على الرحلة دي.'))}</p>
       <div class="trip-card">${entries
         .map(
           (e) => `<div class="trip-row">

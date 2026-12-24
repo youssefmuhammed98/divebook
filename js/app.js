@@ -1721,24 +1721,44 @@ function renderSetup() {
   });
 }
 
+// The two codes are shown once and never again, and the second one is the only
+// way back into the manager account if the PIN is forgotten. So the screen does
+// not let him past on a tap: each code has to be copied or ticked, and the way
+// on stays shut until both are. A man on a boat who taps through this without
+// reading loses the account, and no screen after this one can give it back.
 function renderRecovery(centreKey, recoverySecret) {
   const code = displayCode(centreKey);
-  bare(`<h1 class="brand">الأكواد بتاعتك</h1>
-    <p class="muted">كود السنتر بيفتح نفس البيانات على تليفون تاني. كود استرجاع المدير هو اللي بيرجّع حساب المدير لو نسي الرقم السري — محدش غيرك يعرفه.</p>
+  bare(`<h1 class="brand">${esc(t('الأكواد بتاعتك'))}</h1>
+    <p class="muted">${esc(t('كود السنتر بيفتح نفس البيانات على تليفون تاني. كود استرجاع المدير هو اللي بيرجّع حساب المدير لو نسي الرقم السري — محدش غيرك يعرفه.'))}</p>
+    <div class="warn">${esc(t('الكودين دول بيظهروا مرة واحدة بس ومش هيظهروا تاني — انسخهم أو صوّرهم قبل ما تكمّل.'))}</div>
     <div class="recovery-code">${esc(code)}</div>
-    <button class="primary" id="copy-code">انسخ كود السنتر</button>
+    <button class="primary" id="copy-code">${esc(t('انسخ كود السنتر'))}</button>
+    <label class="check"><input type="checkbox" id="ok-code"><span>${esc(t('حفظت كود السنتر'))}</span></label>
     ${
       recoverySecret
         ? `<div class="recovery-code" dir="ltr" style="font-size:15px">${esc(recoverySecret)}</div>
-           <button class="ghost" id="copy-rec">انسخ كود استرجاع المدير</button>`
+           <button class="ghost" id="copy-rec">${esc(t('انسخ كود استرجاع المدير'))}</button>
+           <label class="check"><input type="checkbox" id="ok-rec"><span>${esc(t('حفظت كود استرجاع المدير'))}</span></label>`
         : ''
     }
-    <button class="ghost" id="to-login">تمام، كمّل</button>`);
+    <button class="ghost" id="to-login" disabled>${esc(t('تمام، كمّل'))}</button>`);
+  const go = $('#to-login');
+  const okCode = $('#ok-code');
+  const okRec = $('#ok-rec');
+  const gate = () => {
+    const ready = okCode && okCode.checked && (!recoverySecret || (okRec && okRec.checked));
+    if (go) go.disabled = !ready;
+  };
+  if (okCode) okCode.onchange = gate;
+  if (okRec) okRec.onchange = gate;
+  gate();
   const rec = $('#copy-rec');
   if (rec)
     rec.onclick = async () => {
       try {
         await navigator.clipboard.writeText(recoverySecret);
+        if (okRec) okRec.checked = true;
+        gate();
         toast('اتنسخ');
       } catch (e) {
         toast('انسخه باليد', 'warn');
@@ -1747,12 +1767,15 @@ function renderRecovery(centreKey, recoverySecret) {
   $('#copy-code').onclick = async () => {
     try {
       await navigator.clipboard.writeText(code);
+      if (okCode) okCode.checked = true;
+      gate();
       toast('تم النسخ');
     } catch (e) {
       toast('انسخه باليد', 'warn');
     }
   };
-  $('#to-login').onclick = () => {
+  go.onclick = () => {
+    if (go.disabled) return;
     location.hash = '#/login';
   };
 }

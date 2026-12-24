@@ -6085,28 +6085,33 @@ function welcomeDate(iso, lang) {
   }
 }
 
-// One text per language, each four short lines and nothing else. The place the
-// guest is going and the boat he is going on come from the ticket; the centre's
-// name and phone come from settings, and a line with nothing in it is dropped
-// rather than left empty.
+// One text per language: the guest's name, the centre's thank you, the trip on
+// its own line, the ticket, the phone when there is one, and a closing line.
+// The three are written in their own voice, not translated from one another.
 const WELCOME_TEXTS = {
   en: {
-    thanks: (centre) => `Thank you for booking with ${centre}. We are glad to have you with us.`,
+    greet: (guest) => `Dear ${guest},`,
+    thanks: (centre) => `Thank you for choosing ${centre}. We are delighted to welcome you aboard.`,
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
-    ticket: 'Your ticket is in the picture above. Please show it at the desk and on the boat.',
-    phone: (phone) => `If you need anything, call us on ${phone}.`,
+    ticket: 'Your ticket is in the picture above. Please show it at reception and again on the boat.',
+    phone: (phone) => `If you need anything before the trip, call us on ${phone}.`,
+    closing: 'We look forward to a great day on the water with you.',
   },
   de: {
-    thanks: (centre) => `Vielen Dank f\u00fcr Ihre Buchung bei ${centre}. Wir freuen uns auf Sie.`,
+    greet: (guest) => `Guten Tag ${guest},`,
+    thanks: (centre) => `vielen Dank, dass Sie sich f\u00fcr ${centre} entschieden haben. Wir freuen uns, Sie an Bord begr\u00fc\u00dfen zu d\u00fcrfen.`,
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
-    ticket: 'Ihre Buchung ist im Bild oben. Bitte zeigen Sie sie am Empfang und auf dem Boot.',
-    phone: (phone) => `Wenn Sie etwas brauchen, rufen Sie uns an: ${phone}.`,
+    ticket: 'Ihre Buchung finden Sie im Bild oben. Bitte zeigen Sie sie am Empfang und erneut auf dem Boot vor.',
+    phone: (phone) => `Wenn Sie vor der Fahrt etwas ben\u00f6tigen, erreichen Sie uns unter ${phone}.`,
+    closing: 'Wir w\u00fcnschen Ihnen einen wunderbaren Tag auf dem Wasser.',
   },
   ru: {
-    thanks: (centre) => `\u0421\u043f\u0430\u0441\u0438\u0431\u043e, \u0447\u0442\u043e \u0432\u044b\u0431\u0440\u0430\u043b\u0438 ${centre}. \u041c\u044b \u0440\u0430\u0434\u044b \u0432\u0438\u0434\u0435\u0442\u044c \u0432\u0430\u0441.`,
+    greet: (guest) => `\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, ${guest}!`,
+    thanks: (centre) => `\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u044b\u0431\u043e\u0440 ${centre}. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443.`,
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
-    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u043e\u043a\u0430\u0436\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
-    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0435\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b, \u0437\u0432\u043e\u043d\u0438\u0442\u0435: ${phone}.`,
+    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u2014 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
+    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0443 \u0432\u0430\u0441 \u0435\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0434\u043e \u0432\u044b\u0435\u0437\u0434\u0430, \u043f\u043e\u0437\u0432\u043e\u043d\u0438\u0442\u0435 \u043d\u0430\u043c: ${phone}.`,
+    closing: '\u0416\u0435\u043b\u0430\u0435\u043c \u0432\u0430\u043c \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
   },
 };
 
@@ -6115,11 +6120,17 @@ function welcomeMessage(b, centre = {}) {
   const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
   const name = String(centre.name || '').trim();
   const phone = String(centre.phone || '').trim();
-  const lines = [T.thanks(name || 'the dive centre')];
+  // The guest's own name opens the message. With no name on the ticket the
+  // message opens on the centre's line instead, so it never starts blank.
+  const guest = [b.firstName, b.lastName].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+  const lines = [];
+  if (guest) lines.push(T.greet(guest));
+  lines.push(T.thanks(name || 'the dive centre'));
   const when = T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang));
   if (when) lines.push(when);
   lines.push(T.ticket);
   if (phone) lines.push(T.phone(phone));
+  lines.push(T.closing);
   return lines.join('\n');
 }
 

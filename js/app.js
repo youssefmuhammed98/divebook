@@ -7055,9 +7055,40 @@ function renderBooking(id) {
             picture = null;
           }
           if (!picture) return { error: 'no-image' };
+          // What the server said, in his words: a manager cannot act on «it did
+          // not go».
+          const mailFailLine = (res) => {
+            const en = getLang() === 'en';
+            const why = res && res.error;
+            if (why === 'no-centre-email')
+              return en
+                ? 'The email did not go — the centre has no email address in its own details. WhatsApp is open.'
+                : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر في بياناته. واتساب مفتوح.';
+            if (why === 'sender not verified')
+              return en
+                ? 'The email did not go — the centre address is not verified with the mail service yet. WhatsApp is open.'
+                : 'الإيميل ما اتبعتش — إيميل السنتر لسه متأكدش عند خدمة الإيميل. واتساب مفتوح.';
+            if (why === 'no-image')
+              return en
+                ? 'The email did not go — the ticket picture could not be made. WhatsApp is open.'
+                : 'الإيميل ما اتبعتش — صورة التكت مطلعتش. واتساب مفتوح.';
+            if (res && res.status === 409)
+              return en
+                ? 'The email did not go — the mail service refused the centre address. WhatsApp is open.'
+                : 'الإيميل ما اتبعتش — خدمة الإيميل رفضت إيميل السنتر. واتساب مفتوح.';
+            return en
+              ? 'The email did not go — the server did not accept it. WhatsApp is open.'
+              : 'الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.';
+          };
           const letter = mailLetter(bk, state.centre || {}, from);
+          const centreMail = String((state.centre && state.centre.email) || '').trim();
+          // No address the server will accept, no letter: WhatsApp opens and the
+          // button does not promise an email that cannot leave.
+          if (!centreMail) return { error: 'no-centre-email' };
           return mailGuest({
             to,
+            replyTo: centreMail,
+            fromName: String((state.centre && state.centre.name) || '').trim(),
             subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
             text: letter.text,
             html: letter.html,
@@ -7070,9 +7101,9 @@ function renderBooking(id) {
           .then((res) => {
             if (res && res.ok) say(t('الإيميل اتبعت على العميل — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'ok');
             else if (res && res.skipped) say(t('مفيش إيميل على التكت، فواتساب بس. التكت لسه ما اتبعتش من واتساب.'), 'warn');
-            else say(t('الإيميل ما اتبعتش — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'err');
+            else say(mailFailLine(res), 'err');
           })
-          .catch(() => say(t('الإيميل ما اتبعتش — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'err'));
+          .catch(() => say(mailFailLine(null), 'err'));
         try {
           const pic = await ticketFile(bk, state.centre);
           // One tap, picture and all: the phone's own share sheet carries the

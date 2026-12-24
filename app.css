@@ -442,6 +442,10 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .quick {
   background: #0e2f4d; border: 1px solid var(--line); color: #cfe6f2; border-radius: 999px;
   padding: 9px 14px; font-size: 13px; font-weight: 600;
+  /* A thumb on a wet boat: the home tiles were 35px, under the 44 the phone
+     guidelines ask for and the smallest target on the screen. 40px is the same
+     height the small buttons got, so the whole app answers the same. */
+  min-height: 40px; display: inline-flex; align-items: center; justify-content: center;
 }
 
 /* --- accounts / pin pad / sheets -------------------------------------- */

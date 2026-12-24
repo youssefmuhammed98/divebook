@@ -1957,7 +1957,15 @@ details.more > summary::-webkit-details-marker { display: none; }
 details.more > summary::after { content: '+'; font-weight: 700; opacity: .7; }
 details.more[open] > summary::after { content: '−'; }
 
-/* The ticket's send line and button, kept clear of the fixed bottom bar: the
-   block reserves the bar's height, so the last control on the screen is
-   reachable without a scroll and the line is readable when it speaks. */
-.send-block { padding-bottom: calc(var(--nav-h) + 16px); }
+/* The ticket's send line and button: a strip that stops above the bottom bar and
+   stays there while the ticket scrolls under it. Reserving space below the
+   button only made the page longer — the button itself still ended up behind
+   the bar. Sticky is what puts the control above it with no scroll. */
+.send-block {
+  position: sticky;
+  bottom: calc(var(--nav-h) + 10px);
+  z-index: 6;
+  background: var(--bg);
+  padding: 8px 0 10px;
+  margin-bottom: calc(var(--nav-h) + 10px);
+}

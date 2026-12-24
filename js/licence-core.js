@@ -52,6 +52,9 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
       reason: 'offline',
       paidUntil: (licence && licence.paidUntil) || '',
       daysLeft: null,
+      // How long the phone has been silent, for the sentence on the strip: the
+      // banner says «for 15 days», not «for days».
+      silentDays: Math.floor(silence),
       detail: `مفيش اتصال بسرفر الاشتراك بقاله ${Math.floor(silence)} يوم`,
     };
   }

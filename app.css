@@ -1029,7 +1029,7 @@ input[type="time"] { direction: ltr; text-align: right; }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 /* Inside a card the screen already keeps clear of the nav, so the empty line
    does not need the nav padding again: it just made a big hollow box. */
-.card .empty { padding: 20px 6px; }
+.card .empty, .trip-card .empty { padding: 20px 6px; }
 /* The native date picker is white by default and glared off a dark card. */
 input[type="date"] { color-scheme: dark; }
 

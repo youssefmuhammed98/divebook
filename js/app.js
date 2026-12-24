@@ -15,7 +15,7 @@ import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccou
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
-import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo } from './licence.js';
+import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite } from './licence.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -885,7 +885,10 @@ export async function boot() {
   document.addEventListener('change', touched, true);
   const centreKey = await meta.get('centreKey');
   if (!centreKey) {
-    renderSetup();
+    // A link that opens a centre lands here first: the invite screen says whose
+    // centre it is and refuses a link that was already used or has expired.
+    if ((location.hash || '').startsWith('#/invite/')) route(location.hash);
+    else renderSetup();
     return;
   }
   await setCentreKey(centreKey);
@@ -905,6 +908,19 @@ export async function boot() {
   // Who this centre is, so the owner's admin list shows its name and logo
   // rather than a hex id. Off unless the licence address is set, and silent
   // when offline: the phone keeps its own copy and sends it next boot.
+  // A centre set up while the network was down still holds its invite token:
+  // claim it once there is a connection, so the licence lands without anyone
+  // having to send the link again.
+  const pendingInvite = await meta.get('inviteToken');
+  if (pendingInvite) {
+    claimInvite(pendingInvite, state.centre || {}).then((r) => {
+      if (r && r.ok) {
+        meta.set('inviteToken', '');
+        meta.set('invite', null);
+        route(location.hash || '#/home');
+      }
+    }).catch(() => null);
+  }
   reportCentreInfo(state.centre || {}).catch(() => {});
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
@@ -1103,7 +1119,7 @@ function route(hash) {
   const [rawPath, ...rest] = hash.replace(/^#\/?/, '').split('/');
   const [path, query] = rawPath.split('?');
   const arg = rest.length ? rest.join('/') : '';
-  const open = ['', 'login', 'setup', 'join'];
+  const open = ['', 'login', 'setup', 'join', 'invite'];
   if (!open.includes(path) && !state.account) {
     location.hash = '#/login';
     return;
@@ -1154,6 +1170,7 @@ function route(hash) {
     backup: renderBackup,
     setup: renderSetup,
     join: renderJoin,
+    invite: renderInvite,
   };
   const fn = routes[path] || renderLogin;
   fn(arg, query || '');
@@ -1642,13 +1659,66 @@ document.addEventListener('click', (e) => {
 
 // --- setup / join / login ---------------------------------------------
 
-function renderSetup() {
+// The link the owner sent, opened by the manager's phone. It carries a token
+// and nothing else: the centre's key is made here, at setup, and never travels
+// back, so nothing in the link can open a centre's records. All the token can
+// do is reserve the licence the owner already set.
+async function renderInvite(token) {
+  if (await meta.get('centreKey')) {
+    bare(`${brandMark()}${brandCentre()}
+      <p class="muted">التطبيق ده عليه سنتر خلاص.</p>
+      <div class="card"><p>لو انت مدير سنتر تاني، افتح اللينك على تليفون تاني. ولو ده سنترك وعايز تدخل، ادخل عادي.</p></div>
+      <button class="primary" data-go="#/login">ادخل</button>`);
+    return;
+  }
+  bare(`${brandMark()}${brandCentre()}<p class="muted">بنجيب بيانات اللينك…</p>`);
+  const info = await inviteInfo(token);
+  const retry = `<button class="primary" data-go="#/invite/${esc(token)}">جرّب تاني</button>`;
+  if (!info || !info.ok) {
+    const offline = !info || info.error === 'offline' || info.error === 'off';
+    bare(`${brandMark()}${brandCentre()}
+      <p class="muted">${offline ? 'مفيش نت — اللينك محتاج نت عشان يتأكد.' : 'اللينك ده مش معروف. اطلب من صاحب التطبيق لينك جديد.'}</p>
+      ${offline ? retry : ''}
+      <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
+    return;
+  }
+  if (info.used) {
+    bare(`${brandMark()}${brandCentre()}
+      <p class="muted">اللينك ده اتفتح خلاص.</p>
+      <div class="card"><p>اللينك بيفتح مرة واحدة بس. لو انت المدير وعندك كود السنتر، ادخل بيه من «عندي كود السنتر». ولو اللينك ضاع منك، اطلب من صاحب التطبيق لينك جديد.</p></div>
+      <button class="primary" data-go="#/join">عندي كود السنتر</button>`);
+    return;
+  }
+  if (info.expired) {
+    bare(`${brandMark()}${brandCentre()}
+      <p class="muted">اللينك ده انتهى.</p>
+      <div class="card"><p>اللينك بيفضل شغال ٧ أيام من يوم ما اتعمل. اطلب من صاحب التطبيق لينك جديد.</p></div>
+      <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
+    return;
+  }
+  await meta.set('inviteToken', token);
+  await meta.set('invite', { name: info.name || '', phone: info.phone || '', paidUntil: info.paidUntil || '' });
+  bare(`${brandMark()}${brandCentre()}
+    <div class="card">
+      <b>اتفتحلك سنتر «${esc(info.name || '')}»</b>
+      ${info.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(info.paidUntil))}</div>` : ''}
+      <p class="muted">الخطوة الجاية: اسم السنتر والتليفون موجودين، وانت تكتب اسمك والرقم السري. وبعدها هتلاقي كود السنتر وكود الاسترجاع.</p>
+    </div>
+    <button class="primary" data-go="#/setup">يلا نبدأ</button>`);
+}
+
+async function renderSetup() {
+  // A centre born in the admin arrives with its name and phone already known:
+  // the link carried a token, the server answered with the shop's name, and the
+  // manager only has to write his own name and PIN.
+  const invite = (await meta.get('invite')) || null;
   bare(`${brandMark()}
     ${brandCentre()}
+    ${invite && invite.name ? `<div class="card"><b>اتفتحلك سنتر «${esc(invite.name)}»</b>${invite.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(invite.paidUntil))}</div>` : ''}</div>` : ''}
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
     <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>اسم السنتر<input name="centre" required value="" placeholder="اسم سنترك" autocomplete="organization"></label>
-      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="" placeholder="+20 12 1234 5678"></label>
+      <label>اسم السنتر<input name="centre" required value="${esc(invite ? invite.name : '')}" placeholder="اسم سنترك" autocomplete="organization"></label>
+      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(invite ? invite.phone : '')}" placeholder="+20 12 1234 5678"></label>
       <label>لوجو السنتر (اختياري — بيظهر على التكت)
         <input type="file" name="logo" accept="image/*">
       </label>
@@ -1710,6 +1780,25 @@ function renderSetup() {
     }
     await meta.set('centre', state.centre);
     await store.put('centre', state.centre, 'centre');
+    // The invite is claimed here, with the id this phone just derived from its
+    // own key: the licence lands on a centre the owner never saw the id of.
+    // A failure never stops setup. It says what happened and leaves the centre
+    // on its trial; the owner can licence it from the reported list.
+    const inviteToken = await meta.get('inviteToken');
+    if (inviteToken) {
+      const claimed = await claimInvite(inviteToken, state.centre);
+      if (claimed && claimed.ok) {
+        await meta.set('inviteToken', '');
+        await meta.set('invite', null);
+        toast(`الاشتراك اتسجل — لحد ${fmtDate(claimed.paidUntil)}`);
+      } else if (claimed && claimed.error === 'used') {
+        toast('اللينك ده كان اتفتح خلاص — كلم صاحب التطبيق', 'err');
+      } else if (claimed && claimed.error === 'expired') {
+        toast('اللينك ده انتهى — كلم صاحب التطبيق', 'err');
+      } else {
+        toast('الاشتراك لسه ما اتسجلش — هيحاول تاني لما النت يرجع', 'err');
+      }
+    }
     // The manager's own recovery code, separate from the centre code the
     // sellers use to join. It is the only way back if he forgets his PIN.
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));

@@ -211,6 +211,52 @@ async function shrinkLogo(dataUrl) {
   }
 }
 
+// The link the owner sent. It carries a token and nothing else: the centre's
+// key is made on this phone at setup and never travels back, so nothing in the
+// link could open a centre's records. It can only reserve a licence.
+export async function inviteInfo(token) {
+  if (!LICENCE_URL) return { ok: false, error: 'off' };
+  try {
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/invite?token=${encodeURIComponent(token)}`, {
+      cache: 'no-store',
+      headers: { accept: 'application/json' },
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || String(res.status) };
+    return body;
+  } catch (e) {
+    return { ok: false, error: 'offline' };
+  }
+}
+
+export async function claimInvite(token, centre = {}) {
+  if (!LICENCE_URL) return { ok: false, error: 'off' };
+  const centreKey = await meta.get('centreKey');
+  const centreId = await centreHash(centreKey).catch(() => '');
+  if (!centreId) return { ok: false, error: 'no centre key' };
+  try {
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/invite/claim`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        token,
+        centre: centreId,
+        name: String(centre.name || '').slice(0, 80),
+        phone: String(centre.phone || '').slice(0, 40),
+        appVer: BUILD,
+      }),
+    });
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: body.error || String(res.status) };
+    // The licence is attached now: take the server's answer as this phone's
+    // own state instead of waiting for the next boot.
+    await refreshLicence();
+    return body;
+  } catch (e) {
+    return { ok: false, error: 'offline' };
+  }
+}
+
 export async function reportCentreInfo(centre = {}) {
   if (!LICENCE_URL) return { skipped: 'gate off' };
   const centreKey = await meta.get('centreKey');

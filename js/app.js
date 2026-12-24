@@ -4277,6 +4277,7 @@ function renderTrip() {
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
             ${contactsSupported() ? `<button type="button" class="link" id="pick-contact">${esc(t('اختار من جهات الاتصال'))}</button>` : ''}
+            <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
@@ -5524,6 +5525,7 @@ async function saveBooking(v, opts = {}) {
     slot: String(v.tripTime || '').slice(0, 2) >= '12' ? 'PM' : 'AM',
     tripTime: String(v.tripTime || '').trim(),
     guestPhone: String(v.guestPhone || '').trim(),
+    guestEmail: String(v.guestEmail || '').trim(),
     sellerId: state.account.id,
     sellerName: state.account.name,
     firstName: String(v.firstName || '').trim(),
@@ -6056,13 +6058,24 @@ function customerMessage(b) {
 // The line that goes under the ticket picture. The picture already carries the
 // guest, the trip and every amount, so this is only what a chat needs to be
 // found again: the centre, the trip, the date and the balance.
+// The words that go to the guest with the picture. One template, in one place:
+// the wording is his to settle, so changing it is changing this string and
+// nothing else. `centre` and `b` are the only things it reads, and every part
+// that is missing from the record drops out rather than printing «—».
+function welcomeMessage(b, centre = {}) {
+  const name = String(centre.name || '').trim();
+  const phone = String(centre.phone || '').trim();
+  const lines = [];
+  lines.push(`شكرًا لاختياركم ${name || 'السنتر'} 🌊`);
+  const trip = [String(b.tripName || '').trim(), String(b.boatName || '').trim()].filter(Boolean).join(' · ');
+  if (trip) lines.push(`${trip} — ${fmtDate(b.tripDate)}`);
+  lines.push('تذكرتكم في الصورة، والرمز اللي عليها بيتقرأ على المركب.');
+  if (phone) lines.push(`لأي استفسار: ${phone}`);
+  return lines.join('\n');
+}
+
 function ticketCaption(b) {
-  const left = Number(b.price || 0) - Number(b.amountPaid || 0);
-  return [
-    `${state.centre.name || ''} — ${b.tripName || ''}`,
-    `${fmtDate(b.tripDate)}${b.boatName ? ' · ' + b.boatName : ''} · ${b.serial}`,
-    `Balance: ${money(left, b.currency)}`,
-  ].join('\n');
+  return welcomeMessage(b, state.centre || {});
 }
 
 // The link WhatsApp takes: the guest's number in international form, no plus,
@@ -11161,6 +11174,7 @@ async function renderCentreInfo() {
       <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
+      <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
         <input type="file" id="ci-logo" accept="image/*">
       </label>
@@ -11229,6 +11243,10 @@ async function renderCentreInfo() {
         website: $('#ci-site').value.trim(),
         address: $('#ci-addr').value.trim(),
         licenceNo: $('#ci-lic').value.trim(),
+        // Kept for the guest's copy of the ticket and for the centre's own
+        // records. Nothing sends mail from here: this is an address, not a
+        // mail service.
+        email: $('#ci-email').value.trim(),
         location: undefined,
       };
       const logoInput = $('#ci-logo');

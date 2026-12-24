@@ -6406,9 +6406,9 @@ function cancelReasonSheet(onSend, opts = {}) {
 // One line naming the reason, in the language the screen is in.
 // What happened to the money, in his words, everywhere it is written.
 function moneyWord(kind) {
-  if (kind === 'refunded') return 'اترجعت للضيف';
-  if (kind === 'credited') return 'اتحولت لتكت تاني';
-  if (kind === 'kept') return 'فضلت مع السنتر';
+  if (kind === 'refunded') return t('اترجعت للضيف');
+  if (kind === 'credited') return t('اتحولت لتكت تاني');
+  if (kind === 'kept') return t('فضلت مع السنتر');
   return '';
 }
 
@@ -6421,41 +6421,65 @@ function moneyWord(kind) {
 function askCancelMoney(amount, cur) {
   return new Promise((resolve) => {
     let answered = false;
-    const s = sheet(`<h2 class="section">فلوس التكت</h2>
-      <div class="card form">
-        <p class="hint">${esc('التكت ده عليه ' + money(amount, cur) + '. الفلوس دي راحت فين؟')}</p>
-        <button class="primary" id="cm-refund" type="button">${esc('اترجعت للضيف')}</button>
-        <button class="ghost" id="cm-kept" type="button">${esc('فضلت مع السنتر')}</button>
-        <button class="ghost" id="cm-credit" type="button">${esc('اتحولت لتكت تاني')}</button>
-        <button class="link" id="cm-cancel" type="button">${esc('رجوع — مش هلغيه')}</button>
-      </div>`,
-      { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '' }); } },
-    );
-    const pick = (kind, movedTo = '') => {
+    // One sheet, two questions. The method question used to open a second sheet
+    // over this one, and the app keeps a single sheet at a time: opening it
+    // closed this one, which read as «he backed out» and cancelled nothing.
+    const s = sheet(`<div id="cm-wrap"></div>`, {
+      onClose: () => { if (!answered) resolve({ kind: '', movedTo: '', method: '' }); },
+    });
+    const wrap = s.el.querySelector('#cm-wrap');
+    const pick = (kind, movedTo = '', method = '') => {
       answered = true;
       s.close();
-      resolve({ kind, movedTo });
+      resolve({ kind, movedTo, method });
     };
-    s.el.querySelector('#cm-refund').onclick = () => pick('refunded');
-    s.el.querySelector('#cm-kept').onclick = () => pick('kept');
-    s.el.querySelector('#cm-credit').onclick = () => {
-      const s2 = sheet(`<h2 class="section">${esc(t('اتحولت لتكت تاني'))}</h2>
+    const paintAsk = () => {
+      wrap.innerHTML = `<h2 class="section">${esc(t('فلوس التكت'))}</h2>
         <div class="card form">
-          <p class="hint">${esc(t('اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.'))}</p>
-          <label>${esc(t('سيريال التكت التاني'))}
-            <input id="cm-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX">
-          </label>
-          <button class="primary" id="cm-serial-go" type="button">${esc(t('احفظ التحويل'))}</button>
-          <button class="ghost" id="cm-serial-skip" type="button">${esc(t('مش معايا — كمّل من غيرها'))}</button>
-        </div>`,
-        { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '' }); } },
-      );
-      const val = () => String((s2.el.querySelector('#cm-serial') || {}).value || '').trim().toUpperCase();
-      s2.el.querySelector('#cm-serial-go').onclick = () => pick('credited', val());
-      s2.el.querySelector('#cm-serial-skip').onclick = () => pick('credited', '');
-      setTimeout(() => { const i = s2.el.querySelector('#cm-serial'); if (i) i.focus(); }, 150);
+          <p class="hint">${esc(`${t('التكت ده عليه')} ${money(amount, cur)}. ${t('الفلوس دي راحت فين؟')}`)}</p>
+          <button class="primary" id="cm-refund" type="button">${esc(t('اترجعت للضيف'))}</button>
+          <button class="ghost" id="cm-kept" type="button">${esc(t('فضلت مع السنتر'))}</button>
+          <button class="ghost" id="cm-credit" type="button">${esc(t('اتحولت لتكت تاني'))}</button>
+          <button class="link" id="cm-cancel" type="button">${esc(t('رجوع — مش هلغيه'))}</button>
+        </div>`;
+      // A refund has a way back as well as a reason: the day-close refund table
+      // and the Excel money sheet both print a Method cell, and it was empty on
+      // every refund because nobody was ever asked. The same three ways the money
+      // comes in, because it goes back the way it came.
+      wrap.querySelector('#cm-refund').onclick = () => {
+        wrap.innerHTML = `<h2 class="section">${esc(t('اترجعت للضيف'))}</h2>
+          <div class="card form">
+            <p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
+            ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="${i ? 'ghost' : 'primary'}" data-refund-method="${esc(k)}">${esc(t(label))}</button>`).join('')}
+            <button class="link" id="cm-back" type="button">${esc(t('رجوع'))}</button>
+          </div>`;
+        wrap.querySelectorAll('[data-refund-method]').forEach((b) => {
+          b.onclick = () => pick('refunded', '', b.dataset.refundMethod);
+        });
+        wrap.querySelector('#cm-back').onclick = paintAsk;
+      };
+      wrap.querySelector('#cm-kept').onclick = () => pick('kept');
+      // «Moved to another ticket» asks which one, in this same sheet: the serial
+      // is optional, because a seller at the desk without the other ticket must
+      // still be able to cancel.
+      wrap.querySelector('#cm-credit').onclick = () => {
+        wrap.innerHTML = `<h2 class="section">${esc(t('اتحولت لتكت تاني'))}</h2>
+          <div class="card form">
+            <p class="hint">${esc(t('اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.'))}</p>
+            <label>${esc(t('سيريال التكت التاني'))}
+              <input id="cm-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX">
+            </label>
+            <button class="primary" id="cm-serial-go" type="button">${esc(t('احفظ التحويل'))}</button>
+            <button class="ghost" id="cm-serial-skip" type="button">${esc(t('مش معايا — كمّل من غيرها'))}</button>
+          </div>`;
+        const val = () => String((wrap.querySelector('#cm-serial') || {}).value || '').trim().toUpperCase();
+        wrap.querySelector('#cm-serial-go').onclick = () => pick('credited', val());
+        wrap.querySelector('#cm-serial-skip').onclick = () => pick('credited', '');
+        setTimeout(() => { const i = wrap.querySelector('#cm-serial'); if (i) i.focus(); }, 150);
+      };
+      wrap.querySelector('#cm-cancel').onclick = () => pick('');
     };
-    s.el.querySelector('#cm-cancel').onclick = () => pick('');
+    paintAsk();
   });
 }
 
@@ -6930,10 +6954,16 @@ function renderBooking(id) {
     const cur = bk.currency || currency();
     let moneyKind = '';
     let movedTo = '';
+    // The way the money went back lives here, beside the kind and the serial:
+    // `answer` is scoped to the question block below, and reading it after that
+    // block threw a ReferenceError that lost the refund row while the
+    // cancellation itself still saved.
+    let refundMethod = '';
     if (paid > 0) {
       const answer = await askCancelMoney(paid, cur);
       moneyKind = (answer && answer.kind) || '';
       movedTo = (answer && answer.movedTo) || '';
+      refundMethod = (answer && answer.method) || '';
       if (!moneyKind) {
         // He backed out: nothing is cancelled, and he is told so. A silent
         // return left him looking at a live ticket wondering whether it worked.
@@ -6973,6 +7003,7 @@ function renderBooking(id) {
           byName: by.name,
           day: todayISO(),
           refund: true,
+          method: refundMethod,
         });
         await logEvent(`رجّع ${money(paid, cur)} للضيف — إلغاء ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
       }
@@ -7767,7 +7798,9 @@ function renderReception() {
       <div class="stat rev money inrow"><b class="rev-figs">${paidLine}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
       <p class="hint">${
         owed.length
-          ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
+          ? (getLang() === 'en'
+              ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? 'with a balance' : 'with a balance')} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
+              : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`)
           : `${esc(t('مفيش باقي على حد'))} · ${esc(t('محصّل النهاردة'))}&nbsp;${paidLine}`
       }</p>
       ${
@@ -11211,7 +11244,7 @@ function renderOwed() {
     ${
       groups.length > 1
         ? `<div class="owed-ages">${groups
-            .map((g) => `<span class="nw">${esc(g.label)}: ${esc(arDigits(g.rows.length))} · ${esc(g.line)}</span>`)
+            .map((g) => `<span class="nw">${esc(t(g.label))}: ${esc(arDigits(g.rows.length))} · ${esc(g.line)}</span>`)
             .join('')}</div>`
         : ''
     }</div>
@@ -11219,7 +11252,7 @@ function renderOwed() {
       groups.length
         ? groups
             .map(
-              (g) => `<h2 class="section">${esc(g.label)} — ${esc(g.line)}</h2>
+              (g) => `<h2 class="section">${esc(t(g.label))} — ${esc(g.line)}</h2>
       <div class="card list">${g.rows.map(rowHtml).join('')}</div>`,
             )
             .join('')
@@ -11594,7 +11627,10 @@ function langPickerSheet() {
       await meta.set('lang', b.dataset.pickLang);
       setLang(b.dataset.pickLang);
       s.close();
-      renderSettings();
+      // The whole screen, not just the settings list: a switch that only redrew
+      // this page left every other screen in the old language until the app was
+      // reloaded, which read as strings that had never been translated.
+      route(location.hash || '#/home');
     };
   });
 }

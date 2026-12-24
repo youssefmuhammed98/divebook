@@ -6058,19 +6058,65 @@ function customerMessage(b) {
 // The line that goes under the ticket picture. The picture already carries the
 // guest, the trip and every amount, so this is only what a chat needs to be
 // found again: the centre, the trip, the date and the balance.
-// The words that go to the guest with the picture. One template, in one place:
-// the wording is his to settle, so changing it is changing this string and
-// nothing else. `centre` and `b` are the only things it reads, and every part
-// that is missing from the record drops out rather than printing «—».
+// The words that go to the guest with the picture. They follow the guest, not
+// the app: the language comes from the nationality on the booking, which came
+// off his passport. A German guest reads German, a Russian reads Russian, and
+// everybody else reads English. The ticket image itself stays English — it is
+// the guest's copy of a form, not a letter.
+const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU' };
+
+function welcomeLang(b = {}) {
+  const nat = String(b.nationality || '').trim().toUpperCase();
+  if (nat === 'DEU') return 'de';
+  if (nat === 'RUS') return 'ru';
+  return 'en';
+}
+
+function welcomeDate(iso, lang) {
+  const d = new Date(String(iso || ''));
+  if (Number.isNaN(d.getTime())) return fmtDate(iso);
+  try {
+    return d.toLocaleDateString(WELCOME_LOCALE[lang] || 'en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
+  } catch (e) {
+    return fmtDate(iso);
+  }
+}
+
+// One text per language, each four short lines and nothing else. The place the
+// guest is going and the boat he is going on come from the ticket; the centre's
+// name and phone come from settings, and a line with nothing in it is dropped
+// rather than left empty.
+const WELCOME_TEXTS = {
+  en: {
+    thanks: (centre) => `Thank you for booking with ${centre}. We are glad to have you with us.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: 'Your ticket is in the picture above. Please show it at the desk and on the boat.',
+    phone: (phone) => `If you need anything, call us on ${phone}.`,
+  },
+  de: {
+    thanks: (centre) => `Vielen Dank f\u00fcr Ihre Buchung bei ${centre}. Wir freuen uns auf Sie.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: 'Ihre Buchung ist im Bild oben. Bitte zeigen Sie sie am Empfang und auf dem Boot.',
+    phone: (phone) => `Wenn Sie etwas brauchen, rufen Sie uns an: ${phone}.`,
+  },
+  ru: {
+    thanks: (centre) => `\u0421\u043f\u0430\u0441\u0438\u0431\u043e, \u0447\u0442\u043e \u0432\u044b\u0431\u0440\u0430\u043b\u0438 ${centre}. \u041c\u044b \u0440\u0430\u0434\u044b \u0432\u0438\u0434\u0435\u0442\u044c \u0432\u0430\u0441.`,
+    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u043e\u043a\u0430\u0436\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
+    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0435\u0441\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b, \u0437\u0432\u043e\u043d\u0438\u0442\u0435: ${phone}.`,
+  },
+};
+
 function welcomeMessage(b, centre = {}) {
+  const lang = welcomeLang(b);
+  const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
   const name = String(centre.name || '').trim();
   const phone = String(centre.phone || '').trim();
-  const lines = [];
-  lines.push(`شكرًا لاختياركم ${name || 'السنتر'} 🌊`);
-  const trip = [String(b.tripName || '').trim(), String(b.boatName || '').trim()].filter(Boolean).join(' · ');
-  if (trip) lines.push(`${trip} — ${fmtDate(b.tripDate)}`);
-  lines.push('تذكرتكم في الصورة، والرمز اللي عليها بيتقرأ على المركب.');
-  if (phone) lines.push(`لأي استفسار: ${phone}`);
+  const lines = [T.thanks(name || 'the dive centre')];
+  const when = T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang));
+  if (when) lines.push(when);
+  lines.push(T.ticket);
+  if (phone) lines.push(T.phone(phone));
   return lines.join('\n');
 }
 

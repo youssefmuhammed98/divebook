@@ -11073,9 +11073,13 @@ const LOG_ANY = [
   ['تكت كان برقم مؤقت — الأرقام الحقيقية وصلت', 'tickets that had a temporary number — the real numbers arrived'],
   ['الفلوس:', 'Money:'],
   ['مرفوضة', 'refused'],
+  ['(مساعد المدير)', '(assistant manager)'],
   ['(مدير)', '(manager)'],
   ['(بائع)', '(seller)'],
   ['(مساعد)', '(assistant)'],
+  // The balance on a collection line: «Collected EGP 700 — الباقي EGP 0» left
+  // one Arabic word in the middle of an English sentence.
+  ['الباقي', 'balance'],
 ];
 function logText(raw) {
   const s = String(raw || '');

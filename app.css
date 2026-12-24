@@ -759,17 +759,26 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      with nowhere to go and they printed on a second page. Three tenths of a
      millimetre a row is six millimetres over a full boat. */
   .a4.page-bl .bl-grid td { height: 5.6mm; font-size: 12px; }
+  /* A hotel name is allowed two clean lines inside the row's height rather
+     than being squeezed to a smudge on one: the type is a touch smaller and
+     the leading is tight, which fits two lines in the same 5.6mm. */
+  .a4.page-bl .bl-grid td.bl-hotel { font-size: 11px; line-height: 1.05; }
   .a4.page-bl .bl-grid th { font-size: 7.6pt; padding: .8mm .7mm; }
-  .a4.page-bl .doc-brand-head { margin-bottom: 5px; }
-  .a4.page-bl .doc-brand-head .doc-logo { height: 30px; }
+  /* The mark on the boat list is the same mark as on every other sheet: 12mm,
+     so a guide holding two papers sees one company, not two sizes of it. The
+     four millimetres it costs come out of the header above the table — the gap
+     under the head, the title's own margins and the padding in the trip box —
+     so a full boat of twenty still prints on one landscape sheet. */
+  .a4.page-bl .doc-brand-head { margin-bottom: 0; }
+  .a4.page-bl .doc-brand-head .doc-logo { height: 45px; }
   /* The two titles sit on one line in landscape: the sheet is wide, and the
      height they give back is a row of guests. */
   .a4.page-bl .form-title {
     display: flex; align-items: baseline; justify-content: center; gap: 6mm;
-    margin-bottom: 1.2mm; padding-bottom: .6mm;
+    margin-bottom: .6mm; padding-bottom: .2mm;
   }
   .a4.page-bl .form-title .ft-sub { margin: 0; }
-  .a4.page-bl .hdr td { padding: .3mm 1.4mm; }
+  .a4.page-bl .hdr td { padding: .1mm 1.4mm; }
   .a4.page-bl .hdr b { min-height: 3.2mm; font-size: 9.4pt; }
   .a4.page-bl .hdr span { font-size: 6.4pt; }
   .a4.page-bl .hdr i { font-size: 5.8pt; }
@@ -790,6 +799,9 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .print-ticket-serial { font-size: 10pt; margin-top: 2mm; }
   /* The product line on the ticket only. The centre's own sheets never carry it. */
   .print-ticket-foot { margin-top: 1.2mm; font-size: 6.4pt; color: #7a8b99; letter-spacing: .3px; }
+  /* The guest is holding this at sea: who to call is on the paper, under the
+     name, before anything else on the ticket. */
+  .print-ticket-contact { font-size: 8pt; color: #24384a; margin: -.6mm 0 1.6mm; font-weight: 600; }
 }
 
 /* The three paper forms are English/German documents: they print left to right
@@ -1433,6 +1445,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sf-meta b { color: #0d2b47; font-weight: 700; }
 .sf-rule { height: 1.6mm; border-top: 1.4pt solid #0d2b47; border-bottom: .7pt solid #b08a2e; margin-bottom: 2.5mm; }
 .sf-foot { display: flex; justify-content: space-between; align-items: center; font-size: 7pt; color: #55636e; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+/* The company's name in the printed foot, quiet, between the centre's own name
+   and the page number. It never replaces them. */
+.sf-od { opacity: .75; letter-spacing: .3px; }
 
 .sf-info { width: 100%; border-collapse: collapse; table-layout: fixed; margin-bottom: 2mm; }
 .sf-info td { border: .4pt solid #c3cdd4; padding: 1.2mm 1.4mm; vertical-align: top; }
@@ -1553,26 +1568,56 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .lic-strip.warn { background: rgba(240, 179, 74, .14); color: #f0b34a; border: 1px solid rgba(240, 179, 74, .35); }
 .lic-strip.stop { background: rgba(255, 123, 114, .14); color: #ff9b93; border: 1px solid rgba(255, 123, 114, .4); }
 
-/* --- A-to-Z review, 24 Dec ------------------------------------------------
-   The day sheet has carried a Notes column since it was built and no note ever
-   reached it: the cell was written empty. It holds the booking's own note now,
-   cut to what the column can show. */
-@media print {
-  .ds-table td.ds-note { font-size: 6.4pt; line-height: 1.15; overflow: hidden; max-width: 0; }
-  /* «not recorded» broke into three lines in a narrow column and every row of
-     the close grew with it. One line, a size down. */
-  .dc-table .dc-method { white-space: nowrap; font-size: 6.8pt; }
+/* Settings: one list of blocks, all the same shape and the same air between
+   them. The blocks used to sit edge to edge and read as one stuck mass. */
+.set-list { display: flex; flex-direction: column; gap: 14px; padding-bottom: 10px; }
+.set-list > .card, .set-list > .set-row { border-radius: 16px; }
+.set-line { padding: 12px 16px; }
+.set-row {
+  display: flex; align-items: center; gap: 12px; width: 100%;
+  padding: 16px; text-align: start; background: #10283b;
+  border: 1px solid #1b3a52; color: inherit; font: inherit; cursor: pointer;
+  min-height: 64px;
 }
+.set-row .set-ico { flex: none; display: flex; align-items: center; color: #7fe3e8; }
+.set-row .set-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.set-row .set-main b { font-size: 16px; font-weight: 700; }
+.set-row .set-sub {
+  display: block;
+  font-size: 12.5px; color: #9fb3c4; font-weight: 400;
+}
+/* A long centre name gets its own line and the phone · website sit under it,
+   so a wrapped line never leaves a separator stranded at its start. */
+.set-row .set-sub-name { display: block; }
+.set-row .set-sub-meta {
+  display: block; margin-top: 2px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.set-row .set-dot { opacity: .5; margin: 0 6px; }
+.set-row .set-chev { flex: none; color: #7f93a5; font-size: 20px; line-height: 1; }
+/* The one row that destroys what is on the phone: red edge, red icon, and the
+   confirm sheet behind it. Every other data row is safe to press. */
+.set-row.danger { background: rgba(229, 72, 77, .09); border-color: rgba(229, 72, 77, .45); }
+.set-row.danger .set-ico { color: #ff9b93; }
+.set-row.danger b { color: #ffb4ae; }
+/* A second grey line, for the state of a thing rather than what it does. */
+.set-row .set-sub-state { display: block; margin-top: 2px; font-size: 12px; color: #7f93a5; }
+/* A yes that destroys what is on the phone is red, never the gold of a normal
+   next step: the colour is the last warning before the tap. */
+.primary.danger-solid { background: #e5484d; border-color: #e5484d; color: #fff; }
 
-/* One logo size on the paper. The mark printed at 7.9mm on the boat list, 12mm
-   on the day sheet, reception sheet and CDWS notice, and 14mm on the day close,
-   so the sheets of one morning did not look like one centre's. 12mm on every
-   A4 sheet; the ticket keeps its smaller mark because it is a ticket. */
-@media print {
-  /* The day close drew the mark at 14mm while every other A4 sheet drew it at
-     12mm, so the papers of one morning did not match. It is 12mm now. The boat
-     list keeps its 30px mark and the ticket its 34px one: both sit in headers
-     with no spare height, and a bigger mark there costs a page — measured, the
-     boat list went from two pages to three. */
-  .dc-head .doc-logo { height: 12mm; }
+/* The red dot in the top bar: this phone is not in step with the server. It
+   appears on its own and disappears on its own — nothing to tap. */
+.health-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: #e5484d;
+  box-shadow: 0 0 0 3px rgba(229, 72, 77, .18);
+  margin-inline-start: 7px; flex: none;
+}
+.health-dot[hidden] { display: none; }
+
+/* The company's name at the foot of every screen: the same quiet grey as the
+   storage line, so it reads as a watermark and never as a button. */
+.app-foot {
+  text-align: center; font-size: 12px; color: #7f93a5;
+  letter-spacing: .5px; padding: 22px 0 10px;
 }

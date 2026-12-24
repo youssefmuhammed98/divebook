@@ -320,13 +320,15 @@ function brandHead(centre = {}) {
   const uploaded = centre.logo || '';
   const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
   const src = !uploaded || shipped ? printLogoData || 'assets/logo-print.png' : uploaded;
-  // The logo carries the wordmark. When the centre is Scubaworld itself there
-  // is nothing to add; any other centre name prints once, beside the logo.
+  // The mark on the paper is the whale alone — the wordmark under it is too
+  // small to print — so the centre's name goes beside it on every head this
+  // draws, the centre the app was built for included. A ticket that prints a
+  // whale and a phone number with no name on it cannot be handed back to the
+  // right desk, and the app's own name is a name like any other.
   const name = String(centre.name || '').trim();
-  const sameAsWordmark = !name || name.toLowerCase() === 'scubaworld';
   return `<div class="doc-brand-head">
-    <img class="doc-logo" src="${esc(src)}" alt="Scubaworld" decoding="sync" width="120" height="40">
-    ${sameAsWordmark ? '' : `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>`}
+    <img class="doc-logo" src="${esc(src)}" alt="${esc(name || 'Scubaworld')}" decoding="sync" width="120" height="40">
+    ${name ? `<div class="doc-brand-text"><div class="doc-brand-centre">${esc(name)}</div></div>` : ''}
   </div>`;
 }
 
@@ -1980,7 +1982,9 @@ export function printTicketPlaceholder({ centre, b, currency }) {
   // copy, and the guest is not reading the seller's screen.
   const hasMoney = b.price != null && b.price !== '';
   const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
-  const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency || currency));
+  // The guest's copy is English, so its money is written the English way: the
+  // Latin code, never the Arabic pound sign the screens use.
+  const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, b.currency || currency));
   const party = partyOf(b);
   // Two tickets on one sheet, cut down the middle: the guest takes one and the
   // office keeps the other, and each carries its own QR so either can be
@@ -2015,7 +2019,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
       <div class="print-ticket-foot">Powered by Octode</div>
     </div>`;
   printDoc(
-    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT / قص</span></div>${card}</div>`,
+    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT</span></div>${card}</div>`,
     { dir: 'ltr', page: 'page-ticket-pair' },
   );
 }

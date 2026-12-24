@@ -8,6 +8,7 @@ import { meta } from './db.js';
 import { LICENCE_URL } from './config.js';
 import { keyToCode } from './db.js';
 import { decideLicence } from './licence-core.js';
+import { BUILD } from './version.js';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -19,6 +20,14 @@ const daysSinceIso = (iso) => {
   const t = new Date(String(iso || '')).getTime();
   return Number.isFinite(t) ? (Date.now() - t) / DAY : Infinity;
 };
+
+// The centre's id on the licence server: its own code, hashed. The code is what
+// the centre knows and can read off its recovery screen; the sync key never
+// leaves the phone for this.
+export async function centreHash(centreKey) {
+  const code = String(keyToCode(centreKey) || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
+  return code ? sha256Hex(code) : '';
+}
 
 async function sha256Hex(text) {
   const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
@@ -98,8 +107,8 @@ export async function refreshLicence() {
   // recovery screen; the sync key never leaves the phone for this.
   let centre = '';
   try {
-    const code = String(keyToCode(centreKey) || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
-    if (code) centre = await sha256Hex(code);
+    centre = await centreHash(centreKey);
+    if (!centre) return licenceState();
   } catch {
     return licenceState();
   }
@@ -149,4 +158,70 @@ export function licenceBanner(st) {
   }
   const why = st.reason === 'device-limit' ? `الاشتراك متسجل على ${st.cap || 0} أجهزة — كلمنا نزود العدد` : st.reason === 'suspended' ? 'الاشتراك موقوف' : st.reason === 'offline' ? st.detail : st.reason === 'no-licence' ? 'مفيش اشتراك متسجل للسنتر ده' : 'الاشتراك خلص';
   return `<div class="lic-strip stop">${why} — التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل جديد</div>`;
+}
+
+// What the centre calls itself, sent to the licence server so the owner sees a
+// centre rather than a hex id in the admin list.
+//
+// The logo is redrawn at 96px before it goes: a 3 MB photo off a phone becomes
+// a few kilobytes, and the server refuses anything over 120 KB outright. It is
+// sent when the centre saves its details, and once a day at boot while the
+// details are unchanged; offline it simply waits, because nothing here is worth
+// a failed save on the centre's phone.
+const INFO_KEY = 'centreInfoSent';
+const INFO_EVERY = 24 * 60 * 60 * 1000;
+
+async function shrinkLogo(dataUrl) {
+  const src = String(dataUrl || '');
+  if (!src.startsWith('data:image/')) return '';
+  try {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const size = 96;
+    const c = document.createElement('canvas');
+    c.width = size;
+    c.height = size;
+    const g = c.getContext('2d');
+    const side = Math.min(img.width, img.height);
+    g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+    return c.toDataURL('image/png');
+  } catch (e) {
+    return '';
+  }
+}
+
+export async function reportCentreInfo(centre = {}) {
+  if (!LICENCE_URL) return { skipped: 'gate off' };
+  const centreKey = await meta.get('centreKey');
+  const centreId = await centreHash(centreKey).catch(() => '');
+  if (!centreId) return { skipped: 'no centre key' };
+  const name = String(centre.name || '').slice(0, 80);
+  const phone = String(centre.phone || '').slice(0, 40);
+  const logo = await shrinkLogo(centre.logo);
+  // Which build this phone runs: the one thing that tells him a centre is on an
+  // old version without asking them.
+  const body = { centre: centreId, name, phone, logo, appVer: BUILD, site: String(centre.website || '') };
+  const stamp = await sha256Hex(JSON.stringify(body));
+  const prev = (await meta.get(INFO_KEY, null)) || null;
+  if (prev && prev.stamp === stamp && Date.now() - new Date(prev.at || 0).getTime() < INFO_EVERY) {
+    return { skipped: 'unchanged' };
+  }
+  try {
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/centre`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+      cache: 'no-store',
+    });
+    if (res.ok) {
+      await meta.set(INFO_KEY, { stamp, at: new Date().toISOString() });
+      return { ok: true };
+    }
+    return { error: res.status };
+  } catch (e) {
+    // Offline: keep it for the next boot. The phone is the source of truth for
+    // its own name, so nothing is lost by waiting.
+    return { offline: true };
+  }
 }

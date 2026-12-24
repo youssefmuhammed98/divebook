@@ -5,5 +5,4 @@ export const DEFAULT_SYNC_URL = 'https://divebook.youssef-muhammed.workers.dev';
 // Licence server. Empty means the gate is not switched on: the app behaves
 // exactly as it does today. A build that turns the gate on sets this address.
 // Staging address, kept here so switching the gate on later is one value:
-// export const LICENCE_URL = 'https://divebook-licence.youssef-muhammed.workers.dev';
-export const LICENCE_URL = '';
+export const LICENCE_URL = 'https://divebook-licence.youssef-muhammed.workers.dev';

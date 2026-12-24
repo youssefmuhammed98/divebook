@@ -15,7 +15,7 @@ import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccou
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
-import { licenceState, refreshLicence, licenceBanner, licenceReadonly } from './licence.js';
+import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo } from './licence.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -888,6 +888,10 @@ export async function boot() {
     state.licence = st;
     if (st.mode !== before && state.account) route(location.hash || '#/home');
   });
+  // Who this centre is, so the owner's admin list shows its name and logo
+  // rather than a hex id. Off unless the licence address is set, and silent
+  // when offline: the phone keeps its own copy and sends it next boot.
+  reportCentreInfo(state.centre || {}).catch(() => {});
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
   applyAppName().catch(() => {});
@@ -1024,6 +1028,7 @@ function onSyncStatus(r) {
     const el = $('#sync-chip');
     if (el) el.dataset.state = state.syncStatus;
     paintSync();
+    paintHealth();
     // A 401/403 is exactly the state this repairs: the server has account rows
     // it cannot authenticate, so the manager's device pushes the verifiers.
     const stuck = r.error === 401 || r.error === 403;
@@ -1118,6 +1123,7 @@ function route(hash) {
     excel: renderExcel,
     settings: renderSettings,
     centreinfo: renderCentreInfo,
+    backup: renderBackup,
     setup: renderSetup,
     join: renderJoin,
   };
@@ -1200,7 +1206,10 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   const here = location.hash || '#/home';
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}</div>${nav ? bottomNav(active) : ''}`;
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
+  // Every screen carries the dot when the phone is out of step; the state is
+  // read after the paint so it can never show a stale answer.
+  paintHealth();
   // Every date field on the screen gets its dd/mm/yyyy echo wired here. The
   // native input keeps the value and draws nothing of its own (its text is
   // transparent), so without this a date he picks never appears.
@@ -1344,6 +1353,61 @@ function centreSub() {
   return String(state.centre.name || '').trim() || PRODUCT;
 }
 
+// --- the red dot ---------------------------------------------------------
+//
+// One sign at the top of every screen that this phone is not in step with the
+// server. It is fed by real state, never by a counter: it is ON when the last
+// sync attempt failed (a rejected request, a 4xx, no answer at all), or when
+// rows this phone wrote are still not on the server ten minutes later. It goes
+// OFF on the first sync that succeeds with nothing left waiting — nothing to
+// dismiss, nothing to acknowledge.
+const HEALTH_WAIT_MS = 10 * 60 * 1000;
+
+async function healthState() {
+  // The failure is read from what the sync client itself recorded, not from a
+  // label on a screen: sync.js writes the error on a failed attempt and clears
+  // it on a good one, so this is the same fact the phone acts on.
+  const lastErr = await meta.get('lastSyncError').catch(() => null);
+  const syncFailed = !!lastErr;
+  let waiting = 0;
+  let oldest = 0;
+  try {
+    const rows = await store.dirty();
+    waiting = (rows || []).length;
+    for (const r of rows || []) {
+      const t = new Date(String(r.updatedAt || '')).getTime();
+      if (Number.isFinite(t) && (!oldest || t < oldest)) oldest = t;
+    }
+  } catch (e) {
+    /* the queue is unreadable: say nothing rather than cry wolf */
+  }
+  const stuck = waiting > 0 && oldest > 0 && Date.now() - oldest > HEALTH_WAIT_MS;
+  return { bad: syncFailed || stuck, syncFailed, waiting, stuck };
+}
+
+// Painted into the bar of the screen that is already on the phone, so a failure
+// that happens while he is looking at a screen shows up on that screen.
+async function paintHealth() {
+  const h = await healthState().catch(() => null);
+  if (!h) return;
+  const bar = document.querySelector('.topbar .brand');
+  if (!bar) return;
+  let dot = document.getElementById('health-dot');
+  if (!h.bad) {
+    if (dot) dot.remove();
+    return;
+  }
+  if (!dot) {
+    dot = document.createElement('span');
+    dot.id = 'health-dot';
+    dot.className = 'health-dot';
+    dot.setAttribute('role', 'img');
+    bar.appendChild(dot);
+  }
+  dot.hidden = false;
+  dot.title = h.syncFailed ? 'آخر مزامنة فشلت' : `${h.waiting} سجل لسه ما وصلش للسيرفر`;
+}
+
 function topbar({ back = null, action = null } = {}) {
   const side = back
     ? `<button class="round-btn" data-back="${esc(back)}" aria-label="رجوع">${icon('arrow')}</button>`
@@ -1354,6 +1418,7 @@ function topbar({ back = null, action = null } = {}) {
     <div class="brand">
       ${brandLogo()}
       <div class="brand-name">${esc((state.centre && state.centre.name) || PRODUCT)}</div>
+      <span id="health-dot" class="health-dot" hidden></span>
     </div>
     ${side}
   </header>`;
@@ -2586,8 +2651,8 @@ function tripPricesSheet(item, done) {
   const cur = item.currency || currency();
   const s = sheet(`<div class="pad form">
     <h3>أسعار ${esc(item.name)}</h3>
-    <label>سعر الكبير<input id="tp-price" type="number" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
-    <label>سعر الطفل<input id="tp-child" type="number" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
+    <label>${esc(t('سعر الكبير'))}<input id="tp-price" type="number" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
+    <label>${esc(t('سعر الطفل'))}<input id="tp-child" type="number" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
     <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
       .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
       .join('')}</select></label>
@@ -4021,7 +4086,7 @@ function renderTrip() {
           ${textField('room', 'رقم الغرفة', '', { hint: 'مطلوب لو فيه فندق — أكتر من غرفة: 112, 114' })}
           ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: 'فاضي = السعر كامل' })}
+          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t('فاضي = السعر كامل') })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="span2 pay-line" id="pay-line"></div>
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
@@ -5649,14 +5714,14 @@ const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);
 // The app's own yes/no. An installed app has no browser dialog: confirm()
 // returns at once, so a button that asked it did nothing at all — no sheet, no
 // error, no navigation. Everything that needs a yes asks here instead.
-function askOk({ title, body = '', ok = 'أيوه', cancel = 'رجوع' }) {
+function askOk({ title, body = '', ok = 'أيوه', cancel = 'رجوع', danger = false }) {
   return new Promise((resolve) => {
     let answered = false;
     const s = sheet(
       `<div class="pad form">
         <h3>${esc(t(title))}</h3>
         ${body ? `<p class="hint" dir="auto">${esc(body)}</p>` : ''}
-        <button class="primary" id="ok-yes" type="button">${esc(t(ok))}</button>
+        <button class="primary${danger ? ' danger-solid' : ''}" id="ok-yes" type="button">${esc(t(ok))}</button>
         <button class="ghost" type="button" data-close>${esc(t(cancel))}</button>
       </div>`,
       { onClose: () => { if (!answered) { answered = true; resolve(false); } } },
@@ -8794,7 +8859,7 @@ function renderNotify() {
     `<h2 class="section">إشعار الرحلة اليومي (CDWS)</h2>
     <div class="filters">
       <input type="date" id="n-date" value="${todayISO()}" aria-label="التاريخ">
-      <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">اختار المركب</option></select>
+      <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">${esc(t('اختار المركب'))}</option></select>
     </div>
     <div id="n-body"></div>
     <p class="hint">إنت اللي بتبعت الإشعار وتختمه. التطبيق بيكتب النص وبيعمل ملف Excel بس، ومش بيبعت حاجة ولا بيسجل إنه اتبعت.</p>`,
@@ -8808,7 +8873,7 @@ function renderNotify() {
     const groups = groupDayRows(rows);
     const sel = $('#n-trip');
     const keep = sel.value;
-    sel.innerHTML = `<option value="">اختار المركب</option>${groups
+    sel.innerHTML = `<option value="">${esc(t('اختار المركب'))}</option>${groups
       .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')}</option>`)
       .join('')}`;
     if (groups.some((g) => g.key === keep)) sel.value = keep;
@@ -9467,8 +9532,8 @@ function renderLists() {
       type === 'trip'
         ? `<div class="field-grid">
             ${textField(`l-name-${type}`, 'اسم الرحلة', '', { span2: true })}
-            ${textField(`l-price-${type}`, 'سعر الكبير', '', { type: 'number', step: '0.01' })}
-            ${textField(`l-price-child-${type}`, 'سعر الطفل', '', { type: 'number', step: '0.01', hint: 'فاضي = زي الكبير' })}
+            ${textField(`l-price-${type}`, t('سعر الكبير'), '', { type: 'number', step: '0.01' })}
+            ${textField(`l-price-child-${type}`, t('سعر الطفل'), '', { type: 'number', step: '0.01', hint: t('فاضي = زي الكبير') })}
             ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
             ${textField(`l-s1-${type}`, 'موقع 1', '')}
             ${textField(`l-s2-${type}`, 'موقع 2', '')}
@@ -9566,6 +9631,15 @@ function renderLists() {
         toast(`«${shown}» عليه ${used} ${used === 1 ? 'تكت' : 'تكتات'} — مش هينفع يتحذف`, 'err');
         return;
       }
+      // A confirmation here too. «حذف» sits one thumb-width from «إيقاف» on the
+      // same row, and a hotel that goes takes its name out of the picker for
+      // every seller without a word.
+      const goH = await askOk({
+        title: `تحذف الفندق؟`,
+        body: `${shown} — مش هيرجع في القايمة. التكتات القديمة بتحتفظ باسمه.`,
+        ok: 'احذفه',
+      });
+      if (!goH) return;
       await store.remove(item.id);
       await logEvent(`حذف فندق ${shown}`, { kind: 'list', targetId: item.id });
       await reload();
@@ -10123,7 +10197,7 @@ function renderOwed() {
       <div class="card list">${g.rows.map(rowHtml).join('')}</div>`,
             )
             .join('')
-        : `<div class="card list"><div class="empty">${esc(t('مفيش حد عليه باقي'))}</div></div>`
+        : ''
     }
     ${
       writtenOff.length
@@ -10222,7 +10296,7 @@ function renderSearch() {
         <span class="row-title">${esc(name)}${b.cancelled ? ` <span class="chip st-chip off">${esc(t('ملغي'))}</span>` : ''}${
           pax > 1 ? ` <span class="chip nw" dir="ltr">+${esc(pax - 1)}</span>` : ''
         }</span>
-        <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(b.hotel || '—')}</span>
+        <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || b.boatName || '—')}</span>
       </span>
       <span class="row-amount">${esc(money(b.price, b.currency))}</span>
     </a>`;
@@ -10240,7 +10314,7 @@ function renderSearch() {
     if (!q) {
       const rows = recent();
       box.innerHTML = rows.length
-        ? `<p class="hint">آخر التكتات</p><div class="card list">${rows.map(rowHtml).join('')}</div>`
+        ? `<p class="hint">${esc(t('آخر التكتات'))}</p><div class="card list">${rows.map(rowHtml).join('')}</div>`
         : `<div class="card"><div class="empty">${esc(t('لسه مفيش تكتات'))}</div></div>`;
       return;
     }
@@ -10366,14 +10440,16 @@ function renderRank() {
 // behind one row on settings. They were three fields in the middle of the
 // settings list, where a seller scrolling for the language switch could change
 // the name on every ticket by accident.
-function renderCentreInfo() {
+async function renderCentreInfo() {
   if (!isManager()) return goHome();
+  const syncUrl = await meta.get('syncUrl', '');
+  const centreCode = displayCode(await meta.get('centreKey'));
   page(
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
       <label>اسم السنتر<input id="ci-name" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="ci-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
-      <label>العنوان<input id="ci-location" dir="auto" value="${esc(state.centre.location || '')}"></label>
+      <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="scubaworld.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
         <input type="file" id="ci-logo" accept="image/*">
       </label>
@@ -10384,98 +10460,25 @@ function renderCentreInfo() {
       }
       <button class="primary" id="ci-save">احفظ</button>
     </div>
-    <p class="hint">الاسم واللوجو فوق كل ورقة. التليفون والعنوان تحت كل ورقة، عشان اللي يلاقي الورقة يعرف يكلم مين.</p>`,
+    <p class="hint">الاسم واللوجو فوق كل ورقة. التليفون والموقع تحت كل ورقة، عشان اللي يلاقي الورقة يعرف يكلم مين.</p>
+    <h2 class="section">المزامنة والكود</h2>
+    <div class="set-list">
+      <div class="card form">
+        <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
+        <div class="btn-row">
+          <button class="ghost" id="s-sync-save">احفظ العنوان</button>
+          <button class="ghost" id="s-sync-test">زامن الآن</button>
+        </div>
+        <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
+      </div>
+      <div class="card form">
+        <div class="muted">كود فتح البيانات على جهاز تاني</div>
+        <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
+      </div>
+    </div>
+    <p class="hint" id="s-storage"></p>`,
     { active: 'settings', back: '#/settings' },
   );
-  const save = $('#ci-save');
-  if (save)
-    save.onclick = async () => {
-      state.centre = {
-        ...state.centre,
-        name: $('#ci-name').value.trim(),
-        phone: $('#ci-phone').value.trim(),
-        location: $('#ci-location').value.trim(),
-      };
-      const logoInput = $('#ci-logo');
-      const file = logoInput && logoInput.files && logoInput.files[0];
-      if (file && file.size) {
-        state.centre.logo = await new Promise((resolve) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result));
-          reader.onerror = () => resolve('');
-          reader.readAsDataURL(file);
-        });
-      }
-      await meta.set('centre', state.centre);
-      await store.put('centre', state.centre, 'centre');
-      applyAppName().catch(() => {});
-      paintWeather();
-      toast('اتحفظ');
-      renderCentreInfo();
-    };
-}
-
-async function renderSettings() {
-  const syncUrl = await meta.get('syncUrl', '');
-  const centreCode = displayCode(await meta.get('centreKey'));
-  // The centre's own record — its name, phone, serial prefix, logo — and the
-  // address the data syncs to belong to the manager. A seller sees his own
-  // account and nothing he could point at another server.
-  page(
-    `<h2 class="section">الإعدادات</h2>
-    <div class="kv" style="margin-bottom:14px">
-      ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
-    </div>
-    <div class="card form">
-      <div class="lbl-row">لغة التطبيق</div>
-      <div class="seg s2" id="lang-seg" style="margin:6px 0 0">
-        <button class="seg-item ${getLang() === 'ar' ? 'on' : ''}" data-lang="ar" type="button">عربي</button>
-        <button class="seg-item ${getLang() === 'en' ? 'on' : ''}" data-lang="en" type="button">English</button>
-      </div>
-    </div>
-    ${
-      isManager()
-        ? `<button class="ghost" data-go="#/centreinfo">${icon('gear')} بيانات السنتر</button>
-    <div class="card form">
-      <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
-      <div class="btn-row">
-        <button class="ghost" id="s-sync-save">احفظ العنوان</button>
-        <button class="ghost" id="s-sync-test">زامن الآن</button>
-      </div>
-      <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
-    </div>
-    <div class="card form">
-      <div class="muted">كود فتح البيانات على جهاز تاني</div>
-      <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
-    </div>
-    <button class="ghost" data-go="#/sellers"> إدارة الحسابات</button>
-    <button class="ghost" data-go="#/lists">${icon('list')} القوائم (فنادق / مراكب / رحلات)</button>`
-        : ''
-    }
-    <div id="s-errors"></div>
-    <h2 class="section">البيانات</h2>
-    <div class="btn-row">
-      ${isManager() ? '<button class="ghost" id="s-handover">' + esc(t('نزّل ملف للمدير (Excel)')) + '</button>' : ''}
-      ${isManager() ? '<button class="ghost" id="s-export">' + esc(t('نزّل نسخة')) + '</button><button class="ghost" id="s-restore">' + esc(t('رجّع من ملف')) + '</button>' : ''}
-    </div>
-    <div class="btn-row">
-      <button class="ghost" id="s-out">خروج</button>
-    </div>
-    <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
-    <div class="card" id="s-autobk"></div>
-    <div class="hint" id="s-backup-hint">${isManager() ? esc(t('النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم. خليها في مكان أمين — فيها كود فتح البيانات.')) : ''}</div>
-    <div class="hint" id="s-handover-hint">${isManager() ? esc(t('ملف المدير حاجة تانية: Excel بالحجوزات والبائعين والقوايم والدفعات، من غير كود السنتر ومن غير أي أرقام سرية. ده اللي يتسلّم لصاحب السنتر.')) : ''}</div>
-    <div class="hint" id="s-storage"></div>`,
-    { active: '', back: '#/home' },
-  );
-
-  $$('#lang-seg [data-lang]').forEach((b) => {
-    b.onclick = async () => {
-      await meta.set('lang', b.dataset.lang);
-      setLang(b.dataset.lang);
-      renderSettings();
-    };
-  });
   const syncSave = $('#s-sync-save');
   if (syncSave)
     syncSave.onclick = async () => {
@@ -10491,10 +10494,10 @@ async function renderSettings() {
         : r.offline
           ? 'مفيش نت'
           : `تم — ${r.pushed || 0} ${t('رفع')}${listSep()}${r.pulled || 0} ${t('تنزيل')}`;
+      paintHealth();
     };
-  // The centre code is a key to every record on the centre's server, and the
-  // settings screen is the one screen anyone can be handed. It stays hidden
-  // until he asks for it, and the copy button comes with it, not before.
+  // The centre code is a key to every record on the centre's server, and this
+  // screen is one anyone can be handed. It stays hidden until he asks for it.
   const showCode = $('#s-code-show');
   if (showCode)
     showCode.onclick = () => {
@@ -10510,6 +10513,237 @@ async function renderSettings() {
         }
       };
     };
+  storageEstimate().then((est) => {
+    if (!est) return;
+    const el = $('#s-storage');
+    if (el) el.textContent = `مستخدم ${(est.usage / 1048576).toFixed(1)} ميجا من ${(est.quota / 1048576).toFixed(0)} ميجا`;
+  });
+  const save = $('#ci-save');
+  if (save)
+    save.onclick = async () => {
+      state.centre = {
+        ...state.centre,
+        name: $('#ci-name').value.trim(),
+        phone: $('#ci-phone').value.trim(),
+        // The website, exactly as he types it: no https:// added, no trailing
+        // slash stripped. It prints the way he wrote it.
+        website: $('#ci-site').value.trim(),
+        location: undefined,
+      };
+      const logoInput = $('#ci-logo');
+      const file = logoInput && logoInput.files && logoInput.files[0];
+      if (file && file.size) {
+        state.centre.logo = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result));
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+      }
+      await meta.set('centre', state.centre);
+      await store.put('centre', state.centre, 'centre');
+      reportCentreInfo(state.centre).catch(() => {});
+      applyAppName().catch(() => {});
+      paintWeather();
+      toast('اتحفظ');
+      renderCentreInfo();
+    };
+}
+
+// The language choice, behind the row instead of sitting open on the page: two
+// big buttons in the middle of settings made the screen read as a form.
+function langPickerSheet() {
+  const s = sheet(`<div class="pad form">
+    <h3>لغة التطبيق</h3>
+    <button class="set-row" data-pick-lang="ar" type="button">
+      <span class="set-main"><b>عربي</b></span>
+      ${getLang() === 'ar' ? '<span class="set-chev">✓</span>' : '<span class="set-chev">›</span>'}
+    </button>
+    <button class="set-row" data-pick-lang="en" type="button" style="margin-top:10px">
+      <span class="set-main"><b>English</b></span>
+      ${getLang() === 'en' ? '<span class="set-chev">✓</span>' : '<span class="set-chev">›</span>'}
+    </button>
+    <button class="ghost" data-close>رجوع</button>
+  </div>`);
+  s.el.querySelectorAll('[data-pick-lang]').forEach((b) => {
+    b.onclick = async () => {
+      await meta.set('lang', b.dataset.pickLang);
+      setLang(b.dataset.pickLang);
+      s.close();
+      renderSettings();
+    };
+  });
+}
+
+// --- النسخ الاحتياطي ----------------------------------------------------
+//
+// Its own page, like بيانات السنتر: the settings list stays a list of doors.
+// The automatic copy keeps running on its own exactly as before — this screen
+// only says what exists and lets him take one now, download one, or restore one.
+async function renderBackup() {
+  if (!isManager()) return goHome();
+  const list = await autoBackupIndex();
+  const err = await meta.get('autoBackupError');
+  const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} كيلو`;
+  page(
+    `<h2 class="section">النسخ الاحتياطي</h2>
+    <div class="card">
+      <p class="hint" style="margin:0">التطبيق بيعمل نسخة لوحده مرة كل يوم على التليفون ده، من غير ما تعمل حاجة.
+      بيحتفظ بآخر ${AUTO_BACKUP_KEEP} أيام، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
+      النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.</p>
+    </div>
+    ${
+      err
+        ? `<p class="warn">آخر نسخة ما اتعملتش (${esc(fmtDate(err.day))}) — ${
+            err.why === 'full' ? 'التليفون مليان' : 'حصلت مشكلة وقت التجهيز'
+          }. امسح حاجة من التليفون أو نزّل نسخة بملف.</p>`
+        : ''
+    }
+    <div class="card list">
+      ${
+        list.length
+          ? list
+              .map(
+                (b) => `<div class="row stack" style="align-items:center">
+          <span class="row-main">
+            <span class="row-title">${esc(fmtDate(b.day))}</span>
+            <span class="row-sub">${b.live} سجل · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</span>
+          </span>
+          <span class="row-cancel">
+            <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
+            <button class="chip-btn" data-bk-dl="${esc(b.day)}">نزّل</button>
+          </span>
+        </div>`,
+              )
+              .join('')
+          : '<div class="empty">لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح في اليوم.</div>'
+      }
+    </div>
+    <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
+    <p class="hint">النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم وكود السنتر. خليها في مكان أمين.</p>`,
+    { active: 'settings', back: '#/settings' },
+  );
+  const now = $('#bk-now');
+  if (now)
+    now.onclick = async () => {
+      const r = await autoBackup(true);
+      if (r.error) return toast(r.error === 'full' ? 'التليفون مليان — امسح حاجة وجرّب' : 'النسخة ما اتعملتش', 'err');
+      toast(`النسخة اتعملت — ${r.live} سجل`);
+      renderBackup();
+    };
+  document.querySelectorAll('[data-bk-restore]').forEach((btn) => {
+    btn.onclick = () => restoreAutoBackup(btn.dataset.bkRestore);
+  });
+  document.querySelectorAll('[data-bk-dl]').forEach((btn) => {
+    btn.onclick = async () => {
+      const text = await local.get('autobk:' + btn.dataset.bkDl);
+      if (!text) return toast('النسخة دي مش موجودة على الجهاز', 'err');
+      const blob = new Blob([text], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `divebook-backup-${btn.dataset.bkDl}.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    };
+  });
+}
+
+async function renderSettings() {
+  // The centre's own record — its name, phone, serial prefix, logo — and the
+  // address the data syncs to belong to the manager. A seller sees his own
+  // account and nothing he could point at another server.
+  page(
+    `<h2 class="section">الإعدادات</h2>
+    <div class="set-list">
+    ${
+      isManager()
+        ? `<button class="card set-row" data-go="#/centreinfo">
+      <span class="set-ico">${icon('gear')}</span>
+      <span class="set-main">
+        <b>بيانات السنتر</b>
+        <span class="set-sub">
+          <span class="set-sub-name" dir="auto">${esc(state.centre.name || '—')}</span>
+          <span class="set-sub-meta"><span dir="ltr" style="unicode-bidi:isolate">${esc(state.centre.phone || '—')}</span><span class="set-dot">·</span><span dir="ltr" style="unicode-bidi:isolate">${esc(state.centre.website || state.centre.location || '—')}</span></span>
+        </span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>`
+        : ''
+    }
+    <div class="card set-line">
+      ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
+    </div>
+    <button class="card set-row" id="lang-open" type="button">
+      <span class="set-main">
+        <b>لغة التطبيق</b>
+        <span class="set-sub">${esc(getLang() === 'en' ? 'English' : 'عربي')}</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>
+    ${
+      isManager()
+        ? `    <button class="card set-row" data-go="#/sellers">
+      <span class="set-main"><b>إدارة الحسابات</b></span>
+      <span class="set-chev">›</span>
+    </button>
+    <button class="card set-row" data-go="#/lists">
+      <span class="set-ico">${icon('list')}</span>
+      <span class="set-main"><b>القوائم (فنادق / مراكب / رحلات)</b></span>
+      <span class="set-chev">›</span>
+    </button>`
+        : ''
+    }
+
+    ${
+      isManager()
+        ? `<h2 class="section">بيانات</h2>
+    <div class="set-list">
+      <button class="card set-row" id="s-handover" type="button">
+        <span class="set-ico">${icon('doc')}</span>
+        <span class="set-main">
+          <b>نزّل ملف المدير (Excel)</b>
+          <span class="set-sub">كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+      <button class="card set-row" id="s-export" type="button">
+        <span class="set-ico">${icon('download')}</span>
+        <span class="set-main">
+          <b>نزّل نسخة</b>
+          <span class="set-sub">نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+      <button class="card set-row danger" id="s-restore" type="button">
+        <span class="set-ico">${icon('warn')}</span>
+        <span class="set-main">
+          <b>رجّع من ملف</b>
+          <span class="set-sub">ترجّع البيانات من نسخة نزّلتها قبل كده. بيستبدل اللي على التليفون.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+      <button class="card set-row" data-go="#/backup" type="button">
+        <span class="set-ico">${icon('backup')}</span>
+        <span class="set-main">
+          <b>النسخ اليومية</b>
+          <span class="set-sub">نسخة لوحدها كل يوم، بيحتفظ بآخر ٧ أيام.</span>
+          <span class="set-sub-state" id="s-autobk-sum">${esc(state.backupSummary || 'لسه مفيش نسخة')}</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
+    </div>
+    <input type="file" id="s-restore-file" accept="application/json,.json" hidden>`
+        : ''
+    }
+    <div class="btn-row">
+      <button class="ghost" id="s-out">خروج</button>
+    </div>
+    </div>`,
+    { active: '', back: '#/home' },
+  );
+
+  const langOpen = $('#lang-open');
+  if (langOpen) langOpen.onclick = () => langPickerSheet();
   $('#s-out').onclick = () => {
     state.account = null;
     setSession(null);
@@ -10533,78 +10767,18 @@ async function renderSettings() {
     };
   }
   // The daily copies, named and dated, with the two things he can do with one.
-  const autobk = $('#s-autobk');
-  if (autobk)
-    (async () => {
-      const list = await autoBackupIndex();
-      const err = await meta.get('autoBackupError');
-      const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} كيلو`;
-      autobk.innerHTML = `<b>النسخ اليومية</b>
-        <p class="hint">التطبيق بيعمل نسخة لوحده مرة كل يوم على التليفون ده، من غير ما تعمل حاجة.
-        بيحتفظ بآخر ${AUTO_BACKUP_KEEP} أيام، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
-        النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.</p>
-        ${
-          err
-            ? `<p class="warn">آخر نسخة ما اتعملتش (${esc(fmtDate(err.day))}) — ${
-                err.why === 'full' ? 'التليفون مليان' : 'حصلت مشكلة وقت التجهيز'
-              }. امسح حاجة من التليفون أو نزّل نسخة بملف.</p>`
-            : ''
-        }
-        ${
-          list.length
-            ? list
-                .map(
-                  (b) => `<div class="staff-row"><div class="staff-main">
-            <div class="staff-name">${esc(fmtDate(b.day))}</div>
-            <div class="staff-role">${b.live} سجل · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</div>
-          </div><div class="staff-actions">
-            <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
-            <button class="chip-btn" data-bk-dl="${esc(b.day)}">نزّل</button>
-          </div></div>`,
-                )
-                .join('')
-            : '<p class="hint">لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح في اليوم.</p>'
-        }`;
-      autobk.querySelectorAll('[data-bk-restore]').forEach((btn) => {
-        // One confirmation, not two: restoreBackup already names the centre,
-        // the date and how many records are in the file against what is on the
-        // phone. A second «متأكد؟» in front of it only teaches him to tap yes.
-        btn.onclick = () => restoreAutoBackup(btn.dataset.bkRestore);
-      });
-      autobk.querySelectorAll('[data-bk-dl]').forEach((btn) => {
-        btn.onclick = async () => {
-          const day = btn.dataset.bkDl;
-          const text = await local.get('autobk:' + day);
-          if (!text) return toast('النسخة دي مش موجودة على الجهاز', 'err');
-          const blob = new Blob([text], { type: 'application/json' });
-          const a = document.createElement('a');
-          a.href = URL.createObjectURL(blob);
-          a.download = `divebook-backup-${day}.json`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(a.href), 4000);
-        };
-      });
-    })();
+  // The summary on the settings row: the newest copy, in one grey line.
+  (async () => {
+    const list = await autoBackupIndex();
+    const el = $('#s-autobk-sum');
+    if (!el) return;
+    const newest = list[0];
+    el.textContent = newest
+      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} كيلو · ${newest.live} سجل`
+      : 'لسه مفيش نسخة';
+  })();
 
-  // What went wrong on this phone, in plain words, so a seller can read it out
-  // instead of a booking vanishing with nothing to show for it.
-  recentErrors().then((list) => {
-    const el = $('#s-errors');
-    if (!el || !list.length) return;
-    // Behind a tap: the seller never needs this, and the raw text is English
-    // from the browser. What he sees first is one plain Arabic line.
-    const where = { window: 'خطأ في الصفحة', promise: 'طلب فشل', 'reload after sync': 'تحديث بعد المزامنة' };
-    el.innerHTML = `<details class="card"><summary class="muted">آخر الأخطاء على الجهاز ده (${list.length})</summary>
-      <div class="hint">${list
-        .slice(0, 4)
-        .map((e) => `${esc(fmtDate(dayOf(e.at)))} ${esc(fmtTime(e.at))} — ${esc(where[e.where] || e.where)}`)
-        .join('<br>')}</div></details>`;
-  });
-  storageEstimate().then((est) => {
-    if (!est) return;
-    const el = $('#s-storage');
-    if (el) el.textContent = `مستخدم ${(est.usage / 1048576).toFixed(1)} ميجا من ${(est.quota / 1048576).toFixed(0)} ميجا`;
-  });
+
 }
 
 // Everything this phone holds, in one file he can keep. The records go in as
@@ -10909,7 +11083,8 @@ async function restoreBackup(file) {
   const ok = await askOk({
     title: 'تستورد النسخة دي؟',
     body: `هيتمسح كل اللي على الجهاز ده ويتحط مكانه اللي في الملف. الملف: سنتر «${centreName}» — ${when}، فيه ${live} سجل حي من ${recs.length} سطر في الملف (منهم ${bookings} حجز). على الجهاز دلوقتي: ${here} حجز. مفيش رجوع بعد كده.`,
-    ok: 'كمّل',
+    ok: 'امسح وحط النسخة',
+    danger: true,
   });
   if (!ok) return;
   // What the sheet promises is what happens: everything on this device becomes

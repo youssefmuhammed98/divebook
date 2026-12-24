@@ -167,7 +167,19 @@ async function reload() {
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
-  notifSeen = Number(await meta.get(notifSeenKey()).catch(() => 0)) || 0;
+  notifSeen = await (async () => {
+    const saved = await meta.get(notifSeenKey()).catch(() => null);
+    // A phone that has never held this list is not holding unread news: every
+    // ticket it ever wrote would arrive as a badge on the first open. The clock
+    // starts when the list is first installed on this account, so the badge
+    // counts what happened after that and nothing older.
+    if (saved == null) {
+      const now = Date.now();
+      await meta.set(notifSeenKey(), now).catch(() => {});
+      return now;
+    }
+    return Number(saved) || 0;
+  })();
   state.lists = await store.list('list');
   state.schedule = (await store.list('schedule')).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
   // Newest first: the log is read from the top.
@@ -1194,8 +1206,12 @@ function app(html) {
 }
 
 // A centred screen without the bar or the nav: setup, join, login, recovery.
+// It still says which screen it is at the foot, like every other one.
 function bare(html) {
-  app(`<div class="screen center">${licenceBanner(state.licence)}${html}</div>`);
+  const name = screenName();
+  app(`<div class="screen center">${licenceBanner(state.licence)}${html}${
+    name ? `<div class="screen-name">${esc(t(name))}</div>` : ''
+  }</div>`);
 }
 
 // A normal screen: top bar, content, bottom nav.
@@ -2794,6 +2810,14 @@ function stepTabs(step) {
 // the lists screen.
 function tripPricesSheet(item, done) {
   if (!item) return;
+  // The prices on a trip are the manager's, and this sheet writes them. The
+  // seller's form no longer carries the link, but the function is the door that
+  // has to be locked: a future screen that calls it must not be able to open it
+  // either.
+  if (!isManager()) {
+    toast('أسعار الرحلات عند المدير', 'warn');
+    return;
+  }
   const cur = item.currency || currency();
   const s = sheet(`<div class="pad form">
     <h3>أسعار ${esc(item.name)}</h3>
@@ -2838,6 +2862,7 @@ function tripPricesSheet(item, done) {
 document.addEventListener('click', (e) => {
   const pricesBtn = e.target.closest && e.target.closest('#trip-prices-btn');
   if (pricesBtn) {
+    if (!isManager()) return;
     const form = document.getElementById('trip-form');
     if (!form) return;
     const sel = form.querySelector('[name="tripName"]');
@@ -4230,7 +4255,9 @@ function renderTrip() {
       <div class="card">
         <div class="field-grid">
           ${listPickerField('trip', { span2: true })}
-          <div class="span2"><button type="button" class="link" id="trip-prices-btn">${esc(t('أسعار الرحلة'))}</button></div>
+          ${isManager()
+            ? `<div class="span2"><button type="button" class="link" id="trip-prices-btn">${esc(t('أسعار الرحلة'))}</button></div>`
+            : `<p class="hint span2" id="trip-price-line"></p>`}
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
           ${listPickerField('boat')}
           ${listPickerField('hotel', { span2: true })}
@@ -4561,7 +4588,10 @@ function renderTrip() {
     const hasChild = trip.priceChild != null && String(trip.priceChild).trim() !== '' && Number.isFinite(childNum) && childNum > 0;
     const child = hasChild ? childNum : adult;
     const { heads, children } = namedParty();
-    const adults = Math.max(0, heads - children);
+    // A ticket is never sold to nobody: before the name is typed the party is
+    // still one person, so a fixed trip price shows its own number from the
+    // moment the trip is picked instead of a zero in a locked box.
+    const adults = Math.max(1, heads - children);
     const total = Math.round((adults * adult + children * child) * 100) / 100;
     const cur = (form.querySelector('[name="currency"]') || {}).value || 'EUR';
     const typed = String(priceEl.value || '').trim();
@@ -4762,6 +4792,19 @@ function renderTrip() {
     const on = !!locked && !isManager();
     priceEl.readOnly = on;
     box.hidden = !on;
+    // A seller reads the trip's price instead of opening it: the numbers on a
+    // trip are the manager's, and a line of text cannot be edited by mistake.
+    const line = form.querySelector('#trip-price-line');
+    if (line) {
+      const tn = form.querySelector('[name="tripName"]').value.trim();
+      const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+      const p = trip && trip.price != null && String(trip.price).trim() !== '' ? Number(trip.price) : null;
+      line.textContent = !trip
+        ? ''
+        : p
+          ? `${t('سعر الرحلة')}: ${money(p, trip.currency || currency())}${trip.fixed ? ` — ${t('سعر ثابت من المدير')}` : ''}`
+          : t('المدير لسه محددش سعر للرحلة دي');
+    }
     // The number itself is the trip's own prices for the party on the ticket,
     // which autoPrice() already writes; the lock only takes the keys away.
     if (on) autoPrice();
@@ -6652,8 +6695,9 @@ function renderBooking(id) {
           }
           // The phone cannot share a file (a desktop browser, an old WebView):
           // the picture is saved and WhatsApp opens on the guest's chat with
-          // the words, and he attaches the file it just saved.
-          const saved = saveTicketFile(pic);
+          // the words, and he attaches the file it just saved. shareTicket has
+          // already written that file on this path, so it is not written twice.
+          const saved = res && res.how === 'saved' ? true : saveTicketFile(pic);
           if (digits) {
             const link = waComposeLink(digits, caption);
             const win = window.open(link, '_blank');
@@ -6952,14 +6996,23 @@ function renderBooking(id) {
       if (!isManager() || !bk.priceAsk) return;
       const ask = bk.priceAsk;
       const before = Number(bk.price || 0);
-      await patchBk(bk.id, { price: ask.price, priceAsk: null, priceAuto: false });
-      await logEvent(`وافق على سعر ${money(ask.price, bk.currency)} في تكت ${logWho(bk)} — كان ${money(before, bk.currency)}`, {
-        kind: 'booking',
-        targetId: bk.id,
-      });
+      const paidBefore = Number(bk.amountPaid || 0);
+      const patch = { price: ask.price, priceAsk: null, priceAuto: false };
+      // The money has to balance on every screen: a ticket that took in more
+      // than its new price holds the difference for the guest, so the ticket,
+      // the day close and the Excel all say the same number once it goes back.
+      const back = Math.max(0, Math.round((paidBefore - Number(ask.price || 0)) * 100) / 100);
+      if (back > 0) patch.amountPaid = Number(ask.price || 0);
+      await patchBk(bk.id, patch);
+      await logEvent(
+        `وافق على سعر ${money(ask.price, bk.currency)} في تكت ${logWho(bk)} — كان ${money(before, bk.currency)}${
+          back > 0 ? ` · يرجع للضيف ${money(back, bk.currency)}` : ''
+        }`,
+        { kind: 'booking', targetId: bk.id },
+      );
       await reload();
       syncNow();
-      toast('اتوافق على السعر');
+      toast(back > 0 ? `اتوافق على السعر — رجّع ${money(back, bk.currency)} للضيف` : 'اتوافق على السعر');
       renderBooking(bk.id);
     };
   const priceNo = $('#price-no');

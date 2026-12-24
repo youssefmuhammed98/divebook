@@ -286,10 +286,14 @@ function contactLine(centre = {}) {
   // no path stripped. An old record that still holds the postal address under
   // `location` keeps printing it rather than losing the line silently.
   const site = String(centre.website || centre.location || '').trim();
-  if (!phone && !site) return '';
-  return `<span class="doc-contact">${phone ? `<span dir="ltr">${esc(phone)}</span>` : ''}${
-    phone && site ? ' &nbsp;·&nbsp; ' : ''
-  }${site ? `<span dir="ltr">${esc(site)}</span>` : ''}</span>`;
+  // The centre's email is its own address on its own paper: a guest or a coast
+  // guard with a sheet in hand can write to it as easily as ring it.
+  const email = String(centre.email || '').trim();
+  const parts = [phone, site, email].filter(Boolean);
+  if (!parts.length) return '';
+  return `<span class="doc-contact">${parts
+    .map((p) => `<span dir="ltr">${esc(p)}</span>`)
+    .join(' &nbsp;·&nbsp; ')}</span>`;
 }
 
 function brandHead(centre = {}) {
@@ -1180,9 +1184,11 @@ function centreDetails(centre = {}) {
   const phone = String(centre.phone || '').trim();
   const site = String(centre.website || centre.location || '').trim();
   const lic = String(centre.licenceNo || '').trim();
+  const email = String(centre.email || '').trim();
   if (addr) out.push(`<span>${esc(addr)}</span>`);
   if (phone) out.push(`<span dir="ltr">${esc(phone)}</span>`);
   if (site) out.push(`<span dir="ltr">${esc(site)}</span>`);
+  if (email) out.push(`<span dir="ltr">${esc(email)}</span>`);
   if (lic) out.push(`<span dir="ltr">${esc(lic)}</span>`);
   return out;
 }
@@ -1378,7 +1384,7 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
         <div class="dt-centre">${
           centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'
         }</div>
-        <div class="dt-contact">${esc([centre.phone, centre.website || centre.location].filter(Boolean).join(' \u00b7 '))}</div>
+        <div class="dt-contact">${esc([centre.phone, centre.website || centre.location, centre.email].filter(Boolean).join(' \u00b7 '))}</div>
       </div>
       <div class="dt-kind"><b>DIVING</b><span>${copy === 'office' ? 'OFFICE COPY' : 'GUEST COPY'}</span></div>
     </div>
@@ -2313,7 +2319,9 @@ export async function ticketCanvas(b, centre) {
   x.font = '26px system-ui, sans-serif';
   x.textAlign = 'center';
   x.direction = 'ltr';
-  x.fillText(centre.phone || '', W / 2, H - 56);
+  // The phone and the email on one line: the guest's copy is the sheet that
+  // gets photographed and kept, and both ways of reaching the centre fit.
+  x.fillText([String(centre.phone || '').trim(), String(centre.email || '').trim()].filter(Boolean).join('  ·  '), W / 2, H - 56);
   // The ticket is the only paper that carries the product's name; the centre's
   // own sheets stay the centre's.
   x.fillStyle = '#6f92ab';

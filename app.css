@@ -1947,3 +1947,12 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .kit-grid .check span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .kit-grid .check input { width: 22px; height: 22px; margin: 0; }
 .seg.s3 { grid-template-columns: 1fr 1fr 1fr; }
+
+/* The dive card and the kit are needed on a real dive ticket and are noise on
+   every other one: one closed row holds them, and the name, the price and the
+   money stay where they were. */
+details.more { margin: 2mm 0 0; }
+details.more > summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; padding: 12px 14px; border-radius: 12px; background: var(--field); font-weight: 700; font-size: 14px; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::after { content: '+'; font-weight: 700; opacity: .7; }
+details.more[open] > summary::after { content: '−'; }

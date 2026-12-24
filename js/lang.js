@@ -7,6 +7,7 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'تفاصيل إضافية': 'More details',
   'الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.': 'The dive list is for the diving — the guide writes the times and depths in pen.',
   'أو سجّل من القايمة': 'Or mark him from the list',
   'دوس على اسم الضيف وخلاص — من غير كاميرا ومن غير نت.': "Tap the guest's name — no camera, no network needed.",

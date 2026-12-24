@@ -4480,6 +4480,8 @@ function renderTrip() {
         </div>
       </div>
 
+      <details class="more" id="more-sec">
+        <summary>${esc(t('تفاصيل إضافية'))}</summary>
       <h2 class="section" id="dive-sec">الغوص</h2>
       <div class="card" id="dive-card">
         <div class="field-grid">
@@ -4541,6 +4543,7 @@ function renderTrip() {
           ${textField('tankNo', 'رقم الأسطوانة', '', { ltr: true })}
         </div>
       </div>
+      </details>
 
       <h2 class="section">الورق</h2>
       <div class="card">
@@ -5034,7 +5037,7 @@ function renderTrip() {
     $('#mode-snorkel').classList.toggle('on', snorkel);
     // A snorkel booking has no level, no gas, no kit and no box: the three
     // sections belong to the diving ticket and they leave the screen with it.
-    for (const id of ['#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
+    for (const id of ['#more-sec', '#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
       const el = $(id);
       if (el) el.style.display = snorkel ? 'none' : '';
     }

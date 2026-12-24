@@ -785,6 +785,444 @@ export function printBoatLists({ centre = {}, sheets = [] }) {
   printDoc(html, { page: 'page-bl', landscape: true, paper: 'landscape' });
 }
 
+// --- الدايف لست SW-DL-01 -----------------------------------------------
+//
+// The guide's own paper for a trip that dives: one sheet per boat per trip,
+// twenty divers to a sheet, and a second sheet with the same head when the boat
+// is fuller than that. The names, the level and the logged dives come off the
+// day's tickets; the gas, the blend and the box are the desk's to type before
+// it prints; the times, the depths and the diver's own signature are written on
+// the boat by hand, which is why those boxes leave the printer empty.
+const DL_FILL = (w) => `<i class="dl-fill" style="width:${w}"></i>`;
+
+// «24 Dec 2026», the way the centre's paper writes a date. The month in words
+// because 12/24 and 24/12 are the same seven characters and two different days,
+// and this sheet is read at a glance on a boat.
+const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function paperDate(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return String(iso || '');
+  return `${d} ${MON_EN[m - 1]} ${y}`;
+}
+
+function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {
+  const PER_SHEET = 20;
+  const total = Math.max(1, Math.ceil(Math.max(rows.length, 1) / PER_SHEET));
+  // The same rule the boat list uses: a guest written into one box is split at
+  // the first space, so the family name gets its own column.
+  const nameParts = (r) => {
+    const all = `${String((r && r.first) || '').trim()} ${String((r && r.last) || '').trim()}`.trim();
+    if (!all) return { first: '', last: '' };
+    const bits = all.split(/\s+/);
+    return { first: bits[0] || '', last: bits.slice(1).join(' ') };
+  };
+  const cell = (v) => esc(String(v == null ? '' : v));
+  const rowHtml = (r, number) => `<tr>
+      <td class="c">${number}</td>
+      <td dir="auto"><span class="bl-first">${r ? cell(nameParts(r).first) : ''}</span></td>
+      <td dir="auto">${r ? cell(nameParts(r).last) : ''}</td>
+      <td dir="auto">${r ? cell(r.cert) : ''}</td>
+      <td class="c">${r ? cell(r.gas) : ''}</td>
+      <td class="c">${r ? cell(r.nx) : ''}</td>
+      <td class="c">${r ? cell(r.box) : ''}</td>
+      <td></td><td></td><td></td>
+      <td></td><td></td><td></td>
+      <td></td><td></td><td></td>
+      <td></td>
+      <td dir="auto">${r ? cell(r.notes) : ''}</td>
+    </tr>`;
+  const headHtml = (pageNo) => `
+      ${centreHead(centre)}
+      <div class="form-title">
+        <div class="ft-en">DIVING LIST</div>
+        <div class="ft-sub">Boat manifest &nbsp;·&nbsp; one per boat per trip &nbsp;·&nbsp; the guide writes it as the day goes${
+          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total}${pageNo < total ? ' — continued' : ''}</b>` : ''
+        }</div>
+      </div>
+      <table class="hdr dl-hdr">
+        <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
+        <tr>
+          <td dir="auto"><span>Date</span><b>${esc(paperDate(date))}</b></td>
+          <td dir="auto"><span>Boat</span>${boatField(boatName)}</td>
+          <td dir="auto"><span>Trip</span><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>Guide</span><b>${esc(setup.guide || '')}</b></td>
+        </tr>
+        <tr>
+          <td dir="auto"><span>Site 1</span><b>${esc(setup.site1 || '')}</b></td>
+          <td dir="auto"><span>Site 2</span><b>${esc(setup.site2 || '')}</b></td>
+          <td dir="auto"><span>Departure</span><b dir="ltr">${esc(setup.departure || '')}</b></td>
+          <td dir="auto"><span>Return</span><b dir="ltr">${esc(setup.returnTime || '')}</b></td>
+        </tr>
+        <tr><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td></tr>
+      </table>`;
+  const tailHtml = `<div class="dl-strip">
+        <span>Surface interval ${DL_FILL('12mm')} min</span>
+        <span>Boat back ${DL_FILL('14mm')}</span>
+        <span>Tanks: air ${DL_FILL('8mm')} nx ${DL_FILL('8mm')}</span>
+        <span>O2 kit ${tick}</span>
+        <span>Medical box ${tick}</span>
+        <span>Guide signature ${DL_FILL('26mm')}</span>
+      </div>
+      <div class="dl-count"><span class="dl-count-lead">Head count, everybody back on board:</span>
+        <span>Dive 1 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
+        <span>Dive 2 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
+        <span>Dive 3 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
+      </div>
+      <div class="form-note">The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.</div>
+      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-DL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>`;
+  const sheets = [];
+  for (let p = 0; p < total; p++) {
+    const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
+    const body = [];
+    for (let i = 0; i < PER_SHEET; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
+    sheets.push(`<div class="bl bl-sheet dl-sheet">
+      ${headHtml(p + 1)}
+      <table class="grid bl-grid dl-grid">
+        <thead>
+          <tr>
+            <th rowspan="2" class="c" style="width:3.2%">#</th>
+            <th rowspan="2" style="width:10.2%">First name</th>
+            <th rowspan="2" style="width:10.8%">Last name</th>
+            <th rowspan="2" style="width:8.4%">Cert / dives</th>
+            <th rowspan="2" class="c" style="width:4.8%">Gas</th>
+            <th rowspan="2" class="c" style="width:3.6%">Nx %</th>
+            <th rowspan="2" class="c" style="width:4.8%">Box</th>
+            <th colspan="3" class="c dl-grp">DIVE 1</th>
+            <th colspan="3" class="c dl-grp">DIVE 2</th>
+            <th colspan="3" class="c dl-grp">DIVE 3</th>
+            <th rowspan="2" class="c" style="width:12.4%">Diver sign</th>
+            <th rowspan="2" class="c" style="width:7%">Notes</th>
+          </tr>
+          <tr>
+            <th class="c" style="width:4%">In</th><th class="c" style="width:4%">Out</th><th class="c" style="width:3.6%">m</th>
+            <th class="c" style="width:4%">In</th><th class="c" style="width:4%">Out</th><th class="c" style="width:3.6%">m</th>
+            <th class="c" style="width:4%">In</th><th class="c" style="width:4%">Out</th><th class="c" style="width:3.6%">m</th>
+          </tr>
+        </thead>
+        <tbody>${body.join('')}</tbody>
+      </table>
+      ${tailHtml}
+    </div>`);
+  }
+  return sheets.join('');
+}
+
+export function printDiveList(opts) {
+  printDoc(diveListHtml(opts), { page: 'page-bl page-dl', landscape: true, paper: 'landscape' });
+}
+
+// --- الإقرار الطبي SW-MD-01 --------------------------------------------
+//
+// The centre's own paper, word for word from the form he approved: the ten
+// questions a diver answers before he boards, the statement he signs, and the
+// doctor's half for the diver who answered YES. Reception prints it blank, as
+// he asked: the guest writes his own name and answers, so not one box on the
+// sheet carries a value the app put there. Copies: a boat of twenty needs
+// twenty, and the desk says how many before it prints.
+const MD_QUESTIONS = [
+  'I have had problems with my lungs, breathing, heart or blood affecting my normal physical or mental performance.',
+  'I am over 45 years of age.',
+  'I struggle to perform moderate exercise, or I have been unable to take part in normal physical activity in the past 12 months.',
+  'I have had problems with my eyes, ears, nasal passages or sinuses.',
+  'I have had surgery in the last 12 months, or ongoing problems from past surgery.',
+  'I have lost consciousness, had migraine headaches, seizures, stroke, significant head injury, or a persistent neurological condition.',
+  'I am having, or have had in the last five years, treatment for psychological problems, panic attacks, addiction, or I have a learning or developmental disability.',
+  'I have had back problems, hernia, ulcers or diabetes.',
+  'I have had stomach or intestine problems, including recent diarrhoea.',
+  'I am taking prescription medication (except birth control, or anti-malarial other than mefloquine).',
+];
+
+function medicalFormHtml({ centre = {} }) {
+  return `<div class="md-sheet">
+    ${centreHead(centre)}
+    <div class="form-title md-title">
+      <div class="ft-en">DIVER MEDICAL DECLARATION</div>
+      <div class="ft-sub">Diver Medical Participant Questionnaire &nbsp;·&nbsp; page 1 &nbsp;·&nbsp; every diver, every trip</div>
+    </div>
+    <table class="hdr md-hdr">
+      <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
+      <tr>
+        <td><span>Date</span><b></b></td>
+        <td><span>Boat</span><b></b></td>
+        <td><span>Trip</span><b></b></td>
+        <td><span>Guide</span><b></b></td>
+      </tr>
+    </table>
+    <table class="grid md-grid">
+      <thead><tr>
+        <th class="c" style="width:5.4%">#</th>
+        <th style="width:78.6%">Question</th>
+        <th class="c" style="width:8%">YES</th>
+        <th class="c" style="width:8%">NO</th>
+      </tr></thead>
+      <tbody>${MD_QUESTIONS.map((q, i) => `<tr>
+        <td class="c md-n">${i + 1}</td>
+        <td class="md-q">${esc(q)}</td>
+        <td class="c md-tick">${tick}</td>
+        <td class="c md-tick">${tick}</td>
+      </tr>`).join('')}</tbody>
+    </table>
+    <p class="md-statement"><b>Participant statement.</b> I have answered all questions honestly. I understand that a YES to question 3, 5 or 10, or to any item on the follow-up pages, means I must be evaluated by a physician before I dive. I accept responsibility for any consequence of an answer I gave inaccurately, or of a condition I did not disclose.</p>
+    <table class="md-sign">
+      <colgroup><col style="width:9%"><col style="width:40%"><col style="width:9%"><col style="width:42%"></colgroup>
+      <tr>
+        <td class="md-lab">SIGNATURE</td><td class="md-line"></td>
+        <td class="md-lab">DATE</td><td class="md-line"></td>
+      </tr>
+      <tr>
+        <td class="md-lab">NAME</td><td class="md-line"></td>
+        <td class="md-lab">BORN</td><td class="md-line"></td>
+      </tr>
+      <tr>
+        <td class="md-lab">GUARDIAN</td><td class="md-line"></td>
+        <td class="md-lab">DATE</td><td class="md-line"></td>
+      </tr>
+    </table>
+    <div class="md-rule"></div>
+    <div class="md-phys">PHYSICIAN — ONLY IF A QUESTION WAS ANSWERED YES</div>
+    <table class="md-sign md-sign-doc">
+      <colgroup><col style="width:9%"><col style="width:40%"><col style="width:9%"><col style="width:42%"></colgroup>
+      <tr>
+        <td class="md-lab">DOCTOR</td><td class="md-line"></td>
+        <td class="md-lab">DATE</td><td class="md-line"></td>
+      </tr>
+    </table>
+    <div class="md-boxes">
+      <div class="md-box"><span>Approved to dive ${tick}</span><span>Not approved ${tick}</span></div>
+      <div class="md-box md-stamp">Doctor stamp</div>
+    </div>
+    <div class="form-note">The Diver Medical Participant Questionnaire, page one. A YES sends the diver to the doctor before the dive list prints his name. The follow-up pages print from the app when they are needed. Signed per trip, not once per guest.</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
+
+export function printMedicalForm({ centre = {}, copies = 1 } = {}) {
+  printBlankPaper('SW-MD-01', { centre, copies });
+}
+
+// --- the blank papers: SW-RL-01, SW-DR-01, SW-NX-01 ---------------------
+//
+// Three more of the centre's own forms, printed blank from the same place as
+// the medical declaration and on the same frame: the release a diver signs
+// before his first dive, the check-in sheet the desk fills for each guest, and
+// the nitrox log the station signs for every cylinder. None of them is filled
+// from the app: they are paper the desk hands out, and the app's job is to put
+// the right sheet in the printer with the centre's mark on it.
+//
+// They share one entry point — printBlankPaper(code, { copies }) — so the list
+// of papers in the app is a list of codes, and the next form is one more case
+// here and one more row there.
+
+const RL_DECLARATIONS = [
+  'I am a certified diver at the level on my check-in sheet, or I dive as an Intro diver under an instructor, and I will not dive beyond that level.',
+  'I understand that diving and snorkelling carry a risk of serious injury or death, including decompression illness, barotrauma, drowning, equipment failure and sea conditions, and I take part at my own risk.',
+  'I have completed the medical declaration for this trip and I am fit to dive. I will tell the guide before the dive if anything changes.',
+  "I will follow the guide's briefing: the site, the planned depth and time, the buddy system and the boat's rules.",
+  'I will check my own cylinder, gas and equipment before each dive, and I will dive with the gas I analysed and signed for.',
+  'I will not dive after alcohol or drugs, and I will not fly within 18 hours of my last dive.',
+  'I will not touch or feed marine life, and I will follow the environmental rules briefed on the boat.',
+  'In return for being taken on this trip I release the centre, its owners, guides and crew from liability for injury, loss or damage suffered on the trip, except where Egyptian law does not allow it.',
+  'I understand this document is governed by Egyptian law, and that any dispute is heard in Egypt.',
+  'I am responsible for any equipment I rent, and I will report damage or loss before I leave the boat.',
+  'I have been given the safety briefing for this trip, I understand it, and I have had the chance to ask questions.',
+  'Photographs taken on this trip may be used by the centre on its own pages. I may refuse by ticking here \u2610.',
+];
+
+// The centre's identity at the top of every paper in the papers list: its own
+// mark, its name, and the details the manager typed once in settings — address,
+// phone, website, licence number. One component, so the next paper wears the
+// same head without being told. A field he never filled prints nothing at all:
+// a label with no answer under it reads as a fault on the paper. Octode is the
+// maker and not the centre, so it stays in the footer beside the form code.
+function centreDetails(centre = {}) {
+  const out = [];
+  const addr = String(centre.address || '').trim();
+  const phone = String(centre.phone || '').trim();
+  const site = String(centre.website || centre.location || '').trim();
+  const lic = String(centre.licenceNo || '').trim();
+  if (addr) out.push(`<span>${esc(addr)}</span>`);
+  if (phone) out.push(`<span dir="ltr">${esc(phone)}</span>`);
+  if (site) out.push(`<span dir="ltr">${esc(site)}</span>`);
+  if (lic) out.push(`<span dir="ltr">${esc(lic)}</span>`);
+  return out;
+}
+
+function centreHead(centre = {}) {
+  const uploaded = String(centre.logo || '');
+  const shipped = /logo-(mark-white|print)\.png$/.test(uploaded);
+  const src = !uploaded || shipped ? printLogoData || 'assets/logo-print.png' : uploaded;
+  const name = String(centre.name || '').trim();
+  // The mark on the paper is the whale alone — the wordmark under it is too
+  // small to print — so the centre's name goes on every sheet, even the
+  // centre the app was built for. A paper with no name on its head is a paper
+  // nobody can hand back to the right desk.
+  const bits = centreDetails(centre);
+  return `<div class="doc-brand-head paper-brand">
+    <img class="doc-logo" src="${esc(src)}" alt="${esc(name || 'Scubaworld')}" decoding="sync" width="120" height="40">
+    <div class="doc-brand-text">
+      ${name ? `<div class="doc-brand-centre">${esc(name)}</div>` : ''}
+      ${bits.length ? `<div class="doc-brand-meta">${bits.join('<i class="psep">\u00b7</i>')}</div>` : ''}
+    </div>
+  </div>`;
+}
+
+// The head every one of these papers wears: the mark, the title, and the four
+// boxes the desk fills in or leaves empty. Blank means blank — the same rule the
+// medical declaration follows, so a paper found in a file is honest about what
+// the app wrote on it.
+function paperHead(centre, title, sub, rows) {
+  const cells = (list) =>
+    list
+      .map(([label, span]) =>
+        span
+          ? `<td colspan="${span}"><span>${esc(label)}</span><b></b></td>`
+          : `<td><span>${esc(label)}</span><b></b></td>`,
+      )
+      .join('');
+  return `${centreHead(centre)}
+    <div class="form-title">
+      <div class="ft-en">${esc(title)}</div>
+      <div class="ft-sub">${esc(sub)}</div>
+    </div>
+    <table class="hdr">
+      <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
+      ${(rows || [[['Date'], ['Boat'], ['Trip'], ['Guide']]])
+        .map((r) => `<tr>${cells(r)}</tr>`)
+        .join('')}
+    </table>`;
+}
+
+function releaseHtml({ centre = {} }) {
+  const sign = (cells) =>
+    `<tr>${cells
+      .map(([lab, w]) =>
+        lab ? `<td class="md-lab" style="width:${w}">${esc(lab)}</td>` : `<td class="md-line" style="width:${w}"></td>`,
+      )
+      .join('')}</tr>`;
+  return `<div class="rl-sheet">
+    ${paperHead(centre, 'DIVING RELEASE', 'Risk acknowledgement and release \u00b7 signed before the first dive', [
+      [['Date'], ['Boat'], ['Trip'], ['Guide']],
+      [['Diver', 2], ['Passport / ID No.'], ['Date']],
+    ])}
+    <table class="grid rl-grid">
+      <thead><tr>
+        <th class="c" style="width:5%">#</th>
+        <th style="width:87%">Declaration</th>
+        <th class="c" style="width:8%">Initials</th>
+      </tr></thead>
+      <tbody>${RL_DECLARATIONS.map(
+        (d, i) => `<tr>
+        <td class="c rl-n">${i + 1}</td>
+        <td class="rl-d">${esc(d)}</td>
+        <td class="c"><i class="rl-init"></i></td>
+      </tr>`,
+      ).join('')}</tbody>
+    </table>
+    <p class="rl-line">I have read this release, it was given to me in a language I understand, and I sign it for this trip.</p>
+    <table class="md-sign rl-sign">
+      ${sign([['SIGNATURE', '12%'], ['', '33%'], ['NAME', '10%'], ['', '21%'], ['DATE', '9%'], ['', '15%']])}
+      ${sign([['GUARDIAN', '12%'], ['', '33%'], ['NAME', '10%'], ['', '21%'], ['DATE', '9%'], ['', '15%']])}
+      ${sign([['GUIDE', '12%'], ['', '33%'], ['CARD NO.', '10%'], ['', '21%'], ['TIME', '9%'], ['', '15%']])}
+    </table>
+    <div class="form-note">One per trip. The Chamber keeps the release, the medical declaration and the check-in record in the guest file. The wording is a place to start: it goes past the centre's lawyer before a guest sees it.</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-RL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
+
+// One guest block: the six facts the Chamber wants, the guest's signature, and
+// the office's four ticks. Two to a sheet, cut down the dashed line, so a family
+// of four is two sheets and not four.
+const DR_CELLS = [
+  ['FIRST NAME', 'FAMILY NAME', 'NATIONALITY', 'DATE OF BIRTH'],
+  ['PASSPORT / ID NO.', 'HOTEL', 'ROOM', 'ARRIVAL \u2014 DEPARTURE'],
+  ['CERTIFICATION LEVEL', 'ISSUED BY', 'DIVES LOGGED', 'DATE OF LAST DIVE'],
+];
+
+function checkInGuest(n) {
+  return `<div class="dr-guest">
+    <div class="dr-guest-head"><b>GUEST ${n}</b><span>list no. <i class="dl-fill" style="width:26mm"></i></span></div>
+    <table class="grid dr-grid">
+      <colgroup><col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%"></colgroup>
+      ${DR_CELLS.map((row) => `<tr>${row.map((label) => `<td><span>${esc(label)}</span></td>`).join('')}</tr>`).join('')}
+    </table>
+    <table class="md-sign dr-sign">
+      <colgroup><col style="width:9%"><col style="width:40%"><col style="width:9%"><col style="width:42%"></colgroup>
+      <tr>
+        <td class="md-lab">SIGNATURE</td><td class="md-line"></td>
+        <td class="md-lab">DATE</td><td class="md-line"></td>
+      </tr>
+    </table>
+    <div class="dr-office"><b>OFFICE</b><span>${tick} card sighted</span><span>${tick} passport copied</span><span>${tick} release</span><span>${tick} nitrox certified</span></div>
+  </div>`;
+}
+
+function checkInHtml({ centre = {} }) {
+  return `<div class="dr-sheet">
+    ${paperHead(centre, 'GUEST CHECK-IN', 'Diving \u00b7 one per guest \u00b7 cut and file with the ticket')}
+    ${checkInGuest(1)}
+    <div class="dr-cut"><i></i><span>CUT</span><i></i></div>
+    ${checkInGuest(2)}
+    <div class="dr-checked"><span>CHECKED AT THE DESK</span><span>by <i class="dl-fill" style="width:34mm"></i></span><span>time <i class="dl-fill" style="width:20mm"></i></span></div>
+    <div class="form-note">What the Chamber asks a check-in form to carry: name, arrival and departure, hotel and room, certification level and organisation, number of dives, date of last dive, nationality. Nothing else is on it.</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-DR-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
+
+// The station's own log. One line per fill, twenty to a landscape sheet, and
+// the diver's own two readings side by side: what the blender wrote and what he
+// read himself. A blank form carries none of it.
+const NX_COLS = [
+  ['#', 'c', '3%'],
+  ['Tank no.', 'c', '7%'],
+  ['Mix', 'c', '6.5%'],
+  ['Bar', 'c', '5%'],
+  ["Blender's %", 'c', '7%'],
+  ["Diver's %", 'c', '7%'],
+  ['MOD m', 'c', '5.5%'],
+  ['Diver name', '', '20%'],
+  ['Cert no.', 'c', '9%'],
+  ['Diver signature', '', '17%'],
+  ['Filled by', '', '13%'],
+];
+
+function nitroxLogHtml({ centre = {} }) {
+  const rows = Array.from({ length: 20 }, (_, i) => `<tr>
+      <td class="c">${i + 1}</td>
+      <td></td><td></td><td></td><td></td><td></td><td></td>
+      <td></td><td></td><td></td><td></td>
+    </tr>`).join('');
+  return `<div class="bl bl-sheet nx-sheet">
+    ${paperHead(centre, 'NITROX FILL LOG', 'Every cylinder analysed and signed before it leaves the station', [
+      [['Date'], ['Boat'], ['Trip'], ['Guide']],
+      [['Analyser'], ['Blender'], ['Nitrox on board'], ['Oxygen kit']],
+    ])}
+    <div class="form-note nx-rule">I analysed this cylinder myself, it holds the mix written beside my name, and I will not go deeper than the MOD shown. A reading more than 1 % away from the fill: do not dive it, re-analyse or refill, and write what was done.</div>
+    <table class="grid bl-grid nx-grid">
+      <thead><tr>${NX_COLS.map(([label, cls, w]) => `<th class="${cls}" style="width:${w}">${label}</th>`).join('')}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="form-note">One line per fill, signed by the diver who analyses the cylinder. Nitrox is filled only against an enriched-air card seen at the desk.</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-NX-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
+
+// One door for every blank paper: the code says which sheet and which way up,
+// and the desk only ever says how many.
+const BLANK_PAPERS = {
+  'SW-MD-01': { landscape: false, page: 'page-md', html: (o) => medicalFormHtml(o) },
+  'SW-RL-01': { landscape: false, page: 'page-md page-rl', html: (o) => releaseHtml(o) },
+  'SW-DR-01': { landscape: false, page: 'page-md page-dr', html: (o) => checkInHtml(o) },
+  'SW-NX-01': { landscape: true, page: 'page-bl page-nx', html: (o) => nitroxLogHtml(o) },
+};
+
+export function printBlankPaper(code, { centre = {}, copies = 1 } = {}) {
+  const paper = BLANK_PAPERS[code];
+  if (!paper) throw new Error('Unknown paper: ' + code);
+  const n = Math.max(1, Math.min(40, Math.round(Number(copies) || 1)));
+  const html = Array.from({ length: n }, () => paper.html({ centre })).join('');
+  printDoc(html, { page: paper.page, landscape: paper.landscape, paper: paper.landscape ? 'landscape' : 'portrait' });
+}
+
 // --- manager sales report ---------------------------------------------
 
 // A name stored as one unbroken run of letters — a boat typed as

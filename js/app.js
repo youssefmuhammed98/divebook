@@ -6757,7 +6757,8 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `${
+    `<p class="hint center sync-note" id="ticket-sync-note" hidden>${esc(t('التكت ده لسه على التليفون — مش على السيرفر لسه.'))}</p>
+    ${
       bk.cancelled
         ? `<div class="warn cancelled-banner">${esc(t('الحجز ملغي'))}${
             bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''
@@ -6923,6 +6924,20 @@ function renderBooking(id) {
     // the current place here.
     { active: '', back: '#/list' },
   );
+
+  // A ticket that only exists on this phone is a ticket the desk cannot see.
+  // The line above says so until the row leaves, and a sync redraws the screen,
+  // so nothing has to be undone when it lands.
+  (async () => {
+    const el = $('#ticket-sync-note');
+    if (!el) return;
+    try {
+      const rows = await store.dirty();
+      if (rows.some((r) => r.id === bk.id)) el.hidden = false;
+    } catch (e) {
+      /* the line stays hidden: not knowing is not the same as claiming */
+    }
+  })();
 
   const panels = {
     ticket: () => ticketPanel(bk),

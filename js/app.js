@@ -6329,7 +6329,11 @@ function licenceStops(go) {
 // itself, not on the button, so a screen added later cannot miss it.
 async function licenceLock(what) {
   if (!(await licenceReadonly())) return false;
-  toast(`${t('الاشتراك موقوف')} — ${what || t('الحفظ مقفول')}`, 'err');
+  // The refusal is one sentence in the language the app is being read in: the
+  // caller names what was refused, and the name goes through the dictionary
+  // with everything else. English mode used to read «Subscription suspended —
+  // التحصيل مقفول» on the same line.
+  toast(`${t('الاشتراك موقوف')} — ${t(what || 'الحفظ مقفول')}`, 'err');
   return true;
 }
 
@@ -6717,6 +6721,7 @@ function renderBooking(id) {
     if (woUndo)
       woUndo.onclick = async () => {
         if (!isManager()) return;
+        if (await licenceLock(t('الشطب مقفول'))) return;
         const w = bk.writtenOff || {};
         await patchBk(bk.id, { writtenOff: null });
         await logEvent(`اتلغى شطب الباقي ${money(w.amount || 0, w.currency || bk.currency)}`, {
@@ -7023,6 +7028,7 @@ function renderBooking(id) {
   const noShowBtn = $('#noshow-btn');
   if (noShowBtn)
     noShowBtn.onclick = async () => {
+      if (await licenceLock(t('التعديل مقفول'))) return;
       const go = await askOk({ title: t('الضيف مجاش'), body: `${bk.firstName || ''} ${bk.lastName || ''}`, ok: t('اتسجل إنه مجاش') });
       if (!go) return;
       await patchBk(bk.id, {
@@ -7038,6 +7044,7 @@ function renderBooking(id) {
   if (noShowUndo)
     noShowUndo.onclick = async () => {
       if (!isManager()) return;
+      if (await licenceLock(t('التعديل مقفول'))) return;
       await patchBk(bk.id, { noShow: null });
       await logEvent(`شال علامة «مجاش» عن ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
@@ -8442,18 +8449,29 @@ function closeData(date, sellerId) {
       reason: `${c.reasonLabel || c.reason || moneyWord(c.money) || ''}${c.movedTo ? ' · → ' + c.movedTo : ''}`.trim(),
     };
   });
-  const backRows = dead
-    .filter((b) => b.cancelled && b.cancelled.money === 'refunded')
-    .map((b) => {
-      const c = b.cancelled || {};
-      const back = payments.find((p) => p.bookingId === b.id && p.refund);
+  // Money that went back is a row in the ledger, whatever wrote it: a
+  // cancellation refund, a price approval, or anything added later. Reading it
+  // from the cancellations alone left the price refund off this table and off
+  // the total, while the drawer and the net figure — which do read the ledger —
+  // counted it, so the same sheet said two different things about one day.
+  const dayOf = (iso) => String(iso || '').slice(0, 10);
+  const backRows = payments
+    .filter((p) => p.refund && (p.day === date || dayOf(p.at) === date))
+    .map((p) => {
+      const b = state.bookings.find((x) => x.id === p.bookingId) || null;
+      const c = (b && b.cancelled) || {};
+      // The reason names what actually wrote the row: a cancellation says why
+      // the guest left, a price approval says the manager approved a new price.
+      const reason = c.money === 'refunded' && Number(c.moneyAmount || 0) === Math.abs(Number(p.amount || 0))
+        ? `${c.reasonLabel || c.reason || ''}`.trim()
+        : t('وافق على السعر');
       return {
-        serial: b.serial || '',
-        guest: partyLabel(b),
-        amount: Number(c.moneyAmount || 0),
-        cur: c.moneyCurrency || b.currency || currency(),
-        method: (back && back.method) || '',
-        reason: c.reasonLabel || c.reason || '',
+        serial: (b && b.serial) || p.serial || '',
+        guest: b ? partyLabel(b) : '',
+        amount: Math.abs(Number(p.amount || 0)),
+        cur: p.currency || (b && b.currency) || currency(),
+        method: p.method || '',
+        reason,
       };
     });
   const sums = {
@@ -8461,7 +8479,7 @@ function closeData(date, sellerId) {
     guests: live.reduce((n, b) => n + partySize(b), 0),
     cancelled: dead.length,
     paid: cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
-    back: refundTotals(rows),
+    back: refundTotals(rows, date),
     due: totalsByCurrency(dueOf(live.filter((b) => !b.writtenOff)), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     wo: (() => {
       const m = new Map();
@@ -10150,8 +10168,12 @@ function totalsRows(rows) {
     t.count += 1;
     by.set(cur, t);
   }
-  const out = [['الإجمالي', '', '', '', '', '', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'عدد', '']];
-  for (const [cur, t] of by) out.push(['', '', '', '', '', '', '', '', '', '', '', cur, t.price, t.paid, t.due, t.count, '']);
+  // One cell per column of EXCEL_COLS, all eighteen of them: the sheet gained
+  // الحالة and this block kept writing seventeen, so «عدد» landed under الحالة
+  // and نوع and ملاحظات were left with nothing under their heads.
+  const blank = Array(11).fill('');
+  const out = [[...blank, 'العملة', 'السعر', 'المدفوع', 'الباقي', 'عدد', '', '']];
+  for (const [cur, t] of by) out.push([...blank, cur, t.price, t.paid, t.due, t.count, '', '']);
   return out;
 }
 
@@ -10841,15 +10863,40 @@ function renderSellerReport() {
 // the other.
 // What came in, what went back, and what stayed, for one set of tickets. The
 // three are printed together so a refund can never look like a missing sale.
-function refundTotals(rows) {
+// Money that went back is a row in the ledger, whatever wrote it: a
+// cancellation refund, a price approval, or anything added later. Reading the
+// cancellations alone left the price refund off this figure, while the drawer
+// and the net — which do read the ledger — counted it, so the day close, the
+// saved close and the sales report all disagreed with the cash on the same
+// sheet. A phone whose ledger has no refund rows yet still reads the
+// cancellations, so an older record keeps printing what it always printed.
+function refundTotals(rows, onlyDay = '') {
   const map = new Map();
-  for (const b of rows) {
-    if (!b.cancelled || b.cancelled.money !== 'refunded') continue;
-    const cur = b.cancelled.moneyCurrency || b.currency || currency();
+  const add = (cur, amount) => {
     const row = map.get(cur) || { total: 0, count: 0 };
-    row.total += Number(b.cancelled.moneyAmount || 0);
+    row.total += Number(amount || 0);
     row.count += 1;
     map.set(cur, row);
+  };
+  const days = new Set();
+  if (onlyDay) days.add(String(onlyDay).slice(0, 10));
+  for (const b of rows || []) {
+    const d = b && b.tripDate;
+    if (d) days.add(String(d).slice(0, 10));
+  }
+  const ledger = Array.isArray(state.payments) ? state.payments : [];
+  const back = ledger.filter((p) => {
+    if (!p || !p.refund) return false;
+    const day = String(p.day || String(p.at || '').slice(0, 10)).slice(0, 10);
+    return days.has(day);
+  });
+  if (back.length) {
+    for (const p of back) add(p.currency || currency(), Math.abs(Number(p.amount || 0)));
+  } else {
+    for (const b of rows || []) {
+      if (!b.cancelled || b.cancelled.money !== 'refunded') continue;
+      add(b.cancelled.moneyCurrency || b.currency || currency(), Number(b.cancelled.moneyAmount || 0));
+    }
   }
   return [...map.entries()].map(([cur, v]) => ({ cur, total: Math.round(v.total * 100) / 100, count: v.count })).sort(byCur);
 }
@@ -11216,6 +11263,7 @@ function writeOffSheet(bk) {
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
   s.el.querySelector('#wo-go').onclick = async () => {
+    if (await licenceLock(t('الشطب مقفول'))) return;
     const reason = String((s.el.querySelector('#wo-reason') || {}).value || '').trim();
     if (!reason) return toast(t('اكتب سبب الشطب'), 'err');
     await patchBk(bk.id, {

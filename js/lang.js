@@ -1280,6 +1280,13 @@ export const DICT = {
   // in English too, and so does a centre whose subscription is running out.
   "لأ": "No",
   "الاشتراك موقوف": "Subscription suspended",
+  "الحفظ مقفول": "saving is locked",
+  "مش هينفع تسجل جديد": "you cannot add new bookings",
+  "التعديل مقفول": "editing is locked",
+  "الإلغاء مقفول": "cancelling is locked",
+  "التحصيل مقفول": "collecting is locked",
+  "الموافقة على السعر مقفولة": "approving a price is locked",
+  "الشطب مقفول": "writing off a balance is locked",
   "جارٍ…": "Working…",
   "لسه ما اتأكدش من الاشتراك — شغال عادي": "The subscription has not been checked yet — working as usual",
   "مفيش اتصال بسرفر الاشتراك بقاله {} يوم": "No contact with the subscription server for {} days",

@@ -26,6 +26,7 @@ import {
   printBoatList,
   printBoatLists,
   printDiveList,
+  printDiveTicket,
   printBlankPaper,
   printDayClose,
   printMorningPack,
@@ -4127,6 +4128,89 @@ function renderTrip() {
         </div>
       </div>
 
+      <h2 class="section" id="dive-sec">الغوص</h2>
+      <div class="card" id="dive-card">
+        <div class="field-grid">
+          ${selectField('certLevel', 'المستوى', '', [
+            ['', '—'],
+            ['Intro / Discover Scuba', 'Intro / Discover Scuba'],
+            ['Open Water', 'Open Water'],
+            ['Advanced Open Water', 'Advanced Open Water'],
+            ['Rescue', 'Rescue'],
+            ['Divemaster', 'Divemaster'],
+            ['Instructor', 'Instructor'],
+            ['Technical / other', 'Technical / other'],
+            ['No card yet', 'No card yet'],
+          ])}
+          ${selectField('certOrg', 'جهة الإصدار', '', [
+            ['', '—'],
+            ['PADI', 'PADI'],
+            ['SSI', 'SSI'],
+            ['CMAS', 'CMAS'],
+            ['NAUI', 'NAUI'],
+            ['TDI', 'TDI'],
+            ['RAID', 'RAID'],
+            ['Other', 'Other'],
+          ])}
+          ${textField('certNo', 'رقم الشهادة', '', { ltr: true })}
+          ${textField('loggedDives', 'عدد الغطسات', '', { type: 'number', min: 0 })}
+          ${textField('lastDiveDate', 'آخر غطسة', '', { type: 'date' })}
+          ${textField('guide', 'الإنستراكتور / الجايد', '')}
+          <div class="span2 field-block"><span class="lbl-row">الجاز</span>
+            <div class="seg s3" id="gas-seg">
+              <button type="button" class="seg-item on" data-gas="air">Air</button>
+              <button type="button" class="seg-item" data-gas="nx32">Nitrox 32</button>
+              <button type="button" class="seg-item" data-gas="nx36">Nitrox 36</button>
+            </div>
+            <input type="hidden" name="gas" id="gas-input" value="air">
+          </div>
+          <div class="span2 field-block"><span class="lbl-row">كارت النيتروكس اتشاف؟</span>
+            <div class="seg s2" id="nx-seg">
+              <button type="button" class="seg-item on" data-nx="no">لأ</button>
+              <button type="button" class="seg-item" data-nx="yes">أيوه — اتشاف</button>
+            </div>
+            <input type="hidden" name="nitroxCard" id="nx-input" value="no">
+          </div>
+        </div>
+      </div>
+
+      <h2 class="section" id="kit-sec">العدة والبوكس</h2>
+      <div class="card" id="kit-card">
+        <div class="kit-grid">
+          <label class="check"><input type="checkbox" data-kit="bcd"><span>BCD</span></label>
+          <label class="check"><input type="checkbox" data-kit="reg"><span>Regulator</span></label>
+          <label class="check"><input type="checkbox" data-kit="wetsuit"><span>Wetsuit 5 mm</span></label>
+          <label class="check"><input type="checkbox" data-kit="computer"><span>Computer</span></label>
+          <label class="check"><input type="checkbox" data-kit="mask"><span>Mask and fins</span></label>
+          <label class="check"><input type="checkbox" data-kit="torch"><span>Torch</span></label>
+        </div>
+        <input type="hidden" name="kit" id="kit-input" value="">
+        <div class="field-grid">
+          ${textField('boxNo', 'رقم البوكس', '')}
+          ${textField('tankNo', 'رقم الأسطوانة', '', { ltr: true })}
+        </div>
+      </div>
+
+      <h2 class="section">الورق</h2>
+      <div class="card">
+        <div class="field-grid">
+          <div class="field-block"><span class="lbl-row">الإقرار الطبي</span>
+            <div class="seg s2" id="med-seg">
+              <button type="button" class="seg-item on" data-med="no">لسه</button>
+              <button type="button" class="seg-item" data-med="yes">اتسلّم</button>
+            </div>
+            <input type="hidden" name="medicalDone" id="med-input" value="no">
+          </div>
+          <div class="field-block"><span class="lbl-row">إخلاء المسؤولية</span>
+            <div class="seg s2" id="rel-seg">
+              <button type="button" class="seg-item on" data-rel="no">لسه</button>
+              <button type="button" class="seg-item" data-rel="yes">اتسلّم</button>
+            </div>
+            <input type="hidden" name="releaseDone" id="rel-input" value="no">
+          </div>
+        </div>
+      </div>
+
       <h2 class="section">ملاحظات الضيف</h2>
       <div class="card">
         <label class="span2">ملاحظات (اختياري)
@@ -4529,11 +4613,44 @@ function renderTrip() {
     snorkelOnly = snorkel;
     $('#mode-dive').classList.toggle('on', !snorkel);
     $('#mode-snorkel').classList.toggle('on', snorkel);
+    // A snorkel booking has no level, no gas, no kit and no box: the three
+    // sections belong to the diving ticket and they leave the screen with it.
+    for (const id of ['#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
+      const el = $(id);
+      if (el) el.style.display = snorkel ? 'none' : '';
+    }
     // The mode is part of the draft like anything else he chose.
     keep();
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
+
+  // The diving half of the form is the diving half of the ticket: on a snorkel
+  // booking it is not shown and it is not saved. The segments write into hidden
+  // inputs, because a button that looks chosen and a value the form sends are
+  // two different things until they are wired together.
+  const segPick = (root, attr, input, multi) => {
+    const wrap = $(root);
+    if (!wrap || !$(input)) return;
+    wrap.querySelectorAll(`[data-${attr}]`).forEach((b) => {
+      b.onclick = () => {
+        wrap.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.toggle('on', x === b));
+        $(input).value = b.dataset[attr];
+        keep();
+      };
+    });
+  };
+  segPick('#gas-seg', 'gas', '#gas-input');
+  segPick('#nx-seg', 'nx', '#nx-input');
+  segPick('#med-seg', 'med', '#med-input');
+  segPick('#rel-seg', 'rel', '#rel-input');
+  const kitBoxes = form.querySelectorAll('[data-kit]');
+  const kitSync = () => {
+    const picked = [...kitBoxes].filter((c) => c.checked).map((c) => c.dataset.kit);
+    const hid = $('#kit-input');
+    if (hid) hid.value = picked.join(',');
+  };
+  kitBoxes.forEach((c) => (c.onchange = kitSync));
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -5157,6 +5274,18 @@ async function saveBooking(v, opts = {}) {
     certOrg: v.snorkelOnly ? '' : String(v.certOrg || '').trim(),
     loggedDives: v.snorkelOnly ? null : v.loggedDives === '' || v.loggedDives == null ? null : Number(v.loggedDives),
     lastDiveDate: v.snorkelOnly ? '' : v.lastDiveDate || '',
+    // The diving half of the ticket: what he actually dives with and what the
+    // desk checked at the counter. Empty on a snorkel booking, because none of
+    // it applies to a snorkeller.
+    certNo: v.snorkelOnly ? '' : String(v.certNo || '').trim(),
+    guide: v.snorkelOnly ? '' : String(v.guide || '').trim(),
+    gas: v.snorkelOnly ? '' : ['air', 'nx32', 'nx36'].includes(v.gas) ? v.gas : 'air',
+    nitroxCard: v.snorkelOnly ? false : v.nitroxCard === 'yes',
+    kit: v.snorkelOnly ? [] : String(v.kit || '').split(',').map((x) => x.trim()).filter(Boolean),
+    boxNo: v.snorkelOnly ? '' : String(v.boxNo || '').trim(),
+    tankNo: v.snorkelOnly ? '' : String(v.tankNo || '').trim(),
+    medicalDone: v.medicalDone === 'yes',
+    releaseDone: v.releaseDone === 'yes',
     notes: String(v.notes || '').trim(),
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
@@ -6134,6 +6263,14 @@ function renderBooking(id) {
         const c = bk.check || null;
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
+        // A diving booking prints the dive ticket SW-DT-01: two copies on one
+        // sheet, the guest's and the office's. A snorkel booking keeps the
+        // sheet it always had.
+        if (!bk.snorkelOnly) {
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+          return;
+        }
         printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
       };
     const pds = $('#print-ds');

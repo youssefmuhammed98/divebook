@@ -149,7 +149,7 @@ export async function pushAllAccounts(accounts) {
 // other address to give, and the server refuses a letter without one. What
 // comes back is the server's plain answer, not a code: the caller turns it
 // into words the man at the counter can read.
-export async function mailGuest({ to, subject, text, attachment }) {
+export async function mailGuest({ to, subject, text, html, attachment }) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey) return { error: 'no-url' };
@@ -162,6 +162,7 @@ export async function mailGuest({ to, subject, text, attachment }) {
     to,
     subject,
     text,
+    ...(html ? { html } : {}),
     ...(attachment ? { attachment } : {}),
   };
   try {

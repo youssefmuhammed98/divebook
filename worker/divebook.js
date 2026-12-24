@@ -334,6 +334,7 @@ async function mailRoute(request, env) {
   const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : "";
   const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 200) : "";
   const text = typeof body.text === "string" ? body.text.slice(0, 20000) : "";
+  const html = typeof body.html === "string" ? body.html.slice(0, 40000) : "";
   // One picture, the ticket. The guest gets a ticket he can show, not a note
   // saying he has one. Anything bigger than a few megabytes is not a ticket and
   // is refused rather than passed on.
@@ -374,6 +375,7 @@ async function mailRoute(request, env) {
       to: [{ email: to }],
       subject,
       textContent: text,
+      ...(html ? { htmlContent: html } : {}),
       ...(attachment ? { attachment: [attachment] } : {})
     })
   });

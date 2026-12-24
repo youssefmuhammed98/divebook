@@ -6210,11 +6210,22 @@ const WELCOME_TEXTS = {
     closing: 'Wir w\u00fcnschen Ihnen einen wunderbaren Tag auf dem Wasser.',
   },
   ar: {
-    greet: (guest) => `\u0639\u0632\u064a\u0632\u064a ${guest}\u060c`,
+    greet: (guest) => `\u0623\u0647\u0644\u0627\u064b \u0648\u0633\u0647\u0644\u0627\u064b ${guest}\u060c`,
     thanks: (centre) => `\u0634\u0643\u0631\u0627 \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 ${centre}. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628.`,
-    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
+    // Each piece is wrapped in its own isolate, so the date, the trip and the
+    // boat keep the order the ticket shows instead of being flipped by the
+    // right-to-left line around them.
+    // Latin names are isolated left-to-right so they keep their own order; the
+    // Arabic date is isolated right-to-left, because inside a left-to-right
+    // isolate the year jumps in front of the month and the guest reads a
+    // different date from the one on the ticket.
+    trip: (trip, boat, date) =>
+      [trip, boat, date]
+        .filter(Boolean)
+        .map((x) => (/[\u0600-\u06FF]/.test(x) ? `\u2067${x}\u2069` : `\u2066${x}\u2069`))
+        .join(' \u00b7 '),
     ticket: '\u062a\u0643\u062a\u0643 \u0641\u064a \u0627\u0644\u0635\u0648\u0631\u0629 \u0641\u0648\u0642 \u2014 \u064a\u0627\u0631\u064a\u062a \u062a\u0639\u0631\u0636\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0648\u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628.',
-    phone: (phone) => `\u0644\u0648 \u0645\u062d\u062a\u0627\u062c \u0627\u064a \u062d\u0627\u062c\u0629 \u0627\u0628\u0639\u062a \u0639\u0644\u064a \u0648\u062a\u0633 \u0627\u0644\u0633\u0646\u062a\u0631 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648 \u0647\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0648\u0642\u062a \u0645\u0645\u0643\u0646 \u2014 ${phone}.`,
+    phone: (phone) => `\u0644\u0648 \u0645\u062d\u062a\u0627\u062c \u0627\u064a \u062d\u0627\u062c\u0629 \u0627\u0628\u0639\u062a \u0639\u0644\u064a \u0648\u062a\u0633 \u0627\u0644\u0633\u0646\u062a\u0631 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648 \u0647\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0648\u0642\u062a \u0645\u0645\u0643\u0646 \u2014 \u2066${phone}\u2069.`,
     closing: '\u0646\u062a\u0637\u0644\u0639 \u0644\u064a\u0648\u0645 \u063a\u0637\u0633 \u062c\u0645\u064a\u0644 \u0645\u0639\u0627\u0643.',
   },
   ru: {
@@ -6227,7 +6238,9 @@ const WELCOME_TEXTS = {
   },
 };
 
-function welcomeMessage(b, centre = {}) {
+// The letter's pieces, kept apart so the same words can be laid out twice: as
+// plain lines for WhatsApp, and as a letter with its own paragraphs for email.
+function welcomeParts(b, centre = {}) {
   const lang = welcomeLang(b);
   const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
   const name = String(centre.name || '').trim();
@@ -6235,15 +6248,36 @@ function welcomeMessage(b, centre = {}) {
   // The guest's own name opens the message. With no name on the ticket the
   // message opens on the centre's line instead, so it never starts blank.
   const guest = [b.firstName, b.lastName].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
-  const lines = [];
-  if (guest) lines.push(T.greet(guest));
-  lines.push(T.thanks(name || 'the dive centre'));
-  const when = T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang));
-  if (when) lines.push(when);
-  lines.push(T.ticket);
-  if (phone) lines.push(T.phone(phone));
-  lines.push(T.closing);
-  return lines.join('\n');
+  return {
+    lang,
+    greet: guest ? T.greet(guest) : '',
+    thanks: T.thanks(name || 'the dive centre'),
+    trip: T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang)),
+    ticket: T.ticket,
+    phone: phone ? T.phone(phone) : '',
+    closing: T.closing,
+  };
+}
+
+function welcomeMessage(b, centre = {}) {
+  const p = welcomeParts(b, centre);
+  return [p.greet, p.thanks, p.trip, p.ticket, p.phone, p.closing].filter(Boolean).join('\n');
+}
+
+// The letter as the guest receives it: the ticket sits above the line that
+// points at it, every paragraph has its own gap, and the footer is the centre's
+// name and the address he can answer, nothing else.
+function mailLetter(b, centre, from) {
+  const p = welcomeParts(b, centre);
+  const esc2 = (x) =>
+    String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const para = (t) => (t ? `<p style="margin:0 0 14px">${esc2(t)}</p>` : '');
+  const name = String((centre && centre.name) || '').trim();
+  const html = `<div dir="${p.lang === 'ar' ? 'rtl' : 'ltr'}" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;color:#1a1a1a;text-align:${p.lang === 'ar' ? 'right' : 'left'}">
+${para(p.greet)}${para(p.thanks)}${para(p.trip)}<p style="margin:0 0 14px"><img src="cid:ticket.png" alt="ticket" style="width:100%;max-width:430px;border-radius:10px;display:block;${p.lang === 'ar' ? 'margin-right:0;margin-left:auto;' : ''}"></p>${para(p.ticket)}${para(p.phone)}${para(p.closing)}<p style="margin:22px 0 0;color:#5b6b78;font-size:13px;line-height:1.5">${esc2(name)}<br>${esc2(from)}</p>
+</div>`;
+  const text = `${welcomeMessage(b, centre)}\n\n${name}\n${from}`;
+  return { html, text };
 }
 
 // A picture the mail server can carry: base64 without the data: prefix.
@@ -6811,7 +6845,6 @@ function renderBooking(id) {
         // standing in for one. WhatsApp gets the message on its own, without
         // the footer, because it is a chat and not a letter.
         const centreName = String((state.centre && state.centre.name) || '').trim();
-        const letterText = `${caption}\n\n${centreName}${from ? '\n' + from : ''}`;
         // The ticket itself travels with the letter: the words already written
         // say the ticket is in the picture, and in an email that is only true if
         // the picture is on it. If the picture cannot be built there is nothing
@@ -6828,11 +6861,15 @@ function renderBooking(id) {
             picture = null;
           }
           if (!picture) return { error: 'no-image' };
+          const letter = mailLetter(bk, state.centre || {}, from);
           return mailGuest({
             to,
             subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
-            text: letterText,
-            attachment: { name: `ticket-${padSerial(bk.serial)}.png`, content: picture },
+            text: letter.text,
+            html: letter.html,
+            // The name here is the cid the letter points at, so the ticket shows
+            // where the words say it is instead of sitting under the footer.
+            attachment: { name: 'ticket.png', content: picture },
           });
         })();
         letter

@@ -6954,10 +6954,16 @@ function renderBooking(id) {
     const cur = bk.currency || currency();
     let moneyKind = '';
     let movedTo = '';
+    // The way the money went back lives here, beside the kind and the serial:
+    // `answer` is scoped to the question block below, and reading it after that
+    // block threw a ReferenceError that lost the refund row while the
+    // cancellation itself still saved.
+    let refundMethod = '';
     if (paid > 0) {
       const answer = await askCancelMoney(paid, cur);
       moneyKind = (answer && answer.kind) || '';
       movedTo = (answer && answer.movedTo) || '';
+      refundMethod = (answer && answer.method) || '';
       if (!moneyKind) {
         // He backed out: nothing is cancelled, and he is told so. A silent
         // return left him looking at a live ticket wondering whether it worked.
@@ -6997,7 +7003,7 @@ function renderBooking(id) {
           byName: by.name,
           day: todayISO(),
           refund: true,
-          method: answer.method || '',
+          method: refundMethod,
         });
         await logEvent(`رجّع ${money(paid, cur)} للضيف — إلغاء ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
       }

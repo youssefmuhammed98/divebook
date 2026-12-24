@@ -2651,7 +2651,13 @@ function renderHome() {
       ['#/mysales', ' مبيعاتي الشهرية'],
     );
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
-  if (isAssistant()) job.push(['#/reception', ' ورقة الرسابشن'], ['#/list', ' الحجوزات'], ['#/scan', ' تسجيل وصول الضيف'], ['#/notify', ' إشعار CDWS']);
+  if (isAssistant())
+    job.push(
+      ['#/reception', ' ' + t('ورقة الرسابشن')],
+      ['#/list', ' ' + t('الحجوزات')],
+      ['#/scan', ' ' + t('تسجيل وصول الضيف')],
+      ['#/notify', ' ' + t('إشعار CDWS')],
+    );
   if (isManager()) {
     if (cancelAsks.length) job.push([`#/list?cancels=1`, ` طلبات الإلغاء (${cancelAsks.length})`]);
     if (priceAsks.length) job.push([`#/list?price=1`, ` طلبات تعديل السعر (${priceAsks.length})`]);
@@ -2670,7 +2676,6 @@ function renderHome() {
     // screen, and two doors to one room read as two different rooms.
     quick.push(['#/today', ' تكتات النهاردة'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
   }
-  if (isAssistant()) quick.push(['#/notify', ' إشعار CDWS']);
 
   // The day's numbers live on the manager's dashboard, not here: this screen is
   // the work in front of him — which trips go out, and what he has to do about
@@ -2710,13 +2715,13 @@ function renderHome() {
         .map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`)
         .join(' · ')}</b></div>`;
     })()}` : ''}
-    ${isAssistant() ? '<button class="primary" data-go="#/reception"> ورقة الرسابشن والطباعة</button>' : ''}
+    ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>` : ''}
-    <p class="hint center">الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين</p>
+    <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
     ${job.length ? `<h2 class="section">شغلك النهارده</h2>
     <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>` : ''}
     ${quick.length ? `<h2 class="section">كل حاجة</h2>
@@ -7756,22 +7761,22 @@ function renderReception() {
       <label class="hub-date"><span class="lbl-row">التاريخ</span><span class="date-shell"><input type="date" id="r-date" value="${esc(date)}"><span class="date-echo" dir="ltr">${esc(fmtDate(date))}</span></span></label>
     </div>
 
-    <h2 class="section">التحصيل</h2>
+    <h2 class="section">${esc(t('التحصيل'))}</h2>
     <div class="card">
-      <div class="stat rev money inrow"><b class="rev-figs">${dueLine}</b><span>الباقي على الضيوف</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${paidLine}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
       <p class="hint">${
         owed.length
-          ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${owed.length === 1 ? 'عليه' : 'عليهم'} باقي · محصّل&nbsp;${paidLine}`
-          : `مفيش باقي على حد · محصّل&nbsp;${paidLine}`
+          ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
+          : `${esc(t('مفيش باقي على حد'))} · ${esc(t('محصّل النهاردة'))}&nbsp;${paidLine}`
       }</p>
       ${
         allOwed.length
           ? `${
               allOwed.length !== owed.length
-                ? `<p class="hint centre-owed">على السنتر كله: ${centreDue} · ${esc(countPhrase(allOwed.length, 'booking'))}</p>`
+                ? `<p class="hint centre-owed">${esc(t('على السنتر كله'))}: ${centreDue} · ${esc(countPhrase(allOwed.length, 'booking'))}</p>`
                 : ''
             }
-      <button class="ghost" data-go="#/owed">${icon('chart')} كل اللي عليهم باقي</button>`
+      <button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
           : ''
       }
     </div>

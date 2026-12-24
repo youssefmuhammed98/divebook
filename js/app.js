@@ -5129,12 +5129,15 @@ function renderTrip() {
     const party = [guestOfBooking(merged), ...parseParty(v.party)];
     // The hotel is optional: a guest who has not said where he is staying
     // still gets a ticket, and the ticket simply prints no hotel.
+    // A missing field is named in the screen's own language: the label and the
+    // word after it, both through the dictionary.
+    const missing = (label) => (getLang() === 'en' ? `${label} is missing` : `${label} ناقص`);
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'price']) {
-      if (!String(merged[field] || '').trim()) problems.push(fieldLabel(field) + ' ناقص');
+      if (!String(merged[field] || '').trim()) problems.push(missing(fieldLabel(field)));
     }
     // A room belongs to a hotel: a walk-in with no hotel is ticketed without
     // one, and only a guest who names a hotel has to name the room in it.
-    if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push(fieldLabel('room') + ' ناقص');
+    if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push(missing(fieldLabel('room')));
     // What was taken can never be more than the ticket costs. A paid of 50
     // against a price of 45.55 printed a balance of minus four forty-five in the
     // guest's hand and put fifty into the day's takings against forty-five
@@ -5144,17 +5147,26 @@ function renderTrip() {
     const paidRaw = String(merged.amountPaid == null ? '' : merged.amountPaid).trim();
     const paidNum = paidRaw === '' ? priceNum : Math.round(Number(paidRaw.replace(',', '.')) * 100) / 100;
     if (Number.isFinite(priceNum) && Number.isFinite(paidNum) && paidNum > priceNum + 0.004) {
-      problems.push(`المدفوع ${money(paidNum, merged.currency || 'EUR')} أكبر من السعر ${money(priceNum, merged.currency || 'EUR')} — سجّل السعر، والباقي رجّعه للضيف.`);
+      problems.push(
+        getLang() === 'en'
+          ? `Paid ${money(paidNum, merged.currency || 'EUR')} is more than the price ${money(priceNum, merged.currency || 'EUR')} — record the price and hand the change back to the guest.`
+          : `المدفوع ${money(paidNum, merged.currency || 'EUR')} أكبر من السعر ${money(priceNum, merged.currency || 'EUR')} — سجّل السعر، والباقي رجّعه للضيف.`,
+      );
     }
     if (v.isPrivate) {
       const others = boatBookingsOn(String(v.tripDate || ''), String(v.tripName ? v.boatName : '').trim());
-      if (others.length) problems.push(`المركب عليه ${others.length} حجز في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`);
+      if (others.length)
+        problems.push(
+          getLang() === 'en'
+            ? `This boat already has ${countPhrase(others.length, 'booking')} on that day — a private trip needs an empty boat.`
+            : `المركب عليه ${countPhrase(others.length, 'booking')} في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`,
+        );
     }
     if (problems.length) {
       const noTrips = !state.lists.some((l) => l.type === 'trip' && l.active !== false);
       $('#trip-err').innerHTML =
         problems.map((p) => `<div>• ${esc(p)}</div>`).join('') +
-        (noTrips ? '<div>مفيش رحلات متسجلة — المدير يضيفها من «القوائم».</div>' : '');
+        (noTrips ? `<div>${esc(t('مفيش رحلات متسجلة — المدير يضيفها من «القوائم».'))}</div>` : '');
       toast('لسه فيه حاجات ناقصة', 'err');
       return;
     }
@@ -11036,17 +11048,17 @@ function renderLists() {
       const bits = [];
       if (bookings.length) bits.push(countPhrase(bookings.length, 'booking'));
       if (entries.length) bits.push(countPhrase(entries.length, 'entry'));
-      const join = getLang() === 'en' ? ' and ' : ' و ';
-      toast(
-        t('مش هينفع تحذف «{}» — عليه {}. شيلهم الأول.')
-          .replace('{}', item.name)
-          .replace('{}', bits.join(join)),
-        'err',
-      );
+      const en = getLang() === 'en';
+      // Built here rather than through t(): in this handler `t` is the element
+      // that was tapped, and calling it as a translator killed the tap.
+      const msg = en
+        ? `Cannot delete "${item.name}" — it has ${bits.join(' and ')}. Remove them first.`
+        : `مش هينفع تحذف «${item.name}» — عليه ${bits.join(' و ')}. شيلهم الأول.`;
+      toast(msg, 'err');
       return;
     }
     const go = await askOk({
-      title: `تحذف ${item.type === 'boat' ? 'المركب' : 'الرحلة'}؟`,
+      title: item.type === 'boat' ? t('تحذف المركب؟') : t('تحذف الرحلة؟'),
       body: `${item.name} — مش هيرجع تاني.`,
       ok: 'احذفه',
     });

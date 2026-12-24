@@ -7,6 +7,9 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'تحذف المركب؟': 'Delete the boat?',
+  'تحذف الرحلة؟': 'Delete the trip?',
+  'مفيش رحلات متسجلة — المدير يضيفها من «القوائم».': 'No trips are set up yet — the manager adds them from Lists.',
   'التكت ده لسه على التليفون — مش على السيرفر لسه.': 'This ticket is on the phone only — it has not reached the server yet.',
   'تفاصيل إضافية': 'More details',
   'الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.': 'The dive list is for the diving — the guide writes the times and depths in pen.',

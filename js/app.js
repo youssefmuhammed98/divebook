@@ -10306,6 +10306,9 @@ function renderScan() {
       </div>
       <p class="hint">وجّه الكاميرا على الـ QR اللي على تكت الضيف. البحث على الجهاز نفسه، فمش محتاج نت.</p>
     </div>
+    <h2 class="section">${esc(t('أو سجّل من القايمة'))}</h2>
+    <div class="card sheet-rows" id="scan-list"></div>
+    <p class="hint">${esc(t('دوس على اسم الضيف وخلاص — من غير كاميرا ومن غير نت.'))}</p>
     <div id="scan-out"></div>`,
     { active: 'scan', back: '#/home' },
   );
@@ -10346,14 +10349,13 @@ function renderScan() {
   // One handler for the whole screen, because the result is redrawn after every
   // tap: a family of four is four taps on the same QR, and the list has to keep
   // answering after the first one.
-  out.addEventListener('click', async (e) => {
-    const btn = e.target.closest('#board-now');
-    if (!btn) return;
-    const b = state.bookings.find((x) => x.id === btn.dataset.bid);
-    if (!b) return;
+  // The camera is one way in, not the only way. At the desk the camera fails,
+  // or the phone has no camera at all, and the guest is standing there: the
+  // same mark is one tap on his name in the list below.
+  const boardNext = async (b) => {
     const list = guestList(b);
     const i = list.findIndex((g) => !g.boardedAt);
-    if (i < 0) return;
+    if (i < 0) return false;
     const now = new Date().toISOString();
     const patch = {};
     if (i === 0) patch.boardedAt = now;
@@ -10366,6 +10368,48 @@ function renderScan() {
     await logEvent(`سجّل صعود ${logWho(b)}`, { kind: 'booking', targetId: b.id });
     await reload();
     syncNow();
+    return true;
+  };
+
+  const paintBoardList = () => {
+    const el = $('#scan-list');
+    if (!el) return;
+    const date = todayISO();
+    const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === date);
+    el.innerHTML = rows.length
+      ? rows
+          .map((b) => {
+            const gs = guestList(b);
+            const done = gs.filter((g) => g.boardedAt).length;
+            const all = done >= gs.length;
+            return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+              <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.serial ? ` · <span class="nw" dir="ltr">${esc(formatSerial(b.serial))}</span>` : ''}</span></div>
+              <div class="sr-nums"><span class="${all ? 'ok' : ''}">${all ? esc(t('صعد الكل')) : `${esc(t('صعد'))} <b>${esc(arDigits(done))}</b> / ${esc(arDigits(gs.length))}`}</span></div>
+            </div>`;
+          })
+          .join('')
+      : `<div class="empty">${esc(t('مفيش حجوزات النهارده'))}</div>`;
+  };
+  paintBoardList();
+
+  $('#scan-list').addEventListener('click', async (e) => {
+    const row = e.target.closest('[data-board-bid]');
+    if (!row) return;
+    const b = state.bookings.find((x) => x.id === row.dataset.boardBid);
+    if (!b) return;
+    const ok = await boardNext(b);
+    paintBoardList();
+    if (ok) toast(t('اتسجل الصعود'));
+  });
+
+  out.addEventListener('click', async (e) => {
+    const btn = e.target.closest('#board-now');
+    if (!btn) return;
+    const b = state.bookings.find((x) => x.id === btn.dataset.bid);
+    if (!b) return;
+    const ok = await boardNext(b);
+    if (!ok) return;
+    paintBoardList();
     out.innerHTML = scanResult(state.bookings.find((x) => x.id === b.id), b.serial);
     toast('اتسجل الصعود');
   });

@@ -7,6 +7,11 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'أو سجّل من القايمة': 'Or mark him from the list',
+  'دوس على اسم الضيف وخلاص — من غير كاميرا ومن غير نت.': "Tap the guest's name — no camera, no network needed.",
+  'صعد الكل': 'All aboard',
+  'صعد': 'Aboard',
+  'مفيش حجوزات النهارده': 'No bookings today',
   'مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.': 'No bookings on this day yet — choose another day from the date above.',
   'كيلوبايت': 'KB',
   'لسه مفيش نسخة': 'No copy yet',

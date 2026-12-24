@@ -144,6 +144,43 @@ export async function pushAllAccounts(accounts) {
   return r;
 }
 
+// One letter to the guest, sent as the centre and never as anybody else. The
+// address on it is the centre's own, from its own settings; the app has no
+// other address to give, and the server refuses a letter without one. What
+// comes back is the server's plain answer, not a code: the caller turns it
+// into words the man at the counter can read.
+export async function mailGuest({ to, subject, text }) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey) return { error: 'no-url' };
+  if (!session) return { error: 'signed-out' };
+  const body = {
+    centre: await centreIdFor(centreKey),
+    auth: await authFor(centreKey),
+    token: session.accountKey,
+    accountId: session.accountId,
+    to,
+    subject,
+    text,
+  };
+  try {
+    const res = await fetchT(url + '/v1/mail', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const raw = await res.text().catch(() => '');
+    let data = null;
+    try {
+      data = JSON.parse(raw);
+    } catch (e) {}
+    if (!res.ok) return { error: (data && data.error) || 'failed', status: res.status };
+    return { ok: true, messageId: (data && data.messageId) || null };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
 // A new device: the centre code is all it has, so it asks for the staff list.
 // Nothing else is readable with the centre credential.
 export async function fetchAccounts(centreKeyB64) {

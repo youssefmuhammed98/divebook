@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
+import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
@@ -6030,9 +6030,21 @@ function ticketPanel(bk) {
       // gallery.
       if (!sendable) return '';
       const noNumber = !waDigits(bk.guestPhone);
-      return `<button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت التكت على واتساب العميل'))}</button>${
+      const noEmail = !String(bk.guestEmail || '').trim();
+      // Two ways to hand the guest his ticket, side by side: the picture through
+      // the phone's own share sheet, and the same words as a letter from the
+      // centre's own address. A letter with nowhere to go is not offered: the
+      // button stays shut and says why, rather than opening something empty.
+      return `<div class="btn-row">
+        <button class="cyan" id="send-ticket">${icon('chat')} ${esc(t('ابعت التكت على واتساب العميل'))}</button>
+        <button class="ghost" id="send-email"${noEmail ? ' disabled' : ''}>${icon('mail')} ${esc(t('ابعت على الإيميل'))}</button>
+      </div>${
         noNumber
           ? `<div class="hint center">${esc(t('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.'))}</div>`
+          : ''
+      }${
+        noEmail
+          ? `<div class="hint center">${esc(t('مفيش إيميل للعميل على الحجز — اكتب الإيميل في الحجز الأول، وبعدها ابعت.'))}</div>`
           : ''
       }`;
     })()}
@@ -6807,6 +6819,47 @@ function renderBooking(id) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {
           send.disabled = false;
+        }
+      };
+    const mail = $('#send-email');
+    if (mail)
+      mail.onclick = async () => {
+        const to = String(bk.guestEmail || '').trim();
+        const from = String((state.centre && state.centre.email) || '').trim();
+        if (!to) {
+          toast(t('مفيش إيميل للعميل على الحجز — اكتب الإيميل في الحجز الأول، وبعدها ابعت.'), 'warn');
+          return;
+        }
+        if (!from) {
+          // The letter goes out as the centre or it does not go out at all.
+          toast(t('السنتر مالوش إيميل في الإعدادات — الإيميل بيتبعت من إيميل السنتر، فاكتبه الأول.'), 'warn');
+          return;
+        }
+        const label = mail.innerHTML;
+        mail.disabled = true;
+        mail.innerHTML = `${icon('mail')} ${esc(t('بيتبعت…'))}`;
+        try {
+          const res = await mailGuest({
+            to,
+            subject: `${String(state.centre.name || '').trim() || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
+            text: welcomeMessage(bk, state.centre || {}),
+          });
+          if (res.ok) {
+            toast(t('الإيميل اتبعت على العميل'), 'ok');
+            return;
+          }
+          if (res.error === 'sender not verified')
+            toast(t('مزوّد الإرسال لسه معتمدش إيميل السنتر — اتأكد من الإيميل في الإعدادات.'), 'err');
+          else if (res.error === 'mail not configured')
+            toast(t('الإرسال مش متظبط على السيرفر.'), 'err');
+          else if (res.error === 'signed-out')
+            toast(t('لازم تدخل بالـ PIN الأول.'), 'err');
+          else if (res.error === 'network')
+            toast(t('مفيش نت — جرّب تاني.'), 'err');
+          else toast(t('مقدرتش أبعت الإيميل — جرّب تاني بعد شوية.'), 'err');
+        } finally {
+          mail.innerHTML = label;
+          mail.disabled = false;
         }
       };
     const ppOk = $('#pp-ok');

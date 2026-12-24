@@ -21,6 +21,8 @@ var cloudflare_worker_default = {
         return await syncRoute(request, env);
       if (url.pathname === "/v1/serial" && request.method === "POST")
         return await serialRoute(request, env);
+      if (url.pathname === "/v1/mail" && request.method === "POST")
+        return await mailRoute(request, env);
       return cors(new Response("not found", { status: 404 }));
     } catch (e) {
       console.error("worker error", e && e.stack || e);
@@ -248,6 +250,138 @@ async function serialRoute(request, env) {
 }
 __name(serialRoute, "serialRoute");
 __name2(serialRoute, "serialRoute");
+
+// Mail goes out as the centre, never as the account that holds the key. The
+// provider only lets a verified address be the sender, so the centre's own
+// address has to be verified there before a single letter leaves: until it is,
+// this route refuses and the app says so. Nothing falls back to another
+// address, because a guest reading the reply-to would answer the wrong shop.
+var senderCache = { at: 0, list: null };
+
+async function brevoSenders(env) {
+  if (senderCache.list && Date.now() - senderCache.at < 600000)
+    return { list: senderCache.list };
+  let res;
+  try {
+    res = await fetch("https://api.brevo.com/v3/senders", {
+      headers: { "api-key": env.BREVO_API_KEY, accept: "application/json" }
+    });
+  } catch (e) {
+    return { error: "network", status: 0 };
+  }
+  if (!res.ok) {
+    let why = "";
+    try {
+      why = (await res.text()).slice(0, 200);
+    } catch (e) {
+      why = "";
+    }
+    return { error: "provider", status: res.status, detail: why };
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch (e) {
+    return { error: "provider", status: res.status };
+  }
+  const list = ((data && data.senders) || [])
+    .filter((s) => s && s.email && s.active !== false)
+    .map((s) => ({ email: String(s.email).trim().toLowerCase(), name: String(s.name || "").trim() }));
+  senderCache = { at: Date.now(), list };
+  return { list };
+}
+__name(brevoSenders, "brevoSenders");
+
+function badRequest(message) {
+  return cors(new Response(JSON.stringify({ error: message }), { status: 400, headers: { "content-type": "application/json" } }));
+}
+__name(badRequest, "badRequest");
+
+function isEmail(s) {
+  return typeof s === "string" && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+}
+__name(isEmail, "isEmail");
+
+// A centre that has been broken into should not be able to use us as a way to
+// post thousands of letters. Two hundred an hour is far past a busy shop and
+// far short of a problem.
+async function mailBudget(env, centre) {
+  const hour = new Date().toISOString().slice(0, 13);
+  const key = "mail:" + centre + ":" + hour;
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO auth_throttle (key, fails, locked_until, last_at) VALUES (?, 1, NULL, ?) ON CONFLICT(key) DO UPDATE SET fails = auth_throttle.fails + 1, last_at = ?"
+  ).bind(key, now, now).run();
+  const row = await env.DB.prepare("SELECT fails FROM auth_throttle WHERE key = ?").bind(key).first();
+  const used = row ? Number(row.fails) || 0 : 1;
+  return { used, ok: used <= 200 };
+}
+__name(mailBudget, "mailBudget");
+
+async function mailRoute(request, env) {
+  await ensureSchema(env);
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const centre = body.centre;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const who = await identify(env, centre, body);
+  if (who.error)
+    return authError(who);
+  const to = typeof body.to === "string" ? body.to.trim() : "";
+  const replyTo = typeof body.replyTo === "string" ? body.replyTo.trim().toLowerCase() : "";
+  const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : "";
+  const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 200) : "";
+  const text = typeof body.text === "string" ? body.text.slice(0, 20000) : "";
+  if (!isEmail(to))
+    return badRequest("to must be an email address");
+  if (!isEmail(replyTo))
+    return badRequest("replyTo must be the centre's own email address");
+  if (!subject)
+    return badRequest("subject is required");
+  if (!text.trim())
+    return badRequest("text is required");
+  if (!env.BREVO_API_KEY)
+    return cors(new Response(JSON.stringify({ error: "mail not configured" }), { status: 503, headers: { "content-type": "application/json" } }));
+  // The provider is the authority on which addresses may send: a key without
+  // permission to list senders is not a reason to refuse, because the send
+  // itself will be refused if the address is not verified there. The list is
+  // only a shortcut that turns that refusal into a plain answer.
+  const senders = await brevoSenders(env);
+  if (senders.list && !senders.list.some((s) => s.email === replyTo))
+    return cors(new Response(JSON.stringify({ error: "sender not verified", sender: replyTo }), { status: 409, headers: { "content-type": "application/json" } }));
+  const budget = await mailBudget(env, centre);
+  if (!budget.ok)
+    return tooManyTries(3600);
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      sender: { email: replyTo, name: fromName || undefined },
+      replyTo: { email: replyTo, name: fromName || undefined },
+      to: [{ email: to }],
+      subject,
+      textContent: text
+    })
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (e) {
+    data = {};
+  }
+  if (!res.ok) {
+    const why = String((data && data.message) || "");
+    if (res.status === 400 && /sender/i.test(why)) {
+      return cors(new Response(JSON.stringify({ error: "sender not verified", sender: replyTo, detail: why.slice(0, 200) }), { status: 409, headers: { "content-type": "application/json" } }));
+    }
+    return cors(new Response(JSON.stringify({ error: "mail rejected", providerStatus: res.status, detail: why.slice(0, 200) }), { status: 502, headers: { "content-type": "application/json" } }));
+  }
+  return cors(json({ ok: true, messageId: (data && data.messageId) || null }));
+}
+__name(mailRoute, "mailRoute");
+__name2(mailRoute, "mailRoute");
 async function accountsRoute(request, env) {
   const body = await readJson(request);
   if (!body)

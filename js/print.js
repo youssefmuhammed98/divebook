@@ -1405,7 +1405,6 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
       ${cell('Last dive', b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
       ${cell('Gas', gasLabel(b), 'dt-wide')}
       ${cell('Box no.', b.boxNo)}
-      ${cell('Equipment rented', kitLabel(b), 'dt-wide')}
     </div>
     <div class="dt-money">
       <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>

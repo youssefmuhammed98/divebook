@@ -404,7 +404,7 @@ function clockNow() {
 }
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
-function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, extraClass = '' }) {
+function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '' }) {
   const centreName = String(centre.name || '');
   return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
@@ -425,7 +425,7 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
       <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; Rev. ${esc(rev)}` : ''}</span>
       ${contactLine(centre)}
       <span class="sf-od">Octode</span>
-      ${pages ? `<span>Page ${arD(1)} of ${arD(pages)}</span>` : ''}
+      ${pages ? `<span>Page ${arD(pageNo)} of ${arD(pages)}</span>` : ''}
     </div>
   </div>`;
 }
@@ -1714,13 +1714,36 @@ export function printCdwsNotice(opts) {
 // towels and checks a name against a passport. Names, boat, trip, room, hotel
 // and whether a passport was checked — and no money at all, because the desk
 // that checks a name is not the desk that counts the cash.
+// The kit, written out in the words the desk says. A snorkeler has no kit line
+// at all, so the cell stays empty rather than printing «none».
+const KIT_AR = { bcd: 'BCD', reg: 'ريجوليتور', wetsuit: 'بدلة 5 مم', computer: 'كمبيوتر', mask: 'ماسك وفرنز', torch: 'تورش' };
+
+function kitWordsAr(b) {
+  const list = Array.isArray(b && b.kit) ? b.kit : [];
+  return list.map((k) => KIT_AR[k]).filter(Boolean).join('، ');
+}
+
+const isSnorkelRow = (b) => !!b && (b.snorkelOnly || tripIsSnorkel(b.tripName));
+
 export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
+  const PER_PAGE = 20;
   const live = (groups || []).filter((g) => (g.rows || []).length);
   const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
-  const block = (g) => {
-    const rows = (g.rows || [])
-      .map(
-        (b, i) => `<tr>
+
+  // One table per kind of guest on the boat. A boat carrying both gets two, each
+  // with its own heading and its own count, because the desk hands out kit to
+  // the divers and nothing to the snorkelers, and a mixed table makes them read
+  // every row to find out which is which. A boat with only one kind gets one.
+  const tables = [];
+  for (const g of live) {
+    const rows = (g.rows || []).slice();
+    const divers = rows.filter((b) => !isSnorkelRow(b));
+    const snorkels = rows.filter((b) => isSnorkelRow(b));
+    if (divers.length) tables.push({ g, kind: 'divers', rows: divers });
+    if (snorkels.length) tables.push({ g, kind: 'snorkelers', rows: snorkels });
+  }
+
+  const rowHtml = (b, i) => `<tr>
         <td class="c">${arD(i + 1)}</td>
         <td class="ltr" style="white-space:nowrap">${esc(padSerial(b.serial) || '—')}</td>
         <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
@@ -1728,21 +1751,61 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         <td>${esc(b.hotel || '')}</td>
         <td class="c" dir="ltr">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
+        <td class="eq" dir="rtl" style="text-align:right">${esc(isSnorkelRow(b) ? '' : kitWordsAr(b))}</td>
         <td class="c"></td>
-      </tr>`,
-      )
-      .join('');
-    return `<section class="rs-boat">
-      <div class="rs-head"><span class="ds-k">Boat</span> ${boatField(g.boatName)} <span class="ds-k">Trip</span> <b>${esc(g.tripName || '')}</b></div>
+      </tr>`;
+
+  const head = (t, part, parts) => `<div class="rs-head"><span class="ds-k">Boat</span> ${boatField(t.g.boatName)} <span class="ds-k">Trip</span> <b>${esc(t.g.tripName || '')}</b> <span class="ds-k">${t.kind === 'divers' ? 'Divers' : 'Snorkelers'}</span> <b>${t.rows.length}</b>${parts > 1 ? ` <span class="ds-k">— rows ${part * PER_PAGE + 1}–${Math.min((part + 1) * PER_PAGE, t.rows.length)} of ${t.rows.length}</span>` : ''}</div>
       <table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th style="width:30mm">Ticket No.</th><th>Name</th><th class="c" style="width:15mm">Room</th><th>Hotel</th>
-        <th class="c" style="width:15mm">Pax / Inf</th><th class="c" style="width:30mm">Passport</th><th class="c" style="width:17mm">Arrived?</th>
-      </tr></thead><tbody>${rows}</tbody></table>
-    </section>`;
-  };
-  const body = `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${enPlural(bookings, 'booking', 'bookings')}</div>
-    ${live.map(block).join('') || '<div class="empty">No bookings on this day</div>'}`;
-  return sheetFrame({
+        <th class="c" style="width:8mm">#</th><th style="width:28mm">Ticket No.</th><th>Name</th><th class="c" style="width:13mm">Room</th><th style="width:34mm">Hotel</th>
+        <th class="c" style="width:13mm">Pax / Inf</th><th class="c" style="width:28mm">Passport</th><th class="eq" style="width:34mm">Equipment</th><th class="c" style="width:16mm">Arrived?</th>
+      </tr></thead><tbody>`;
+
+  // Pages are cut on rows, and a table that does not fit carries its boat and
+  // its heading onto the next page: a page of names with no boat on it is a page
+  // the desk cannot hand to anyone.
+  const pages = [];
+  let current = { blocks: [], used: 0 };
+  const ROOM = 200; // mm of table a page holds under the frame and the footer
+  for (const t of tables) {
+    const parts = Math.max(1, Math.ceil(t.rows.length / PER_PAGE));
+    for (let part = 0; part < parts; part++) {
+      const slice = t.rows.slice(part * PER_PAGE, part * PER_PAGE + PER_PAGE);
+      const h = 12 + slice.length * 4.2;
+      if (current.used + h > ROOM && current.blocks.length) {
+        pages.push(current);
+        current = { blocks: [], used: 0 };
+      }
+      current.blocks.push({ t, part, parts, slice });
+      current.used += h;
+    }
+  }
+  if (current.blocks.length) pages.push(current);
+
+  const body = pages
+    .map(
+      (pg, pageIdx) => `<div class="ds-page">
+      ${sheetFrame({
+        centre,
+        title: 'Reception Sheet',
+        sub: 'Names, boats and rooms — no money',
+        dateLabel: fmtDate(date),
+        printTime: clockNow(),
+        form: 'SW-RS-01',
+        pages: pages.length,
+        pageNo: pageIdx + 1,
+        body: `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${enPlural(bookings, 'booking', 'bookings')}</div>
+        ${pg.blocks
+          .map(
+            (bl) => `<section class="rs-boat">${head(bl.t, bl.part, bl.parts)}${bl.slice.map(rowHtml).join('')}</tbody></table></section>`,
+          )
+          .join('')}`,
+      })}
+    </div>`,
+    )
+    .join('');
+
+  return body || `<div class="ds-page">${sheetFrame({
     centre,
     title: 'Reception Sheet',
     sub: 'Names, boats and rooms — no money',
@@ -1750,8 +1813,8 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     printTime: clockNow(),
     form: 'SW-RS-01',
     pages: 1,
-    body,
-  });
+    body: `<div class="rs-meta"><b>Date</b> ${esc(fmtDate(date))}</div><div class="empty">No bookings on this day</div>`,
+  })}</div>`;
 }
 
 export function printReceptionSheet(opts) {

@@ -23,6 +23,7 @@ import {
   printSalesReport,
   printTextPage,
   printDailyBoatSheet,
+  printReceptionSheet,
   printBoatList,
   printBoatLists,
   printDiveList,
@@ -7760,6 +7761,7 @@ function renderReception() {
       <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
       <button class="primary" id="p-bl">${icon('print')} البوت لست — SW-BL-01 (A4)</button>
       <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست — SW-DL-01 (A4)'))}</button>
+      <button class="primary" id="p-rs">${icon('print')} ${esc(t('ورقة الرسابشن — SW-RS-01 (A4)'))}</button>
       <button class="ghost" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي — SW-MD-01 (A4)'))}</button>
     </div>
     <p class="hint">ورقة اليوم فيها الفلوس والأوض — صف لكل أوضة · البوت لست أسماء وباسبورات من غير فلوس · الدايف لست للغطس، والجايد بيكتب الأوقات والأعماق بالقلم.</p>
@@ -7780,13 +7782,20 @@ function renderReception() {
   // With nobody on the water there is no paper worth printing: the buttons say
   // so instead of sending a blank sheet to the printer.
 
-  for (const id of ['#p-ds', '#p-bl', '#p-dl']) {
+  for (const id of ['#p-ds', '#p-bl', '#p-dl', '#p-rs']) {
     const btn = $(id);
     if (btn && !live.length) {
       btn.disabled = true;
       btn.title = 'مفيش حجوزات في اليوم ده';
     }
   }
+  const rsBtn = $('#p-rs');
+  if (rsBtn)
+    rsBtn.onclick = () => {
+      if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
+      printReceptionSheet({ centre: state.centre, date, groups });
+      logFormPrint('SW-RS-01', { date, boatName: '', tripName: '', count: live.length });
+    };
   const dsBtn = $('#p-ds');
   if (dsBtn)
     dsBtn.onclick = () => {
@@ -11618,6 +11627,19 @@ const PAPERS = [
       const groups = groupDayRows(visibleBookings().filter((b) => !b.cancelled && b.tripDate === date));
       if (!groups.length) return toast(t('مفيش حجوزات النهاردة'), 'err');
       diveListSheet({ date, groups });
+    },
+  },
+  {
+    code: 'SW-RS-01',
+    name: 'ورقة الرسابشن',
+    line: 'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.',
+    sub: 'Reception sheet · A4 portrait',
+    copies: false,
+    open: () => {
+      const date = todayISO();
+      const groups = groupDayRows(visibleBookings().filter((b) => !b.cancelled && b.tripDate === date));
+      if (!groups.length) return toast(t('مفيش حجوزات النهاردة'), 'err');
+      printReceptionSheet({ centre: state.centre, date, groups });
     },
   },
   {

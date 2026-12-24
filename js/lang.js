@@ -1326,6 +1326,9 @@ export const DICT = {
   "{} سجل": "{} records",
   "{} · {} كيلوبايت · {} سجل": "{} · {} KB · {} records",
   "{} · {} كيلوبايت · {} سجلات": "{} · {} KB · {} records",
+  "ورقة الرسابشن — SW-RS-01 (A4)": "Reception sheet — SW-RS-01 (A4)",
+  "ورقة الرسابشن": "Reception sheet",
+  "أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.": "Today's names on every boat, with rooms, hotels and passports, and the kit for the divers. No money.",
 };
 
 // Lines built with numbers or names inside them.

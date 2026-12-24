@@ -1637,7 +1637,22 @@ function renderSetup() {
       <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
       <button class="primary" type="submit">ابدأ</button>
     </form>
-    <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
+    <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>
+    <div class="lang-pill" id="setup-lang">
+      <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
+      <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
+    </div>`);
+  // The same pair the sign-in screen carries, wired the same way: the screen is
+  // redrawn in the language picked, and the choice is kept for the next open.
+  const setupLang = $('#setup-lang');
+  if (setupLang)
+    setupLang.onclick = (e) => {
+      const b = e.target.closest('[data-lang]');
+      if (!b || b.dataset.lang === getLang()) return;
+      setLang(b.dataset.lang);
+      renderSetup();
+      meta.set('lang', b.dataset.lang).catch(() => null);
+    };
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
@@ -1968,9 +1983,9 @@ function renderLogin() {
     langPill.onclick = async (e) => {
       const b = e.target.closest('[data-lang]');
       if (!b || b.dataset.lang === getLang()) return;
-      await meta.set('lang', b.dataset.lang);
       setLang(b.dataset.lang);
       renderLogin();
+      meta.set('lang', b.dataset.lang).catch(() => null);
     };
   // The recovery code belongs to the manager: a seller holding it is holding
   // something he cannot use, and the sheet he was shown asked for it anyway.
@@ -4337,7 +4352,6 @@ function renderTrip() {
           ${textField('certNo', 'رقم الشهادة', '', { ltr: true })}
           ${textField('loggedDives', 'عدد الغطسات', '', { type: 'number', min: 0 })}
           ${textField('lastDiveDate', 'آخر غطسة', '', { type: 'date' })}
-          ${textField('guide', 'الإنستراكتور / الجايد', '')}
           <div class="span2 field-block"><span class="lbl-row">الجاز</span>
             <div class="seg s3" id="gas-seg">
               <button type="button" class="seg-item on" data-gas="air">Air</button>
@@ -5603,7 +5617,6 @@ async function saveBooking(v, opts = {}) {
     // desk checked at the counter. Empty on a snorkel booking, because none of
     // it applies to a snorkeller.
     certNo: v.snorkelOnly ? '' : String(v.certNo || '').trim(),
-    guide: v.snorkelOnly ? '' : String(v.guide || '').trim(),
     gas: v.snorkelOnly ? '' : ['air', 'nx32', 'nx36'].includes(v.gas) ? v.gas : 'air',
     nitroxCard: v.snorkelOnly ? false : v.nitroxCard === 'yes',
     kit: v.snorkelOnly ? [] : String(v.kit || '').split(',').map((x) => x.trim()).filter(Boolean),

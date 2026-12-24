@@ -1110,6 +1110,10 @@ body { padding-top: 28px; }
 /* The top bar's right-hand side: the bell, then the back or action button. */
 .top-actions { display: flex; align-items: center; gap: 8px; }
 .round-btn.bell { position: relative; }
+/* The back arrow points the way the language reads: right in Arabic, left in
+   English. One glyph, mirrored — a right-pointing arrow in an English header
+   reads as "forward" and gets tapped expecting the next screen. */
+html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .bell-badge {
   position: absolute; top: -3px; inset-inline-end: -3px; min-width: 17px; height: 17px;
   padding: 0 4px; border-radius: 999px; background: #e2493c; color: #fff;

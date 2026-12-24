@@ -15,6 +15,10 @@ export function on(root, ev, sel, fn) {
 }
 
 const CURRENCY = { EUR: '€', USD: '$', EGP: 'ج.م', GBP: '£' };
+// In an English app the Egyptian pound is written EGP: «ج.م» inside an English
+// line reads as two languages at once. The papers keep their own rule — the
+// English ticket already prints EGP through print.js, the Arabic papers keep ج.م.
+const CURRENCY_EN = { EGP: 'EGP' };
 
 export function money(amount, currency = 'EUR') {
   const n = Number(amount || 0);
@@ -25,7 +29,9 @@ export function money(amount, currency = 'EUR') {
   // in front of the number in an Arabic line — "€ 65", and for an Arabic symbol
   // "ج.م 500", never "500 م.ج". A plain LRM was not enough for ج.م: the dot
   // inside it let the run split and the two letters came out reversed.
-  return `\u2066${CURRENCY[currency] || currency} ${s}\u2069`;
+  const en = typeof document !== 'undefined' && document.documentElement.lang === 'en';
+  const sym = (en && CURRENCY_EN[currency]) || CURRENCY[currency] || currency;
+  return `\u2066${sym} ${s}\u2069`;
 }
 
 export function todayISO() {

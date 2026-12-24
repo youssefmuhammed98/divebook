@@ -39,9 +39,16 @@ async function joinRoute(request, env) {
   if (!isHex64(auth))
     return cors(new Response("unauthorized", { status: 401 }));
   const authHash = await sha256Hex(auth);
+  const tkey = "join:" + centre;
+  const held = await throttleHeld(env, tkey);
+  if (held)
+    return tooManyTries(held);
   const row = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
-  if (!row || row.auth_hash !== authHash)
+  if (!row || row.auth_hash !== authHash) {
+    await throttleFail(env, tkey);
     return cors(new Response("unauthorized", { status: 401 }));
+  }
+  await throttleClear(env, tkey);
   const { results } = await env.DB.prepare(
     "SELECT id, name, role, active FROM accounts WHERE centre_id = ? ORDER BY created_at"
   ).bind(centre).all();
@@ -60,6 +67,15 @@ async function ensureSchema(env) {
   try {
     await env.DB.prepare(
       "CREATE TABLE IF NOT EXISTS centre_serial (centre_id TEXT NOT NULL, day TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (centre_id, day))"
+    ).run();
+  } catch (e) {
+  }
+  // One row per account that has been tried, and one per centre for the
+  // centre key at join. A four-digit PIN is ten thousand tries; five free
+  // attempts and then a wait that doubles is the whole defence.
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS auth_throttle (key TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT, last_at TEXT)"
     ).run();
   } catch (e) {
   }
@@ -83,7 +99,7 @@ async function syncRoute(request, env) {
     return cors(new Response("sinceSeq must be a number", { status: 400 }));
   const who = await identify(env, centre, body);
   if (who.error)
-    return cors(new Response(who.error, { status: who.status }));
+    return authError(who);
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const writes = [];
   for (const c of changes || []) {
@@ -209,7 +225,7 @@ async function serialRoute(request, env) {
     return cors(new Response("floor must be an integer", { status: 400 }));
   const who = await identify(env, centre, body);
   if (who.error)
-    return cors(new Response(who.error, { status: who.status }));
+    return authError(who);
   const alloc = /* @__PURE__ */ __name(() => env.DB.prepare(
     `INSERT INTO centre_serial (centre_id, day, seq) VALUES (?, ?, ?)
      ON CONFLICT (centre_id, day) DO UPDATE SET seq = MAX(centre_serial.seq, ?) + ?
@@ -243,7 +259,7 @@ async function accountsRoute(request, env) {
     return cors(new Response("accounts must be an array", { status: 400 }));
   const who = await repairCheck(env, centre, body) || await identify(env, centre, body);
   if (who.error)
-    return cors(new Response(who.error, { status: who.status }));
+    return authError(who);
   const bootstrap = who.role === "centre" && who.bootstrap;
   const repair = who.role === "centre" && who.repair;
   if (who.role !== "manager" && !bootstrap && !repair)
@@ -275,6 +291,64 @@ async function accountsRoute(request, env) {
 }
 __name(accountsRoute, "accountsRoute");
 __name2(accountsRoute, "accountsRoute");
+// Five wrong tries are free — a man who mistypes his own PIN on a wet boat is
+// not an attacker. From the fifth the account waits: a minute, then two, four,
+// and so on, never more than half an hour. A right PIN clears the row, so a
+// shop that had a bad morning is not carrying the wait into the afternoon.
+var THROTTLE_FREE = 5;
+var THROTTLE_BASE = 60;
+var THROTTLE_MAX = 1800;
+
+function throttleSeconds(fails) {
+  return Math.min(THROTTLE_BASE * Math.pow(2, Math.max(0, fails - THROTTLE_FREE)), THROTTLE_MAX);
+}
+
+async function throttleHeld(env, key) {
+  const row = await env.DB.prepare("SELECT locked_until FROM auth_throttle WHERE key = ?").bind(key).first();
+  if (!row || !row.locked_until)
+    return 0;
+  const until = Date.parse(row.locked_until);
+  if (!Number.isFinite(until))
+    return 0;
+  const left = Math.ceil((until - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+}
+__name(throttleHeld, "throttleHeld");
+
+async function throttleFail(env, key) {
+  const now = new Date().toISOString();
+  const row = await env.DB.prepare("SELECT fails FROM auth_throttle WHERE key = ?").bind(key).first();
+  const fails = (row ? Number(row.fails) || 0 : 0) + 1;
+  const wait = fails >= THROTTLE_FREE ? throttleSeconds(fails) : 0;
+  const lockedUntil = wait ? new Date(Date.now() + wait * 1000).toISOString() : null;
+  await env.DB.prepare(
+    "INSERT INTO auth_throttle (key, fails, locked_until, last_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET fails = ?, locked_until = ?, last_at = ?"
+  ).bind(key, fails, lockedUntil, now, fails, lockedUntil, now).run();
+  return wait;
+}
+__name(throttleFail, "throttleFail");
+
+async function throttleClear(env, key) {
+  await env.DB.prepare("DELETE FROM auth_throttle WHERE key = ?").bind(key).run();
+}
+__name(throttleClear, "throttleClear");
+
+// A 429 that says how long to wait, in the header a browser already understands
+// and in the body for the app to read out loud.
+function tooManyTries(seconds) {
+  const res = json({ error: "too many tries", retryAfter: seconds });
+  res.headers.set("retry-after", String(seconds));
+  return cors(new Response(res.body, { status: 429, headers: res.headers }));
+}
+__name(tooManyTries, "tooManyTries");
+
+function authError(who) {
+  if (who.status === 429)
+    return tooManyTries(who.retryAfter || THROTTLE_BASE);
+  return cors(new Response(who.error, { status: who.status }));
+}
+__name(authError, "authError");
+
 async function identify(env, centre, body) {
   const token = body && body.token;
   const fresh = await bootstrapCheck(env, centre, body);
@@ -283,11 +357,23 @@ async function identify(env, centre, body) {
   if (isHex64(token)) {
     const verifier = await sha256Hex(token);
     const accountId = typeof body.accountId === "string" ? body.accountId : null;
+    // The wait is checked before the PIN is looked at, so a locked account
+    // answers the same way whether the guess was right or wrong: the guess is
+    // never told it was right.
+    const tkey = "pin:" + centre + ":" + (accountId || "any");
+    const held = await throttleHeld(env, tkey);
+    if (held)
+      return { error: "too many tries", status: 429, retryAfter: held };
     const row = accountId ? await env.DB.prepare("SELECT id, role, active, verifier FROM accounts WHERE centre_id = ? AND id = ?").bind(centre, accountId).first() : await env.DB.prepare("SELECT id, role, active, verifier FROM accounts WHERE centre_id = ? AND verifier = ?").bind(centre, verifier).first();
-    if (!row)
+    if (!row) {
+      await throttleFail(env, tkey);
       return { error: "unauthorized", status: 401 };
-    if (row.verifier !== verifier)
+    }
+    if (row.verifier !== verifier) {
+      await throttleFail(env, tkey);
       return { error: "unauthorized", status: 401 };
+    }
+    await throttleClear(env, tkey);
     if (!row.active)
       return { error: "account disabled", status: 403 };
     const role = row.role;

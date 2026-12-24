@@ -1404,7 +1404,6 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
       ${cell('Dives so far', b.loggedDives == null ? '' : String(b.loggedDives))}
       ${cell('Last dive', b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
       ${cell('Gas', gasLabel(b), 'dt-wide')}
-      ${cell('Instructor / guide', b.guide)}
       ${cell('Box no.', b.boxNo)}
       ${cell('Equipment rented', kitLabel(b), 'dt-wide')}
     </div>

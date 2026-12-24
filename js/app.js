@@ -1275,7 +1275,10 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   const here = location.hash || '#/home';
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}${
+  // The subscription strip is a fact about the centre, not about the screen he
+  // is on: it says its piece on the home screen and stays off the papers and
+  // the forms, where it is in the way.
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence) : ''}${inner}${
     screenName() ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
   }<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
@@ -6159,18 +6162,12 @@ function ticketPanel(bk) {
       // the seller picks the chat in WhatsApp himself, as he would from the
       // gallery.
       if (!sendable) return '';
-      const noNumber = !waDigits(bk.guestPhone);
       // One button, two roads: the letter goes from the centre's own address,
       // and WhatsApp opens with the same words already in it. The letter is the
       // part that can be finished here; WhatsApp is only opened, never sent, so
       // nothing on this screen claims the guest has the ticket until the man
       // presses send in WhatsApp himself.
-      return `<button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>
-        <div class="hint center" id="send-note">${esc(
-          noNumber
-            ? t('مفيش رقم للعميل على الحجز — الصورة بتتبعت من شير واتساب، واختار العميل بنفسك.')
-            : '',
-        )}</div>`;
+      return `<button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button>`;
     })()}
     ${
       bk.writtenOff
@@ -8074,7 +8071,7 @@ function renderReception() {
       <button class="primary" id="p-rs">${icon('print')} ${esc(t('ورقة الرسابشن — SW-RS-01 (A4)'))}</button>
       <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي — SW-MD-01 (A4)'))}</button>
     </div>
-    <p class="hint">ورقة اليوم فيها الفلوس والأوض — صف لكل أوضة · البوت لست أسماء وباسبورات من غير فلوس · الدايف لست للغطس، والجايد بيكتب الأوقات والأعماق بالقلم.</p>
+    <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
 
     <h2 class="section">${esc(isToday ? t('رحلات النهارده') : t('رحلات اليوم'))}</h2>
     <div class="card sheet-rows">
@@ -8946,7 +8943,6 @@ function renderClose() {
       <div class="list-total">الصافي النهاردة على أي تكت</div>
       <div class="cash-figs">${figs(cash)}</div>
       ${older.length ? `<p class="hint">منها ${figs(older)} على تكتات من أيام تانية.</p>` : ''}
-      <p class="hint">دي فلوس الدرج النهاردة — على تكتات النهاردة أو أيام تانية. «مدفوع على تكتات اليوم» فوق بيعد تكتات النهاردة بس.</p>
     </div>`;
     })()}
     ${(() => {

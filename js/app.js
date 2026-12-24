@@ -7054,7 +7054,11 @@ function renderBooking(id) {
         // so the email is skipped and the line under the button says it did not
         // go.
         const letter = (async () => {
-          if (!to || !from) return { skipped: true };
+          // Two different things go missing here and they need two different
+          // sentences: no guest address means WhatsApp only, no centre address
+          // means the letter cannot leave at all.
+          if (!to) return { skipped: true };
+          if (!from) return { error: 'no-centre-email' };
           let picture = null;
           try {
             const file = await ticketFile(bk, state.centre);
@@ -7070,8 +7074,8 @@ function renderBooking(id) {
             const why = res && res.error;
             if (why === 'no-centre-email')
               return en
-                ? 'The email did not go — the centre has no email address in its own details. WhatsApp is open.'
-                : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر في بياناته. واتساب مفتوح.';
+                ? 'The email did not go — the centre has no email address. Set it in the centre details (بيانات السنتر). WhatsApp is open.'
+                : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.';
             if (why === 'sender not verified')
               return en
                 ? 'The email did not go — the centre address is not verified with the mail service yet. WhatsApp is open.'
@@ -7089,13 +7093,9 @@ function renderBooking(id) {
               : 'الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.';
           };
           const letter = mailLetter(bk, state.centre || {}, from);
-          const centreMail = String((state.centre && state.centre.email) || '').trim();
-          // No address the server will accept, no letter: WhatsApp opens and the
-          // button does not promise an email that cannot leave.
-          if (!centreMail) return { error: 'no-centre-email' };
           return mailGuest({
             to,
-            replyTo: centreMail,
+            replyTo: from,
             fromName: String((state.centre && state.centre.name) || '').trim(),
             subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,
             text: letter.text,

@@ -11,8 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, registerPush } from './sync.js';
-import { VAPID_PUBLIC } from './config.js';
+import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
@@ -168,6 +167,7 @@ async function reload() {
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
+  notifSeen = Number(await meta.get(notifSeenKey()).catch(() => 0)) || 0;
   state.lists = await store.list('list');
   state.schedule = (await store.list('schedule')).sort((a, b) => (a.date + a.time < b.date + b.time ? -1 : 1));
   // Newest first: the log is read from the top.
@@ -1125,6 +1125,7 @@ function route(hash) {
     notify: renderNotify,
     scan: renderScan,
     excel: renderExcel,
+    notifications: renderNotifications,
     settings: renderSettings,
     centreinfo: renderCentreInfo,
     backup: renderBackup,
@@ -1198,6 +1199,26 @@ function bare(html) {
 }
 
 // A normal screen: top bar, content, bottom nav.
+const SCREEN_NAMES = {
+  '': 'تسجيل الدخول', login: 'تسجيل الدخول', setup: 'إعداد السنتر', join: 'دخول بكود',
+  home: 'الرئيسية', new: 'تكت جديد', review: 'مراجعة الباسبور', trip: 'بيانات الرحلة',
+  booking: 'تكت محفوظ', edit: 'تعديل تكت', list: 'البوت لست', sheets: 'أوراق الرسابشن',
+  reception: 'ورقة الرسابشن', close: 'تقفيل اليوم', mysales: 'مبيعاتي', manager: 'لوحة المدير',
+  today: 'تكتات النهاردة', report: 'تقرير المبيعات', sellerreport: 'تقرير بائع', log: 'سجل الحركة',
+  rank: 'ترتيب البائعين', owed: 'الباقي', search: 'دوّر على تكت', closes: 'سجل تقفيل الأيام',
+  sellers: 'الحسابات', lists: 'القوائم', noshow: 'اللي مجاش', schedule: 'رحلات النهاردة',
+  notify: 'إشعار CDWS', scan: 'مسح QR', excel: 'تصدير Excel', settings: 'الإعدادات',
+  centreinfo: 'بيانات السنتر', backup: 'نسخة احتياطية', notifications: 'الإشعارات',
+};
+
+// The name of the screen he is standing on, from the address in the bar. It is
+// the last line of every screen, so no page can be opened without saying what
+// it is.
+function screenName() {
+  const path = String(location.hash || '').replace(/^#\/?/, '').split(/[/?]/)[0];
+  return SCREEN_NAMES[path] || '';
+}
+
 function page(inner, { nav = true, active = '', back = null, action = null } = {}) {
   wipeSheets();
   // A fresh screen starts untouched; whatever was half-typed on the old one is
@@ -1210,7 +1231,9 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   const here = location.hash || '#/home';
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${licenceBanner(state.licence)}${inner}${
+    screenName() ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
+  }<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
   // read after the paint so it can never show a stale answer.
   paintHealth();
@@ -1348,6 +1371,104 @@ const countWord = (k) => COUNT_WORDS[k][getLang()];
 
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
+// --- الإشعارات -----------------------------------------------------------
+//
+// What happened while he was not looking: a ticket written, a ticket cancelled,
+// a price the seller asked him to change. It is built from the bookings already
+// on the phone, so it works on a boat with no signal and needs nothing from a
+// server. «Read» is one timestamp per account: everything written before it has
+// been seen, everything after it is the badge.
+let notifSeen = 0;
+
+function notifSeenKey() {
+  return `notifSeen:${state.account ? state.account.id : ''}`;
+}
+
+function notifItems() {
+  const out = [];
+  const who = (b) => `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+  for (const b of state.bookings || []) {
+    if (b.createdAt) {
+      out.push({
+        at: b.createdAt,
+        when: b.createdAt,
+        kind: 'new',
+        id: b.id,
+        title: 'حجز جديد',
+        sub: `${who(b)} · ${b.tripName || '—'} · ${money(b.price, b.currency)}`,
+      });
+    }
+    if (b.cancelled && b.cancelled.at) {
+      out.push({
+        at: b.cancelled.at,
+        when: b.cancelled.at,
+        kind: 'cancel',
+        id: b.id,
+        title: 'إلغاء حجز',
+        sub: `${who(b)} · ${b.tripName || '—'}${b.cancelled.byName ? ` · ${b.cancelled.byName}` : ''}`,
+      });
+    }
+    if (b.priceAsk && b.priceAsk.at && !b.cancelled) {
+      out.push({
+        at: b.priceAsk.at,
+        when: b.priceAsk.at,
+        kind: 'price',
+        id: b.id,
+        title: 'طلب تعديل سعر',
+        sub: `${who(b)} · ${money(b.priceAsk.price, b.currency)} · ${b.priceAsk.reason || ''}`,
+      });
+    }
+  }
+  return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+}
+
+function notifNewCount() {
+  return notifItems().filter((n) => new Date(n.at).getTime() > notifSeen).length;
+}
+
+function notifBell() {
+  const n = notifNewCount();
+  return `<button class="round-btn bell" data-go="#/notifications" aria-label="الإشعارات">${icon('bell') || '🔔'}${
+    n ? `<span class="bell-badge">${n > 99 ? '99+' : n}</span>` : ''
+  }</button>`;
+}
+
+async function markNotificationsSeen() {
+  notifSeen = Date.now();
+  await meta.set(notifSeenKey(), notifSeen).catch(() => {});
+  const b = document.querySelector('.bell-badge');
+  if (b) b.remove();
+}
+
+function renderNotifications() {
+  if (!state.account) return renderLogin();
+  const items = notifItems().slice(0, 200);
+  page(
+    `<h2 class="section">الإشعارات</h2>
+    <div class="card notif-list">
+      ${
+        items.length
+          ? items
+              .map(
+                (n) => `<a class="notif-row" href="#/booking/${esc(n.id)}">
+                  <span class="notif-dot ${esc(n.kind)}"></span>
+                  <span class="notif-main">
+                    <span class="notif-title">${esc(t(n.title))}</span>
+                    <span class="notif-sub" dir="auto">${esc(n.sub)}</span>
+                  </span>
+                  <span class="notif-when" dir="ltr">${esc(fmtTime(new Date(n.when)) || '')}</span>
+                </a>`,
+              )
+              .join('')
+          : '<div class="empty">مفيش إشعارات</div>'
+      }
+    </div>`,
+    { active: 'home', back: '#/home' },
+  );
+  // Opening the list is reading it: the badge goes, the rows stay.
+  markNotificationsSeen();
+}
+
 function listSep() {
   return getLang() === 'en' ? ', ' : '، ';
 }
@@ -1429,7 +1550,7 @@ function topbar({ back = null, action = null } = {}) {
       }</div>
       <span id="health-dot" class="health-dot" hidden></span>
     </div>
-    ${side}
+    <div class="top-actions">${state.account ? notifBell() : ''}${side}</div>
   </header>`;
 }
 
@@ -11056,12 +11177,6 @@ async function renderCentreInfo() {
         <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
       </div>
       <div class="card form">
-        <div class="muted">إشعارات المدير</div>
-        <p class="hint">إشعار على موبايل المدير أول ما يتحجز تكت أو يتلغى، من غير ما يفتح التطبيق. لازم تسمح بالإشعارات من الجهاز ده مرة واحدة، ولو الآيفون لازم التطبيق يكون متضاف على الشاشة الرئيسية.</p>
-        <button class="ghost" id="push-on" type="button">شغّل إشعارات المدير</button>
-        <div class="hint" id="push-out"></div>
-      </div>
-      <div class="card form">
         <div class="muted">كود فتح البيانات على جهاز تاني</div>
         <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
       </div>
@@ -11069,42 +11184,6 @@ async function renderCentreInfo() {
     <p class="hint" id="s-storage"></p>`,
     { active: 'settings', back: '#/settings' },
   );
-  const pushOn = $('#push-on');
-  if (pushOn)
-    pushOn.onclick = async () => {
-      const out = $('#push-out');
-      const say = (msg) => {
-        if (out) out.textContent = msg;
-      };
-      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
-        say('الجهاز ده مش بيدعم الإشعارات');
-        return;
-      }
-      try {
-        const perm = await Notification.requestPermission();
-        if (perm !== 'granted') {
-          say('الإشعارات مرفوضة — افتح إعدادات المتصفح واسمح بها للتطبيق');
-          return;
-        }
-        const reg = await navigator.serviceWorker.ready;
-        const key = VAPID_PUBLIC;
-        const raw = key.replace(/-/g, '+').replace(/_/g, '/');
-        const padded = raw + '='.repeat((4 - (raw.length % 4)) % 4);
-        const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
-        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
-        const r = await registerPush(sub.toJSON());
-        if (r && r.ok) {
-          await meta.set('pushOn', true).catch(() => {});
-          say('تمام — الإشعارات شغالة على الجهاز ده');
-          toast('الإشعارات اتشغلت');
-        } else {
-          say('السيرفر مش متاح دلوقتي — جرّب لما النت يرجع');
-          toast('مش عارف يسجل الإشعارات دلوقتي', 'err');
-        }
-      } catch (e) {
-        say('مقدرتش أشغّل الإشعارات على الجهاز ده');
-      }
-    };
   const syncSave = $('#s-sync-save');
   if (syncSave)
     syncSave.onclick = async () => {

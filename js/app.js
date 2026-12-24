@@ -6421,60 +6421,65 @@ function moneyWord(kind) {
 function askCancelMoney(amount, cur) {
   return new Promise((resolve) => {
     let answered = false;
-    const s = sheet(`<h2 class="section">${esc(t('فلوس التكت'))}</h2>
-      <div class="card form">
-        <p class="hint">${esc(`${t('التكت ده عليه')} ${money(amount, cur)}. ${t('الفلوس دي راحت فين؟')}`)}</p>
-        <button class="primary" id="cm-refund" type="button">${esc(t('اترجعت للضيف'))}</button>
-        <button class="ghost" id="cm-kept" type="button">${esc(t('فضلت مع السنتر'))}</button>
-        <button class="ghost" id="cm-credit" type="button">${esc(t('اتحولت لتكت تاني'))}</button>
-        <button class="link" id="cm-cancel" type="button">${esc(t('رجوع — مش هلغيه'))}</button>
-      </div>`,
-      { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '', method: '' }); } },
-    );
+    // One sheet, two questions. The method question used to open a second sheet
+    // over this one, and the app keeps a single sheet at a time: opening it
+    // closed this one, which read as «he backed out» and cancelled nothing.
+    const s = sheet(`<div id="cm-wrap"></div>`, {
+      onClose: () => { if (!answered) resolve({ kind: '', movedTo: '', method: '' }); },
+    });
+    const wrap = s.el.querySelector('#cm-wrap');
     const pick = (kind, movedTo = '', method = '') => {
       answered = true;
       s.close();
       resolve({ kind, movedTo, method });
     };
-    // A refund has a way back as well as a reason: the Excel money sheet and the
-    // day-close refund table both print a Method cell, and it was empty on every
-    // refund because nobody was ever asked. The same three ways the money comes
-    // in, because it goes back the way it came.
-    s.el.querySelector('#cm-refund').onclick = () => {
-      const s2 = sheet(`<h2 class="section">${esc(t('اترجعت للضيف'))}</h2>
+    const paintAsk = () => {
+      wrap.innerHTML = `<h2 class="section">${esc(t('فلوس التكت'))}</h2>
         <div class="card form">
-          <p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
-          ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="primary${i ? ' ghost' : ''}" data-refund-method="${esc(k)}">${esc(t(label))}</button>`).join('')}
-        </div>`,
-        { onClose: () => { if (!answered) pick('refunded', '', ''); } },
-      );
-      s2.el.querySelectorAll('[data-refund-method]').forEach((b) => {
-        b.onclick = () => {
-          answered = true;
-          s2.close();
-          resolve({ kind: 'refunded', movedTo: '', method: b.dataset.refundMethod });
-        };
-      });
+          <p class="hint">${esc(`${t('التكت ده عليه')} ${money(amount, cur)}. ${t('الفلوس دي راحت فين؟')}`)}</p>
+          <button class="primary" id="cm-refund" type="button">${esc(t('اترجعت للضيف'))}</button>
+          <button class="ghost" id="cm-kept" type="button">${esc(t('فضلت مع السنتر'))}</button>
+          <button class="ghost" id="cm-credit" type="button">${esc(t('اتحولت لتكت تاني'))}</button>
+          <button class="link" id="cm-cancel" type="button">${esc(t('رجوع — مش هلغيه'))}</button>
+        </div>`;
+      // A refund has a way back as well as a reason: the day-close refund table
+      // and the Excel money sheet both print a Method cell, and it was empty on
+      // every refund because nobody was ever asked. The same three ways the money
+      // comes in, because it goes back the way it came.
+      wrap.querySelector('#cm-refund').onclick = () => {
+        wrap.innerHTML = `<h2 class="section">${esc(t('اترجعت للضيف'))}</h2>
+          <div class="card form">
+            <p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
+            ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="${i ? 'ghost' : 'primary'}" data-refund-method="${esc(k)}">${esc(t(label))}</button>`).join('')}
+            <button class="link" id="cm-back" type="button">${esc(t('رجوع'))}</button>
+          </div>`;
+        wrap.querySelectorAll('[data-refund-method]').forEach((b) => {
+          b.onclick = () => pick('refunded', '', b.dataset.refundMethod);
+        });
+        wrap.querySelector('#cm-back').onclick = paintAsk;
+      };
+      wrap.querySelector('#cm-kept').onclick = () => pick('kept');
+      // «Moved to another ticket» asks which one, in this same sheet: the serial
+      // is optional, because a seller at the desk without the other ticket must
+      // still be able to cancel.
+      wrap.querySelector('#cm-credit').onclick = () => {
+        wrap.innerHTML = `<h2 class="section">${esc(t('اتحولت لتكت تاني'))}</h2>
+          <div class="card form">
+            <p class="hint">${esc(t('اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.'))}</p>
+            <label>${esc(t('سيريال التكت التاني'))}
+              <input id="cm-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX">
+            </label>
+            <button class="primary" id="cm-serial-go" type="button">${esc(t('احفظ التحويل'))}</button>
+            <button class="ghost" id="cm-serial-skip" type="button">${esc(t('مش معايا — كمّل من غيرها'))}</button>
+          </div>`;
+        const val = () => String((wrap.querySelector('#cm-serial') || {}).value || '').trim().toUpperCase();
+        wrap.querySelector('#cm-serial-go').onclick = () => pick('credited', val());
+        wrap.querySelector('#cm-serial-skip').onclick = () => pick('credited', '');
+        setTimeout(() => { const i = wrap.querySelector('#cm-serial'); if (i) i.focus(); }, 150);
+      };
+      wrap.querySelector('#cm-cancel').onclick = () => pick('');
     };
-    s.el.querySelector('#cm-kept').onclick = () => pick('kept');
-    s.el.querySelector('#cm-credit').onclick = () => {
-      const s2 = sheet(`<h2 class="section">${esc(t('اتحولت لتكت تاني'))}</h2>
-        <div class="card form">
-          <p class="hint">${esc(t('اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.'))}</p>
-          <label>${esc(t('سيريال التكت التاني'))}
-            <input id="cm-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX">
-          </label>
-          <button class="primary" id="cm-serial-go" type="button">${esc(t('احفظ التحويل'))}</button>
-          <button class="ghost" id="cm-serial-skip" type="button">${esc(t('مش معايا — كمّل من غيرها'))}</button>
-        </div>`,
-        { onClose: () => { if (!answered) resolve({ kind: '', movedTo: '' }); } },
-      );
-      const val = () => String((s2.el.querySelector('#cm-serial') || {}).value || '').trim().toUpperCase();
-      s2.el.querySelector('#cm-serial-go').onclick = () => pick('credited', val());
-      s2.el.querySelector('#cm-serial-skip').onclick = () => pick('credited', '');
-      setTimeout(() => { const i = s2.el.querySelector('#cm-serial'); if (i) i.focus(); }, 150);
-    };
-    s.el.querySelector('#cm-cancel').onclick = () => pick('');
+    paintAsk();
   });
 }
 

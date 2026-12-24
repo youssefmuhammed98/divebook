@@ -1887,7 +1887,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
 
   // The boat and the trip, once per block. The count sits on the table under it,
   // because the divers and the snorkelers are counted apart.
-  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> ${softBreak(boatField(g.boatName), 8)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
+  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> <span class="rs-boat-name">${softBreak(boatField(g.boatName), 8)}</span> <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
   const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? 'غواصين' : 'سنوركل'}</span> <b>${arD(total)}</b>${
     parts > 1 ? ` <span class="ds-k">— صفوف ${arD(part * PER_PAGE + 1)}–${arD(Math.min((part + 1) * PER_PAGE, total))} من ${arD(total)}</span>` : ''
   }</div>`;

@@ -24,6 +24,14 @@ import { iso3 } from './iso.js';
 // sheet goes through this.
 const enPlural = (n, one, many) => `${n} ${Math.abs(Number(n) || 0) === 1 ? one : many}`;
 
+// An emoji in a guest's name is a box on paper: the sheet's fonts carry no
+// glyph for it, and a colour one prints as a grey blob. The record keeps the
+// name exactly as it was typed; the paper drops what it cannot draw.
+const stripEmoji = (v) => String(v == null ? '' : v)
+  .replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}\u{200D}]/gu, '')
+  .replace(/\s+/g, ' ')
+  .trim();
+
 
 // Nothing a stale sheet can be printed from: called before every print, and by
 // any screen that decides there is nothing to print after all.
@@ -247,6 +255,31 @@ function fitCells(root, probing) {
     }
     if (size < base) el.style.fontSize = size + 'px';
   });
+  // A hotel name that fits word by word still wraps as a whole — «Sunrise Arabian
+  // Beach Resort» put two lines in one cell and made every row of that boat
+  // taller, and twenty guests then spill onto a second page. This pass measures
+  // the whole name and shrinks the type until the cell is one line again, with a
+  // floor, so a name too long even for that wraps rather than being cut.
+  root.querySelectorAll('.bl-grid tbody td.bl-hotel, .sf-table tbody td.sf-hotel').forEach((el) => {
+    const cs = getComputedStyle(el);
+    const pad = probing ? 4 : parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+    const inner = el.clientWidth - pad;
+    const base = parseFloat(el.style.fontSize || cs.fontSize);
+    const text = (el.textContent || '').trim();
+    if (!inner || !base || !text) return;
+    probe.font = `${cs.fontStyle} ${cs.fontWeight} ${base}px ${cs.fontFamily}`;
+    const whole = probe.measureText(text).width;
+    if (whole <= inner - 1.5) return;
+    let size = base;
+    let guard = 0;
+    const floor = el.classList.contains('sf-hotel') ? 6.2 : 6.4;
+    while (whole * (size / base) > inner - 1.5 && size > floor && guard < 80) {
+      size = Math.round((size - 0.1) * 100) / 100;
+      guard++;
+    }
+    if (size < base) el.style.fontSize = size + 'px';
+  });
+
 }
 // A boat name for a printed field. A boat has one name now, so the field
 // prints exactly what he typed and nothing rides on a second line.
@@ -460,12 +493,16 @@ function roomsOf(list, currency = 'EUR') {
   return [...map.values()];
 }
 
-// The name the desk says out loud: the first guest on the ticket.
+// The name the desk says out loud: the ticket holder. guests[] holds the
+// ADDITIONAL guests only — the holder is the booking itself — so reading
+// guests[0] printed a family member's name on the paper the desk uses to find
+// the guest. The holder first, then the party, as the app's guestList() orders
+// them.
 function firstGuestName(r) {
-  const g = (r && r.guests && r.guests[0]) || null;
-  const first = (g && g.firstName) || (r && r.firstName) || '';
-  const last = (g && g.lastName) || (r && r.lastName) || '';
-  return paperName(first + ' ' + last);
+  const extra = (r && r.guests && r.guests[0]) || null;
+  const first = (r && r.firstName) || (extra && extra.firstName) || '';
+  const last = (r && r.lastName) || (extra && extra.lastName) || '';
+  return paperName(stripEmoji(first + ' ' + last));
 }
 
 // --- ورقة اليوم SW-DS-01 ----------------------------------------------
@@ -505,7 +542,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="num">${r.writtenOff ? '<span class="cxl-tag">WRITTEN OFF</span>' : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td class="c">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
-        <td></td>
+        <td class="ds-note">${esc(String(r.notes || '').trim().slice(0, 26))}</td>
       </tr>`;
   };
 
@@ -728,7 +765,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   // onto a second line.
   const nameParts = (r) => {
     if (!r) return { first: '', last: '' };
-    const all = `${String(r.firstName || '').trim()} ${String(r.lastName || '').trim()}`.trim();
+    const all = stripEmoji(`${String(r.firstName || '').trim()} ${String(r.lastName || '').trim()}`);
     if (!all) return { first: '', last: '' };
     const bits = all.split(/\s+/);
     return { first: bits[0] || '', last: bits.slice(1).join(' ') };
@@ -1187,7 +1224,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         lab ? `<td class="md-lab" style="width:${w}">${esc(lab)}</td>` : `<td class="md-line" style="width:${w}"></td>`,
       )
       .join('')}</tr>`;
-  return `<div class="rl-sheet">
+  return `<div class="rl-sheet" dir="ltr">
     ${paperHead(centre, L.title, L.sub, [
       [[L.date], [L.boat], [L.trip], [L.guide]],
       [[L.diver, 2], [L.idNo], [L.date]],
@@ -1297,7 +1334,7 @@ function checkInGuest(n) {
       ${DR_CELLS.map((row) => `<tr>${row.map((label) => `<td><span>${esc(label)}</span></td>`).join('')}</tr>`).join('')}
     </table>
     <table class="md-sign dr-sign">
-      <colgroup><col style="width:9%"><col style="width:40%"><col style="width:9%"><col style="width:42%"></colgroup>
+      <colgroup><col style="width:14%"><col style="width:36%"><col style="width:8%"><col style="width:42%"></colgroup>
       <tr>
         <td class="md-lab">SIGNATURE</td><td class="md-line"></td>
         <td class="md-lab">DATE</td><td class="md-line"></td>
@@ -1308,7 +1345,7 @@ function checkInGuest(n) {
 }
 
 function checkInHtml({ centre = {} }) {
-  return `<div class="dr-sheet">
+  return `<div class="dr-sheet" dir="ltr">
     ${paperHead(centre, 'GUEST CHECK-IN', 'Diving \u00b7 one per guest \u00b7 cut and file with the ticket')}
     ${checkInGuest(1)}
     <div class="dr-cut"><i></i><span>CUT</span><i></i></div>
@@ -1434,7 +1471,7 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
       <div class="dt-kind"><b>DIVING</b><span>${copy === 'office' ? 'OFFICE COPY' : 'GUEST COPY'}</span></div>
     </div>
     <div class="dt-fields">
-      ${cell('Guest', `${b.firstName || ''} ${b.lastName || ''}`.trim())}
+      ${cell('Guest', stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}
       ${cell('Trip', b.tripName)}
       ${cell('Date', paperDate(b.tripDate))}
       ${cell('Boat', b.boatName)}
@@ -1687,16 +1724,15 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
   const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '';
   const blank = '<span class="sf-blank"></span>';
   const cell = (v) => (String(v == null ? '' : v).trim() ? esc(String(v).trim()) : blank);
-  const body = rows
-    .map((r, i) => {
-      const name = `${r.firstName || ''} ${r.lastName || ''}`.trim();
-      const sn = isSnorkel(r);
-      return `<tr>
+  const rowHtml = (r, i) => {
+    const name = stripEmoji(`${r.firstName || ''} ${r.lastName || ''}`);
+    const sn = isSnorkel(r);
+    return `<tr>
         <td class="c">${arD(i + 1)}</td>
         <td class="sf-name">${cell(name)}</td>
         <td class="c">${cell(r.nationality)}</td>
         <td class="c ltr">${ppCell(r)}</td>
-        <td>${cell(r.hotel)}</td>
+        <td class="sf-hotel">${cell(r.hotel)}</td>
         <td class="c">${cell(r.room)}</td>
         <td class="c">${sn ? 'Snorkel' : 'Dive'}</td>
         <td class="c">${sn ? blank : cell(r.certLevel)}</td>
@@ -1704,8 +1740,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
         <td class="c">${sn ? blank : cell(r.loggedDives)}</td>
         <td class="c">${sn ? blank : cell(r.lastDiveDate ? fmtDate(r.lastDiveDate) : '')}</td>
       </tr>`;
-    })
-    .join('');
+  };
   const info = `<table class="sf-info"><tr>
       <td><span>Boat</span><b>${esc(boatPair(boatName) || boatName || '')}</b></td>
       <td><span>Trip</span><b>${esc(tripName || '')}</b></td>
@@ -1720,24 +1755,37 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
       <div class="sf-count"><b>${arD(heads)}</b><span>Total</span></div>
     </div>
     ${unnamed ? `<div class="sf-unnamed">${arD(unnamed)} of them are on the ticket with no name on this list — the head count comes from the ticket</div>` : ''}`;
-  return `<div class="cdws-sheet">${sheetFrame({
-    centre,
-    title: 'Daily Trip Notice',
-    sub: 'CDWS — Coast Guard',
-    dateLabel: fmtDate(date),
-    printTime: clockNow(),
-    form: 'CDWS',
-    pages: 1,
-    body: `${info}
-      <table class="sf-table cdws-table">
-        <colgroup><col style="width:4%"><col style="width:16%"><col style="width:8%"><col style="width:11%"><col style="width:13%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:7%"></colgroup>
+  // A boat of thirty spills onto a second page. That page used to print
+  // «Page 1 of 1» and carry no boat, trip or date at all, so a sheet found on a
+  // desk could not be placed. The notice paginates itself: every page says
+  // which page it is, repeats the boat, the trip and the date, and carries the
+  // same head count.
+  const PER_PAGE = 22;
+  const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
+  const head = `<colgroup><col style="width:4%"><col style="width:16%"><col style="width:8%"><col style="width:11%"><col style="width:13%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:7%"></colgroup>
         <thead><tr>
           <th class="c">#</th><th>Name</th><th class="c">Nationality</th><th class="c">Passport</th><th>Hotel</th><th class="c">Room</th>
           <th class="c">Dive / Snorkel</th><th class="c">Cert. level</th><th class="c">Cert. org.</th><th class="c">Dives</th><th class="c">Last dive</th>
-        </tr></thead>
-        <tbody>${body}</tbody>
+        </tr></thead>`;
+  const out = [];
+  for (let p = 0; p < pages; p++) {
+    const list = rows.slice(p * PER_PAGE, (p + 1) * PER_PAGE);
+    out.push(`<div class="cdws-sheet">${sheetFrame({
+      centre,
+      title: 'Daily Trip Notice',
+      sub: p ? 'CDWS — Coast Guard · continued' : 'CDWS — Coast Guard',
+      dateLabel: fmtDate(date),
+      printTime: clockNow(),
+      form: 'CDWS',
+      pages,
+      pageNo: p + 1,
+      body: `${info}
+      <table class="sf-table cdws-table">${head}
+        <tbody>${list.map((r, i) => rowHtml(r, p * PER_PAGE + i)).join('')}</tbody>
       </table>`,
-  })}</div>`;
+    })}</div>`);
+  }
+  return out.join('');
 }
 
 export function printCdwsNotice(opts) {
@@ -1821,7 +1869,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
 
   const rowHtml = (b, i, withKit) => `<tr>
         <td class="c">${arD(i + 1)}</td>
-        <td>${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</td>
+        <td>${esc(stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`) || '—')}</td>
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
         <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
@@ -1839,7 +1887,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
 
   // The boat and the trip, once per block. The count sits on the table under it,
   // because the divers and the snorkelers are counted apart.
-  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> ${boatField(g.boatName)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
+  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> ${softBreak(boatField(g.boatName), 12)} <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
   const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? 'غواصين' : 'سنوركل'}</span> <b>${arD(total)}</b>${
     parts > 1 ? ` <span class="ds-k">— صفوف ${arD(part * PER_PAGE + 1)}–${arD(Math.min((part + 1) * PER_PAGE, total))} من ${arD(total)}</span>` : ''
   }</div>`;

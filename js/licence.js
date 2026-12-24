@@ -8,6 +8,7 @@ import { meta } from './db.js';
 import { LICENCE_URL } from './config.js';
 import { keyToCode } from './db.js';
 import { decideLicence } from './licence-core.js';
+import { t } from './lang.js';
 import { BUILD } from './version.js';
 
 const KEY = 'licence';
@@ -148,16 +149,35 @@ export async function refreshLicence() {
 }
 
 // The strip at the top of the screen. Silent while everything is fine.
+//
+// It sits above every screen, so it is the first sentence a manager reads: in
+// English it has to be English from end to end. The days-left fragment used to
+// be Arabic whatever the language, and it dropped Arabic into the middle of a
+// translated line — «The subscription is not registered yet · باقي 14 يوم».
+// Every piece here goes through t(), placeholders included.
 export function licenceBanner(st) {
   if (!st || st.mode === 'off' || st.mode === 'ok') return '';
-  const left = st.daysLeft == null ? '' : st.daysLeft >= 0 ? ` · باقي ${st.daysLeft} يوم` : ` · خلص من ${Math.abs(st.daysLeft)} يوم`;
+  const days = st.daysLeft == null ? '' : String(Math.abs(st.daysLeft));
+  const left = st.daysLeft == null
+    ? ''
+    : st.daysLeft >= 0
+      ? ' · ' + t('باقي {} يوم').replace('{}', days)
+      : ' · ' + t('خلص من {} يوم').replace('{}', days);
   if (st.mode === 'warn') {
-    if (st.reason === 'unregistered') return `<div class="lic-strip warn">الاشتراك لسه متسجلش${left} — التطبيق شغال عادي</div>`;
-    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">السيرفر مش عارف السنتر ده — التطبيق شغال عادي</div>`;
-    return `<div class="lic-strip warn">${st.reason === 'expiring' ? `الاشتراك قرب يخلص${left}` : 'الاشتراك محتاج نت عشان يتأكد'}</div>`;
+    if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')}${left} — ${t('التطبيق شغال عادي')}</div>`;
+    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('السيرفر مش عارف السنتر ده — التطبيق شغال عادي')}</div>`;
+    return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك قرب يخلص')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
   }
-  const why = st.reason === 'device-limit' ? `الاشتراك متسجل على ${st.cap || 0} أجهزة — كلمنا نزود العدد` : st.reason === 'suspended' ? 'الاشتراك موقوف' : st.reason === 'offline' ? st.detail : st.reason === 'no-licence' ? 'مفيش اشتراك متسجل للسنتر ده' : 'الاشتراك خلص';
-  return `<div class="lic-strip stop">${why} — التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع</div>`;
+  const why = st.reason === 'device-limit'
+    ? t('الاشتراك متسجل على {} أجهزة — كلمنا نزود العدد').replace('{}', String(st.cap || 0))
+    : st.reason === 'suspended'
+      ? t('الاشتراك موقوف')
+      : st.reason === 'offline'
+        ? t('مفيش اتصال بسرفر الاشتراك بقاله {} يوم').replace('{}', String(st.silentDays == null ? days : st.silentDays))
+        : st.reason === 'no-licence'
+          ? t('مفيش اشتراك متسجل للسنتر ده')
+          : t('الاشتراك خلص');
+  return `<div class="lic-strip stop">${why} — ${t('التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع')}</div>`;
 }
 
 // What the centre calls itself, sent to the licence server so the owner sees a

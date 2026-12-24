@@ -8768,7 +8768,12 @@ function closeData(date, sellerId) {
     bookings: live.length,
     guests: live.reduce((n, b) => n + partySize(b), 0),
     cancelled: dead.length,
-    paid: cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    // The Paid column of this table, summed: the same rows the table lists.
+    // It used to read the day's gross collected, which also counts money on a
+    // ticket that was cancelled and refunded, so a table of one ticket paid
+    // 1000 carried a total of 1600 under it. The day's gross has its own line
+    // on the sheet and its own counter, so nothing is lost by this.
+    paid: totalsByCurrency(live, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     back: refundTotals(rows, date, sellerId || null),
     due: totalsByCurrency(dueOf(live.filter((b) => !b.writtenOff)), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     wo: (() => {

@@ -7,6 +7,13 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.': 'No bookings on this day yet — choose another day from the date above.',
+  'كيلوبايت': 'KB',
+  'لسه مفيش نسخة': 'No copy yet',
+  'لغى حجز': 'Cancelled the booking of',
+  'الفلوس:': 'Money:',
+  'رجّع': 'Returned',
+  'للضيف — إلغاء': 'to the guest — cancelling',
   'فلوس التكت': 'The ticket money',
   'التكت ده عليه': 'This ticket still has',
   'الفلوس دي راحت فين؟': 'Where did that money go?',

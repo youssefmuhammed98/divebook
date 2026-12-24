@@ -125,7 +125,7 @@ const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? '�
 // the paper. The day close prints it against every ticket.
 const PAY_METHODS = [['cash', 'كاش'], ['transfer', 'تحويل'], ['card', 'فيزا']];
 const payMethodLabel = (v) => (PAY_METHODS.find(([k]) => k === v) || [])[1] || '';
-const staffLabel = (r) => (r === 'assistant' ? 'مساعد المدير' : 'بائع');
+const staffLabel = (r) => t(r === 'assistant' ? 'مساعد المدير' : 'بائع');
 
 // Every passport ticket saved before the leader test was fixed carries its
 // holder a second time in its own guest list. This takes that row off once, on
@@ -1309,6 +1309,11 @@ const COUNT_NOUNS = {
   boat: { ar: ['مركب واحد', 'مركبان', 'مراكب', 'مركباً'], card: ['مركب', 'مركبان', 'مراكب', 'مركباً'], en: ['Boat', 'Boats'] },
   day: { ar: ['يوم واحد', 'يومان', 'أيام', 'يوماً'], card: ['يوم', 'يومان', 'أيام', 'يوماً'], en: ['Day', 'Days'] },
   cancel: { ar: ['ملغي واحد', 'ملغيان', 'ملغي', 'ملغي'], card: ['ملغي', 'ملغيان', 'ملغي', 'ملغي'], en: ['Cancelled', 'Cancelled'] },
+  // A ticket is what the day close counts, and a record is what a daily copy
+  // holds. Both were written by hand in Arabic and by hand in English, and both
+  // got the plural wrong: «Total — 1 tickets», «2 تذكرتان».
+  ticket: { ar: ['تذكرة واحدة', 'تذكرتان', 'تذاكر', 'تذكرة'], card: ['تذكرة', 'تذكرتان', 'تذاكر', 'تذكرة'], en: ['ticket', 'tickets'] },
+  record: { ar: ['سجل واحد', 'سجلان', 'سجلات', 'سجلاً'], card: ['سجل', 'سجلان', 'سجلات', 'سجلاً'], en: ['record', 'records'] },
 };
 
 // The noun alone, for a label that already prints the number beside it: a stat
@@ -1406,7 +1411,6 @@ const arPlural = (n, [one, two, few, many]) => {
   if (v >= 3 && v <= 10) return few;
   return many;
 };
-const arTickets = (n) => arPlural(n, ['تذكرة', 'تذكرتان', 'تذاكر', 'تذكرة']);
 
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
@@ -7005,7 +7009,7 @@ function renderBooking(id) {
           refund: true,
           method: refundMethod,
         });
-        await logEvent(`رجّع ${money(paid, cur)} للضيف — إلغاء ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
+        await logEvent(`${t('رجّع')} ${money(paid, cur)} ${t('للضيف — إلغاء')} ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
       }
     } finally {
       state.moneyWrite = false;
@@ -7016,8 +7020,8 @@ function renderBooking(id) {
       }, 6000);
     }
     await logEvent(
-      `لغى حجز ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}${
-        paid > 0 ? ` · الفلوس: ${moneyWord(moneyKind)}${movedTo ? ' — ' + movedTo : ''}` : ''
+      `${t('لغى حجز')} ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}${
+        paid > 0 ? ` · ${t('الفلوس:')} ${moneyWord(moneyKind)}${movedTo ? ' — ' + movedTo : ''}` : ''
       }`,
       { kind: 'booking', targetId: bk.id },
     );
@@ -7827,7 +7831,7 @@ function renderReception() {
 
     <h2 class="section">رحلات ${isToday ? 'النهارده' : 'اليوم'}</h2>
     <div class="card sheet-rows">
-      ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.</div>`}
+      ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div>`}
     </div>`,
     { active: 'reception', back: '#/home' },
   );
@@ -8565,7 +8569,7 @@ function closeTableHtml(d) {
     </tr></thead>
     <tbody>${body || '<tr><td colspan="10" class="ct-empty">مفيش تكتات على اسمك في اليوم ده</td></tr>'}</tbody>
     <tfoot><tr>
-      <td colspan="5">الإجمالي — ${esc(arDigits(d.liveRows.length))} ${esc(arTickets(d.liveRows.length))}</td>
+      <td colspan="5">${esc(t('الإجمالي'))} — ${esc(countPhrase(d.liveRows.length, 'ticket'))}</td>
       <td class="ct-num" dir="ltr">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
       <td class="ct-money"></td>
       <td class="ct-money"></td>
@@ -11644,7 +11648,7 @@ async function renderBackup() {
   if (!isManager()) return goHome();
   const list = await autoBackupIndex();
   const err = await meta.get('autoBackupError');
-  const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} كيلوبايت`;
+  const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} ${t('كيلوبايت')}`;
   page(
     `<h2 class="section">النسخ الاحتياطي</h2>
     <div class="card">
@@ -11667,7 +11671,7 @@ async function renderBackup() {
                 (b) => `<div class="row stack" style="align-items:center">
           <span class="row-main">
             <span class="row-title">${esc(fmtDate(b.day))}</span>
-            <span class="row-sub">${b.live} سجل · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</span>
+            <span class="row-sub">${esc(countPhrase(b.live, 'record'))} · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</span>
           </span>
           <span class="row-cancel">
             <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
@@ -12164,8 +12168,8 @@ function dataSheet() {
     if (!el) return;
     const newest = list[0];
     el.textContent = newest
-      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} كيلوبايت · ${newest.live} ${arPlural(newest.live, ['سجل', 'سجلان', 'سجلات', 'سجل'])}`
-      : 'لسه مفيش نسخة';
+      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} ${t('كيلوبايت')} · ${countPhrase(newest.live, 'record')}`
+      : t('لسه مفيش نسخة');
   })();
 }
 

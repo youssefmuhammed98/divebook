@@ -7008,8 +7008,30 @@ function renderBooking(id) {
       // than its new price holds the difference for the guest, so the ticket,
       // the day close and the Excel all say the same number once it goes back.
       const back = Math.max(0, Math.round((paidBefore - Number(ask.price || 0)) * 100) / 100);
-      if (back > 0) patch.amountPaid = Number(ask.price || 0);
+      // What was taken is not rewritten. amountPaid is what the desk took when
+      // the ticket was written; every collection and every refund after that is
+      // its own row on the ledger, and the ticket's paid is the two added
+      // together at load. Writing the new price into amountPaid here put the
+      // earlier collections on the ticket a second time: a ticket with a
+      // collection that was cut to a lower price read paid 70 against a price of
+      // 50, with a balance of minus 20, and the day's drawer carried the 20
+      // twice. The difference leaves as a refund row instead, which is what it
+      // is: money going back to the guest.
       await patchBk(bk.id, patch);
+      if (back > 0) {
+        await store.put('payment', {
+          id: uid(),
+          bookingId: bk.id,
+          serial: bk.serial || '',
+          amount: -back,
+          currency: bk.currency || currency(),
+          at: new Date().toISOString(),
+          byId: state.account.id,
+          byName: state.account.name,
+          day: todayISO(),
+          refund: true,
+        });
+      }
       await logEvent(
         `وافق على سعر ${money(ask.price, bk.currency)} في تكت ${logWho(bk)} — كان ${money(before, bk.currency)}${
           back > 0 ? ` · يرجع للضيف ${money(back, bk.currency)}` : ''

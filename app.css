@@ -721,6 +721,15 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
     border: 1px solid #000; font-weight: 700; background: #fff; font-size: 7.5pt;
   }
   .ds-k { font-size: 7pt; color: #222; }
+  /* The line that names the table under the boat: Divers or Snorkelers, with
+     that table's own count where the boat's pax count used to sit. */
+  .ds-kind {
+    border: 1px solid #000; border-top: 0; background: #f4f7f9; padding: .7mm 1.5mm;
+    font-size: 8pt; display: flex; align-items: baseline; gap: 2mm;
+  }
+  .ds-kind .ds-total { margin-inline-start: 0; margin-left: 0; font-size: 7.5pt; }
+  .ds-kind + .ds-table { margin-top: 0; }
+  .ds-table td.eq { font-size: 6.4pt; }
   .ds-slot { font-size: 9pt; direction: ltr; unicode-bidi: isolate; display: inline-flex; gap: 3mm; align-items: baseline; }
   .ds-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
   /* The day sheet is portrait again, so it has 281mm of height after the 8mm

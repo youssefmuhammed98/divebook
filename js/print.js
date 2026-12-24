@@ -465,8 +465,8 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
     ${body}
     <div class="sf-foot">
       <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
-      ${arFrame ? '' : contactLine(centre)}
-      ${arFrame ? '' : '<span class="sf-od">Octode</span>'}
+      ${contactLine(centre)}
+      <span class="sf-od">Octode</span>
       ${pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
     </div>
   </div>`;

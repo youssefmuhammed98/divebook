@@ -11,7 +11,8 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials } from './sync.js';
+import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, registerPush } from './sync.js';
+import { VAPID_PUBLIC } from './config.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
@@ -10912,6 +10913,12 @@ async function renderCentreInfo() {
         <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
       </div>
       <div class="card form">
+        <div class="muted">إشعارات المدير</div>
+        <p class="hint">إشعار على موبايل المدير أول ما يتحجز تكت أو يتلغى، من غير ما يفتح التطبيق. لازم تسمح بالإشعارات من الجهاز ده مرة واحدة، ولو الآيفون لازم التطبيق يكون متضاف على الشاشة الرئيسية.</p>
+        <button class="ghost" id="push-on" type="button">شغّل إشعارات المدير</button>
+        <div class="hint" id="push-out"></div>
+      </div>
+      <div class="card form">
         <div class="muted">كود فتح البيانات على جهاز تاني</div>
         <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
       </div>
@@ -10919,6 +10926,42 @@ async function renderCentreInfo() {
     <p class="hint" id="s-storage"></p>`,
     { active: 'settings', back: '#/settings' },
   );
+  const pushOn = $('#push-on');
+  if (pushOn)
+    pushOn.onclick = async () => {
+      const out = $('#push-out');
+      const say = (msg) => {
+        if (out) out.textContent = msg;
+      };
+      if (!('serviceWorker' in navigator) || !('PushManager' in window)) {
+        say('الجهاز ده مش بيدعم الإشعارات');
+        return;
+      }
+      try {
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') {
+          say('الإشعارات مرفوضة — افتح إعدادات المتصفح واسمح بها للتطبيق');
+          return;
+        }
+        const reg = await navigator.serviceWorker.ready;
+        const key = VAPID_PUBLIC;
+        const raw = key.replace(/-/g, '+').replace(/_/g, '/');
+        const padded = raw + '='.repeat((4 - (raw.length % 4)) % 4);
+        const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
+        const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
+        const r = await registerPush(sub.toJSON());
+        if (r && r.ok) {
+          await meta.set('pushOn', true).catch(() => {});
+          say('تمام — الإشعارات شغالة على الجهاز ده');
+          toast('الإشعارات اتشغلت');
+        } else {
+          say('السيرفر مش متاح دلوقتي — جرّب لما النت يرجع');
+          toast('مش عارف يسجل الإشعارات دلوقتي', 'err');
+        }
+      } catch (e) {
+        say('مقدرتش أشغّل الإشعارات على الجهاز ده');
+      }
+    };
   const syncSave = $('#s-sync-save');
   if (syncSave)
     syncSave.onclick = async () => {

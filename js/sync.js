@@ -321,6 +321,32 @@ export function startAutoSync(onStatus) {
 // out a number that is already on a ticket. size 1 is a single number, size 25 a
 // block for the day. Nothing secret is in the request and the answer is two
 // integers.
+// A manager's phone asks to be told about a booking or a cancellation while the
+// app is closed. The subscription the browser minted is stored on the server
+// against this centre and this account, and the server pushes to it.
+export async function registerPush(subscription) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey) return { error: 'no-url' };
+  const body = {
+    centre: await centreIdFor(centreKey),
+    auth: await authFor(centreKey),
+    ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
+    subscription,
+  };
+  try {
+    const res = await fetchT(url + '/v1/push/subscribe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }, 8000);
+    if (!res.ok) return { error: res.status };
+    return { ok: true };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
 export async function reserveSerials({ day, size = 1, floor = 0 }) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');

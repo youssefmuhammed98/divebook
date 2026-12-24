@@ -270,6 +270,9 @@ export function countryLabel(code) {
   const c = String(code || '').trim().toUpperCase();
   if (!c) return '';
   const hit = countryByA3(c);
-  return hit ? `${hit.a3} · ${hit.ar}` : c;
+  // The code first, then the name in the language the app is reading in: an
+  // English screen with «ألمانيا» in it is the mixing he asked us to stop.
+  const en = typeof document !== 'undefined' && document.documentElement.lang === 'en';
+  return hit ? `${hit.a3} · ${en ? hit.en : hit.ar}` : c;
 }
 

@@ -1334,6 +1334,7 @@ const COUNT_NOUNS = {
   // got the plural wrong: «Total — 1 tickets», «2 تذكرتان».
   ticket: { ar: ['تذكرة واحدة', 'تذكرتان', 'تذاكر', 'تذكرة'], card: ['تذكرة', 'تذكرتان', 'تذاكر', 'تذكرة'], en: ['ticket', 'tickets'] },
   record: { ar: ['سجل واحد', 'سجلان', 'سجلات', 'سجلاً'], card: ['سجل', 'سجلان', 'سجلات', 'سجلاً'], en: ['record', 'records'] },
+  entry: { ar: ['موعد واحد', 'موعدان', 'مواعيد', 'موعداً'], card: ['موعد', 'موعدان', 'مواعيد', 'موعداً'], en: ['date on the schedule', 'dates on the schedule'] },
 };
 
 // The noun alone, for a label that already prints the number beside it: a stat
@@ -4209,11 +4210,25 @@ function listEntries(type) {
   const gone = new Set(
     state.lists.filter((l) => l.type === type && l.deleted).map((l) => String(l.name || '').trim().toLowerCase()),
   );
+  // A name the manager stopped is stopped even though old tickets carry it: a
+  // seller must not be able to sell a trip that is no longer running just
+  // because it was sold last week.
+  const stopped = new Set(
+    state.lists
+      .filter((l) => l.type === type && l.active === false)
+      .map((l) => String(l.name || '').trim().toLowerCase()),
+  );
+  const running = new Set(
+    state.lists
+      .filter((l) => l.type === type && l.active !== false)
+      .map((l) => String(l.name || '').trim().toLowerCase()),
+  );
   const push = (name, extra = []) => {
     const n = String(name || '').trim();
     if (!n) return;
     const k = n.toLowerCase();
     if (gone.has(k) || seen.has(k)) return;
+    if (stopped.has(k) && !running.has(k)) return;
     seen.add(k);
     const keys = [n, ...extra].filter(Boolean).join(' ');
     const lat = latinKey(keys);
@@ -11004,10 +11019,18 @@ function renderLists() {
     const bookings = state.bookings.filter((b) => b[field] === item.name);
     const entries = state.schedule.filter((s) => s[field] === item.name);
     if (bookings.length || entries.length) {
+      // The numbers go through the dictionary like every other count: this line
+      // used to say «it has 5 حجوزات» on an English screen.
       const bits = [];
-      if (bookings.length) bits.push(`${bookings.length} ${bookings.length === 1 ? 'حجز' : 'حجوزات'}`);
-      if (entries.length) bits.push(`${entries.length} ${entries.length === 1 ? 'موعد في الجدول' : 'مواعيد في الجدول'}`);
-      toast(`مش هينفع تحذف «${item.name}» — عليه ${bits.join(' و ')}. شيلهم الأول.`, 'err');
+      if (bookings.length) bits.push(countPhrase(bookings.length, 'booking'));
+      if (entries.length) bits.push(countPhrase(entries.length, 'entry'));
+      const join = getLang() === 'en' ? ' and ' : ' و ';
+      toast(
+        t('مش هينفع تحذف «{}» — عليه {}. شيلهم الأول.')
+          .replace('{}', item.name)
+          .replace('{}', bits.join(join)),
+        'err',
+      );
       return;
     }
     const go = await askOk({

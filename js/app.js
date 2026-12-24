@@ -706,7 +706,7 @@ async function latiniseHotelsNow() {
 // wrote the app's own mark onto every centre record; that mark belongs to a
 // different company, so a centre still carrying it is cleared once. The screens
 // and the papers then show an empty frame until the manager uploads his own.
-const SHIPPED_LOGO_RE = /^\.?\/?assets\/logo-(mark-white|print|white|scubaworld)\.png$/;
+const SHIPPED_LOGO_RE = /^\.?\/?assets\/logo-[a-z-]+\.png$/;
 
 async function ensureCentreLogo() {
   const own = String((state.centre && state.centre.logo) || '').trim();

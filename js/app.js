@@ -7053,6 +7053,31 @@ function renderBooking(id) {
         // to attach, and a letter pointing at nothing is worse than no letter,
         // so the email is skipped and the line under the button says it did not
         // go.
+            // What the server said, in his words: a manager cannot act on «it did
+            // not go».
+            const mailFailLine = (res) => {
+              const en = getLang() === 'en';
+              const why = res && res.error;
+              if (why === 'no-centre-email')
+                return en
+                  ? 'The email did not go — the centre has no email address. Set it in the centre details (بيانات السنتر). WhatsApp is open.'
+                  : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.';
+              if (why === 'sender not verified')
+                return en
+                  ? 'The email did not go — the centre address is not verified with the mail service yet. WhatsApp is open.'
+                  : 'الإيميل ما اتبعتش — إيميل السنتر لسه متأكدش عند خدمة الإيميل. واتساب مفتوح.';
+              if (why === 'no-image')
+                return en
+                  ? 'The email did not go — the ticket picture could not be made. WhatsApp is open.'
+                  : 'الإيميل ما اتبعتش — صورة التكت مطلعتش. واتساب مفتوح.';
+              if (res && res.status === 409)
+                return en
+                  ? 'The email did not go — the mail service refused the centre address. WhatsApp is open.'
+                  : 'الإيميل ما اتبعتش — خدمة الإيميل رفضت إيميل السنتر. واتساب مفتوح.';
+              return en
+                ? 'The email did not go — the server did not accept it. WhatsApp is open.'
+                : 'الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.';
+            };
         const letter = (async () => {
           // Two different things go missing here and they need two different
           // sentences: no guest address means WhatsApp only, no centre address
@@ -7067,31 +7092,6 @@ function renderBooking(id) {
             picture = null;
           }
           if (!picture) return { error: 'no-image' };
-          // What the server said, in his words: a manager cannot act on «it did
-          // not go».
-          const mailFailLine = (res) => {
-            const en = getLang() === 'en';
-            const why = res && res.error;
-            if (why === 'no-centre-email')
-              return en
-                ? 'The email did not go — the centre has no email address. Set it in the centre details (بيانات السنتر). WhatsApp is open.'
-                : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.';
-            if (why === 'sender not verified')
-              return en
-                ? 'The email did not go — the centre address is not verified with the mail service yet. WhatsApp is open.'
-                : 'الإيميل ما اتبعتش — إيميل السنتر لسه متأكدش عند خدمة الإيميل. واتساب مفتوح.';
-            if (why === 'no-image')
-              return en
-                ? 'The email did not go — the ticket picture could not be made. WhatsApp is open.'
-                : 'الإيميل ما اتبعتش — صورة التكت مطلعتش. واتساب مفتوح.';
-            if (res && res.status === 409)
-              return en
-                ? 'The email did not go — the mail service refused the centre address. WhatsApp is open.'
-                : 'الإيميل ما اتبعتش — خدمة الإيميل رفضت إيميل السنتر. واتساب مفتوح.';
-            return en
-              ? 'The email did not go — the server did not accept it. WhatsApp is open.'
-              : 'الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.';
-          };
           const letter = mailLetter(bk, state.centre || {}, from);
           return mailGuest({
             to,

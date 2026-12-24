@@ -3794,7 +3794,7 @@ function listPickerField(type, { span2 = false } = {}) {
 // minutes of no interaction. Idle means idle: any touch, key, screen change or
 // the app coming back to the front restarts the five minutes, so a seller
 // filling a ticket is never locked out mid-entry. Unlocking is a four-digit PIN
-// he sets once on this device, with the phone's own fingerprint as one tap
+// he sets once on this device, with the device's own lock as one tap
 // where the phone offers it. The account password is only for signing out.
 const IDLE_LOCK_MS = 5 * 60 * 1000;
 let idleTimer = null;
@@ -3817,7 +3817,7 @@ async function hashPin(pin, saltHex) {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// The phone's own fingerprint, where the phone offers one: a credential is
+// The device's own lock, where the device offers one: a credential is
 // registered when the PIN is set and asserted at unlock. It is an alternative
 // to the PIN and never a replacement: if anything about it fails — no sensor,
 // no credential, a cancelled prompt — the PIN is still there.
@@ -3851,10 +3851,11 @@ async function bioRegister() {
     });
     if (cred && cred.rawId) {
       await meta.set('deviceBio', btoa(String.fromCharCode(...new Uint8Array(cred.rawId))));
+      await meta.set('deviceBioWorked', true);
       return true;
     }
   } catch (e) {
-    /* no fingerprint on this phone, or he said no: the PIN carries on alone */
+    /* no device lock here, or he said no: the PIN carries on alone */
   }
   return false;
 }
@@ -3895,7 +3896,7 @@ function lockScreen() {
         <button type="button" data-k="0">0</button>
         <button type="button" data-k="del">⌫</button>
       </div>
-      <button class="ghost bio-btn" id="lock-bio" type="button" hidden>افتح بالبصمة</button>
+      <button class="ghost bio-btn" id="lock-bio" type="button" hidden>افتح بقفل الجهاز</button>
       <button class="link lock-forgot" id="lock-forgot" type="button">نسيت الرقم؟</button>
       <div class="lock-err" id="lock-err"></div>
       <div class="hint">الباسورد بتاع الحساب مش مطلوب هنا — الرقم ده بيفتح الجهاز بس.</div>
@@ -3911,14 +3912,25 @@ function lockScreen() {
   paint();
   const bio = wrap.querySelector('#lock-bio');
   bioAvailable().then(async (ok) => {
-    if (!ok || !(await meta.get('deviceBio', null))) return;
+    // Three things, not one: the device can do a platform check, a credential
+    // was registered here, and it has opened this device at least once. A button
+    // that has never worked is a promise with nothing behind it.
+    if (!ok || !(await meta.get('deviceBio', null)) || !(await meta.get('deviceBioWorked', false))) return;
     bio.hidden = false;
     bio.onclick = async () => {
-      if (await bioUnlock()) unlockScreen();
-      else err.textContent = 'البصمة مفتحتش — استخدم الرقم';
+      if (await bioUnlock()) {
+        await meta.set('deviceBioWorked', true);
+        unlockScreen();
+      } else {
+        // It did not open, so it is not offered again until a new credential is
+        // registered. The PIN is the way in, and it always was.
+        await meta.set('deviceBioWorked', false);
+        bio.hidden = true;
+        err.textContent = 'قفل الجهاز مفتحش — استخدم الرقم';
+      }
     };
   });
-  // The way out. A forgotten PIN, a fingerprint that will not read and a PIN
+  // The way out. A forgotten PIN, a device lock that will not open and a PIN
   // he cannot remember all end here: the session closes, the device PIN goes,
   // and he signs in again with his account's own password. The draft is not
   // touched — it belongs to the account, not to the lock.

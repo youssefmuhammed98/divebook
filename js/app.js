@@ -8054,6 +8054,28 @@ function boardedOn(r) {
 // and how many tickets carry it, then the papers the desk prints, then the
 // trips of the day. Nothing here repeats a tab of the bottom bar: the boat list
 // tab opens the list screen, and the button on this page prints it.
+// Marking a guest aboard is a fact about a booking, not about a screen. The
+// reception screen and the scan screen both write it here: the phone first, the
+// server after, so it works with no camera and no network.
+async function markAboardNext(bk) {
+  const list = guestList(bk);
+  const i = list.findIndex((g) => !g.boardedAt);
+  if (i < 0) return false;
+  const now = new Date().toISOString();
+  const patch = {};
+  if (i === 0) patch.boardedAt = now;
+  if (i > 0) {
+    const extras = (bk.guests || []).map((g) => ({ ...g }));
+    if (extras[i - 1]) extras[i - 1].boardedAt = now;
+    patch.guests = extras;
+  }
+  await patchBk(bk.id, patch);
+  await logEvent(`سجّل صعود ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
+  await reload();
+  syncNow();
+  return true;
+}
+
 function renderReception() {
   if (!(isAssistant() || isManager())) return goHome();
   const date = state.receptionDate || todayISO();
@@ -8133,9 +8155,45 @@ function renderReception() {
     <h2 class="section">${esc(isToday ? t('رحلات النهارده') : t('رحلات اليوم'))}</h2>
     <div class="card sheet-rows">
       ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div>`}
-    </div>`,
+    </div>
+
+    ${
+      // Arrival, on the screen he is already standing on. The camera is one way
+      // in, not the only one: a guest at the desk is one tap on his name, with
+      // no camera and no network.
+      live.length
+        ? `<h2 class="section">${esc(t('الصعود — دوس على الاسم'))}</h2>
+    <div class="card sheet-rows" id="board-list">
+      ${live
+        .map((b) => {
+          const gs = guestList(b);
+          const done = gs.filter((g) => g.boardedAt).length;
+          const all = done >= gs.length;
+          return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+            <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.tripName ? ' · ' + esc(b.tripName) : ''}</span></div>
+            <div class="sr-nums"><span>${all ? esc(t('صعد الكل')) : `${esc(t('صعد'))} <b>${esc(arDigits(done))}</b> / ${esc(arDigits(gs.length))}`}</span></div>
+          </div>`;
+        })
+        .join('')}
+    </div>`
+        : ''
+    }`,
     { active: 'reception', back: '#/home' },
   );
+
+  const boardList = $('#board-list');
+  if (boardList)
+    boardList.addEventListener('click', async (e) => {
+      const row = e.target.closest('[data-board-bid]');
+      if (!row) return;
+      const b = state.bookings.find((x) => x.id === row.dataset.boardBid);
+      if (!b) return;
+      const ok = await markAboardNext(b);
+      if (ok) {
+        toast(t('اتسجل الصعود'));
+        renderReception();
+      }
+    });
 
   const pick = $('#r-date');
   if (pick)

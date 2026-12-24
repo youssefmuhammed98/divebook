@@ -318,6 +318,11 @@ async function mailBudget(env, centre) {
 }
 __name(mailBudget, "mailBudget");
 
+// Who the letter comes from. One place, so the payload and the check that
+// guards it can never disagree about the address.
+const MAIL_SENDER_EMAIL = "tickets@octode.net";
+const MAIL_SENDER_NAME = "Octode";
+
 async function mailRoute(request, env) {
   await ensureSchema(env);
   const body = await readJson(request);
@@ -361,8 +366,8 @@ async function mailRoute(request, env) {
   // itself will be refused if the address is not verified there. The list is
   // only a shortcut that turns that refusal into a plain answer.
   const senders = await brevoSenders(env);
-  if (senders.list && !senders.list.some((s) => s.email === replyTo))
-    return cors(new Response(JSON.stringify({ error: "sender not verified", sender: replyTo }), { status: 409, headers: { "content-type": "application/json" } }));
+  if (senders.list && !senders.list.some((s) => s.email === MAIL_SENDER_EMAIL))
+    return cors(new Response(JSON.stringify({ error: "sender not verified", sender: MAIL_SENDER_EMAIL }), { status: 409, headers: { "content-type": "application/json" } }));
   const budget = await mailBudget(env, centre);
   if (!budget.ok)
     return tooManyTries(3600);
@@ -370,7 +375,11 @@ async function mailRoute(request, env) {
     method: "POST",
     headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
     body: JSON.stringify({
-      sender: { email: replyTo, name: fromName || undefined },
+      // The envelope sender is the authenticated domain address: octode.net has
+      // DKIM and DMARC, and a letter from a verified domain lands in the inbox
+      // where one from a personal Gmail address lands in spam. The guest still
+      // answers the centre, because reply-to is the centre's own address.
+      sender: { email: MAIL_SENDER_EMAIL, name: MAIL_SENDER_NAME },
       replyTo: { email: replyTo, name: fromName || undefined },
       to: [{ email: to }],
       subject,
@@ -388,7 +397,7 @@ async function mailRoute(request, env) {
   if (!res.ok) {
     const why = String((data && data.message) || "");
     if (res.status === 400 && /sender/i.test(why)) {
-      return cors(new Response(JSON.stringify({ error: "sender not verified", sender: replyTo, detail: why.slice(0, 200) }), { status: 409, headers: { "content-type": "application/json" } }));
+      return cors(new Response(JSON.stringify({ error: "sender not verified", sender: MAIL_SENDER_EMAIL, detail: why.slice(0, 200) }), { status: 409, headers: { "content-type": "application/json" } }));
     }
     return cors(new Response(JSON.stringify({ error: "mail rejected", providerStatus: res.status, detail: why.slice(0, 200) }), { status: 502, headers: { "content-type": "application/json" } }));
   }

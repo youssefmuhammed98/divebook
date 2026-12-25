@@ -7513,9 +7513,9 @@ function renderBooking(id) {
     <div id="doc-panel"></div>
     ${historyBlock(bk)}
     ${bk.noPassport
-      ? `<div class="warn">الضيف ده محجوز من غير باسبور — الاسم مكتوب بالإيد. الباسبور مش متشيك.
-          ${editable ? '<button class="ghost small" id="add-pp" style="margin-top:8px"> أضف الباسبور دلوقتي</button>' : ''}
-        </div>`
+      ? `<div class="pp-note">${esc(t('الضيف ده محجوز من غير باسبور — الاسم مكتوب بالإيد. الباسبور مش متشيك.'))}${
+          editable ? `<button class="pp-add" id="add-pp">${esc(t('أضف الباسبور دلوقتي'))}</button>` : ''
+        }</div>`
       : ''}
     ${pastVisitsCard(bk)}
     ${(() => {

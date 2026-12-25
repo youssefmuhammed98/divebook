@@ -378,6 +378,16 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .badge { font-size: 10.5px; background: #3a3016; color: var(--amber); padding: 2px 7px; border-radius: 7px; }
 
 .warn { background: #3a2f14; color: #f3d08a; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; font-size: 13.5px; }
+
+/* A guest booked without a passport: one quiet line in the same amber, not a
+   card. The action sits under it as a small link, so the ticket never shows a
+   warning block for something that is only a note. */
+.pp-note { color: #f3d08a; font-size: 12px; line-height: 1.5; margin: 2px 4px 10px; display: block; }
+.pp-note .pp-add {
+  border: none; background: none; padding: 0; margin: 3px 0 0; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 600; color: #f3d08a;
+  text-decoration: underline; text-underline-offset: 3px; display: block;
+}
 /* The running total on the ticket form: the figure the guest is told before he
    pays. One line, and nothing at all until a price is typed. */
 /* The reasons a booking was cancelled: chips that wrap, one chosen at a time. */

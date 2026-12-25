@@ -4864,8 +4864,8 @@ function renderTrip() {
         <input type="hidden" name="party" id="party-json" value="">
       </div>
       <div class="card private-card">
-        <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
-        <p class="hint">المركب كله للضيوف دول لوحدهم — مفيش رحلة تانية عليه في نفس اليوم.</p>
+        <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت</span></label>
+        <p class="hint">المركب كله للضيوف دول — مفيش رحلة تانية عليه في نفس اليوم.</p>
       </div>
       <div class="serial-low" id="serial-warn" hidden></div>
       <button class="primary" type="submit">إنشاء التكت </button>
@@ -4977,7 +4977,7 @@ function renderTrip() {
           <button type="button" class="chip-btn" data-drop="${i}">امسح</button>
         </div>
         <details class="party-more"${open ? ' open' : ''}>
-          <summary>${diver ? 'بيانات الغوص والباقي' : 'باقي البيانات'}</summary>
+          <summary><span class="when-closed">باقي البيانات</span><span class="when-open">إخفاء البيانات</span></summary>
           <div class="field-grid">
             <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
             <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>

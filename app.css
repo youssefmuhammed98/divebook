@@ -261,11 +261,17 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .check.mini input { width: 22px; height: 22px; margin: 0; }
 .party-more { margin-top: 8px; }
 .party-more > summary { font-size: 12.5px; color: var(--cyan, #4fd1e0); cursor: pointer; padding: 6px 0; }
+.party-more .when-open { display: none; }
+.party-more[open] .when-open { display: inline; }
+.party-more[open] .when-closed { display: none; }
 .party-more[open] > summary { margin-bottom: 4px; }
 .guest-dive { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, #2b4a66); }
+/* A date inside a guest row's half column: the browser's own date text plus
+   its picker button needs the room, or the last digit runs under the icon. */
+.party-more input[type="date"] { font-size: 14px; padding-inline: 8px; }
 .lead-note { margin: 0 0 10px; }
 .private-card { display: flex; flex-direction: column; gap: 2px; }
-.private-card .check { margin: 0 0 4px; }
+.private-card .check { margin: 0 0 4px; align-items: center; }
 .private-card .hint { margin: 0; }
 .pay-line .pay-due { font-weight: 800; }
 .pay-line .pay-due.owed { color: var(--amber, #f0b429); }

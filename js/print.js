@@ -365,6 +365,17 @@ function brandHead(centre = {}) {
 // The logo on a sheet. A centre that set its own shows it; a centre that set
 // none shows nothing rather than somebody else's wordmark, except the app's own
 // install (no name, or the name it ships with), which keeps the printed mark.
+// The ticket's mark: the centre's logo when it has one, and when it has not, a
+// monogram in the app's own colours. An empty frame reads as a broken image on a
+// sheet he is about to hand to a guest.
+function centreMark(centre = {}, w = 120, h = 40) {
+  const name = String(centre.name || '').trim();
+  const own = String(centre.logo || '').trim();
+  if (own) return `<div class="dt-logo"><img src="${esc(own)}" alt="${esc(name)}" width="${w}" height="${h}"></div>`;
+  const letter = (name.match(/[\p{L}\p{N}]/u) || ['O'])[0].toUpperCase();
+  return `<div class="dt-mono" aria-label="${esc(name)}">${esc(letter)}</div>`;
+}
+
 function logoFor(centre = {}, w = 150, h = 50) {
   const name = String(centre.name || '').trim();
   const own = String(centre.logo || '').trim();
@@ -1885,7 +1896,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
     `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(value || '\u2014')}</b></div>`;
   return `<div class="dt-copy">
     <div class="dt-head">
-      <div class="dt-logo">${logoFor(centre, 120, 40)}</div>
+      ${centreMark(centre, 120, 40)}
       <div class="dt-id">
         <div class="dt-centre">${
           centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'
@@ -2874,10 +2885,30 @@ export async function ticketCanvas(b, centre) {
   const name = String(centre.name || '').trim();
   let logoRight = 56;
   if (!logo) {
-    // No logo on this centre yet. The name simply starts at the left margin: an
-    // empty dashed frame used to sit where the logo goes and the centre's own
-    // name was drawn straight over it.
-    logoRight = 56;
+    // No logo on this centre yet: a monogram in the app's own colours, the same
+    // one the printed slip carries. An empty frame reads as a broken image on a
+    // ticket a guest is holding.
+    const letter = (String(centre.name || '').trim().match(/[\p{L}\p{N}]/u) || ['O'])[0].toUpperCase();
+    const box = 84;
+    const r = 20;
+    x.fillStyle = '#12304c';
+    x.beginPath();
+    x.moveTo(56 + r, 20);
+    x.arcTo(56 + box, 20, 56 + box, 20 + box, r);
+    x.arcTo(56 + box, 20 + box, 56, 20 + box, r);
+    x.arcTo(56, 20 + box, 56, 20, r);
+    x.arcTo(56, 20, 56 + box, 20, r);
+    x.closePath();
+    x.fill();
+    x.strokeStyle = 'rgba(233,185,74,.55)';
+    x.lineWidth = 2;
+    x.stroke();
+    x.fillStyle = '#e9b94a';
+    x.font = 'bold 46px system-ui, sans-serif';
+    x.textAlign = 'center';
+    x.fillText(letter, 56 + box / 2, 20 + box / 2 + 16);
+    x.textAlign = 'left';
+    logoRight = 56 + box;
   }
   if (logo) {
     const maxW = 300;
@@ -2890,7 +2921,7 @@ export async function ticketCanvas(b, centre) {
   }
   x.direction = 'ltr';
   x.textAlign = 'left';
-  const nameX = logo ? logoRight + 26 : 56;
+  const nameX = logoRight + 26;
   if (name) {
     let nameSize = 52;
     x.font = `bold ${nameSize}px system-ui, sans-serif`;

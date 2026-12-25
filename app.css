@@ -2207,3 +2207,10 @@ body.no-nav .topstrip { display: none; }
   .a4.page-dt .dt-balance { border-top: 1.2pt solid #b8912f; }
   .a4.page-dt .dt-balance b { color: #0d2b47; }
 }
+@media print {
+  .a4.page-dt .dt-mono {
+    flex: 0 0 auto; width: 12mm; height: 12mm; border-radius: 3mm;
+    background: #0d2b47; color: #e9b94a; font-size: 16pt; font-weight: 800;
+    display: flex; align-items: center; justify-content: center;
+  }
+}

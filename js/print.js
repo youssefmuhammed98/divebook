@@ -1634,7 +1634,7 @@ function paperHead(centre, title, sub, rows) {
           : `<td><span>${esc(label)}</span><b></b></td>`,
       )
       .join('');
-  return `${familyHead(centre, title, sub)}
+  return `${familyHead(centre, title, sub, { printTime: clockNow() })}
     <table class="hdr">
       <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
       ${(rows || [[['Date'], ['Boat'], ['Trip'], ['Guide']]])

@@ -2698,8 +2698,19 @@ body.no-nav .topstrip { display: none; }
      head's third column held the date, and this paper prints its date in the
      form's own DATE box, so the title takes that room. */
   .a4.page-rl .sf-title { font-size: 13.5pt; }
-  #print-area.page-rl .sf-head { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
-  #print-area.page-rl .sf-meta { display: none; }
+  /* This paper carries no Date at the top: its own DATE box is the dive date,
+     filled by hand, and a second date above would be read for the first. The
+     print stamp stays, in a narrow column, and the title keeps the rest. */
+  #print-area.page-rl .sf-head {
+    grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+    grid-template-areas: "brand meta" "titles titles";
+    row-gap: 1.5mm;
+  }
+  #print-area.page-rl .sf-brand { grid-area: brand; }
+  #print-area.page-rl .sf-meta { grid-area: meta; justify-self: end; }
+  /* The form's own name is a sentence, not a word: it takes the width of the
+     sheet on this paper so it sets on two lines at the family's size. */
+  #print-area.page-rl .sf-titles { grid-area: titles; }
 }
 @media print {
   /* Each page of the day close is a sheet of its own, with its own foot. */

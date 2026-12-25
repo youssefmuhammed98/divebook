@@ -2395,7 +2395,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
       (pg, pageIdx) => `<div class="ds-page">${sheetFrame({
         centre,
         title: P('ورقة الرسابشن', 'Reception sheet'),
-        sub: P('الأسماء والمراكب والأوض — من غير فلوس', 'Names, boats and rooms — no money'),
+        sub: P('الأسماء والمراكب والأوض', 'Names, boats and rooms'),
         dateLabel: paperDay(date),
         printTime: clockNow(),
         form: 'SW-RS-01',
@@ -2417,7 +2417,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
   return body || `<div class="ds-page">${sheetFrame({
     centre,
     title: P('ورقة الرسابشن', 'Reception sheet'),
-    sub: P('الأسماء والمراكب والأوض — من غير فلوس', 'Names, boats and rooms — no money'),
+    sub: P('الأسماء والمراكب والأوض', 'Names, boats and rooms'),
     dateLabel: paperDay(date),
     printTime: clockNow(),
     form: 'SW-RS-01',

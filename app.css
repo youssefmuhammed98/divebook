@@ -2170,3 +2170,17 @@ body.no-nav .topstrip { display: none; }
   :dir(rtl) .row .serial-line{ text-align: right; }
   :dir(ltr) .row .serial-line{ text-align: left; }
 }
+@media screen{
+  /* A file picker is the app's field: same height, same radius, same border,
+     and its button wears the app's clothes instead of the browser's. */
+  input[type="file"]{
+    height: var(--h-field); width: 100%; box-sizing: border-box;
+    border: 1px solid var(--line); border-radius: var(--r-field); background: var(--field);
+    color: var(--muted); font-size: var(--t-135); padding: 0 var(--s-2);
+  }
+  input[type="file"]::file-selector-button{
+    margin-inline-end: var(--s-2); height: 36px; padding: 0 var(--s-3);
+    border-radius: 11px; border: 1px solid var(--line); background: #0e2f4d;
+    color: #cfe6f2; font: inherit; font-size: var(--t-135); cursor: pointer;
+  }
+}

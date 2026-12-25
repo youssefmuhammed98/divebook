@@ -1753,6 +1753,10 @@ async function renderSetup() {
   const inviteToken = await meta.get('inviteToken').catch(() => null);
   if (!invite || !inviteToken) return renderJoin();
   bare(`${brandMark()}
+    <div class="lang-pill" id="setup-lang">
+      <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
+      <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
+    </div>
     ${brandCentre()}
     ${invite && invite.name ? `<div class="card"><b>اتفتحلك سنتر «${esc(invite.name)}»</b>${invite.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(invite.paidUntil))}</div>` : ''}</div>` : ''}
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
@@ -1760,25 +1764,27 @@ async function renderSetup() {
       <label>اسم السنتر<input name="centre" required value="${esc(invite ? invite.name : '')}" placeholder="اسم سنترك" autocomplete="organization"></label>
       <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(invite ? invite.phone : '')}" placeholder="+20 12 1234 5678"></label>
       <label>لوجو السنتر (اختياري — بيظهر على التكت)
-        <input type="file" name="logo" accept="image/*">
+        <span class="file-shell">
+          <input type="file" name="logo" class="file-native" accept="image/*">
+          <span class="file-face">
+            <span class="file-btn">${esc(t('اختار صورة'))}</span>
+            <span class="file-name" id="setup-logo-name">${esc(t('مفيش صورة مختارة'))}</span>
+          </span>
+        </span>
       </label>
       <label>عملة البيع
         <select name="currency">
-          <option value="EUR">EUR €</option>
-          <option value="USD">USD $</option>
-          <option value="EGP">EGP ج.م</option>
-          <option value="GBP">GBP £</option>
+          <option value="EUR">€</option>
+          <option value="USD">$</option>
+          <option value="EGP">ج.م</option>
+          <option value="GBP">£</option>
         </select>
       </label>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
       <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
       <button class="primary" type="submit">ابدأ</button>
     </form>
-    <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>
-    <div class="lang-pill" id="setup-lang">
-      <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
-      <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
-    </div>`);
+    <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
   // The same pair the sign-in screen carries, wired the same way: the screen is
   // redrawn in the language picked, and the choice is kept for the next open.
   const setupLang = $('#setup-lang');
@@ -1790,6 +1796,14 @@ async function renderSetup() {
       renderSetup();
       meta.set('lang', b.dataset.lang).catch(() => null);
     };
+  // The picker shows the chosen file's name, the way the centre screen does.
+  const logoIn = document.querySelector('#setup-form input[name=logo]');
+  const logoName = $('#setup-logo-name');
+  if (logoIn && logoName)
+    logoIn.addEventListener('change', () => {
+      const f = logoIn.files && logoIn.files[0];
+      logoName.textContent = f ? f.name : t('مفيش صورة مختارة');
+    });
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);

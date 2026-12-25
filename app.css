@@ -2751,7 +2751,9 @@ body.no-nav .topstrip { display: none; }
 @media print {
   /* A doctor who wants to qualify an approval writes on the sheet, not on the
      back of it: a ruled block under the two boxes, the width of the sheet. */
-  #print-area.page-md .md-doc-half .md-remarks { margin-top: 5mm; }
-  #print-area.page-md .md-doc-half .md-remarks-h { font-size: 7.6pt; font-weight: 700; letter-spacing: .3px; margin-bottom: 1.6mm; }
-  #print-area.page-md .md-doc-half .md-remarks i { display: block; border-bottom: .4pt solid #000; height: 8.4mm; }
+  #print-area.page-md .md-doc-half .md-remarks { margin-top: 5mm; flex: 1 1 auto; display: flex; flex-direction: column; min-height: 45mm; }
+  #print-area.page-md .md-doc-half .md-remarks-h { flex: 0 0 auto; font-size: 7.6pt; font-weight: 700; letter-spacing: .3px; margin-bottom: 1.6mm; }
+  /* One even pitch from the heading to the note: the lines share the room that
+     is left, and the rule is as fine as the one under DOCTOR and Date. */
+  #print-area.page-md .md-doc-half .md-remarks i { display: block; flex: 1 1 0; min-height: 6mm; border-bottom: .3pt solid #7a8791; }
 }

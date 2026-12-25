@@ -855,11 +855,11 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
   .a4.page-md .md-title .ft-sub { font-size: 8.6pt; margin-top: 1mm; }
   .a4.page-md .md-hdr b { min-height: 4.6mm; }
   .a4.page-md .md-grid th { font-size: 7.8pt; padding: 1mm .8mm; }
-  .a4.page-md .md-grid td { font-size: 8.6pt; padding: 1.15mm 1.6mm; }
+  .a4.page-md .md-grid td { font-size: 8.2pt; padding: .75mm 1.6mm; }
   .a4.page-md .md-grid td.md-n { font-weight: 700; font-size: 9pt; }
   .a4.page-md .md-grid td.md-q { line-height: 1.25; }
   .a4.page-md .md-grid td.md-tick { font-size: 11pt; }
-  .md-statement { font-size: 8.4pt; line-height: 1.28; margin: 2.4mm 0 0; }
+  .md-statement { font-size: 7.9pt; line-height: 1.22; margin: 1.5mm 0 0; }
   .md-sign { width: 100%; border-collapse: collapse; margin-top: 4mm; table-layout: fixed; }
   .md-sign tr { height: 9mm; }
   .md-sign td { padding: 0 0 .8mm; vertical-align: bottom; }
@@ -2034,14 +2034,14 @@ input[type="file"]::file-selector-button {
 
 /* The release, on the Chamber's own sections: a heading, the paragraph it
    carries, and the affirmations as a small YES/NO table the guest fills. */
-.rl-sec { margin: 14px 0 0; }
-.rl-sec > b { display: block; font-size: 10.5pt; letter-spacing: 0.6px; margin-bottom: 5px; }
-.rl-sec > p { margin: 0 0 6px; font-size: 9.6pt; line-height: 1.5; }
-.rl-aff { margin-top: 8px; }
-.rl-aff td, .rl-aff th { font-size: 9pt; padding: 5px 6px; line-height: 1.35; }
+.rl-sec { margin: 8px 0 0; }
+.rl-sec > b { display: block; font-size: 10.2pt; letter-spacing: 0.5px; margin-bottom: 3px; }
+.rl-sec > p { margin: 0 0 4px; font-size: 9.2pt; line-height: 1.38; }
+.rl-aff { margin-top: 6px; }
+.rl-aff td, .rl-aff th { font-size: 8.8pt; padding: 2px 6px; line-height: 1.28; }
 .rl-box { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; }
 .rl-guest { margin-top: 8px; }
 /* The signature lines are the part the guest fills by hand: room for a pen,
    and a label that wraps instead of squeezing the line to nothing. */
-.rl-sign td { height: 34px; font-size: 9pt; }
+.rl-sign td { height: 28px; font-size: 9pt; }
 .rl-sign .md-lab { padding-right: 6px; line-height: 1.2; }

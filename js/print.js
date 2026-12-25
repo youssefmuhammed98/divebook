@@ -1020,22 +1020,19 @@ const MD_LANGS = {
     date: 'Date', boat: 'Boat', trip: 'Trip', guide: 'Guide',
     hash: '#', question: 'Question', yes: 'YES', no: 'NO',
     statementLead: 'Participant statement.',
-    statement: 'I have answered all questions honestly. I understand that a YES to question 3, 5 or 10 means I must be evaluated by a physician before I dive. I accept responsibility for any consequence of an answer I gave inaccurately, or of a condition I did not disclose.',
+    statement: 'I have answered all questions honestly, and I understand that I accept responsibility for any consequences resulting from any questions I may have answered inaccurately or for my failure to disclose any existing or past health conditions.',
     signature: 'SIGNATURE', name: 'NAME', born: 'BORN', guardian: 'GUARDIAN',
     physician: 'PHYSICIAN \u2014 ONLY IF A QUESTION WAS ANSWERED YES',
     doctor: 'DOCTOR', approved: 'Approved to dive', notApproved: 'Not approved', stamp: 'Doctor stamp',
     note: 'The Diver Medical Participant Questionnaire. A YES sends the diver to the doctor before the dive list prints his name. Signed per trip, not once per guest.',
-    questions: [
-      'I have had problems with my lungs, breathing, heart or blood affecting my normal physical or mental performance.',
-      'I am over 45 years of age.',
-      'I struggle to perform moderate exercise, or I have been unable to take part in normal physical activity in the past 12 months.',
-      'I have had problems with my eyes, ears, nasal passages or sinuses.',
-      'I have had surgery in the last 12 months, or ongoing problems from past surgery.',
-      'I have lost consciousness, had migraine headaches, seizures, stroke, significant head injury, or a persistent neurological condition.',
-      'I am having, or have had in the last five years, treatment for psychological problems, panic attacks, addiction, or I have a learning or developmental disability.',
-      'I have had back problems, hernia, ulcers or diabetes.',
-      'I have had stomach or intestine problems, including recent diarrhoea.',
-      'I am taking prescription medication (except birth control, or anti-malarial other than mefloquine).',
+    intro:
+      'Recreational scuba diving and freediving requires good physical and mental health. There are a few medical conditions which can be hazardous while diving, listed below. Those who have, or are predisposed to, any of these conditions, should be evaluated by a physician. This questionnaire gives a basis to decide whether you should seek that evaluation. If you are feeling ill, avoid diving.',
+    pregNote: 'Note to women: if you are pregnant, or trying to become pregnant, do not dive.',
+    box: 'BOX',
+    referral:
+      'A YES to any question means a physician must evaluate you before you dive. Questions 1, 2, 4, 6, 7, 8 and 9 send you to the follow-up box beside them (A to G); questions 3, 5 and 10 are the ones the Chamber marks with an asterisk.',
+    questions: [      'I have had problems with my lungs, breathing, heart or blood affecting my normal physical or mental performance.',      'I am over 45 years of age.',
+      'I struggle to perform moderate exercise (for example, walk 1.6 km in 14 minutes, or swim 200 m without resting), or I have been unable to take part in normal physical activity in the past 12 months for fitness or health reasons.',      'I have had problems with my eyes, ears, nasal passages or sinuses.',      'I have had surgery in the last 12 months, or ongoing problems from past surgery.',      'I have lost consciousness, had migraine headaches, seizures, stroke, significant head injury, or a persistent neurological condition.',      'I am having, or have had in the last five years, treatment for psychological problems, panic attacks, addiction, or I have a learning or developmental disability.',      'I have had back problems, hernia, ulcers or diabetes.',      'I have had stomach or intestine problems, including recent diarrhoea.',      'I am taking prescription medication (except birth control, or anti-malarial other than mefloquine).',
     ],
   },
   de: {
@@ -1044,22 +1041,17 @@ const MD_LANGS = {
     date: 'Datum', boat: 'Boot', trip: 'Fahrt', guide: 'Guide',
     hash: '#', question: 'Frage', yes: 'JA', no: 'NEIN',
     statementLead: 'Erkl\u00e4rung des Teilnehmers.',
-    statement: 'Ich habe alle Fragen wahrheitsgem\u00e4\u00df beantwortet. Mir ist bekannt, dass ein JA bei Frage 3, 5 oder 10 bedeutet, dass ich vor dem Tauchen \u00e4rztlich untersucht werden muss. Ich \u00fcbernehme die Verantwortung f\u00fcr alle Folgen einer ungenauen Antwort oder einer nicht angegebenen Erkrankung.',
+    statement: 'Ich habe alle Fragen wahrheitsgem\u00e4\u00df beantwortet und verstehe, dass ich die Verantwortung f\u00fcr alle Folgen trage, die sich aus einer ungenauen Antwort oder aus der Nichtangabe einer bestehenden oder fr\u00fcheren Erkrankung ergeben.',
     signature: 'UNTERSCHRIFT', name: 'NAME', born: 'GEBOREN', guardian: 'ERZIEHUNGSBERECHTIGTE(R)',
     physician: 'ARZT \u2014 NUR WENN EINE FRAGE MIT JA BEANTWORTET WURDE',
     doctor: 'ARZT', approved: 'Zum Tauchen geeignet', notApproved: 'Nicht geeignet', stamp: 'Arztstempel',
     note: 'Fragebogen f\u00fcr Taucher. Ein JA schickt den Taucher zum Arzt, bevor sein Name auf der Tauchliste steht. Pro Fahrt unterschrieben, nicht einmal pro Gast.',
-    questions: [
-      'Ich hatte Probleme mit Lunge, Atmung, Herz oder Blut, die meine normale k\u00f6rperliche oder geistige Leistungsf\u00e4higkeit beeinflussen.',
-      'Ich bin \u00fcber 45 Jahre alt.',
-      'Ich habe M\u00fche mit m\u00e4\u00dfiger k\u00f6rperlicher Belastung oder konnte in den letzten 12 Monaten nicht an normaler k\u00f6rperlicher Aktivit\u00e4t teilnehmen.',
-      'Ich hatte Probleme mit Augen, Ohren, Naseng\u00e4ngen oder Nebenh\u00f6hlen.',
-      'Ich wurde in den letzten 12 Monaten operiert oder habe anhaltende Probleme nach einer Operation.',
-      'Ich habe das Bewusstsein verloren, hatte Migr\u00e4neattacken, Kr\u00e4mpfe, einen Schlaganfall, eine schwere Kopfverletzung oder eine anhaltende neurologische Erkrankung.',
-      'Ich bin in Behandlung oder war in den letzten f\u00fcnf Jahren in Behandlung wegen psychischer Probleme, Panikattacken oder Sucht, oder ich habe eine Lern- oder Entwicklungsbeeintr\u00e4chtigung.',
-      'Ich hatte R\u00fcckenprobleme, eine Hernie, Geschw\u00fcre oder Diabetes.',
-      'Ich hatte Magen- oder Darmprobleme, auch k\u00fcrzlich Durchfall.',
-      'Ich nehme verschreibungspflichtige Medikamente (au\u00dfer Verh\u00fctungsmitteln oder Malariaprophylaxe, ausgenommen Mefloquin).',
+    intro:      'Sporttauchen und Apnoetauchen erfordern eine gute k\u00f6rperliche und geistige Gesundheit. Einige Erkrankungen k\u00f6nnen beim Tauchen gef\u00e4hrlich werden; sie sind unten aufgef\u00fchrt. Wer an einer dieser Erkrankungen leidet oder daf\u00fcr anf\u00e4llig ist, sollte \u00e4rztlich untersucht werden. Dieser Fragebogen hilft festzustellen, ob eine solche Untersuchung n\u00f6tig ist. Wenn Sie sich krank f\u00fchlen, tauchen Sie nicht.',
+    pregNote: 'Hinweis f\u00fcr Frauen: Wenn Sie schwanger sind oder eine Schwangerschaft planen, tauchen Sie nicht.',
+    box: 'KASTEN',
+    referral:      'Ein JA bei einer Frage bedeutet, dass ein Arzt Sie vor dem Tauchen untersuchen muss. Die Fragen 1, 2, 4, 6, 7, 8 und 9 verweisen auf das zugeh\u00f6rige K\u00e4stchen (A bis G); die Fragen 3, 5 und 10 sind die, die die Kammer mit einem Sternchen markiert.',
+    questions: [      'Ich hatte Probleme mit Lunge, Atmung, Herz oder Blut, die meine normale k\u00f6rperliche oder geistige Leistungsf\u00e4higkeit beeinflussen.',      'Ich bin \u00fcber 45 Jahre alt.',
+      'Ich habe M\u00fche mit m\u00e4\u00dfiger k\u00f6rperlicher Belastung (zum Beispiel 1,6 km in 14 Minuten gehen oder 200 m ohne Pause schwimmen), oder ich konnte in den letzten 12 Monaten aus Gesundheits- oder Fitnessgr\u00fcnden nicht normal aktiv sein.',      'Ich hatte Probleme mit Augen, Ohren, Naseng\u00e4ngen oder Nebenh\u00f6hlen.',      'Ich wurde in den letzten 12 Monaten operiert oder habe anhaltende Probleme nach einer Operation.',      'Ich habe das Bewusstsein verloren, hatte Migr\u00e4neattacken, Kr\u00e4mpfe, einen Schlaganfall, eine schwere Kopfverletzung oder eine anhaltende neurologische Erkrankung.',      'Ich bin in Behandlung oder war in den letzten f\u00fcnf Jahren in Behandlung wegen psychischer Probleme, Panikattacken oder Sucht, oder ich habe eine Lern- oder Entwicklungsbeeintr\u00e4chtigung.',      'Ich hatte R\u00fcckenprobleme, eine Hernie, Geschw\u00fcre oder Diabetes.',      'Ich hatte Magen- oder Darmprobleme, auch k\u00fcrzlich Durchfall.',      'Ich nehme verschreibungspflichtige Medikamente (au\u00dfer Verh\u00fctungsmitteln oder Malariaprophylaxe, ausgenommen Mefloquin).',
     ],
   },
   ru: {
@@ -1068,25 +1060,24 @@ const MD_LANGS = {
     date: '\u0414\u0430\u0442\u0430', boat: '\u041a\u0430\u0442\u0435\u0440', trip: '\u0412\u044b\u0435\u0437\u0434', guide: '\u0413\u0438\u0434',
     hash: '\u2116', question: '\u0412\u043e\u043f\u0440\u043e\u0441', yes: '\u0414\u0410', no: '\u041d\u0415\u0422',
     statementLead: '\u0417\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435 \u0443\u0447\u0430\u0441\u0442\u043d\u0438\u043a\u0430.',
-    statement: '\u042f \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u043d\u0430 \u0432\u0441\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0447\u0435\u0441\u0442\u043d\u043e. \u042f \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u043e\u0442\u0432\u0435\u0442 \u00ab\u0414\u0410\u00bb \u043d\u0430 \u0432\u043e\u043f\u0440\u043e\u0441 3, 5 \u0438\u043b\u0438 10, \u043e\u0437\u043d\u0430\u0447\u0430\u0435\u0442, \u0447\u0442\u043e \u043f\u0435\u0440\u0435\u0434 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u043c\u0435\u043d\u044f \u0434\u043e\u043b\u0436\u0435\u043d \u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0432\u0440\u0430\u0447. \u042f \u043d\u0435\u0441\u0443 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u0441\u0442\u0432\u0438\u044f \u043d\u0435\u0442\u043e\u0447\u043d\u043e\u0433\u043e \u043e\u0442\u0432\u0435\u0442\u0430 \u0438\u043b\u0438 \u0441\u043a\u0440\u044b\u0442\u043e\u0433\u043e \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f.',
+    statement: '\u042f \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u043d\u0430 \u0432\u0441\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0447\u0435\u0441\u0442\u043d\u043e \u0438 \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u043d\u0435\u0441\u0443 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0437\u0430 \u043b\u044e\u0431\u044b\u0435 \u043f\u043e\u0441\u043b\u0435\u0434\u0441\u0442\u0432\u0438\u044f \u043d\u0435\u0442\u043e\u0447\u043d\u043e\u0433\u043e \u043e\u0442\u0432\u0435\u0442\u0430 \u0438\u043b\u0438 \u0441\u043a\u0440\u044b\u0442\u0438\u044f \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0435\u0433\u043e \u0438\u043b\u0438 \u043f\u0435\u0440\u0435\u043d\u0435\u0441\u0435\u043d\u043d\u043e\u0433\u043e \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f.',
     signature: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c', name: '\u0418\u041c\u042f', born: '\u0414\u0410\u0422\u0410 \u0420\u041e\u0416\u0414\u0415\u041d\u0418\u042f', guardian: '\u0417\u0410\u041a\u041e\u041d\u041d\u042b\u0419 \u041f\u0420\u0415\u0414\u0421\u0422\u0410\u0412\u0418\u0422\u0415\u041b\u042c',
     physician: '\u0412\u0420\u0410\u0427 \u2014 \u0422\u041e\u041b\u042c\u041a\u041e \u0415\u0421\u041b\u0418 \u041d\u0410 \u0412\u041e\u041f\u0420\u041e\u0421 \u041e\u0422\u0412\u0415\u0427\u0415\u041d\u041e \u00ab\u0414\u0410\u00bb',
     doctor: '\u0412\u0420\u0410\u0427', approved: '\u0414\u043e\u043f\u0443\u0449\u0435\u043d \u043a \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044e', notApproved: '\u041d\u0435 \u0434\u043e\u043f\u0443\u0449\u0435\u043d', stamp: '\u041f\u0435\u0447\u0430\u0442\u044c \u0432\u0440\u0430\u0447\u0430',
     note: '\u041e\u043f\u0440\u043e\u0441\u043d\u0438\u043a \u0434\u043b\u044f \u0434\u0430\u0439\u0432\u0435\u0440\u0430. \u041e\u0442\u0432\u0435\u0442 \u00ab\u0414\u0410\u00bb \u043d\u0430\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u0442 \u0434\u0430\u0439\u0432\u0435\u0440\u0430 \u043a \u0432\u0440\u0430\u0447\u0443 \u0434\u043e \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u0435\u0433\u043e \u0438\u043c\u044f \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u0432 \u0441\u043f\u0438\u0441\u043a\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0439. \u041f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043d\u0430 \u043a\u0430\u0436\u0434\u044b\u0439 \u0432\u044b\u0435\u0437\u0434, \u0430 \u043d\u0435 \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u043d\u0430 \u0433\u043e\u0441\u0442\u044f.',
-    questions: [
-      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u043b\u0451\u0433\u043a\u0438\u043c\u0438, \u0434\u044b\u0445\u0430\u043d\u0438\u0435\u043c, \u0441\u0435\u0440\u0434\u0446\u0435\u043c \u0438\u043b\u0438 \u043a\u0440\u043e\u0432\u044c\u044e, \u0432\u043b\u0438\u044f\u044e\u0449\u0438\u0435 \u043d\u0430 \u043c\u043e\u044e \u043e\u0431\u044b\u0447\u043d\u0443\u044e \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0438\u043b\u0438 \u0443\u043c\u0441\u0442\u0432\u0435\u043d\u043d\u0443\u044e \u0440\u0430\u0431\u043e\u0442\u043e\u0441\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c.',
-      '\u041c\u043d\u0435 \u0431\u043e\u043b\u044c\u0448\u0435 45 \u043b\u0435\u0442.',
-      '\u041c\u043d\u0435 \u0442\u0440\u0443\u0434\u043d\u043e \u0434\u0430\u044e\u0442\u0441\u044f \u0443\u043c\u0435\u0440\u0435\u043d\u043d\u044b\u0435 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0438, \u0438\u043b\u0438 \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 12 \u043c\u0435\u0441\u044f\u0446\u0435\u0432 \u044f \u043d\u0435 \u043c\u043e\u0433 \u0443\u0447\u0430\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432 \u043e\u0431\u044b\u0447\u043d\u043e\u0439 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u0438.',
-      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u0433\u043b\u0430\u0437\u0430\u043c\u0438, \u0443\u0448\u0430\u043c\u0438, \u043d\u043e\u0441\u043e\u0432\u044b\u043c\u0438 \u0445\u043e\u0434\u0430\u043c\u0438 \u0438\u043b\u0438 \u043f\u0430\u0437\u0443\u0445\u0430\u043c\u0438.',
-      '\u041c\u0435\u043d\u044f \u043e\u043f\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u043b\u0438 \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 12 \u043c\u0435\u0441\u044f\u0446\u0435\u0432, \u0438\u043b\u0438 \u0443 \u043c\u0435\u043d\u044f \u0435\u0441\u0442\u044c \u043d\u0435\u0437\u0430\u0436\u0438\u0432\u0430\u044e\u0449\u0438\u0435 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u043f\u043e\u0441\u043b\u0435 \u043e\u043f\u0435\u0440\u0430\u0446\u0438\u0438.',
-      '\u042f \u0442\u0435\u0440\u044f\u043b \u0441\u043e\u0437\u043d\u0430\u043d\u0438\u0435, \u0443 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043c\u0438\u0433\u0440\u0435\u043d\u043e\u0437\u043d\u044b\u0435 \u043f\u0440\u0438\u0441\u0442\u0443\u043f\u044b, \u0441\u0443\u0434\u043e\u0440\u043e\u0433\u0438, \u0438\u043d\u0441\u0443\u043b\u044c\u0442, \u0441\u0435\u0440\u044c\u0451\u0437\u043d\u0430\u044f \u0442\u0440\u0430\u0432\u043c\u0430 \u0433\u043e\u043b\u043e\u0432\u044b \u0438\u043b\u0438 \u0445\u0440\u043e\u043d\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u043d\u0435\u0432\u0440\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0435.',
-      '\u042f \u043f\u0440\u043e\u0445\u043e\u0436\u0443 \u0438\u043b\u0438 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u043b \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u043f\u044f\u0442\u044c \u043b\u0435\u0442 \u043b\u0435\u0447\u0435\u043d\u0438\u0435 \u043f\u0441\u0438\u0445\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0440\u0430\u0441\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432, \u043f\u0430\u043d\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0430\u0442\u0430\u043a \u0438\u043b\u0438 \u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438, \u0438\u043b\u0438 \u0443 \u043c\u0435\u043d\u044f \u0435\u0441\u0442\u044c \u043e\u0441\u043e\u0431\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u044f \u0438\u043b\u0438 \u0440\u0430\u0437\u0432\u0438\u0442\u0438\u044f.',
-      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441\u043e \u0441\u043f\u0438\u043d\u043e\u0439, \u0433\u0440\u044b\u0436\u0430, \u044f\u0437\u0432\u0430 \u0438\u043b\u0438 \u0434\u0438\u0430\u0431\u0435\u0442.',
-      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u0436\u0435\u043b\u0443\u0434\u043a\u043e\u043c \u0438\u043b\u0438 \u043a\u0438\u0448\u0435\u0447\u043d\u0438\u043a\u043e\u043c, \u0432\u043a\u043b\u044e\u0447\u0430\u044f \u043d\u0435\u0434\u0430\u0432\u043d\u0438\u0439 \u043f\u043e\u043d\u043e\u0441.',
-      '\u042f \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u044e \u043b\u0435\u043a\u0430\u0440\u0441\u0442\u0432\u0430 \u043f\u043e \u0440\u0435\u0446\u0435\u043f\u0442\u0443 (\u043a\u0440\u043e\u043c\u0435 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u0437\u0430\u0447\u0430\u0442\u043e\u0447\u043d\u044b\u0445 \u0438 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043c\u0430\u043b\u044f\u0440\u0438\u0439\u043d\u044b\u0445 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0432, \u043a\u0440\u043e\u043c\u0435 \u043c\u0435\u0444\u043b\u043e\u0445\u0438\u043d\u0430).',
+    intro:      '\u041b\u044e\u0431\u0438\u0442\u0435\u043b\u044c\u0441\u043a\u0438\u0439 \u0434\u0430\u0439\u0432\u0438\u043d\u0433 \u0438 \u0444\u0440\u0438\u0434\u0430\u0439\u0432\u0438\u043d\u0433 \u0442\u0440\u0435\u0431\u0443\u044e\u0442 \u0445\u043e\u0440\u043e\u0448\u0435\u0433\u043e \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u043e\u0433\u043e \u0438 \u043f\u0441\u0438\u0445\u0438\u0447\u0435\u0441\u043a\u043e\u0433\u043e \u0437\u0434\u043e\u0440\u043e\u0432\u044c\u044f. \u0415\u0441\u0442\u044c \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u043c\u043e\u0433\u0443\u0442 \u0431\u044b\u0442\u044c \u043e\u043f\u0430\u0441\u043d\u044b \u043f\u0440\u0438 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0438; \u043e\u043d\u0438 \u043f\u0435\u0440\u0435\u0447\u0438\u0441\u043b\u0435\u043d\u044b \u043d\u0438\u0436\u0435. \u0422\u0435\u043c, \u0443 \u043a\u043e\u0433\u043e \u0435\u0441\u0442\u044c \u0442\u0430\u043a\u0438\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f \u0438\u043b\u0438 \u043f\u0440\u0435\u0434\u0440\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u043a \u043d\u0438\u043c, \u0441\u043b\u0435\u0434\u0443\u0435\u0442 \u043f\u0440\u043e\u0439\u0442\u0438 \u043e\u0431\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435 \u0443 \u0432\u0440\u0430\u0447\u0430. \u042d\u0442\u043e\u0442 \u043e\u043f\u0440\u043e\u0441\u043d\u0438\u043a \u043f\u043e\u043c\u043e\u0433\u0430\u0435\u0442 \u043f\u043e\u043d\u044f\u0442\u044c, \u043d\u0443\u0436\u043d\u043e \u043b\u0438 \u0442\u0430\u043a\u043e\u0435 \u043e\u0431\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435. \u0415\u0441\u043b\u0438 \u0432\u044b \u043f\u043b\u043e\u0445\u043e \u0441\u0435\u0431\u044f \u0447\u0443\u0432\u0441\u0442\u0432\u0443\u0435\u0442\u0435, \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u0439\u0442\u0435\u0441\u044c.',
+    pregNote: '\u041f\u0440\u0438\u043c\u0435\u0447\u0430\u043d\u0438\u0435 \u0434\u043b\u044f \u0436\u0435\u043d\u0449\u0438\u043d: \u0435\u0441\u043b\u0438 \u0432\u044b \u0431\u0435\u0440\u0435\u043c\u0435\u043d\u043d\u044b \u0438\u043b\u0438 \u043f\u043b\u0430\u043d\u0438\u0440\u0443\u0435\u0442\u0435 \u0431\u0435\u0440\u0435\u043c\u0435\u043d\u043d\u043e\u0441\u0442\u044c, \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u0439\u0442\u0435\u0441\u044c.',
+    box: '\u0411\u041b\u041e\u041a',
+    referral:      '\u041e\u0442\u0432\u0435\u0442 \u0414\u0410 \u043d\u0430 \u043b\u044e\u0431\u043e\u0439 \u0432\u043e\u043f\u0440\u043e\u0441 \u043e\u0437\u043d\u0430\u0447\u0430\u0435\u0442, \u0447\u0442\u043e \u043f\u0435\u0440\u0435\u0434 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u0432\u0430\u0441 \u0434\u043e\u043b\u0436\u0435\u043d \u043e\u0441\u043c\u043e\u0442\u0440\u0435\u0442\u044c \u0432\u0440\u0430\u0447. \u0412\u043e\u043f\u0440\u043e\u0441\u044b 1, 2, 4, 6, 7, 8 \u0438 9 \u043e\u0442\u0441\u044b\u043b\u0430\u044e\u0442 \u043a \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u044e\u0449\u0435\u043c\u0443 \u0431\u043b\u043e\u043a\u0443 (A\u2013G), \u0430 \u0432\u043e\u043f\u0440\u043e\u0441\u044b 3, 5 \u0438 10 \u2014 \u0442\u0435, \u0447\u0442\u043e \u041f\u0430\u043b\u0430\u0442\u0430 \u043f\u043e\u043c\u0435\u0447\u0430\u0435\u0442 \u0437\u0432\u0451\u0437\u0434\u043e\u0447\u043a\u043e\u0439.',
+    questions: [      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u043b\u0451\u0433\u043a\u0438\u043c\u0438, \u0434\u044b\u0445\u0430\u043d\u0438\u0435\u043c, \u0441\u0435\u0440\u0434\u0446\u0435\u043c \u0438\u043b\u0438 \u043a\u0440\u043e\u0432\u044c\u044e, \u0432\u043b\u0438\u044f\u044e\u0449\u0438\u0435 \u043d\u0430 \u043c\u043e\u044e \u043e\u0431\u044b\u0447\u043d\u0443\u044e \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0443\u044e \u0438\u043b\u0438 \u0443\u043c\u0441\u0442\u0432\u0435\u043d\u043d\u0443\u044e \u0440\u0430\u0431\u043e\u0442\u043e\u0441\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u044c.',      '\u041c\u043d\u0435 \u0431\u043e\u043b\u044c\u0448\u0435 45 \u043b\u0435\u0442.',
+      '\u041c\u043d\u0435 \u0442\u044f\u0436\u0435\u043b\u043e \u0434\u0430\u0451\u0442\u0441\u044f \u0443\u043c\u0435\u0440\u0435\u043d\u043d\u0430\u044f \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0430\u044f \u043d\u0430\u0433\u0440\u0443\u0437\u043a\u0430 (\u043d\u0430\u043f\u0440\u0438\u043c\u0435\u0440, \u043f\u0440\u043e\u0439\u0442\u0438 1,6 \u043a\u043c \u0437\u0430 14 \u043c\u0438\u043d\u0443\u0442 \u0438\u043b\u0438 \u043f\u0440\u043e\u043f\u043b\u044b\u0442\u044c 200 \u043c \u0431\u0435\u0437 \u043e\u0442\u0434\u044b\u0445\u0430), \u0438\u043b\u0438 \u044f \u043d\u0435 \u043c\u043e\u0433 \u0437\u0430\u043d\u0438\u043c\u0430\u0442\u044c\u0441\u044f \u043e\u0431\u044b\u0447\u043d\u043e\u0439 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0430\u043a\u0442\u0438\u0432\u043d\u043e\u0441\u0442\u044c\u044e \u0432 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 12 \u043c\u0435\u0441\u044f\u0446\u0435\u0432 \u043f\u043e \u0441\u043e\u0441\u0442\u043e\u044f\u043d\u0438\u044e \u0437\u0434\u043e\u0440\u043e\u0432\u044c\u044f \u0438\u043b\u0438 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u043e\u0439 \u0444\u043e\u0440\u043c\u044b.',      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u0433\u043b\u0430\u0437\u0430\u043c\u0438, \u0443\u0448\u0430\u043c\u0438, \u043d\u043e\u0441\u043e\u0432\u044b\u043c\u0438 \u0445\u043e\u0434\u0430\u043c\u0438 \u0438\u043b\u0438 \u043f\u0430\u0437\u0443\u0445\u0430\u043c\u0438.',      '\u041c\u0435\u043d\u044f \u043e\u043f\u0435\u0440\u0438\u0440\u043e\u0432\u0430\u043b\u0438 \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 12 \u043c\u0435\u0441\u044f\u0446\u0435\u0432, \u0438\u043b\u0438 \u0443 \u043c\u0435\u043d\u044f \u0435\u0441\u0442\u044c \u043d\u0435\u0437\u0430\u0436\u0438\u0432\u0430\u044e\u0449\u0438\u0435 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u043f\u043e\u0441\u043b\u0435 \u043e\u043f\u0435\u0440\u0430\u0446\u0438\u0438.',      '\u042f \u0442\u0435\u0440\u044f\u043b \u0441\u043e\u0437\u043d\u0430\u043d\u0438\u0435, \u0443 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043c\u0438\u0433\u0440\u0435\u043d\u043e\u0437\u043d\u044b\u0435 \u043f\u0440\u0438\u0441\u0442\u0443\u043f\u044b, \u0441\u0443\u0434\u043e\u0440\u043e\u0433\u0438, \u0438\u043d\u0441\u0443\u043b\u044c\u0442, \u0441\u0435\u0440\u044c\u0451\u0437\u043d\u0430\u044f \u0442\u0440\u0430\u0432\u043c\u0430 \u0433\u043e\u043b\u043e\u0432\u044b \u0438\u043b\u0438 \u0445\u0440\u043e\u043d\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u043d\u0435\u0432\u0440\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u043e\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0435.',      '\u042f \u043f\u0440\u043e\u0445\u043e\u0436\u0443 \u0438\u043b\u0438 \u043f\u0440\u043e\u0445\u043e\u0434\u0438\u043b \u0437\u0430 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0438\u0435 \u043f\u044f\u0442\u044c \u043b\u0435\u0442 \u043b\u0435\u0447\u0435\u043d\u0438\u0435 \u043f\u0441\u0438\u0445\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0440\u0430\u0441\u0441\u0442\u0440\u043e\u0439\u0441\u0442\u0432, \u043f\u0430\u043d\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0430\u0442\u0430\u043a \u0438\u043b\u0438 \u0437\u0430\u0432\u0438\u0441\u0438\u043c\u043e\u0441\u0442\u0438, \u0438\u043b\u0438 \u0443 \u043c\u0435\u043d\u044f \u0435\u0441\u0442\u044c \u043e\u0441\u043e\u0431\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u043e\u0431\u0443\u0447\u0435\u043d\u0438\u044f \u0438\u043b\u0438 \u0440\u0430\u0437\u0432\u0438\u0442\u0438\u044f.',      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441\u043e \u0441\u043f\u0438\u043d\u043e\u0439, \u0433\u0440\u044b\u0436\u0430, \u044f\u0437\u0432\u0430 \u0438\u043b\u0438 \u0434\u0438\u0430\u0431\u0435\u0442.',      '\u0423 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0438 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u0436\u0435\u043b\u0443\u0434\u043a\u043e\u043c \u0438\u043b\u0438 \u043a\u0438\u0448\u0435\u0447\u043d\u0438\u043a\u043e\u043c, \u0432\u043a\u043b\u044e\u0447\u0430\u044f \u043d\u0435\u0434\u0430\u0432\u043d\u0438\u0439 \u043f\u043e\u043d\u043e\u0441.',      '\u042f \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u044e \u043b\u0435\u043a\u0430\u0440\u0441\u0442\u0432\u0430 \u043f\u043e \u0440\u0435\u0446\u0435\u043f\u0442\u0443 (\u043a\u0440\u043e\u043c\u0435 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u0437\u0430\u0447\u0430\u0442\u043e\u0447\u043d\u044b\u0445 \u0438 \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043c\u0430\u043b\u044f\u0440\u0438\u0439\u043d\u044b\u0445 \u043f\u0440\u0435\u043f\u0430\u0440\u0430\u0442\u043e\u0432, \u043a\u0440\u043e\u043c\u0435 \u043c\u0435\u0444\u043b\u043e\u0445\u0438\u043d\u0430).',
     ],
   },
 };
+
+// Which follow-up box each of the ten questions opens, and which three the
+// Chamber marks with an asterisk instead.
+const MD_BOX = ['A', 'B', '*', 'C', '*', 'D', 'E', 'F', 'G', '*'];
 
 function medicalFormHtml({ centre = {}, lang = 'en' }) {
   const L = MD_LANGS[lang] || MD_LANGS.en;
@@ -1105,20 +1096,25 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
         <td><span>${esc(L.guide)}</span><b></b></td>
       </tr>
     </table>
+    <p class="md-statement md-intro">${esc(L.intro)}</p>
+    <p class="md-statement md-preg"><b>${esc(L.pregNote)}</b></p>
     <table class="grid md-grid">
       <thead><tr>
-        <th class="c" style="width:5.4%">${esc(L.hash)}</th>
-        <th style="width:78.6%">${esc(L.question)}</th>
+        <th class="c" style="width:5%">${esc(L.hash)}</th>
+        <th style="width:72%">${esc(L.question)}</th>
+        <th class="c" style="width:7%">${esc(L.box)}</th>
         <th class="c" style="width:8%">${esc(L.yes)}</th>
         <th class="c" style="width:8%">${esc(L.no)}</th>
       </tr></thead>
       <tbody>${L.questions.map((q, i) => `<tr>
         <td class="c md-n">${i + 1}</td>
         <td class="md-q">${esc(q)}</td>
+        <td class="c md-boxmark">${esc(MD_BOX[i] || '')}</td>
         <td class="c md-tick">${tick}</td>
         <td class="c md-tick">${tick}</td>
       </tr>`).join('')}</tbody>
     </table>
+    <p class="md-statement md-ref">${esc(L.referral)}</p>
     <p class="md-statement"><b>${esc(L.statementLead)}</b> ${esc(L.statement)}</p>
     <table class="md-sign">
       <colgroup><col style="width:13%"><col style="width:36%"><col style="width:11%"><col style="width:40%"></colgroup>
@@ -1266,8 +1262,38 @@ const RL_LANGS = {
   },
 };
 
+// Two pieces the Chamber's form carries in Arabic only: a medical question with
+// a yes/no answer, and the acknowledgement the guest signs under. The English and
+// Russian sides of their sheet have neither, so a guest reading one of those signs
+// a shorter document than a guest reading the Arabic. Both are here, in all three
+// languages, so the paper says the same thing whichever one the guest is handed.
+const RL_EXTRA = {
+  en: {
+    medQ:
+      'Have you previously had problems with your lungs, breathing, heart or blood, or been diagnosed with COVID-19?',
+    ackHead: 'ACKNOWLEDGEMENT',
+    ack:
+      'By signing this release we acknowledge that we know everything about this trip, its physical demands and the problems that may arise. We undertake to follow the instructions and guidance of the guide in charge. We acknowledge that we make this trip at our own responsibility, and that we must consult a doctor in the case of pregnancy, if we take medication regularly, or if we are over 45 and smoke or have high cholesterol, or if at any time we suffer a heart attack, asthma, wheezing, any kind of lung disease, or any previous chest surgery.',
+  },
+  de: {
+    medQ:
+      'Hatten Sie fr\u00fcher Probleme mit Lunge, Atmung, Herz oder Blut, oder wurde bei Ihnen COVID-19 diagnostiziert?',
+    ackHead: 'BEST\u00c4TIGUNG',
+    ack:
+      'Mit der Unterzeichnung dieses Haftungsverzichts best\u00e4tigen wir, dass wir alles \u00fcber diese Fahrt, ihre k\u00f6rperlichen Anforderungen und die m\u00f6glichen Probleme wissen. Wir verpflichten uns, die Anweisungen und Hinweise des verantwortlichen Guides zu befolgen. Wir best\u00e4tigen, dass wir diese Fahrt auf eigene Verantwortung unternehmen und dass wir einen Arzt aufsuchen m\u00fcssen bei Schwangerschaft, bei regelm\u00e4\u00dfiger Medikamenteneinnahme, wenn wir \u00fcber 45 Jahre alt sind und rauchen oder einen erh\u00f6hten Cholesterinwert haben, oder wenn wir jederzeit einen Herzinfarkt, Asthma, pfeifende Atmung, irgendeine Lungenerkrankung oder eine fr\u00fchere Brustoperation erleiden.',
+  },
+  ru: {
+    medQ:
+      '\u0411\u044b\u043b\u0438 \u043b\u0438 \u0443 \u0432\u0430\u0441 \u0440\u0430\u043d\u044c\u0448\u0435 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u044b \u0441 \u043b\u0435\u0433\u043a\u0438\u043c\u0438, \u0434\u044b\u0445\u0430\u043d\u0438\u0435\u043c, \u0441\u0435\u0440\u0434\u0446\u0435\u043c \u0438\u043b\u0438 \u043a\u0440\u043e\u0432\u044c\u044e, \u0438\u043b\u0438 \u0432\u0430\u043c \u0434\u0438\u0430\u0433\u043d\u043e\u0441\u0442\u0438\u0440\u043e\u0432\u0430\u043b\u0438 COVID-19?',
+    ackHead: '\u041f\u041e\u0414\u0422\u0412\u0415\u0420\u0416\u0414\u0415\u041d\u0418\u0415',
+    ack:
+      '\u041f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u044f \u0434\u0430\u043d\u043d\u044b\u0439 \u043e\u0442\u043a\u0430\u0437 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438, \u043c\u044b \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u043c, \u0447\u0442\u043e \u0437\u043d\u0430\u0435\u043c \u0432\u0441\u0451 \u043e\u0431 \u044d\u0442\u043e\u0439 \u043f\u043e\u0435\u0437\u0434\u043a\u0435, \u0435\u0451 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0438\u0445 \u0442\u0440\u0435\u0431\u043e\u0432\u0430\u043d\u0438\u044f\u0445 \u0438 \u0432\u043e\u0437\u043c\u043e\u0436\u043d\u044b\u0445 \u043f\u0440\u043e\u0431\u043b\u0435\u043c\u0430\u0445. \u041c\u044b \u043e\u0431\u044f\u0437\u0443\u0435\u043c\u0441\u044f \u0441\u043b\u0435\u0434\u043e\u0432\u0430\u0442\u044c \u0443\u043a\u0430\u0437\u0430\u043d\u0438\u044f\u043c \u0438 \u0440\u0435\u043a\u043e\u043c\u0435\u043d\u0434\u0430\u0446\u0438\u044f\u043c \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0433\u043e \u0433\u0438\u0434\u0430. \u041c\u044b \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u0435\u043c, \u0447\u0442\u043e \u0441\u043e\u0432\u0435\u0440\u0448\u0430\u0435\u043c \u044d\u0442\u0443 \u043f\u043e\u0435\u0437\u0434\u043a\u0443 \u043d\u0430 \u0441\u0432\u043e\u044e \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c, \u0438 \u0447\u0442\u043e \u043c\u044b \u043e\u0431\u044f\u0437\u0430\u043d\u044b \u043e\u0431\u0440\u0430\u0442\u0438\u0442\u044c\u0441\u044f \u043a \u0432\u0440\u0430\u0447\u0443 \u0432 \u0441\u043b\u0443\u0447\u0430\u0435 \u0431\u0435\u0440\u0435\u043c\u0435\u043d\u043d\u043e\u0441\u0442\u0438, \u043f\u0440\u0438 \u0440\u0435\u0433\u0443\u043b\u044f\u0440\u043d\u043e\u043c \u043f\u0440\u0438\u0451\u043c\u0435 \u043b\u0435\u043a\u0430\u0440\u0441\u0442\u0432, \u0435\u0441\u043b\u0438 \u043d\u0430\u043c \u0431\u043e\u043b\u044c\u0448\u0435 45 \u043b\u0435\u0442 \u0438 \u043c\u044b \u043a\u0443\u0440\u0438\u043c \u0438\u043b\u0438 \u0443 \u043d\u0430\u0441 \u043f\u043e\u0432\u044b\u0448\u0435\u043d\u043d\u044b\u0439 \u0445\u043e\u043b\u0435\u0441\u0442\u0435\u0440\u0438\u043d, \u0438\u043b\u0438 \u0435\u0441\u043b\u0438 \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f \u043c\u044b \u043f\u0435\u0440\u0435\u043d\u043e\u0441\u0438\u043c \u0441\u0435\u0440\u0434\u0435\u0447\u043d\u044b\u0439 \u043f\u0440\u0438\u0441\u0442\u0443\u043f, \u0430\u0441\u0442\u043c\u0443, \u0441\u0432\u0438\u0441\u0442\u044f\u0449\u0435\u0435 \u0434\u044b\u0445\u0430\u043d\u0438\u0435, \u043b\u044e\u0431\u043e\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0435 \u043b\u0435\u0433\u043a\u0438\u0445 \u0438\u043b\u0438 \u043f\u0435\u0440\u0435\u043d\u0435\u0441\u043b\u0438 \u043e\u043f\u0435\u0440\u0430\u0446\u0438\u044e \u043d\u0430 \u0433\u0440\u0443\u0434\u043d\u043e\u0439 \u043a\u043b\u0435\u0442\u043a\u0435.',
+  },
+};
+
 function releaseHtml({ centre = {}, lang = 'en' } = {}) {
   const L = RL_LANGS[lang] || RL_LANGS.en;
+  const X = RL_EXTRA[lang] || RL_EXTRA.en;
   const tick = '<i class="rl-box"></i>';
   const sign = (cells) =>
     `<tr>${cells
@@ -1312,6 +1338,15 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
           )
           .join('')}</tbody>
       </table>
+    </div>
+    <div class="rl-sec">
+      <b>${esc(X.ackHead)}</b>
+      <table class="grid rl-aff">
+        <colgroup><col style="width:82%"><col style="width:9%"><col style="width:9%"></colgroup>
+        <thead><tr><th></th><th class="c">${esc(L.yes)}</th><th class="c">${esc(L.no)}</th></tr></thead>
+        <tbody><tr><td>${esc(X.medQ)}</td><td class="c">${tick}</td><td class="c">${tick}</td></tr></tbody>
+      </table>
+      <p>${esc(X.ack)}</p>
     </div>
     <table class="grid rl-sign">
       <colgroup><col style="width:24%"><col style="width:34%"><col style="width:8%"><col style="width:34%"></colgroup>

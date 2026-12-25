@@ -6771,6 +6771,97 @@ function cancelReasonSheet(onSend, opts = {}) {
   };
 }
 
+// A cancellation is one screen now, not three. It used to ask «متأكد؟», then a
+// sheet for the reason, then a second sheet for where the money went, and a third
+// for the way a refund went back. Everything a cancellation has to record is on
+// this one sheet: the reason, and the money's destination with the method or the
+// ticket it moved to. The button at the bottom does the work.
+// Resolves the whole answer, or null when he backs out.
+function cancelOneSheet(bk) {
+  const paid = Math.round(Number(bk.amountPaid || 0) * 100) / 100;
+  const cur = bk.currency || currency();
+  return new Promise((resolve) => {
+    let answered = false;
+    let code = '';
+    let kind = '';
+    let movedTo = '';
+    let method = '';
+    const s = sheet(
+      `<div class="pad form">
+      <h3>${esc(t('إلغاء الحجز'))}</h3>
+      <p class="hint" dir="auto">${esc(`${bk.firstName || ''} ${bk.lastName || ''}`.trim() || '—')} · ${esc(bk.tripName || '—')} · ${esc(fmtDate(bk.tripDate))}</p>
+      <div class="reason-chips" id="cx-reasons">
+        ${CANCEL_REASONS.map(([k, label]) => `<button type="button" class="chip-btn" data-reason="${k}">${esc(t(label))}</button>`).join('')}
+      </div>
+      <input id="cx-note" type="text" dir="auto" autocomplete="off" placeholder="${esc(t('تفاصيل (اختياري)'))}">
+      ${
+        paid > 0
+          ? `<h3 class="section">${esc(t('فلوس التكت'))}</h3>
+      <p class="hint">${esc(`${t('التكت ده عليه')} ${money(paid, cur)}. ${t('الفلوس دي راحت فين؟')}`)}</p>
+      <div class="reason-chips" id="cx-money">
+        <button type="button" class="chip-btn" data-money="refunded">${esc(t('اترجعت للضيف'))}</button>
+        <button type="button" class="chip-btn" data-money="kept">${esc(t('فضلت مع السنتر'))}</button>
+        <button type="button" class="chip-btn" data-money="credited">${esc(t('اتحولت لتكت تاني'))}</button>
+      </div>
+      <div id="cx-extra"></div>`
+          : ''
+      }
+      <button class="primary" id="cx-go" type="button" disabled>${esc(t('أيوه، الغيه'))}</button>
+      <button class="ghost" type="button" data-close>${esc(t('رجوع — مش هلغيه'))}</button>
+    </div>`,
+      { onClose: () => { if (!answered) resolve(null); } },
+    );
+    const go = s.el.querySelector('#cx-go');
+    const extra = s.el.querySelector('#cx-extra');
+    const refresh = () => {
+      const needMoney = paid > 0 && !kind;
+      const needMethod = kind === 'refunded' && !method;
+      go.disabled = !code || needMoney || needMethod;
+    };
+    s.el.querySelectorAll('[data-reason]').forEach((b) => {
+      b.onclick = () => {
+        code = b.dataset.reason;
+        s.el.querySelectorAll('[data-reason]').forEach((x) => x.classList.toggle('on', x === b));
+        refresh();
+      };
+    });
+    if (paid > 0) {
+      s.el.querySelectorAll('[data-money]').forEach((b) => {
+        b.onclick = () => {
+          kind = b.dataset.money;
+          s.el.querySelectorAll('[data-money]').forEach((x) => x.classList.toggle('on', x === b));
+          if (kind === 'refunded') {
+            extra.innerHTML = `<p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
+              <div class="reason-chips" id="cx-method">${PAY_METHODS.map(([k, label]) => `<button type="button" class="chip-btn" data-method="${esc(k)}">${esc(t(label))}</button>`).join('')}</div>`;
+            extra.querySelectorAll('[data-method]').forEach((m) => {
+              m.onclick = () => {
+                method = m.dataset.method;
+                extra.querySelectorAll('[data-method]').forEach((x) => x.classList.toggle('on', x === m));
+                refresh();
+              };
+            });
+          } else if (kind === 'credited') {
+            extra.innerHTML = `<label>${esc(t('سيريال التكت التاني'))}<input id="cx-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX"></label>
+              <p class="hint">${esc(t('سيبها فاضية لو مش معاك دلوقتي.'))}</p>`;
+          } else {
+            extra.innerHTML = '';
+          }
+          refresh();
+        };
+      });
+    }
+    go.onclick = () => {
+      const noteEl = s.el.querySelector('#cx-note');
+      const serialEl = s.el.querySelector('#cx-serial');
+      movedTo = serialEl ? String(serialEl.value || '').trim().toUpperCase() : '';
+      const label = (CANCEL_REASONS.find(([k]) => k === code) || [])[1] || '';
+      answered = true;
+      s.close();
+      resolve({ reasonCode: code, reasonLabel: label, reason: String((noteEl || {}).value || '').trim(), kind, movedTo, method });
+    };
+  });
+}
+
 // One line naming the reason, in the language the screen is in.
 // What happened to the money, in his words, everywhere it is written.
 function moneyWord(kind) {
@@ -7480,7 +7571,13 @@ function renderBooking(id) {
     // block threw a ReferenceError that lost the refund row while the
     // cancellation itself still saved.
     let refundMethod = '';
-    if (paid > 0) {
+    if (paid > 0 && a.kind) {
+      // The sheet that asked for the reason asked for the money in the same
+      // breath, so there is nothing left to ask here.
+      moneyKind = a.kind;
+      movedTo = a.movedTo || '';
+      refundMethod = a.method || '';
+    } else if (paid > 0) {
       const answer = await askCancelMoney(paid, cur);
       moneyKind = (answer && answer.kind) || '';
       movedTo = (answer && answer.movedTo) || '';
@@ -7700,19 +7797,11 @@ function renderBooking(id) {
       // he pressed yes, and the ticket stayed live with no line in the log. The
       // refusal comes first, in words, before anything asks him to confirm.
       if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
-      const go = await askOk({
-        title: 'إلغاء الحجز',
-        body: `${bk.firstName || ''} ${bk.lastName || ''} — ${bk.tripName || ''} ${fmtDate(bk.tripDate)}`,
-        ok: 'أيوه، الغيه',
-      });
-      if (!go) return;
-      // Why, before the money question, with the same chips a seller's request
-      // uses: the day close prints the reason against every cancelled ticket,
-      // and the manager's own cancellations were leaving that column empty.
-      const ask = await new Promise((resolve) => {
-        cancelReasonSheet((a) => resolve(a), { sendLabel: 'أيوه، الغيه', onCancel: () => resolve(null) });
-      });
-      if (!ask) return;
+      if (await licenceLock('الإلغاء مقفول')) return;
+      // Why and where the money went, on one sheet. The confirm dialog in front
+      // of it asked «متأكد؟» about a ticket he had just opened on purpose.
+      const ask = await cancelOneSheet(bk);
+      if (!ask) return toast(t('الإلغاء ماتمّش — التكت زي ما هو'), 'err');
       // A tap that ends in silence is the worst answer the screen can give: the
       // audit pressed yes twice and could not tell whether anything happened. If
       // anything in here throws, he is told, and the reason is kept in the log
@@ -8374,11 +8463,20 @@ function renderReception() {
       <p class="hint">${
         owed.length
           ? getLang() === 'en'
-            ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance - send the guest to the cashier.`
-            : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} — حوّل الضيف للكاشير.`
+            ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance - the guest owes it at the desk.`
+            : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} — الضيف بيدفعها على الاستقبال.`
           : esc(t('مفيش باقي على حد'))
       }</p>
-      <p class="hint">${esc(t('الحساب مش على الشاشة دي — عدّاد الضيوف والحجوزات فوق.'))}</p>
+      ${
+        allOwed.length
+          ? `${
+              allOwed.length !== owed.length
+                ? `<p class="hint centre-owed">${esc(t('على السنتر كله'))}: ${centreDue} · ${esc(countPhrase(allOwed.length, 'booking'))}</p>`
+                : ''
+            }
+      <button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
+          : ''
+      }
     </div>`;
 
   const tripRow = (g) => {
@@ -8391,7 +8489,7 @@ function renderReception() {
       <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${when}</span></div>
       <div class="sr-nums">
         <span>${esc(countPhrase(gGuests, 'guest'))}</span>
-        ${showMoney() ? `<span>${esc(t('الباقي'))} <b class="nw">${esc(gDue)}</b></span>` : ''}
+        <span>${esc(t('الباقي'))} <b class="nw">${esc(gDue)}</b></span>
       </div>
     </div>`;
   };
@@ -12014,9 +12112,7 @@ function renderOwed() {
   // The reception desk is where the balances are collected, so the assistant
   // reads this list too: it is the screen his التحصيل card opens. A seller still
   // sees his own tickets only (visibleBookings), and anyone else goes home.
-  // No money on any screen the assistant sees, this list included: his job is the desk,
-  // not the till. A direct link lands him back on the home screen.
-  if (!(isSeller() || isManager())) return goHome();
+  if (!(isSeller() || isManager() || isAssistant())) return goHome();
   const rows = owedBookings();
   const totals = new Map();
   for (const b of rows) {

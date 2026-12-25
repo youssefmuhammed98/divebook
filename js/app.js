@@ -3212,9 +3212,9 @@ function tripPricesSheet(item, done) {
   const cur = item.currency || currency();
   const s = sheet(`<div class="pad form">
     <h3>أسعار ${esc(item.name)}</h3>
-    <label>${esc(t('سعر الكبير'))}<input id="tp-price" type="number" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
-    <label>${esc(t('سعر الطفل'))}<input id="tp-child" type="number" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
-    <label>${esc(t('سعر الرضيع'))}<input id="tp-infant" type="number" step="0.01" value="${item.priceInfant == null ? '' : esc(String(item.priceInfant))}" placeholder="فاضي = ببلاش"></label>
+    <label>${esc(t('سعر الكبير'))}<input id="tp-price" type="number" inputmode="decimal" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
+    <label>${esc(t('سعر الطفل'))}<input id="tp-child" type="number" inputmode="decimal" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
+    <label>${esc(t('سعر الرضيع'))}<input id="tp-infant" type="number" inputmode="decimal" step="0.01" value="${item.priceInfant == null ? '' : esc(String(item.priceInfant))}" placeholder="فاضي = ببلاش"></label>
     <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
       .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
       .join('')}</select></label>
@@ -4772,7 +4772,7 @@ function renderTrip() {
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
             ${contactsSupported() ? `<button type="button" class="link" id="pick-contact">${esc(t('اختار من جهات الاتصال'))}</button>` : ''}
-            <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
+            <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
@@ -5332,7 +5332,7 @@ function renderTrip() {
       const s = sheet(`<div class="pad form">
         <h3>طلب تعديل السعر</h3>
         <p class="hint">السعر الثابت ${esc(money(locked.price, locked.trip.currency || currency()))} — اكتب السعر اللي محتاجه والسبب، والمدير هو اللي يوافق.</p>
-        <label>السعر المطلوب<input id="pa-price" type="number" step="0.01" min="0" max="${MAX_TICKET_MONEY}" value="${esc(String(locked.price))}"></label>
+        <label>السعر المطلوب<input id="pa-price" type="number" inputmode="decimal" step="0.01" min="0" max="${MAX_TICKET_MONEY}" value="${esc(String(locked.price))}"></label>
         <label>السبب<input id="pa-reason" type="text" autocomplete="off" placeholder="ليه السعر مختلف؟"></label>
         <button class="primary" id="pa-save" type="button">ابعت الطلب</button>
         <button class="ghost" type="button" data-close>رجوع</button>
@@ -11557,7 +11557,7 @@ function renderSchedule() {
         <label class="span2">المركب<select id="sc-boat">${opt(boats)}</select></label>
         <label class="span2">الرحلة<select id="sc-trip">${opt(trips)}</select></label>
         <label>الوقت<input id="sc-time" type="time" dir="ltr" value="08:30"></label>
-        <label>أقصى عدد<input id="sc-cap" type="number" min="1" step="1" placeholder="اختياري"></label>
+        <label>أقصى عدد<input id="sc-cap" type="number" inputmode="numeric" min="1" step="1" placeholder="اختياري"></label>
       </div>
       <label class="check"><input type="checkbox" id="sc-private"><span>برايفت — المركب كله لرحلة واحدة</span></label>
       <button class="primary" id="sc-add">أضف للجدول</button>
@@ -12738,7 +12738,7 @@ async function renderCentreInfo() {
       <label>الموقع الإلكتروني<input id="ci-site" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
-      <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
+      <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
       <div class="hint" id="ci-mail-state">${esc(
         mailBroken()
           ? t('إرسال الإيميل من التطبيق مش شغال دلوقتي — السبب عند خدمة الإيميل، وبيتظبط من عند صاحب التطبيق. التكت بيروح واتساب لحد ما يتظبط.')

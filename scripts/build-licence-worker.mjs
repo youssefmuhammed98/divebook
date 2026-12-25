@@ -13,6 +13,14 @@ const marker = "/*__ADMIN_PAGE__*/''";
 if (src.split(marker).length !== 2) throw new Error('the marker must appear exactly once in the worker source');
 // A function replacer, not a string: the page contains «$'» and «$&» in its own
 // JavaScript, and in a string replacement those mean «the rest of the file».
-const out = src.replace(marker, () => JSON.stringify(html));
+// The panel's own service worker caches /admin/ and would keep serving the page
+// it cached the first time: a form added tonight would never reach his phone.
+// The cache name carries a fingerprint of this page, so every deploy installs a
+// fresh cache and drops the old one.
+const { createHash } = await import('node:crypto');
+const stamp = createHash('sha256').update(html).digest('hex').slice(0, 10);
+const stamped = src.replace(/octode-admin-v\d+/g, `octode-admin-${stamp}`);
+if (stamped === src) throw new Error('the admin cache name was not found in the worker source');
+const out = stamped.replace(marker, () => JSON.stringify(html));
 writeFileSync(new URL('worker/divebook-licence.js', root), out);
 console.log('built worker/divebook-licence.js', out.length, 'bytes; admin page', html.length, 'bytes');

@@ -1710,18 +1710,24 @@ p.money-line .ml-fig { white-space: nowrap; }
    the date with its weekday, the print time and a gold rule, then the sheet's
    own body, then the footer that names the centre, the form and the page. The
    day close was built this way first; the rest now match it. */
-.sf { display: block; }
+.sf { display: block; padding-inline: 6mm; box-sizing: border-box; }
 /* One head for every framed sheet: the centre's mark and its name big on the
    left, the sheet's own name as the title in the middle, the date on the right.
    The name used to be a small gold line under the title, which on paper read as
    a caption rather than the company that issued the sheet. */
-.sf-head { display: flex; align-items: center; gap: 4mm; padding-bottom: 2mm; }
-.sf-brand { flex: 0 1 auto; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; max-width: 46mm; }
+.sf-head {
+  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr) minmax(0, .9fr);
+  align-items: center; gap: 3mm; padding-bottom: 2mm;
+}
+.sf-brand { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; max-width: 46mm; }
 .sf-head .doc-logo { flex: none; height: 15mm; width: auto; max-width: 46mm; }
-.sf-titles { flex: 1 1 auto; min-width: 0; text-align: center; }
+.sf-titles { min-width: 0; text-align: center; }
+.sf-meta { min-width: 0; text-align: end; overflow-wrap: anywhere; }
+.sf-meta div { display: flex; gap: 2.5mm; justify-content: flex-end; align-items: baseline; }
+.sf-meta div span { white-space: nowrap; }
 .sf-title { font-size: 19pt; font-weight: 800; color: #0d2b47; line-height: 1.1; letter-spacing: .2px; }
 .sf-sub { font-size: 8.4pt; color: #55636e; margin-top: .8mm; }
-.sf-centre { font-size: 12pt; font-weight: 800; color: #12222e; letter-spacing: .2px; line-height: 1.1; text-align: start; }
+.sf-centre { font-size: 11pt; font-weight: 800; color: #12222e; letter-spacing: .2px; line-height: 1.15; text-align: start; overflow-wrap: anywhere; }
 .sf-phone { color: #55636e; letter-spacing: 0; margin-inline-start: 2mm; font-size: 7.5pt; unicode-bidi: isolate; }
 .doc-contact { color: #55636e; font-size: 7.5pt; unicode-bidi: isolate; }
 .sf-meta { flex: none; min-width: 46mm; display: grid; gap: .9mm; font-size: 8pt; }

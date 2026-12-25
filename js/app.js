@@ -104,6 +104,9 @@ const isSeller = () => !!state.account && state.account.role === 'seller';
 // tickets carry his own name and land in the reports and the close like anyone's.
 const canSell = () => isSeller() || isManager();
 const canEdit = (b) => isSeller() && !!b && b.sellerId === state.account.id;
+// Two words for a screen that has no entry in the language table: the front
+// door and the recovery sheet talk before anything else is loaded.
+const t2 = (ar, en) => (getLang() === 'en' ? en : ar);
 const showMoney = () => !isAssistant();
 const currency = () => state.centre.currency || 'EUR';
 const visibleBookings = () =>
@@ -1790,7 +1793,7 @@ async function renderSetup() {
     e.preventDefault();
     const f = new FormData(e.target);
     if (!isPin(f.get('mpin'))) {
-      toast('الرقم السري 4 أرقام بالظبط', 'err');
+      toast(t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'), 'err');
       return;
     }
     // The name goes on every ticket and every sheet. A centre that starts
@@ -1961,30 +1964,30 @@ async function renderJoin() {
     if (go) {
       go.disabled = !!on;
       go.textContent = on
-        ? getLang() === 'en' ? 'Opening…' : 'بيفتح…'
+        ? getLang() === 'en' ? 'Opening…' : t2('بيفتح…', 'Opening…')
         : getLang() === 'en' ? 'Open the centre' : 'افتح السنتر';
     }
-    if (on) say(text || 'بيدوّر على بيانات السنتر…', 'wait');
+    if (on) say(text || t2('بيدوّر على بيانات السنتر…', 'Looking for the centre\'s data…'), 'wait');
   };
   if (qrBtn)
     qrBtn.onclick = async () => {
       const text = await scanQrOnce();
       if (!text) return;
-      say('بيفتح بالكود…', 'wait');
+      say(t2('بيفتح بالكود…', 'Opening with the code…'), 'wait');
       const r = await joinFromPayload(text);
       if (r.error) {
         const why =
           r.error === 'used'
-            ? 'الكود ده اتستخدم قبل كده — خلي المدير يعمل كود جديد'
+            ? t2('الكود ده اتستخدم قبل كده — خلي المدير يعمل كود جديد', 'That code has been used. Ask the manager for a new one')
             : r.error === 'no-account'
-              ? 'الحساب ده مش موجود على السنتر'
+              ? t2('الحساب ده مش موجود على السنتر', 'That account is not on this centre')
               : r.error === 'not-a-join-code' || r.error === 'bad-code'
-                ? 'الكود ده مش كود دخول من التطبيق'
-                : 'مفيش نت على التليفون';
+                ? t2('الكود ده مش كود دخول من التطبيق', 'That is not a sign-in code from the app')
+                : t2('مفيش نت على التليفون', 'No connection on this phone');
         say(why, 'err');
         return;
       }
-      say('تمام — اكتب رقمك السري', 'ok');
+      say(t2('تمام — اكتب رقمك السري', 'Done — type your PIN'), 'ok');
       // A hash change is a browser event and it does not always arrive: the same
       // reason the typed-code path redraws the account list itself. So the screen
       // is drawn here too, and asked again until the person is actually on it,
@@ -2023,14 +2026,14 @@ async function renderJoin() {
       const badChar = /[01OI]/.test(typed);
       say(
         badChar
-          ? 'الكود فيه 0 أو 1 أو O أو I — الحروف دي مش موجودة في كود السنتر. انسخه من الإعدادات على التليفون الأول'
-          : 'الكود ناقص — انسخه كله من الإعدادات على التليفون الأول (8 مجموعات من 4)',
+          ? t2('الكود فيه 0 أو 1 أو O أو I — الحروف دي مش موجودة في كود السنتر. انسخه من الإعدادات على التليفون الأول', 'The code contains 0, 1, O or I, and those characters are not in a centre code. Copy it again from the settings on the first phone')
+          : t2('الكود ناقص — انسخه كله من الإعدادات على التليفون الأول (8 مجموعات من 4)', 'The code is short. Copy all of it from the settings on the first phone (8 groups of 4)'),
         'err',
       );
       return;
     }
     busy(true);
-    const slow = setTimeout(() => say('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'wait'), 6000);
+    const slow = setTimeout(() => say(t2('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'The server is still answering — keep the phone online a moment'), 'wait'), 6000);
     try {
       await setSyncUrl(String(data.get('url') || '').trim() || DEFAULT_SYNC_URL);
       // The centre code is the only thing this device has, so the staff list
@@ -2048,7 +2051,7 @@ async function renderJoin() {
               ? 'That code is not a centre we know. Check it with the centre that gave it to you'
               : 'The server answered ' + r.error
           : r.error === 'network'
-            ? 'مفيش نت على التليفون'
+            ? t2('مفيش نت على التليفون', 'No connection on this phone')
             : r.error === 401 || r.error === 403 || r.error === 404
               ? 'الكود ده مش سنتر معروف. راجعه مع السنتر اللي اداك الكود'
               : 'السيرفر رد ' + r.error;
@@ -2058,7 +2061,7 @@ async function renderJoin() {
       }
       if (!r.accounts.length) {
         busy(false);
-        say('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'err');
+        say(t2('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'This centre has no accounts yet. Make the manager account on the first phone'), 'err');
         return;
       }
       await meta.set('centreKey', key);
@@ -2068,7 +2071,7 @@ async function renderJoin() {
         await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
       }
       await reload();
-      say('تمام — اختار اسمك واكتب رقمك', 'ok');
+      say(t2('تمام — اختار اسمك واكتب رقمك', 'Done — pick your name and type your PIN'), 'ok');
       // The hash is how the app moves between screens, but a hash change is a
       // browser event: if it does not arrive, the screen sits on «جهاز جديد»
       // with a green line and nothing to tap. So the accounts screen is drawn
@@ -2087,17 +2090,17 @@ async function renderJoin() {
           await new Promise((r) => setTimeout(r, 120));
         }
         if (!state.account && !document.querySelector('#app .account')) {
-          say('البيانات اتفتحت واتحفظت، بس شاشة الأسماء مش ظاهرة — دوس الزرار ده', 'err');
+          say(t2('البيانات اتفتحت واتحفظت، بس شاشة الأسماء مش ظاهرة — دوس الزرار ده', 'The data opened and saved, but the name list is not showing. Tap this button'), 'err');
           if (msgEl) {
             const again = document.createElement('button');
             again.type = 'button';
             again.className = 'primary';
             again.id = 'join-again';
-            again.textContent = 'افتح شاشة الأسماء';
+            again.textContent = t2('افتح شاشة الأسماء', 'Open the name list');
             again.onclick = () => {
               openAccounts();
               setTimeout(() => {
-                if (!document.querySelector('#app .account')) say('لسه مش ظاهرة — اقفل التطبيق وافتحه تاني، الحسابات اتحفظت خلاص', 'err');
+                if (!document.querySelector('#app .account')) say(t2('لسه مش ظاهرة — اقفل التطبيق وافتحه تاني، الحسابات اتحفظت خلاص', 'Still not showing. Close the app and open it again; the accounts are saved'), 'err');
               }, 400);
             };
             msgEl.insertAdjacentElement('afterend', again);
@@ -2105,12 +2108,12 @@ async function renderJoin() {
         }
       } catch (err) {
         logError('join navigate', err).catch(() => {});
-        say('البيانات اتفتحت واتحفظت، بس مش عارف أفتح شاشة الأسماء — اقفل التطبيق وافتحه تاني', 'err');
+        say(t2('البيانات اتفتحت واتحفظت، بس مش عارف أفتح شاشة الأسماء — اقفل التطبيق وافتحه تاني', 'The data opened and saved, but the name list will not open. Close the app and open it again'), 'err');
       }
     } catch (err) {
       clearTimeout(slow);
       busy(false);
-      say('حصلت مشكلة وأنا بفتح البيانات — جرّب تاني', 'err');
+      say(t2('حصلت مشكلة وأنا بفتح البيانات — جرّب تاني', 'Something went wrong while opening the data. Try again'), 'err');
       logError('join', err).catch(() => {});
     }
   });
@@ -2234,16 +2237,16 @@ function managerRecoverySheet() {
     const err = $('#rec-err');
     const secret = await meta.get('recoverySecret');
     if (!secret || code !== secret) {
-      err.textContent = 'كود الاسترجاع مش مظبوط على الجهاز ده';
+      err.textContent = t2('كود الاسترجاع مش مظبوط على الجهاز ده', 'That recovery code does not match this device');
       return;
     }
     if (!isPin(pin)) {
-      err.textContent = 'الرقم السري 4 أرقام بالظبط';
+      err.textContent = t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits');
       return;
     }
     const mgr = state.accounts.find((a) => a.role === 'manager');
     if (!mgr) {
-      err.textContent = 'مفيش حساب مدير على الجهاز ده';
+      err.textContent = t2('مفيش حساب مدير على الجهاز ده', 'There is no manager account on this device');
       return;
     }
     const centreKey = await meta.get('centreKey');
@@ -2253,7 +2256,7 @@ function managerRecoverySheet() {
     const r = await pushAllAccounts([{ ...mgr, verifier }]);
     if (!r || !r.ok) {
       setSession(null);
-      err.textContent = 'السيرفر رفض الاسترجاع: ' + (r ? r.status || r.error : 'مفيش رد');
+      err.textContent = t2('السيرفر رفض الاسترجاع: ', 'The server refused the recovery: ') + (r ? r.status || r.error : t2('مفيش رد', 'no answer'));
       return;
     }
     const rec = await newPinRecord(pin);
@@ -10247,7 +10250,7 @@ async function renderSellers() {
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
     if (!name) return toast('اكتب الاسم', 'err');
-    if (!isPin(pin)) return toast('الرقم السري 4 أرقام بالظبط', 'err');
+    if (!isPin(pin)) return toast(t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'), 'err');
     const rec = await newPinRecord(String(pin));
     const id = uid();
     const centreKey = await meta.get('centreKey');
@@ -10431,7 +10434,7 @@ function resetPinSheet(account) {
   </div>`);
   $('#r-save', s.el).onclick = async () => {
     const pin = $('#r-pin', s.el).value;
-    if (!isPin(pin)) return toast('الرقم السري 4 أرقام بالظبط', 'err');
+    if (!isPin(pin)) return toast(t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'), 'err');
     const rec = await newPinRecord(String(pin));
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));

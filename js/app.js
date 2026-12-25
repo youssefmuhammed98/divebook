@@ -12860,9 +12860,9 @@ function blankPaperBuild(paper) {
       paper.langs
         ? `<div class="field-block"><span class="lbl-row">${esc(t('لغة الورقة'))}</span>
             <div class="seg s3" id="pw-lang">
-              <button type="button" class="seg-item on" data-lang="en">English</button>
-              <button type="button" class="seg-item" data-lang="de">Deutsch</button>
-              <button type="button" class="seg-item" data-lang="ru">Русский</button>
+              <button type="button" class="seg-item on" data-plang="en">English</button>
+              <button type="button" class="seg-item" data-plang="de">Deutsch</button>
+              <button type="button" class="seg-item" data-plang="ru">Русский</button>
             </div>
             <input type="hidden" id="pw-lang-value" value="en">
           </div>`
@@ -12873,10 +12873,12 @@ function blankPaperBuild(paper) {
     <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع'))}</button></div>`;
     const langWrap = body.querySelector('#pw-lang');
     if (langWrap) {
-      langWrap.querySelectorAll('[data-lang]').forEach((b) => {
+      // The paper's language is not the app's: the attribute is its own, so the
+      // app's language switch can never answer a tap meant for the paper.
+      langWrap.querySelectorAll('[data-plang]').forEach((b) => {
         b.onclick = () => {
-          langWrap.querySelectorAll('[data-lang]').forEach((x) => x.classList.toggle('on', x === b));
-          body.querySelector('#pw-lang-value').value = b.dataset.lang;
+          langWrap.querySelectorAll('[data-plang]').forEach((x) => x.classList.toggle('on', x === b));
+          body.querySelector('#pw-lang-value').value = b.dataset.plang;
         };
       });
     }
@@ -13013,9 +13015,9 @@ const PAPERS = [
         <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG251225 07"></span></label>
         <div class="field-block"><span class="lbl-row">${esc(t('لغة التكت'))}</span>
           <div class="seg s3" id="pw-dt-lang">
-            <button type="button" class="seg-item on" data-lang="en">English</button>
-            <button type="button" class="seg-item" data-lang="de">Deutsch</button>
-            <button type="button" class="seg-item" data-lang="ru">Русский</button>
+            <button type="button" class="seg-item on" data-plang="en">English</button>
+            <button type="button" class="seg-item" data-plang="de">Deutsch</button>
+            <button type="button" class="seg-item" data-plang="ru">Русский</button>
           </div>
           <div class="hint" id="pw-dt-lang-hint"></div>
         </div>
@@ -13024,9 +13026,9 @@ const PAPERS = [
       // guest's passport until someone taps a language, and a tap wins from
       // then on for this card.
       let chosenLang = '';
-      const langBtns = [...body.querySelectorAll('#pw-dt-lang [data-lang]')];
-      const markLang = (code) => langBtns.forEach((x) => x.classList.toggle('on', x.dataset.lang === code));
-      langBtns.forEach((b) => { b.onclick = () => { chosenLang = b.dataset.lang; markLang(chosenLang); }; });
+      const langBtns = [...body.querySelectorAll('#pw-dt-lang [data-plang]')];
+      const markLang = (code) => langBtns.forEach((x) => x.classList.toggle('on', x.dataset.plang === code));
+      langBtns.forEach((b) => { b.onclick = () => { chosenLang = b.dataset.plang; markLang(chosenLang); }; });
       const autoLangFor = (bk) => langForCountry(bk && (bk.nationality || bk.country));
       const serEl = body.querySelector('#pw-dt-ser');
       serEl.oninput = () => {

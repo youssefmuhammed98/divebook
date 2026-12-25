@@ -544,23 +544,72 @@ function firstGuestName(r) {
 // gangway, not by an inspector. Only the form number stays in Latin, because
 // that is the number the office files it under.
 function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
-  // The desk reads the day as two lists, not a boat at a time: everything the
-  // snorkellers are doing, then everything the divers are doing, and the boat
-  // is a column in the row now that it no longer heads a table. Each table
-  // carries its own total of what is still owed, and the grid fills the paper.
+  // One table for the whole day, divers and snorkellers together: the desk
+  // reads a line, finds the ticket, and the type is a column instead of a
+  // second table's heading. The boat is a column too, so the sheet is the day
+  // in the order the boats load, and the numbers run on down the paper.
   const childrenOf = (b) =>
     Array.isArray(b && b.guests) ? b.guests.filter((g) => g && g.paxType === 'child').length : 0;
   const adultsOf = (b) => Math.max(0, headsOf(b) - infantsOf(b) - childrenOf(b));
   const balanceOf = (b) =>
     b.writtenOff ? 0 : Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+  const nameOf = (b) => stripEmoji(`${String(b.firstName || '').trim()} ${String(b.lastName || '').trim()}`).trim();
 
   const rows = [];
   (groups || []).forEach((g) => {
     (g.rows || []).forEach((r) => rows.push({ r, g, kind: isSnorkelBooking(r) ? 'snorkel' : 'dive' }));
   });
   if (!rows.length) return '';
-  const snorkel = rows.filter((x) => x.kind === 'snorkel');
-  const dive = rows.filter((x) => x.kind === 'dive');
+  // The day as the boats load it: the boat first, then the tickets in the order
+  // they were written. Two boats on one paper still read as two runs of lines.
+  rows.sort((a, b) => {
+    const ab = String((a.g && a.g.boatName) || '');
+    const bb = String((b.g && b.g.boatName) || '');
+    if (ab !== bb) return ab < bb ? -1 : 1;
+    const as = String(a.r.serial || '');
+    const bs = String(b.r.serial || '');
+    return as < bs ? -1 : as > bs ? 1 : 0;
+  });
+
+  // Twenty to a page: what a hand can read on a boat and what the sheet holds
+  // without a line running into the next.
+  const CAP = 20;
+  const pages = [];
+  for (let i = 0; i < rows.length; i += CAP) pages.push(rows.slice(i, i + CAP));
+  const total = pages.length;
+
+  // What the day is still owed, each ticket in its own currency: a day written
+  // in two currencies is two figures, never one pretending to be the other.
+  const owed = (() => {
+    const m = new Map();
+    for (const x of rows) {
+      const c = x.r.currency || currency;
+      m.set(c, Math.round(((m.get(c) || 0) + balanceOf(x.r)) * 100) / 100);
+    }
+    return [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
+  })();
+
+  const guests = rows.reduce((n, x) => n + headsOf(x.r), 0);
+  // The eleven columns add up to the sheet, not past it: a column that runs
+  // off the right edge is a balance nobody can read.
+  const colgroup = `<colgroup>
+      <col style="width:3.2%"><col style="width:12.4%"><col style="width:15.6%"><col style="width:13.6%">
+      <col style="width:11.0%"><col style="width:7.4%"><col style="width:7.0%"><col style="width:8.2%">
+      <col style="width:7.2%"><col style="width:7.4%"><col style="width:7.0%">
+    </colgroup>`;
+  const thead = `<thead><tr>
+      <th class="c">#</th>
+      <th>${P('رقم التكت', 'Ticket No.')}</th>
+      <th>${P('الاسم', 'Name')}</th>
+      <th>${P('الفندق', 'Hotel')}</th>
+      <th>${P('المركب', 'Boat')}</th>
+      <th class="c">${P('النوع', 'Type')}</th>
+      <th class="c">${P('أفراد', 'Adults')}</th>
+      <th class="c">${P('أطفال', 'Children')}</th>
+      <th class="c">${P('رضّع', 'Infants')}</th>
+      <th class="num">${P('الباقي', 'Balance')}</th>
+      <th class="c">${P('وصل', 'Arrived')}</th>
+    </tr></thead>`;
 
   const rowHtml = (x, n) => {
     const r = x.r;
@@ -568,109 +617,31 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<tr>
         <td class="c">${arD(n)}</td>
         <td class="ltr ds-serial">${esc(padSerial(r.serial))}</td>
-        <td class="c">${esc(r.room || '')}</td>
+        <td class="ds-name">${esc(nameOf(r))}</td>
         <td>${esc(r.hotel || '')}</td>
-        <td>${esc(x.g.boatName || '')}</td>
+        <td>${esc((x.g && x.g.boatName) || '')}</td>
+        <td class="c">${x.kind === 'snorkel' ? P('سنوركل', 'Snorkel') : P('غطس', 'Dive')}</td>
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${r.writtenOff ? `<span class="cxl-tag">${P('مشطوب', 'WRITTEN OFF')}</span>` : esc(money(bal, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? `<s class="ds-off">${esc(money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), r.currency || currency))}</s>` : esc(money(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? `<b>&#9745;</b>${boardTime(r) ? ` <span class="boarded">${esc(boardTime(r))}</span>` : ''}` : '&#9744;'}</td>
       </tr>`;
   };
 
-  const colgroup = `<colgroup>
-        <col style="width:6mm"><col style="width:25mm"><col style="width:12mm"><col><col style="width:28mm">
-        <col style="width:14mm"><col style="width:16mm"><col style="width:13mm"><col style="width:20mm"><col style="width:20mm">
-      </colgroup>`;
-  const thead = `<thead><tr>
-        <th class="c">#</th>
-        <th>${P('رقم التكت', 'Ticket No.')}</th>
-        <th class="c">${P('الأوضة', 'Room')}</th>
-        <th>${P('الفندق', 'Hotel')}</th>
-        <th>${P('المركب', 'Boat')}</th>
-        <th class="c">${P('أفراد', 'Adults')}</th>
-        <th class="c">${P('أطفال', 'Children')}</th>
-        <th class="c">${P('رضّع', 'Infants')}</th>
-        <th class="num">${P('عليه فلوس', 'Balance')}</th>
-        <th class="c">${P('وصل', 'Arrived')}</th>
-      </tr></thead>`;
-  const BLANKS = '<td></td>'.repeat(10);
-
-  // What the table is still owed, added up the way the tickets are written:
-  // each booking in its own currency, never one currency pretending to be
-  // another.
-  const owedTotal = (list) => {
-    const m = new Map();
-    for (const x of list) {
-      const c = x.r.currency || currency;
-      m.set(c, Math.round(((m.get(c) || 0) + balanceOf(x.r)) * 100) / 100);
-    }
-    return [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
-  };
-
-  // The row numbers run on across the pages: a busy day's second page carries
-  // rows six to ten, not one to five again. The count and the money under a
-  // table belong to the rows printed above them, so on a day of more than one
-  // page both say so rather than reading as the whole day's figure.
-  const block = (kind, list, blanks, offset, multi) => {
-    const label = kind === 'snorkel' ? P('سنوركل', 'Snorkelers') : P('غطس', 'Divers');
-    const guests = list.reduce((n, x) => n + headsOf(x.r), 0);
-    const shown = list.map((x, i) => rowHtml(x, offset + i + 1));
-    while (shown.length < list.length + blanks) shown.push(`<tr>${BLANKS}</tr>`);
-    return `<section class="ds-block">
-        <div class="ds-kind"><b>${label}</b> <span class="ds-total">${enPlural(list.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}${multi ? ` &nbsp;·&nbsp; ${P('الصفحة دي', 'this page')}` : ''}</span></div>
-        <table class="ds-table">${colgroup}${thead}<tbody>${shown.join('')}</tbody></table>
-        <div class="ds-money-total"><b>${multi ? P('إجمالي الباقي (الصفحة دي)', 'Total remaining (this page)') : P('إجمالي الباقي', 'Total remaining')}</b> <span>${owedTotal(list)}</span></div>
-      </section>`;
-  };
-
-  // A page holds this many rows at the sheet's one row height. A page that
-  // carries both lists gives up the rows the snorkel table's own band, head and
-  // total take; a page of divers only has that room back, so a busy day does
-  // not leave a hand's width of white above the foot. A day that needs more
-  // carries on over the page with the lists' heads repeated.
-  const CAP_BOTH = 22;
-  const CAP_DIVE_ONLY = 24;
-  // Both lists print when the day has snorkellers, and also on a quiet day,
-  // where the empty snorkel table is the room a walk-up snorkeller is written
-  // into. A day that fills its page with divers drops it and takes the rows.
-  const bothLists = rows.some((x) => x.kind === 'snorkel') || rows.length <= CAP_BOTH - 5;
-  const cap = bothLists ? CAP_BOTH : CAP_DIVE_ONLY;
-  const pages = [];
-  let left = rows.slice();
-  while (left.length) {
-    pages.push({ rows: left.slice(0, cap), cap });
-    left = left.slice(cap);
-  }
-  const lastPage = pages.length - 1;
-
-  const pageHtml = (page, pageIdx) => {
-    const pageRows = page.rows;
-    // On the last page the blank rows fill the paper to the foot: two under the
-    // snorkel list so it is a table even when nobody is snorkelling, the rest
-    // under the divers.
-    const snorkelHere = pageRows.filter((x) => x.kind === 'snorkel');
-    const diveHere = pageRows.filter((x) => x.kind === 'dive');
-    let snorkelBlanks = 0;
-    let diveBlanks = 0;
-    if (pageIdx === lastPage) {
-      const used = pageRows.length;
-      const spare = Math.max(0, page.cap - used);
-      const snorkelRoom = Math.max(0, Math.max(snorkelHere.length, 2) - snorkelHere.length);
-      snorkelBlanks = Math.min(snorkelRoom, spare);
-      diveBlanks = spare - snorkelBlanks;
-    }
-    const multi = pages.length > 1;
-    // Where this page's rows start in the day's own order, so the numbers carry
-    // on down the day instead of restarting.
-    const firstIdx = rows.indexOf(pageRows[0]);
-    const snorkelOffset = snorkelHere.length ? firstIdx : 0;
-    const diveOffset = diveHere.length ? rows.indexOf(diveHere[0]) : 0;
-    const parts = [];
-    if (bothLists && (snorkelHere.length || snorkelBlanks || !diveHere.length))
-      parts.push(block('snorkel', snorkelHere, snorkelBlanks, snorkelOffset, multi));
-    if (diveHere.length || diveBlanks) parts.push(block('dive', diveHere, diveBlanks, diveOffset, multi));
+  const pageHtml = (pageRows, pageIdx) => {
+    const first = pageIdx * CAP;
+    const body = pageRows.map((x, i) => rowHtml(x, first + i + 1)).join('');
+    // The day's total is one figure, under the last line of the day: a total on
+    // every page would read as that page's own money, and the desk adds it up
+    // twice.
+    const foot =
+      pageIdx === total - 1
+        ? `<tfoot><tr class="ds-tfoot">
+            <td colspan="9">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
+            <td class="num">${owed}</td><td></td>
+          </tr></tfoot>`
+        : '';
     return `<div class="ds-page">
       ${sheetFrame({
         centre,
@@ -680,18 +651,17 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         printTime: clockNow(),
         form: 'SW-DS-01',
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
-        pages: pages.length,
+        pages: total,
         pageNo: pageIdx + 1,
-        body: `<table class="ds-meta"><tr>
-          <td class="ds-meta-note">${P('أفراد = كبار &nbsp;|&nbsp; أطفال = أطفال &nbsp;|&nbsp; رضّع = رضّع &nbsp;|&nbsp; عليه فلوس = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.</b>', 'Adults &nbsp;|&nbsp; Children &nbsp;|&nbsp; Infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket\'s own balance, not the day\'s cash.</b>')}</td>
-        </tr></table>
-        ${parts.join('')}`,
+        body: `${pageIdx === 0
+          ? `<div class="ds-legend">${P('أفراد · أطفال · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.</b>', 'Adults · Children · Infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows: the trip date above. Money: each ticket’s own balance, not the day’s cash.</b>')}</div>`
+          : ''}
+        <table class="ds-table">${colgroup}${thead}<tbody>${body}</tbody>${foot}</table>`,
       })}
     </div>`;
   };
   return pages.map((p, i) => pageHtml(p, i)).join('');
 }
-
 
 export function printDailyBoatSheet(opts) {
   printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: P('rtl', 'ltr') });
@@ -799,14 +769,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
     </tr>`;
-  const headHtml = (pageNo) => `
-      ${brandHead(centre)}
-      <div class="form-title">
-        <div class="ft-en">${P('قايمة المركب', 'BOAT LIST')}</div>
-        <div class="ft-sub">${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${
-          total > 1 ? ` &nbsp;·&nbsp; <b>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}${pageNo < total ? P(' — تكمله', ' — continued') : ''}</b>` : ''
-        }</div>
-      </div>
+  const headHtml = () => `
       <table class="hdr">
         <tr>
           <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(fmtDate(date))}</b></td>
@@ -826,22 +789,30 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
           <td dir="auto" colspan="2"></td>
         </tr>
       </table>`;
-  const tailHtml = `<div class="form-note">${P('م١ / م٢ / م٣: علّم ✓ لو الضيف نزل الماية في الموقع ١ / ٢ / ٣.', 'S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3.')}</div>
-      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-BL-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01${contactLine(centre) ? ' &nbsp;|&nbsp; ' + contactLine(centre) : ''} &nbsp;|&nbsp; Octode</div>`;
+  const tailHtml = `<div class="form-note">${P('م١ / م٢ / م٣: علّم ✓ لو الضيف نزل الماية في الموقع ١ / ٢ / ٣.', 'S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3.')}</div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
     const body = [];
     const onThisSheet = p === total - 1 ? padded - p * PER_SHEET : PER_SHEET;
     for (let i = 0; i < onThisSheet; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
-    sheets.push(`<div class="bl bl-sheet">
-      ${headHtml(p + 1)}
+    sheets.push(sheetFrame({
+      centre,
+      title: P('قايمة المركب', 'Boat List'),
+      sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 ? ` &nbsp;·&nbsp; ${P('تكمله', 'continued')}` : ''}`,
+      dateLabel: fmtDate(date),
+      printTime: clockNow(),
+      form: 'SW-BL-01',
+      pages: total,
+      pageNo: p + 1,
+      extraClass: 'bl bl-sheet',
+      body: `${headHtml()}
       <table class="grid bl-grid">
         <thead><tr>${BL_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${P(BL_AR[label] || label, label)}</th>`).join('')}</tr></thead>
         <tbody>${body.join('')}</tbody>
       </table>
-      ${tailHtml}
-    </div>`);
+      ${tailHtml}`,
+    }));
   }
   return sheets.join('');
 }
@@ -907,15 +878,9 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td></td>
       <td dir="auto">${r ? cell(r.notes) : ''}</td>
     </tr>`;
-  const headHtml = (pageNo) => `
-      ${centreHead(centre)}
+  const headHtml = () => `
       <div class="form-title">
-        <div class="ft-en">${P('قايمة الغطس', 'DIVING LIST')}</div>
-        <div class="ft-sub">${P('مانيفست المركب &nbsp;·&nbsp; ورقة لكل مركب في الرحلة &nbsp;·&nbsp; الجايد بيكتبها وهو ماشي', 'Boat manifest &nbsp;·&nbsp; one per boat per trip &nbsp;·&nbsp; the guide writes it as the day goes')}${
-          total > 1 ? ` &nbsp;·&nbsp; <b>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}${pageNo < total ? P(' — تكمله', ' — continued') : ''}</b>` : ''
-        }</div>
-      </div>
-      <table class="hdr dl-hdr">
+        <table class="hdr dl-hdr">
         <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
         <tr>
           <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
@@ -931,7 +896,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         </tr>
         <tr><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td></tr>
       </table>`;
-  const tailHtml = (pageNo) => `<div class="dl-strip">
+  const tailHtml = () => `<div class="dl-strip">
         <span>${P('فاصل السطح', 'Surface interval')} ${DL_FILL('12mm')} ${P('دقيقة', 'min')}</span>
         <span>${P('رجوع المركب', 'Boat back')} ${DL_FILL('14mm')}</span>
         <span>${P('أسطوانات: هواء', 'Tanks: air')} ${DL_FILL('8mm')} ${P('نايتروكس', 'nx')} ${DL_FILL('8mm')}</span>
@@ -945,14 +910,13 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <span>${P('غطسة ٣', 'Dive 3')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
       </div>
       <div class="form-note">${P('الجايد شايلها على المركب وبيكتبها وهو ماشي: وقت الدخول، ووقت الخروج، وأعمق نقطة في كل غطسة، لكل غطاس. الأوقات ٢٤ ساعة، والأعماق بالمتر. الغطسة التالتة نفس التلات خانات؛ والرابعة محتاجة ورقة تانية. السنوركل اللي راكب معانا ليه سطر كمان: اكتب SN في خانة الغاز، وسيب نايتروكس % والبوكس فاضيين، واملا الدخول والخروج بس. كل غطاس بيوقّع في سطره مرة واحدة، في آخر اليوم.', 'The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.')}</div>
-      <div class="form-foot"><span>${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-DL-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01 &nbsp;|&nbsp; Octode</span> &nbsp;·&nbsp; <span>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}</span></div>`;
+      `;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
     const body = [];
     for (let i = 0; i < PER_SHEET; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
-    sheets.push(`<div class="bl bl-sheet dl-sheet">
-      ${headHtml(p + 1)}
+    const dlBody = `${headHtml()}
       <table class="grid bl-grid dl-grid">
         <thead>
           <tr>
@@ -978,8 +942,19 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         </thead>
         <tbody>${body.join('')}</tbody>
       </table>
-      ${tailHtml(p + 1)}
-    </div>`);
+      ${tailHtml()}`;
+    sheets.push(sheetFrame({
+      centre,
+      title: P('قايمة الغطس', 'Diving List'),
+      sub: P('مانيفست المركب &nbsp;·&nbsp; ورقة لكل مركب في الرحلة &nbsp;·&nbsp; الجايد بيكتبها وهو ماشي', 'Boat manifest &nbsp;·&nbsp; one per boat per trip &nbsp;·&nbsp; the guide writes it as the day goes'),
+      dateLabel: paperDate(date),
+      printTime: clockNow(),
+      form: 'SW-DL-01',
+      pages: total,
+      pageNo: p + 1,
+      extraClass: 'bl bl-sheet dl-sheet',
+      body: dlBody,
+    }));
   }
   return sheets.join('');
 }

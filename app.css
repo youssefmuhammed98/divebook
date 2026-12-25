@@ -2602,3 +2602,54 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-ds .ds-table td:nth-child(5) { white-space: nowrap; overflow: hidden; }
   #print-area.page-ds .ds-table th { font-size: 8pt; }
 }
+
+/* --- one day sheet: one table, one total ---------------------------------
+   The day is a single list of the tickets sold for it, divers and snorkellers
+   together, and the day's money is one figure under the last line. */
+@media print {
+  .ds-legend { font-size: 6.8pt; border: .4pt solid #c3cdd4; padding: .9mm 1.4mm; margin-bottom: 1.8mm; line-height: 1.35; }
+  .ds-table .ds-name { font-weight: 600; }
+  .ds-table tfoot td { border: .8pt solid #000; background: #e8eef3; font-weight: 700; font-size: 7.6pt; padding: 1.1mm 1mm; }
+  .ds-table tfoot td.num { font-size: 9pt; }
+  .ds-foot-count { font-weight: 400; font-size: 6.8pt; color: #333; margin-inline-start: 3mm; }
+  /* A page of the day is one page of paper: the table fills it and the foot of
+     the sheet closes it, so the footer can never land on a page of its own. */
+  .ds-page { break-after: page; page-break-after: always; }
+  .ds-page:last-child { break-after: auto; page-break-after: auto; }
+}
+@media print {
+  /* A page of the day sheet is a full page: twenty lines at a height the hand
+     can write beside, and the foot of the sheet at the bottom of the paper. */
+  .ds-table td { height: 7.6mm; font-size: 7.4pt; }
+  .ds-table th { font-size: 6.6pt; }
+  /* The page number is one word: «Page 1 of / 2» is a fault on a paper. */
+  .sf-foot > span { white-space: nowrap; }
+}
+@media print {
+  .ds-table td { height: 9.4mm; }
+  /* A hotel name longer than its column wraps inside the row instead of being
+     cut at the column edge: «Hilton Long Beac» is not a hotel. */
+  .ds-table td { white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+  .ds-table .ds-off { color: #000; text-decoration: line-through; }
+}
+@media print {
+  /* Only the three text columns wrap: a ticket number, a count or a type is one
+     word, and «Snorke / l» or a number split over two lines is a fault. */
+  .ds-table td { white-space: nowrap; overflow-wrap: normal; }
+  .ds-table td.ds-name, .ds-table td:nth-child(4), .ds-table td:nth-child(5) { white-space: normal; overflow-wrap: anywhere; }
+}
+@media print {
+  /* The column heads are one word each and must print whole: «Childre» is a
+     clipped label, not a short one. */
+  .ds-table thead th { font-size: 6pt; letter-spacing: 0; padding: .5mm .6mm; }
+}
+@media print {
+  /* The boat list carries the sheet's own head now, so its rows give back the
+     millimetres that head took: twenty guests still print on one sheet. */
+  .a4.page-bl .bl-grid td { height: 5.1mm; font-size: 11px; }
+  .a4.page-bl .bl-grid th { font-size: 7pt; padding: .6mm .6mm; }
+  .a4.page-bl .hdr td { padding: .7mm 1.2mm; }
+  .a4.page-bl .form-note { font-size: 6.6pt; margin-top: .8mm; }
+  .a4.page-bl .sf-head { padding-bottom: 1.4mm; }
+  .a4.page-bl .sf-rule { margin-bottom: 1.6mm; }
+}

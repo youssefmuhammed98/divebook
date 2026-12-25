@@ -55,7 +55,7 @@ export const DICT = {
   'محتاجة اليوم والمركب والرحلة.': 'It needs the day, the boat and the trip.',
   'أسماء الغطاسين وشهاداتهم، والجاز والنسبة والبوكس. الأوقات والأعماق بتتكتب بالقلم على المركب.': 'Divers and their certifications, gas, mix and box. Times and depths are written in pen on the boat.',
   'محتاجة اليوم والمركب والرحلة. الجاز والبوكس اللي اتكتبوا قبل كده بيطلعوا معاهم.': 'It needs the day, the boat and the trip. Gas and box numbers typed before print with them.',
-  'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.': 'The day\'s names on every boat, with rooms, hotels and passports, and the kit for divers. No money.',
+  'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين.': 'The day\'s names on every boat, with rooms, hotels and passports, and the kit for divers.',
   'محتاجة اليوم بس.': 'It needs the day only.',
   'تكت الضيف — نسختين على ورقة واحدة: نسخة الضيف ونسخة المكتب.': 'The guest\'s ticket — two copies on one sheet: the guest\'s and the office\'s.',
   'محتاج رقم التكت (السيريال).': 'It needs the ticket number (the serial).',
@@ -829,7 +829,7 @@ export const DICT = {
   'الباقي على الضيوف': 'Left to collect',
   'مفيش باقي على حد · محصّل': 'Nothing left · all collected',
   'ورق اليوم': "Today's papers",
-  'ورقة اليوم فيها الفلوس · البوت لست أسماء وباسبورات من غير فلوس.':
+  'ورقة اليوم فيها الفلوس · البوت لست أسماء وباسبورات.':
     'The day sheet carries the money · the boat list names and passports, no money.',
   'كاش': 'Cash',
   'الأرقام دي على تكتات النهاردة لكل البائعين. الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.':
@@ -1220,7 +1220,7 @@ export const DICT = {
   "على السنتر كله: {} · {}": "Across the centre: {} · {}",
   "{} ورقة اليوم — SW-DS-01 (A4)": "{} day sheet — SW-DS-01 (A4)",
   "{} البوت لست — SW-BL-01 (A4)": "{} boat list — SW-BL-01 (A4)",
-  "ورقة اليوم فيها الفلوس والأوض — صف لكل أوضة · البوت لست أسماء وباسبورات من غير فلوس · الدايف لست للغطس، والجايد بيكتب الأوقات والأعماق بالقلم.": "The day sheet has the money and the rooms — a row per room · the boat list has names and passports with no money · the dive list is for diving, and the guide writes the times and depths in pen.",
+  "ورقة اليوم فيها الفلوس والأوض — صف لكل أوضة · البوت لست أسماء وباسبورات · الدايف لست للغطس، والجايد بيكتب الأوقات والأعماق بالقلم.": "The day sheet has the money and the rooms — a row per room · the boat list has names and passports · the dive list is for diving, and the guide writes the times and depths in pen.",
   "مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع": "No bookings that day — there is no sheet to print",
   "ورقة اليوم — {}": "Day sheet — {}",
   "مفيش حجوزات على المركب ده في اليوم ده لسه": "No bookings on this boat that day yet",
@@ -1478,7 +1478,7 @@ export const DICT = {
   "{} · {} كيلوبايت · {} سجلات": "{} · {} KB · {} records",
   "ورقة الرسابشن — SW-RS-01 (A4)": "Reception sheet — SW-RS-01 (A4)",
   "ورقة الرسابشن": "Reception sheet",
-  "أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.": "Today's names on every boat, with rooms, hotels and passports, and the kit for the divers. No money.",
+  "أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين.": "Today's names on every boat, with rooms, hotels and passports, and the kit for the divers.",
 };
 
 // Lines built with numbers or names inside them.

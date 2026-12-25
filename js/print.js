@@ -478,11 +478,13 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
   const centreName = String(centre.name || '');
   return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
-      ${logoFor(centre, 150, 50)}
+      <div class="sf-brand">
+        ${logoFor(centre, 150, 50)}
+        <div class="sf-centre">${esc(centreName)}</div>
+      </div>
       <div class="sf-titles">
         <div class="sf-title">${esc(title)}</div>
         ${sub ? `<div class="sf-sub">${esc(sub)}</div>` : ''}
-        <div class="sf-centre">${esc(centreName)}</div>
       </div>
       <div class="sf-meta">
         ${dateLabel ? `<div><span>${arFrame ? 'التاريخ' : 'Date'}</span><b>${esc(dateLabel)}</b></div>` : ''}

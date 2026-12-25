@@ -6856,7 +6856,7 @@ function boatPanel(bk) {
       <div class="list-total">${countPhrase(guests.length, 'guest')} ${countWord('onBoat')} ${esc(boatPair(bk.boatName) || '—')} — ${esc(bk.tripName || '')}</div>
       <div class="boat-guests">${guests.map((g, i) => guestBlock(g, i)).join('') || '<p class="hint">مفيش ضيوف</p>'}</div>
     </div>
-    ${canPrint ? '<button class="primary" id="print-bl"> SW-BL-01 — قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
+    ${canPrint ? '<button class="primary" id="print-bl"> قائمة المركب (A4)</button>' : '<p class="hint">قائمة المركب بتتطبع من حساب المساعد أو المدير.</p>'}
     <p class="hint center">20 سطر في الصفحة، ولو الضيوف أكتر بتكمّل في صفحة تانية.<br>
       الأعمدة S1 / S2 / S3 والتوقيع بيتعلموا بالقلم.</p>`;
 }
@@ -7075,7 +7075,7 @@ function cancelOneSheet(bk) {
               };
             });
           } else if (kind === 'credited') {
-            extra.innerHTML = `<label>${esc(t('سيريال التكت التاني'))}<input id="cx-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX"></label>
+            extra.innerHTML = `<label><span class="lbl-row">${esc(t('سيريال التكت التاني'))}</span><span class="input-wrap"><input id="cx-serial" class="mono-input" dir="ltr" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG-261222-001-XXXX"></span></label>
               <p class="hint">${esc(t('سيبها فاضية لو مش معاك دلوقتي.'))}</p>`;
           } else {
             extra.innerHTML = '';
@@ -7160,7 +7160,7 @@ function askCancelMoney(amount, cur) {
           <div class="card form">
             <p class="hint">${esc(t('اكتب سيريال التكت اللي الفلوس اتحولت عليه — أو سيبها فاضية لو مش معاك دلوقتي.'))}</p>
             <label>${esc(t('سيريال التكت التاني'))}
-              <input id="cm-serial" dir="ltr" autocomplete="off" placeholder="HRG-261222-001-XXXX">
+              <span class="input-wrap"><input id="cm-serial" class="mono-input" dir="ltr" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG-261222-001-XXXX"></span>
             </label>
             <button class="primary" id="cm-serial-go" type="button">${esc(t('احفظ التحويل'))}</button>
             <button class="ghost" id="cm-serial-skip" type="button">${esc(t('مش معايا — كمّل من غيرها'))}</button>
@@ -8763,10 +8763,10 @@ function renderReception() {
     <h2 class="section">ورق اليوم</h2>
     <div class="stack">
       <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
-      <button class="primary" id="p-bl">${icon('print')} البوت لست — SW-BL-01 (A4)</button>
+      <button class="primary" id="p-bl">${icon('print')} البوت لست (A4)</button>
       <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست — SW-DL-01 (A4)'))}</button>
-      <button class="primary" id="p-rs">${icon('print')} ${esc(t('ورقة الرسابشن — SW-RS-01 (A4)'))}</button>
-      <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي — SW-MD-01 (A4)'))}</button>
+      <button class="primary" id="p-rs">${icon('print')} ${esc(t('ورقة الرسابشن (A4)'))}</button>
+      <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي (A4)'))}</button>
     </div>
     <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
 
@@ -9223,7 +9223,7 @@ async function renderSheets() {
             ? `<div class="btn-row" style="margin-top:8px"><button class="link" id="t-reprint">اطبع البوت لست تاني — الإعداد محفوظ</button></div>`
             : ''
         }
-        <div class="hint">البيانات دي بتتطبع في هيدر SW-BL-01، وبتتحفظ للتاريخ والمركب والرحلة دول. أول ما تحفظ، البوت لست بيطلع على طول. زرار الطباعة التاني بيظهر بعد ما الإعداد يتحفظ بس — عشان محدش يطبع بإعداد لسه ما اتحفظش.</div>
+        <div class="hint">البيانات دي بتتطبع في هيدر البوت لست، وبتتحفظ للتاريخ والمركب والرحلة دول. أول ما تحفظ، البوت لست بيطلع على طول. زرار الطباعة التاني بيظهر بعد ما الإعداد يتحفظ بس — عشان محدش يطبع بإعداد لسه ما اتحفظش.</div>
       </div>`
         : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
             اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
@@ -13213,7 +13213,7 @@ const PAPERS = [
     code: 'SW-RS-01',
     group: 'day',
     name: 'ورقة الرسابشن',
-    line: 'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين. من غير فلوس.',
+    line: 'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين.',
     needs: 'محتاجة اليوم بس.',
     build(body) {
       body.innerHTML = `${paperDateField('pw-rs-date')}
@@ -13406,7 +13406,6 @@ function paperCardHtml(p) {
       <span class="set-chev">›</span>
     </button>
     <div class="paper-body" hidden></div>
-    <div class="paper-code" dir="ltr">${esc(p.code)}</div>
   </div>`;
 }
 

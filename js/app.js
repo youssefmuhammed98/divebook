@@ -2055,7 +2055,7 @@ async function renderJoin() {
       // comes from the join endpoint; the records arrive after the person signs
       // in. The code is checked first and written only when it is a real centre:
       // a code that fails here used to be left on the phone anyway.
-      const r = await fetchAccounts(key);
+      let r = await fetchAccounts(key);
       clearTimeout(slow);
       if (r.error) {
         const enWhy = getLang() === 'en';
@@ -2075,9 +2075,32 @@ async function renderJoin() {
         return;
       }
       if (!r.accounts.length) {
-        busy(false);
-        say(t2('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'This centre has no accounts yet. Make the manager account on the first phone'), 'err');
-        return;
+        // The records can be on the server while the accounts never landed, and
+        // then the front door has no name to list and the centre cannot be
+        // opened at all. The code in his hand is the key to those records, so
+        // this phone repairs the centre by itself: pull what the server holds,
+        // take the verifiers out of the account records, push them, ask again.
+        busy(true, t2('بندوّر على حسابات السنتر على السيرفر…', 'Looking for the centre\'s accounts on the server…'));
+        let repaired = null;
+        try {
+          await meta.set('centreKey', key);
+          await setCentreKey(key);
+          await syncNowFresh({ force: true });
+          const recs = await store.list('account').catch(() => []);
+          const withVerifier = recs.filter((a) => a && a.verifier);
+          if (withVerifier.length) {
+            await pushAllAccounts(withVerifier);
+            repaired = await fetchAccounts(key);
+          }
+        } catch (e) {
+          /* fall through to the plain message */
+        }
+        if (!repaired || repaired.error || !repaired.accounts.length) {
+          busy(false);
+          say(t2('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'This centre has no accounts on the server yet — make the manager account on the centre\'s own phone first'), 'err');
+          return;
+        }
+        r = repaired;
       }
       await meta.set('centreKey', key);
       await setCentreKey(key);

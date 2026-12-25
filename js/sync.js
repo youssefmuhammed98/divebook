@@ -254,8 +254,12 @@ async function run(force) {
   if (!url || !centreKey) return { skipped: true };
   if (!navigator.onLine && !force) return { offline: true };
   // Nothing to sync as before a PIN is entered: the centre key alone is refused
-  // once the centre has accounts, and a 403 in the log looks like a bug.
-  if (!session) return { skipped: 'signed-out' };
+  // once the centre has accounts, and a 403 in the log looks like a bug. A
+  // forced sync is the exception, and only for a centre that has no accounts
+  // yet — the server accepts the centre key alone exactly until then, and that
+  // is how a phone holding the code can repair a centre whose accounts never
+  // landed.
+  if (!session && !force) return { skipped: 'signed-out' };
 
   const centre = await centreIdFor(centreKey);
   // Two cursors, because the server and the phones do not share a clock.

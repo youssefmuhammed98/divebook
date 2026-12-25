@@ -1174,7 +1174,7 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .notif-when { font-size: 12px; color: var(--muted-2); font-variant-numeric: tabular-nums; }
 /* The last line of every screen: the name of the screen he is standing on. */
 .screen-name {
-  margin-top: 26px; padding-top: 12px; border-top: 1px solid var(--line-soft);
+  margin-top: 18px;
   text-align: center; font-size: 11.5px; letter-spacing: .04em; color: var(--muted-2);
 }
 /* The login screen: the real wordmark, a compact language switch, nothing else. */
@@ -1869,9 +1869,13 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 
 /* The company's name at the foot of every screen: the same quiet grey as the
    storage line, so it reads as a watermark and never as a button. */
+/* The mark at the end of a screen: its name, and the app's name under it. It is
+   the end of the page, not a footer band: the full-width rule over it made a
+   short page look like a footer that had come loose in the middle of the
+   screen, so the rule is gone and the pair sits quietly under the content. */
 .app-foot {
   text-align: center; font-size: 12px; color: #7f93a5;
-  letter-spacing: .5px; padding: 22px 0 10px;
+  letter-spacing: .5px; padding: 6px 0 10px;
 }
 
 /* --- the dive list's rows, on the phone --------------------------------

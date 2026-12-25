@@ -2757,3 +2757,10 @@ body.no-nav .topstrip { display: none; }
      is left, and the rule is as fine as the one under DOCTOR and Date. */
   #print-area.page-md .md-doc-half .md-remarks i { display: block; flex: 1 1 0; min-height: 6mm; border-bottom: .3pt solid #7a8791; }
 }
+
+@media print {
+  /* This foot carries the document's own name as well as the centre, the form
+     number, the contact line and the page: at the family's size the last of
+     them ran off the edge of the sheet. */
+  #print-area.page-md .sf-foot { font-size: 7pt; gap: 2mm; }
+}

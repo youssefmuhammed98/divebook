@@ -534,13 +534,13 @@ function familyHead(centre = {}, title = '', sub = '', { dateLabel = '', printTi
 }
 
 // The foot every paper shares, and the only place the maker's name is printed.
-function familyFoot(centre = {}, form = '', { rev = '01', pageNo = 0, pages = 0, ar = false } = {}) {
+function familyFoot(centre = {}, form = '', { rev = '01', pageNo = 0, pages = 0, ar = false, doc = '' } = {}) {
   const name = String(centre.name || '');
   return `<div class="sf-foot">
       <span>${esc(name)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${ar ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
       ${contactLine(centre)}
       <span class="sf-od">Octode</span>
-      ${pages ? `<span>${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
+      ${pages ? `<span>${doc ? `${esc(doc)} &nbsp;·&nbsp; ` : ''}${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
     </div>`;
 }
 
@@ -1026,7 +1026,7 @@ const MD_LANGS = {
     statement: 'I have answered all questions honestly, and I understand that I accept responsibility for any consequences resulting from any questions I may have answered inaccurately or for my failure to disclose any existing or past health conditions.',
     signature: 'SIGNATURE', name: 'NAME', born: 'BORN', guardian: 'GUARDIAN',
     physician: 'PHYSICIAN \u2014 ONLY IF A QUESTION WAS ANSWERED YES',
-    doctor: 'DOCTOR', approved: 'Approved to dive', notApproved: 'Not approved', stamp: 'Doctor stamp', remarks: 'REMARKS',
+    doctor: 'DOCTOR', approved: 'Approved to dive', notApproved: 'Not approved', stamp: 'Doctor stamp', remarks: 'REMARKS', footDoc: 'Declaration',
     note: 'The Diver Medical Participant Questionnaire. A YES sends the diver to the doctor before the dive list prints his name. Signed per trip, not once per guest.',
     intro:
       'Recreational scuba diving and freediving requires good physical and mental health. There are a few medical conditions which can be hazardous while diving, listed below. Those who have, or are predisposed to, any of these conditions, should be evaluated by a physician. This questionnaire gives a basis to decide whether you should seek that evaluation. If you are feeling ill, avoid diving.',
@@ -1047,7 +1047,7 @@ const MD_LANGS = {
     statement: 'Ich habe alle Fragen wahrheitsgem\u00e4\u00df beantwortet und verstehe, dass ich die Verantwortung f\u00fcr alle Folgen trage, die sich aus einer ungenauen Antwort oder aus der Nichtangabe einer bestehenden oder fr\u00fcheren Erkrankung ergeben.',
     signature: 'UNTERSCHRIFT', name: 'NAME', born: 'GEBOREN', guardian: 'ERZIEHUNGSBERECHTIGTE(R)',
     physician: 'ARZT \u2014 NUR WENN EINE FRAGE MIT JA BEANTWORTET WURDE',
-    doctor: 'ARZT', approved: 'Zum Tauchen geeignet', notApproved: 'Nicht geeignet', stamp: 'Arztstempel', remarks: 'BEMERKUNGEN',
+    doctor: 'ARZT', approved: 'Zum Tauchen geeignet', notApproved: 'Nicht geeignet', stamp: 'Arztstempel', remarks: 'BEMERKUNGEN', footDoc: 'Erkl\u00e4rung',
     note: 'Fragebogen f\u00fcr Taucher. Ein JA schickt den Taucher zum Arzt, bevor sein Name auf der Tauchliste steht. Pro Fahrt unterschrieben, nicht einmal pro Gast.',
     intro:      'Sporttauchen und Apnoetauchen erfordern eine gute k\u00f6rperliche und geistige Gesundheit. Einige Erkrankungen k\u00f6nnen beim Tauchen gef\u00e4hrlich werden; sie sind unten aufgef\u00fchrt. Wer an einer dieser Erkrankungen leidet oder daf\u00fcr anf\u00e4llig ist, sollte \u00e4rztlich untersucht werden. Dieser Fragebogen hilft festzustellen, ob eine solche Untersuchung n\u00f6tig ist. Wenn Sie sich krank f\u00fchlen, tauchen Sie nicht.',
     pregNote: 'Hinweis f\u00fcr Frauen: Wenn Sie schwanger sind oder eine Schwangerschaft planen, tauchen Sie nicht.',
@@ -1066,7 +1066,7 @@ const MD_LANGS = {
     statement: '\u042f \u043e\u0442\u0432\u0435\u0442\u0438\u043b \u043d\u0430 \u0432\u0441\u0435 \u0432\u043e\u043f\u0440\u043e\u0441\u044b \u0447\u0435\u0441\u0442\u043d\u043e \u0438 \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u043d\u0435\u0441\u0443 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u0437\u0430 \u043b\u044e\u0431\u044b\u0435 \u043f\u043e\u0441\u043b\u0435\u0434\u0441\u0442\u0432\u0438\u044f \u043d\u0435\u0442\u043e\u0447\u043d\u043e\u0433\u043e \u043e\u0442\u0432\u0435\u0442\u0430 \u0438\u043b\u0438 \u0441\u043a\u0440\u044b\u0442\u0438\u044f \u0441\u0443\u0449\u0435\u0441\u0442\u0432\u0443\u044e\u0449\u0435\u0433\u043e \u0438\u043b\u0438 \u043f\u0435\u0440\u0435\u043d\u0435\u0441\u0435\u043d\u043d\u043e\u0433\u043e \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f.',
     signature: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c', name: '\u0418\u041c\u042f', born: '\u0414\u0410\u0422\u0410 \u0420\u041e\u0416\u0414\u0415\u041d\u0418\u042f', guardian: '\u0417\u0410\u041a\u041e\u041d\u041d\u042b\u0419 \u041f\u0420\u0415\u0414\u0421\u0422\u0410\u0412\u0418\u0422\u0415\u041b\u042c',
     physician: '\u0412\u0420\u0410\u0427 \u2014 \u0422\u041e\u041b\u042c\u041a\u041e \u0415\u0421\u041b\u0418 \u041d\u0410 \u0412\u041e\u041f\u0420\u041e\u0421 \u041e\u0422\u0412\u0415\u0427\u0415\u041d\u041e \u00ab\u0414\u0410\u00bb',
-    doctor: '\u0412\u0420\u0410\u0427', approved: '\u0414\u043e\u043f\u0443\u0449\u0435\u043d \u043a \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044e', notApproved: '\u041d\u0435 \u0434\u043e\u043f\u0443\u0449\u0435\u043d', stamp: '\u041f\u0435\u0447\u0430\u0442\u044c \u0432\u0440\u0430\u0447\u0430', remarks: '\u0417\u0410\u041c\u0415\u0427\u0410\u041d\u0418\u042f',
+    doctor: '\u0412\u0420\u0410\u0427', approved: '\u0414\u043e\u043f\u0443\u0449\u0435\u043d \u043a \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044e', notApproved: '\u041d\u0435 \u0434\u043e\u043f\u0443\u0449\u0435\u043d', stamp: '\u041f\u0435\u0447\u0430\u0442\u044c \u0432\u0440\u0430\u0447\u0430', remarks: '\u0417\u0410\u041c\u0415\u0427\u0410\u041d\u0418\u042f', footDoc: '\u0414\u0435\u043a\u043b\u0430\u0440\u0430\u0446\u0438\u044f',
     note: '\u041e\u043f\u0440\u043e\u0441\u043d\u0438\u043a \u0434\u043b\u044f \u0434\u0430\u0439\u0432\u0435\u0440\u0430. \u041e\u0442\u0432\u0435\u0442 \u00ab\u0414\u0410\u00bb \u043d\u0430\u043f\u0440\u0430\u0432\u043b\u044f\u0435\u0442 \u0434\u0430\u0439\u0432\u0435\u0440\u0430 \u043a \u0432\u0440\u0430\u0447\u0443 \u0434\u043e \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u0435\u0433\u043e \u0438\u043c\u044f \u043f\u043e\u044f\u0432\u0438\u0442\u0441\u044f \u0432 \u0441\u043f\u0438\u0441\u043a\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0439. \u041f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043d\u0430 \u043a\u0430\u0436\u0434\u044b\u0439 \u0432\u044b\u0435\u0437\u0434, \u0430 \u043d\u0435 \u043e\u0434\u0438\u043d \u0440\u0430\u0437 \u043d\u0430 \u0433\u043e\u0441\u0442\u044f.',
     intro:      '\u041b\u044e\u0431\u0438\u0442\u0435\u043b\u044c\u0441\u043a\u0438\u0439 \u0434\u0430\u0439\u0432\u0438\u043d\u0433 \u0438 \u0444\u0440\u0438\u0434\u0430\u0439\u0432\u0438\u043d\u0433 \u0442\u0440\u0435\u0431\u0443\u044e\u0442 \u0445\u043e\u0440\u043e\u0448\u0435\u0433\u043e \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u043e\u0433\u043e \u0438 \u043f\u0441\u0438\u0445\u0438\u0447\u0435\u0441\u043a\u043e\u0433\u043e \u0437\u0434\u043e\u0440\u043e\u0432\u044c\u044f. \u0415\u0441\u0442\u044c \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u043c\u043e\u0433\u0443\u0442 \u0431\u044b\u0442\u044c \u043e\u043f\u0430\u0441\u043d\u044b \u043f\u0440\u0438 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0438; \u043e\u043d\u0438 \u043f\u0435\u0440\u0435\u0447\u0438\u0441\u043b\u0435\u043d\u044b \u043d\u0438\u0436\u0435. \u0422\u0435\u043c, \u0443 \u043a\u043e\u0433\u043e \u0435\u0441\u0442\u044c \u0442\u0430\u043a\u0438\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f \u0438\u043b\u0438 \u043f\u0440\u0435\u0434\u0440\u0430\u0441\u043f\u043e\u043b\u043e\u0436\u0435\u043d\u043d\u043e\u0441\u0442\u044c \u043a \u043d\u0438\u043c, \u0441\u043b\u0435\u0434\u0443\u0435\u0442 \u043f\u0440\u043e\u0439\u0442\u0438 \u043e\u0431\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435 \u0443 \u0432\u0440\u0430\u0447\u0430. \u042d\u0442\u043e\u0442 \u043e\u043f\u0440\u043e\u0441\u043d\u0438\u043a \u043f\u043e\u043c\u043e\u0433\u0430\u0435\u0442 \u043f\u043e\u043d\u044f\u0442\u044c, \u043d\u0443\u0436\u043d\u043e \u043b\u0438 \u0442\u0430\u043a\u043e\u0435 \u043e\u0431\u0441\u043b\u0435\u0434\u043e\u0432\u0430\u043d\u0438\u0435. \u0415\u0441\u043b\u0438 \u0432\u044b \u043f\u043b\u043e\u0445\u043e \u0441\u0435\u0431\u044f \u0447\u0443\u0432\u0441\u0442\u0432\u0443\u0435\u0442\u0435, \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u0439\u0442\u0435\u0441\u044c.',
     pregNote: '\u041f\u0440\u0438\u043c\u0435\u0447\u0430\u043d\u0438\u0435 \u0434\u043b\u044f \u0436\u0435\u043d\u0449\u0438\u043d: \u0435\u0441\u043b\u0438 \u0432\u044b \u0431\u0435\u0440\u0435\u043c\u0435\u043d\u043d\u044b \u0438\u043b\u0438 \u043f\u043b\u0430\u043d\u0438\u0440\u0443\u0435\u0442\u0435 \u0431\u0435\u0440\u0435\u043c\u0435\u043d\u043d\u043e\u0441\u0442\u044c, \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u0439\u0442\u0435\u0441\u044c.',
@@ -1088,8 +1088,11 @@ function physicianPage(centre, lang) {
   const tick = '<i class="rl-box"></i>';
   const row = (item) =>
     `<tr><td class="md-q">${esc(item)}</td><td class="c md-tick">${tick}</td><td class="c md-tick">${tick}</td></tr>`;
-  return `<div class="md-sheet md-page2" dir="ltr">
-    ${familyHead(centre, P.title, P.sub)}
+  const cut = Math.max(1, boxes.findIndex((b) => String(b.k).toUpperCase() === 'E'));
+  const firstBoxes = boxes.slice(0, cut > 0 ? cut : Math.ceil(boxes.length / 2));
+  const restBoxes = boxes.slice(firstBoxes.length);
+  const sheet = (list, pageNo, head) => `<div class="md-sheet md-page2" dir="ltr">
+    ${head ? familyHead(centre, P.title, P.sub) : `<div class="md-phys">${esc(P.title)}</div>`}
     <table class="hdr md-hdr">
       <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
       <tr>
@@ -1099,7 +1102,7 @@ function physicianPage(centre, lang) {
         <td><b></b></td>
       </tr>
     </table>
-    <div class="md-bcols">${boxes
+    <div class="md-bcols">${list
       .map(
         (b) => `<div class="md-bsec">
       <b class="md-bhead">${esc(L.box)} ${esc(b.k)} — ${esc(b.head)}</b>
@@ -1111,8 +1114,9 @@ function physicianPage(centre, lang) {
     </div>`,
       )
       .join('')}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2 })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: 2, doc: P.footDoc || '' })}
   </div>`;
+  return sheet(firstBoxes, 1, true) + sheet(restBoxes, 2, false);
 }
 
 // Which follow-up box each of the ten questions opens, and which three the
@@ -1276,7 +1280,7 @@ const MD_BOXES = {
 // What the physician's page says about itself, in the paper's language.
 const MD_PAGE2 = {
   "en": {
-    "title": "DIVER MEDICAL — PHYSICIAN'S PAGE",
+    "title": "DIVER MEDICAL — PHYSICIAN'S PAGE", "footDoc": "Physician's Page",
     "sub": "The follow-up questions behind the answers on page 1",
     "name": "PARTICIPANT NAME",
     "born": "BIRTHDATE",
@@ -1352,7 +1356,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
         <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2 })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2, doc: L.footDoc || '' })}
   </div>
   <div class="md-sheet md-lang-${esc(lang)} md-doc-half" dir="ltr">
     <div class="md-rule"></div>
@@ -1370,7 +1374,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
     </div>
     <div class="md-remarks"><div class="md-remarks-h">${esc(L.remarks || 'REMARKS')}</div>${'<i></i>'.repeat(7)}</div>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2 })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2, doc: L.footDoc || '' })}
   </div>
   ${physicianPage(centre, lang)}`;
 }

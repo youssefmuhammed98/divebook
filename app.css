@@ -545,6 +545,56 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
 .toast.err { background: #4a1f1c; color: #ffd9d3; }
 .toast.warn { background: #453415; color: #ffe4a8; }
 
+/* --- one control style for the whole app ------------------------------
+   He should not have to point at a white box in a dark app. The fields were
+   styled where somebody remembered to style them — `.form input`, `.sheet
+   input` — so anything outside those two contexts fell back to the browser's
+   own white control, and every checkbox in the app was a white square with a
+   grey border whatever the theme said. These rules are written in :where() so
+   they carry no specificity: they fill the gaps and never override a field
+   that already has the app's own style, which is why the screens he approved
+   do not move. Screen only: no paper changes. */
+@media screen {
+  :where(#app, .sheet-back) :where(
+    input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not([type="range"]):not([type="color"]),
+    select, textarea
+  ) {
+    background: var(--field);
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    color: var(--text);
+    font-family: inherit;
+  }
+  :where(#app, .sheet-back) :where(input, select, textarea):focus { border-color: var(--cyan); outline: none; }
+
+  /* The box itself: a dark field with a clear edge, and a tick in the app's
+     teal when it is on. The tap target stays the size it was. */
+  :where(#app, .sheet-back) input[type="checkbox"],
+  :where(#app, .sheet-back) input[type="radio"] {
+    appearance: none; -webkit-appearance: none;
+    width: 22px; height: 22px; margin: 0; flex: none;
+    border: 1.6px solid var(--line); border-radius: 7px;
+    background: var(--field);
+    display: inline-grid; place-content: center;
+    cursor: pointer;
+  }
+  :where(#app, .sheet-back) input[type="radio"] { border-radius: 50%; }
+  :where(#app, .sheet-back) input[type="checkbox"]:checked,
+  :where(#app, .sheet-back) input[type="radio"]:checked {
+    background: var(--cyan); border-color: var(--cyan);
+  }
+  :where(#app, .sheet-back) input[type="checkbox"]:checked::after {
+    content: ''; width: 11px; height: 6px;
+    border-left: 2.4px solid #04202e; border-bottom: 2.4px solid #04202e;
+    transform: rotate(-45deg) translate(1px, -1px);
+  }
+  :where(#app, .sheet-back) input[type="radio"]:checked::after {
+    content: ''; width: 9px; height: 9px; border-radius: 50%; background: #04202e;
+  }
+  :where(#app, .sheet-back) input[type="checkbox"]:focus-visible,
+  :where(#app, .sheet-back) input[type="radio"]:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
+}
+
 /* --- print (white paper) ---------------------------------------------- */
 
 #print-area { display: none; }

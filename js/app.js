@@ -8344,35 +8344,12 @@ function renderReception() {
   // The centre's own outstanding money, kept apart from the day's: the day's
   // figure above must never be read as what the whole centre still has to collect.
   const centreDue = moneyTotals(dueOf(allOwed), 'amountPaid');
-  const tripRow = (g) => {
-    const gGuests = g.rows.reduce((n, b) => n + partySize(b), 0);
-    const gDue = moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid');
-    // The time is its own Latin run: in an Arabic line «08:30 AM» otherwise
-    // comes out «AM 08:30», which is a different time to a guide.
-    const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
-    return `<div class="sheet-row">
-      <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${when}</span></div>
-      <div class="sr-nums">
-        <span>${esc(countPhrase(gGuests, 'guest'))}</span>
-        <span>${esc(t('الباقي'))} <b class="nw">${esc(gDue)}</b></span>
-      </div>
-    </div>`;
-  };
-  page(
-    `<h2 class="section">${esc(isToday ? t('النهارده') : t(`يوم — ${fmtDate(date)}`))}${
-      isToday ? ' — ' + esc(fmtDate(date)) : ''
-    }</h2>
-    <div class="card">
-      <div class="stat-grid">
-        <div class="stat">${statCard(groups.length, 'trip')}</div>
-        <div class="stat">${statCard(guests, 'guest')}</div>
-        <div class="stat">${statCard(live.length, 'booking')}</div>
-      </div>
-      <label class="hub-date"><span class="lbl-row">التاريخ</span><span class="date-shell"><input type="date" id="r-date" value="${esc(date)}"><span class="date-echo" dir="ltr">${esc(fmtDate(date))}</span></span></label>
-    </div>
-
-    <h2 class="section">${esc(t('التحصيل'))}</h2>
-    <div class="card">
+  // The assistant runs the desk, not the till: this screen shows him counts of
+  // guests, trips and bookings, never a figure of money. The manager and the
+  // seller keep the collection card as it was.
+  const moneyCard = showMoney()
+    ? `    <h2 class="section"${showMoney() ? '' : ' hidden'}>${esc(t('التحصيل'))}</h2>
+    <div class="card"${showMoney() ? '' : ' hidden'}>
       <div class="stat rev money inrow"><b class="rev-figs">${paidLine}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
       <p class="hint">${
         owed.length
@@ -8391,7 +8368,47 @@ function renderReception() {
       <button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
           : ''
       }
+`
+    : `<h2 class="section">${esc(t('التحصيل'))}</h2>
+    <div class="card">
+      <p class="hint">${
+        owed.length
+          ? getLang() === 'en'
+            ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance - send the guest to the cashier.`
+            : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} — حوّل الضيف للكاشير.`
+          : esc(t('مفيش باقي على حد'))
+      }</p>
+      <p class="hint">${esc(t('الحساب مش على الشاشة دي — عدّاد الضيوف والحجوزات فوق.'))}</p>
+    </div>`;
+
+  const tripRow = (g) => {
+    const gGuests = g.rows.reduce((n, b) => n + partySize(b), 0);
+    const gDue = moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid');
+    // The time is its own Latin run: in an Arabic line «08:30 AM» otherwise
+    // comes out «AM 08:30», which is a different time to a guide.
+    const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
+    return `<div class="sheet-row">
+      <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${when}</span></div>
+      <div class="sr-nums">
+        <span>${esc(countPhrase(gGuests, 'guest'))}</span>
+        ${showMoney() ? `<span>${esc(t('الباقي'))} <b class="nw">${esc(gDue)}</b></span>` : ''}
+      </div>
+    </div>`;
+  };
+  page(
+    `<h2 class="section">${esc(isToday ? t('النهارده') : t(`يوم — ${fmtDate(date)}`))}${
+      isToday ? ' — ' + esc(fmtDate(date)) : ''
+    }</h2>
+    <div class="card">
+      <div class="stat-grid">
+        <div class="stat">${statCard(groups.length, 'trip')}</div>
+        <div class="stat">${statCard(guests, 'guest')}</div>
+        <div class="stat">${statCard(live.length, 'booking')}</div>
+      </div>
+      <label class="hub-date"><span class="lbl-row">التاريخ</span><span class="date-shell"><input type="date" id="r-date" value="${esc(date)}"><span class="date-echo" dir="ltr">${esc(fmtDate(date))}</span></span></label>
     </div>
+
+    ${moneyCard}
 
     <h2 class="section">ورق اليوم</h2>
     <div class="stack">
@@ -11997,7 +12014,9 @@ function renderOwed() {
   // The reception desk is where the balances are collected, so the assistant
   // reads this list too: it is the screen his التحصيل card opens. A seller still
   // sees his own tickets only (visibleBookings), and anyone else goes home.
-  if (!(isSeller() || isManager() || isAssistant())) return goHome();
+  // No money on any screen the assistant sees, this list included: his job is the desk,
+  // not the till. A direct link lands him back on the home screen.
+  if (!(isSeller() || isManager())) return goHome();
   const rows = owedBookings();
   const totals = new Map();
   for (const b of rows) {

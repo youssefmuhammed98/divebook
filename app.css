@@ -2031,3 +2031,17 @@ input[type="file"]::file-selector-button {
 }
 .file-name { flex: 1; min-width: 0; color: var(--muted-2); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [dir="rtl"] .file-name { text-align: right; }
+
+/* The release, on the Chamber's own sections: a heading, the paragraph it
+   carries, and the affirmations as a small YES/NO table the guest fills. */
+.rl-sec { margin: 14px 0 0; }
+.rl-sec > b { display: block; font-size: 10.5pt; letter-spacing: 0.6px; margin-bottom: 5px; }
+.rl-sec > p { margin: 0 0 6px; font-size: 9.6pt; line-height: 1.5; }
+.rl-aff { margin-top: 8px; }
+.rl-aff td, .rl-aff th { font-size: 9pt; padding: 5px 6px; line-height: 1.35; }
+.rl-box { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; }
+.rl-guest { margin-top: 8px; }
+/* The signature lines are the part the guest fills by hand: room for a pen,
+   and a label that wraps instead of squeezing the line to nothing. */
+.rl-sign td { height: 34px; font-size: 9pt; }
+.rl-sign .md-lab { padding-right: 6px; line-height: 1.2; }

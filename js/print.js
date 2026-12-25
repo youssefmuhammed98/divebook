@@ -1175,83 +1175,100 @@ export function printMedicalForm({ centre = {}, copies = 1, lang = 'en' } = {}) 
 // before it printed, because a guest signs what he can read, and a release he
 // cannot read is not a release. English is what the form was approved in; the
 // German and Russian are translations of it, word for word.
+// The Chamber's own release, not ours. SW-RL-01 follows the wording of the
+// CDWS «Liability Release & Assumption of Risk Agreement» — the form the
+// Chamber publishes for diving, safari and snorkelling — section for section:
+// the statement, the warning, and the exclusion of liability with its five
+// affirmations. The English is the Chamber's own; the German and Russian are
+// translations of that English, because the Chamber publishes no German and its
+// own Russian is the English text again with the spaces lost in the export.
 const RL_LANGS = {
   en: {
-    title: 'DIVING RELEASE',
-    sub: 'Risk acknowledgement and release \u00b7 signed before the first dive',
-    date: 'Date', boat: 'Boat', trip: 'Trip', guide: 'Guide',
-    diver: 'Diver', idNo: 'Passport / ID No.',
-    hash: '#', declaration: 'Declaration', initials: 'Initials',
-    signature: 'SIGNATURE', name: 'NAME', guardian: 'GUARDIAN', cardNo: 'CARD NO.', time: 'TIME',
-    closing: 'I have read this release, it was given to me in a language I understand, and I sign it for this trip.',
-    note: "One per trip. The Chamber keeps the release, the medical declaration and the check-in record in the guest file. The wording is a place to start: it goes past the centre's lawyer before a guest sees it.",
-    decls: [
-      'I am a certified diver at the level on my check-in sheet, or I dive as an Intro diver under an instructor, and I will not dive beyond that level.',
-      'I understand that diving and snorkelling carry a risk of serious injury or death, including decompression illness, barotrauma, drowning, equipment failure and sea conditions, and I take part at my own risk.',
-      'I have completed the medical declaration for this trip and I am fit to dive. I will tell the guide before the dive if anything changes.',
-      "I will follow the guide's briefing: the site, the planned depth and time, the buddy system and the boat's rules.",
-      'I will check my own cylinder, gas and equipment before each dive, and I will dive with the gas I analysed and signed for.',
-      'I will not dive after alcohol or drugs, and I will not fly within 18 hours of my last dive.',
-      'I will not touch or feed marine life, and I will follow the environmental rules briefed on the boat.',
-      'In return for being taken on this trip I release the centre, its owners, guides and crew from liability for injury, loss or damage suffered on the trip, except where Egyptian law does not allow it.',
-      'I understand this document is governed by Egyptian law, and that any dispute is heard in Egypt.',
-      'I am responsible for any equipment I rent, and I will report damage or loss before I leave the boat.',
-      'I have been given the safety briefing for this trip, I understand it, and I have had the chance to ask questions.',
-      'Photographs taken on this trip may be used by the centre on its own pages. I may refuse by ticking here \u2610.',
+    title: 'LIABILITY RELEASE & ASSUMPTION OF RISK AGREEMENT',
+    sub: 'Diving, safari and snorkelling \u00b7 CDWS form',
+    date: 'DATE', boat: 'BOAT', sites: 'DESTINATION / DIVE SITES', guide: 'MAIN GUIDE',
+    medicalBox: 'MEDICAL BOX', o2: 'O2 TANK PRESSURE', timeIn: 'TIME IN', timeOut: 'TIME OUT',
+    diver: 'DIVER', nat: 'NAT.', hotel: 'HOTEL', room: 'ROOM NO.', idNo: 'PASSPORT / ID NO.',
+    statementHead: 'STATEMENT',
+    statement:
+      'This is a statement in which you are informed of the risks of snorkelling and skin diving. The statement also sets out the circumstances in which you participate in the snorkelling / skin diving programme at your own risk. Your signature on this statement is required as proof that you have received and read this statement. It is important that you read the contents of this statement before signing it. If you do not understand anything contained in this statement then please discuss it with your dive professional. If you are a minor, this form must also be signed by a parent or guardian.',
+    warningHead: 'WARNING',
+    warning:
+      'Snorkelling and skin diving have inherent risks which may result in serious injury or death. Snorkelling and skin diving are physically strenuous activities and you will be exerting yourself during this programme. You must advise truthfully and fully inform the dive professionals and the facility through which this programme is offered of your medical history.',
+    exclusionHead: 'EXCLUSION OF LIABILITY',
+    exclusionLead:
+      'Past or present medical conditions may be contraindicative to my participation in the programme.',
+    affirmations: [
+      'I affirm that I am not currently suffering from a cold or congestion or have an ear infection.',
+      'I affirm that I do not have a history of seizures, dizziness or fainting.',
+      'I affirm that I do not have a history of heart condition (e.g. cardiovascular disease, angina, heart attack).',
+      'I further affirm that I do not have a history of respiratory problems such as asthma, emphysema or tuberculosis.',
+      'I affirm that I am not currently taking medication that carries a warning about any impairment of my physical or mental abilities.',
     ],
+    yes: 'YES', no: 'NO',
+    signature: 'DIVER SIGNATURE', parent: 'PARENT / GUARDIAN SIGNATURE', guideSign: 'GUIDE',
+    name: 'NAME', time: 'TIME',
+    note: 'The wording follows the CDWS Liability Release & Assumption of Risk Agreement for diving, safari and snorkelling. One per guest, signed before the first dive.',
   },
   de: {
-    title: 'HAFTUNGSVERZICHT BEIM TAUCHEN',
-    sub: 'Risikoanerkennung und Haftungsverzicht \u00b7 vor dem ersten Tauchgang unterschrieben',
-    date: 'Datum', boat: 'Boot', trip: 'Fahrt', guide: 'Guide',
-    diver: 'Taucher', idNo: 'Reisepass / Ausweis-Nr.',
-    hash: '#', declaration: 'Erkl\u00e4rung', initials: 'Initialen',
-    signature: 'UNTERSCHRIFT', name: 'NAME', guardian: 'ERZIEHUNGSBERECHTIGTE(R)', cardNo: 'AUSWEIS-NR.', time: 'ZEIT',
-    closing: 'Ich habe diesen Haftungsverzicht gelesen, er wurde mir in einer Sprache vorgelegt, die ich verstehe, und ich unterschreibe ihn f\u00fcr diese Fahrt.',
-    note: 'Einer pro Fahrt. Die Kammer bewahrt Haftungsverzicht, Gesundheitserkl\u00e4rung und Anmeldeformular in der G\u00e4stemappe auf. Der Wortlaut ist ein Ausgangspunkt: er geht durch die Anw\u00e4ltin oder den Anwalt des Zentrums, bevor ein Gast ihn sieht.',
-    decls: [
-      'Ich bin zertifizierter Taucher auf dem Niveau meines Check-in-Bogens, oder ich tauche als Schnuppertaucher unter Anleitung eines Tauchlehrers, und ich tauche nicht \u00fcber dieses Niveau hinaus.',
-      'Mir ist bekannt, dass Tauchen und Schnorcheln das Risiko schwerer Verletzungen oder des Todes mit sich bringen, einschlie\u00dflich Dekompressionskrankheit, Barotrauma, Ertrinken, Materialversagen und Seegangsbedingungen, und ich nehme auf eigenes Risiko teil.',
-      'Ich habe die Gesundheitserkl\u00e4rung f\u00fcr diese Fahrt ausgef\u00fcllt und bin tauchtauglich. Ich sage dem Guide vor dem Tauchgang Bescheid, wenn sich etwas \u00e4ndert.',
-      'Ich befolge das Briefing des Guides: Tauchplatz, geplante Tiefe und Zeit, Buddy-System und die Regeln des Bootes.',
-      'Ich pr\u00fcfe vor jedem Tauchgang meine eigene Flasche, mein Gas und meine Ausr\u00fcstung, und ich tauche mit dem Gas, das ich analysiert und quittiert habe.',
-      'Ich tauche nicht nach Alkohol oder Drogen und fliege nicht innerhalb von 18 Stunden nach meinem letzten Tauchgang.',
-      'Ich ber\u00fchre und f\u00fcttere keine Meerestiere und halte die Umweltregeln ein, die auf dem Boot erkl\u00e4rt werden.',
-      'Im Gegenzug f\u00fcr die Teilnahme an dieser Fahrt entbinde ich das Zentrum, seine Inhaber, Guides und die Crew von der Haftung f\u00fcr Verletzungen, Verluste oder Sch\u00e4den auf dieser Fahrt, soweit \u00e4gyptisches Recht dies zul\u00e4sst.',
-      'Mir ist bekannt, dass dieses Dokument \u00e4gyptischem Recht unterliegt und dass Streitigkeiten in \u00c4gypten verhandelt werden.',
-      'Ich bin f\u00fcr jede von mir gemietete Ausr\u00fcstung verantwortlich und melde Sch\u00e4den oder Verlust, bevor ich das Boot verlasse.',
-      'Ich habe das Sicherheitsbriefing f\u00fcr diese Fahrt erhalten, ich habe es verstanden, und ich hatte Gelegenheit, Fragen zu stellen.',
-      'Fotos von dieser Fahrt darf das Zentrum auf seinen eigenen Seiten verwenden. Ich kann ablehnen, indem ich hier ein Kreuz mache. \u2610',
+    title: 'HAFTUNGSVERZICHT UND RISIKO\u00dcBERNAHME',
+    sub: 'Tauchen, Safari und Schnorcheln \u00b7 CDWS-Formular',
+    date: 'DATUM', boat: 'BOOT', sites: 'ZIEL / TAUCHPL\u00c4TZE', guide: 'HAUPTGUIDE',
+    medicalBox: 'MEDIZINISCHER KASTEN', o2: 'O2-FLASCHENDRUCK', timeIn: 'EINSTIEG', timeOut: 'AUSSTIEG',
+    diver: 'TAUCHER', nat: 'STAAT', hotel: 'HOTEL', room: 'ZIMMER-NR.', idNo: 'REISEPASS / AUSWEIS-NR.',
+    statementHead: 'ERKL\u00c4RUNG',
+    statement:
+      'Dies ist eine Erkl\u00e4rung, in der Sie \u00fcber die Risiken des Schnorchelns und des Freitauchens unterrichtet werden. Die Erkl\u00e4rung legt au\u00dferdem die Umst\u00e4nde dar, unter denen Sie am Schnorchel- bzw. Freitauchprogramm auf eigene Gefahr teilnehmen. Ihre Unterschrift auf dieser Erkl\u00e4rung ist der Nachweis, dass Sie diese Erkl\u00e4rung erhalten und gelesen haben. Lesen Sie den Inhalt dieser Erkl\u00e4rung bitte vor der Unterschrift. Wenn Sie etwas in dieser Erkl\u00e4rung nicht verstehen, besprechen Sie es bitte mit Ihrem Tauchlehrer. Minderj\u00e4hrige m\u00fcssen dieses Formular zus\u00e4tzlich von einem Elternteil oder Erziehungsberechtigten unterschreiben lassen.',
+    warningHead: 'WARNUNG',
+    warning:
+      'Schnorcheln und Freitauchen bergen Risiken, die zu schweren Verletzungen oder zum Tod f\u00fchren k\u00f6nnen. Schnorcheln und Freitauchen sind k\u00f6rperlich anstrengende T\u00e4tigkeiten, und Sie werden sich in diesem Programm anstrengen. Sie m\u00fcssen die Tauchlehrer und die Einrichtung, \u00fcber die dieses Programm angeboten wird, wahrheitsgem\u00e4\u00df und vollst\u00e4ndig \u00fcber Ihre Krankengeschichte informieren.',
+    exclusionHead: 'HAFTUNGSAUSSCHLUSS',
+    exclusionLead:
+      'Fr\u00fchere oder bestehende Erkrankungen k\u00f6nnen gegen meine Teilnahme am Programm sprechen.',
+    affirmations: [
+      'Ich versichere, dass ich derzeit weder an einer Erk\u00e4ltung noch an verstopfter Nase leide und keine Ohrenentz\u00fcndung habe.',
+      'Ich versichere, dass ich keine Vorgeschichte von Kr\u00e4mpfen, Schwindel oder Ohnmacht habe.',
+      'Ich versichere, dass ich keine Vorgeschichte einer Herzerkrankung habe (z. B. Herz-Kreislauf-Erkrankung, Angina pectoris, Herzinfarkt).',
+      'Ich versichere weiter, dass ich keine Vorgeschichte von Atemwegserkrankungen wie Asthma, Emphysem oder Tuberkulose habe.',
+      'Ich versichere, dass ich derzeit keine Medikamente einnehme, die einen Warnhinweis auf eine Beeintr\u00e4chtigung meiner k\u00f6rperlichen oder geistigen F\u00e4higkeiten tragen.',
     ],
+    yes: 'JA', no: 'NEIN',
+    signature: 'UNTERSCHRIFT TAUCHER', parent: 'ERZIEHUNGSBERECHTIGTE(R)', guideSign: 'GUIDE',
+    name: 'NAME', time: 'ZEIT',
+    note: 'Der Wortlaut folgt dem CDWS Liability Release & Assumption of Risk Agreement f\u00fcr Tauchen, Safari und Schnorcheln. Eines pro Gast, unterschrieben vor dem ersten Tauchgang.',
   },
   ru: {
-    title: '\u041e\u0422\u041a\u0410\u0417 \u041e\u0422 \u041e\u0422\u0412\u0415\u0422\u0421\u0422\u0412\u0415\u041d\u041d\u041e\u0421\u0422\u0418 \u041f\u0420\u0418 \u0414\u0410\u0419\u0412\u0418\u041d\u0413\u0415',
-    sub: '\u041f\u0440\u0438\u0437\u043d\u0430\u043d\u0438\u0435 \u0440\u0438\u0441\u043a\u0430 \u0438 \u043e\u0442\u043a\u0430\u0437 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u00b7 \u043f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u043f\u0435\u0440\u0435\u0434 \u043f\u0435\u0440\u0432\u044b\u043c \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c',
-    date: '\u0414\u0430\u0442\u0430', boat: '\u041a\u0430\u0442\u0435\u0440', trip: '\u0412\u044b\u0435\u0437\u0434', guide: '\u0413\u0438\u0434',
-    diver: '\u0414\u0430\u0439\u0432\u0435\u0440', idNo: '\u041f\u0430\u0441\u043f\u043e\u0440\u0442 / \u2116 \u0443\u0434\u043e\u0441\u0442\u043e\u0432\u0435\u0440\u0435\u043d\u0438\u044f',
-    hash: '\u2116', declaration: '\u0417\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435', initials: '\u0418\u043d\u0438\u0446\u0438\u0430\u043b\u044b',
-    signature: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c', name: '\u0418\u041c\u042f', guardian: '\u0417\u0410\u041a\u041e\u041d\u041d\u042b\u0419 \u041f\u0420\u0415\u0414\u0421\u0422\u0410\u0412\u0418\u0422\u0415\u041b\u042c', cardNo: '\u2116 \u0423\u0414\u041e\u0421\u0422\u041e\u0412\u0415\u0420\u0415\u041d\u0418\u042f', time: '\u0412\u0420\u0415\u041c\u042f',
-    closing: '\u042f \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043b \u044d\u0442\u043e\u0442 \u043e\u0442\u043a\u0430\u0437 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438, \u043e\u043d \u043f\u0440\u0435\u0434\u043e\u0441\u0442\u0430\u0432\u043b\u0435\u043d \u043c\u043d\u0435 \u043d\u0430 \u043f\u043e\u043d\u044f\u0442\u043d\u043e\u043c \u043c\u043d\u0435 \u044f\u0437\u044b\u043a\u0435, \u0438 \u044f \u043f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u044e \u0435\u0433\u043e \u0434\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0432\u044b\u0435\u0437\u0434\u0430.',
-    note: '\u041e\u0434\u0438\u043d \u043d\u0430 \u0432\u044b\u0435\u0437\u0434. \u041f\u0430\u043b\u0430\u0442\u0430 \u0445\u0440\u0430\u043d\u0438\u0442 \u043e\u0442\u043a\u0430\u0437, \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u0443\u044e \u0434\u0435\u043a\u043b\u0430\u0440\u0430\u0446\u0438\u044e \u0438 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u043e\u043d\u043d\u0443\u044e \u0437\u0430\u043f\u0438\u0441\u044c \u0432 \u0434\u0435\u043b\u0435 \u0433\u043e\u0441\u0442\u044f. \u0422\u0435\u043a\u0441\u0442 \u2014 \u043e\u0442\u043f\u0440\u0430\u0432\u043d\u0430\u044f \u0442\u043e\u0447\u043a\u0430: \u0435\u0433\u043e \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u0435\u0442 \u044e\u0440\u0438\u0441\u0442 \u0446\u0435\u043d\u0442\u0440\u0430, \u043f\u0440\u0435\u0436\u0434\u0435 \u0447\u0435\u043c \u0433\u043e\u0441\u0442\u044c \u0435\u0433\u043e \u0443\u0432\u0438\u0434\u0438\u0442.',
-    decls: [
-      '\u042f \u0441\u0435\u0440\u0442\u0438\u0444\u0438\u0446\u0438\u0440\u043e\u0432\u0430\u043d\u043d\u044b\u0439 \u0434\u0430\u0439\u0432\u0435\u0440 \u0443\u0440\u043e\u0432\u043d\u044f, \u0443\u043a\u0430\u0437\u0430\u043d\u043d\u043e\u0433\u043e \u0432 \u043c\u043e\u0435\u0439 \u0440\u0435\u0433\u0438\u0441\u0442\u0440\u0430\u0446\u0438\u043e\u043d\u043d\u043e\u0439 \u043a\u0430\u0440\u0442\u0435, \u043b\u0438\u0431\u043e \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u043a\u0430\u043a \u043d\u043e\u0432\u0438\u0447\u043e\u043a (Intro) \u043f\u043e\u0434 \u0440\u0443\u043a\u043e\u0432\u043e\u0434\u0441\u0442\u0432\u043e\u043c \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0442\u043e\u0440\u0430, \u0438 \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u0432\u044b\u0448\u0435 \u044d\u0442\u043e\u0433\u043e \u0443\u0440\u043e\u0432\u043d\u044f.',
-      '\u042f \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u0434\u0430\u0439\u0432\u0438\u043d\u0433 \u0438 \u0441\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433 \u0441\u0432\u044f\u0437\u0430\u043d\u044b \u0441 \u0440\u0438\u0441\u043a\u043e\u043c \u0442\u044f\u0436\u0451\u043b\u044b\u0445 \u0442\u0440\u0430\u0432\u043c \u0438\u043b\u0438 \u0441\u043c\u0435\u0440\u0442\u0438, \u0432\u043a\u043b\u044e\u0447\u0430\u044f \u0434\u0435\u043a\u043e\u043c\u043f\u0440\u0435\u0441\u0441\u0438\u043e\u043d\u043d\u0443\u044e \u0431\u043e\u043b\u0435\u0437\u043d\u044c, \u0431\u0430\u0440\u043e\u0442\u0440\u0430\u0432\u043c\u0443, \u0443\u0442\u043e\u043f\u043b\u0435\u043d\u0438\u0435, \u043e\u0442\u043a\u0430\u0437 \u043e\u0431\u043e\u0440\u0443\u0434\u043e\u0432\u0430\u043d\u0438\u044f \u0438 \u0443\u0441\u043b\u043e\u0432\u0438\u044f \u043c\u043e\u0440\u044f, \u0438 \u0443\u0447\u0430\u0441\u0442\u0432\u0443\u044e \u043d\u0430 \u0441\u0432\u043e\u0439 \u0440\u0438\u0441\u043a.',
-      '\u042f \u0437\u0430\u043f\u043e\u043b\u043d\u0438\u043b \u043c\u0435\u0434\u0438\u0446\u0438\u043d\u0441\u043a\u0443\u044e \u0434\u0435\u043a\u043b\u0430\u0440\u0430\u0446\u0438\u044e \u0434\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0432\u044b\u0435\u0437\u0434\u0430 \u0438 \u0433\u043e\u0434\u0435\u043d \u043a \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044e. \u042f \u0441\u043e\u043e\u0431\u0449\u0443 \u0433\u0438\u0434\u0443 \u043f\u0435\u0440\u0435\u0434 \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c, \u0435\u0441\u043b\u0438 \u0447\u0442\u043e-\u0442\u043e \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u0441\u044f.',
-      '\u042f \u0441\u043b\u0435\u0434\u0443\u044e \u0431\u0440\u0438\u0444\u0438\u043d\u0433\u0443 \u0433\u0438\u0434\u0430: \u043c\u0435\u0441\u0442\u043e, \u043f\u043b\u0430\u043d\u0438\u0440\u0443\u0435\u043c\u0430\u044f \u0433\u043b\u0443\u0431\u0438\u043d\u0430 \u0438 \u0432\u0440\u0435\u043c\u044f, \u0441\u0438\u0441\u0442\u0435\u043c\u0430 \u043d\u0430\u043f\u0430\u0440\u043d\u0438\u043a\u043e\u0432 \u0438 \u043f\u0440\u0430\u0432\u0438\u043b\u0430 \u043a\u0430\u0442\u0435\u0440\u0430.',
-      '\u041f\u0435\u0440\u0435\u0434 \u043a\u0430\u0436\u0434\u044b\u043c \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u0435\u043c \u044f \u043f\u0440\u043e\u0432\u0435\u0440\u044f\u044e \u0441\u0432\u043e\u0439 \u0431\u0430\u043b\u043b\u043e\u043d, \u0433\u0430\u0437 \u0438 \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435 \u0438 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u0441 \u0442\u0435\u043c \u0433\u0430\u0437\u043e\u043c, \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u044f \u043f\u0440\u043e\u0430\u043d\u0430\u043b\u0438\u0437\u0438\u0440\u043e\u0432\u0430\u043b \u0438 \u0437\u0430 \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u0440\u0430\u0441\u043f\u0438\u0441\u0430\u043b\u0441\u044f.',
-      '\u042f \u043d\u0435 \u043f\u043e\u0433\u0440\u0443\u0436\u0430\u044e\u0441\u044c \u043f\u043e\u0441\u043b\u0435 \u0430\u043b\u043a\u043e\u0433\u043e\u043b\u044f \u0438\u043b\u0438 \u043d\u0430\u0440\u043a\u043e\u0442\u0438\u043a\u043e\u0432 \u0438 \u043d\u0435 \u043b\u0435\u0447\u0443 \u0432 \u0442\u0435\u0447\u0435\u043d\u0438\u0435 18 \u0447\u0430\u0441\u043e\u0432 \u043f\u043e\u0441\u043b\u0435 \u043f\u043e\u0441\u043b\u0435\u0434\u043d\u0435\u0433\u043e \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044f.',
-      '\u042f \u043d\u0435 \u0442\u0440\u043e\u0433\u0430\u044e \u0438 \u043d\u0435 \u043a\u043e\u0440\u043c\u043b\u044e \u043c\u043e\u0440\u0441\u043a\u0438\u0445 \u043e\u0431\u0438\u0442\u0430\u0442\u0435\u043b\u0435\u0439 \u0438 \u0441\u043e\u0431\u043b\u044e\u0434\u0430\u044e \u044d\u043a\u043e\u043b\u043e\u0433\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u043f\u0440\u0430\u0432\u0438\u043b\u0430, \u043e \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u0433\u043e\u0432\u043e\u0440\u044f\u0442 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
-      '\u0412 \u043e\u0431\u043c\u0435\u043d \u043d\u0430 \u0443\u0447\u0430\u0441\u0442\u0438\u0435 \u0432 \u044d\u0442\u043e\u043c \u0432\u044b\u0435\u0437\u0434\u0435 \u044f \u043e\u0441\u0432\u043e\u0431\u043e\u0436\u0434\u0430\u044e \u0446\u0435\u043d\u0442\u0440, \u0435\u0433\u043e \u0432\u043b\u0430\u0434\u0435\u043b\u044c\u0446\u0435\u0432, \u0433\u0438\u0434\u043e\u0432 \u0438 \u043a\u043e\u043c\u0430\u043d\u0434\u0443 \u043e\u0442 \u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0435\u043d\u043d\u043e\u0441\u0442\u0438 \u0437\u0430 \u0442\u0440\u0430\u0432\u043c\u044b, \u0443\u0442\u0440\u0430\u0442\u0443 \u0438\u043b\u0438 \u0443\u0449\u0435\u0440\u0431 \u0432 \u044d\u0442\u043e\u043c \u0432\u044b\u0435\u0437\u0434\u0435, \u043a\u0440\u043e\u043c\u0435 \u0441\u043b\u0443\u0447\u0430\u0435\u0432, \u043a\u043e\u0433\u0434\u0430 \u044d\u0442\u043e \u0437\u0430\u043f\u0440\u0435\u0449\u0435\u043d\u043e \u0435\u0433\u0438\u043f\u0435\u0442\u0441\u043a\u0438\u043c \u0437\u0430\u043a\u043e\u043d\u043e\u0434\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u043e\u043c.',
-      '\u042f \u043f\u043e\u043d\u0438\u043c\u0430\u044e, \u0447\u0442\u043e \u044d\u0442\u043e\u0442 \u0434\u043e\u043a\u0443\u043c\u0435\u043d\u0442 \u0440\u0435\u0433\u0443\u043b\u0438\u0440\u0443\u0435\u0442\u0441\u044f \u0435\u0433\u0438\u043f\u0435\u0442\u0441\u043a\u0438\u043c \u0437\u0430\u043a\u043e\u043d\u043e\u0434\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u043e\u043c \u0438 \u0447\u0442\u043e \u0441\u043f\u043e\u0440\u044b \u0440\u0430\u0441\u0441\u043c\u0430\u0442\u0440\u0438\u0432\u0430\u044e\u0442\u0441\u044f \u0432 \u0415\u0433\u0438\u043f\u0442\u0435.',
-      '\u042f \u043e\u0442\u0432\u0435\u0447\u0430\u044e \u0437\u0430 \u043b\u044e\u0431\u043e\u0435 \u0430\u0440\u0435\u043d\u0434\u043e\u0432\u0430\u043d\u043d\u043e\u0435 \u0441\u043d\u0430\u0440\u044f\u0436\u0435\u043d\u0438\u0435 \u0438 \u0441\u043e\u043e\u0431\u0449\u0430\u044e \u043e \u043f\u043e\u0432\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0438 \u0438\u043b\u0438 \u0443\u0442\u0440\u0430\u0442\u0435 \u0434\u043e \u0442\u043e\u0433\u043e, \u043a\u0430\u043a \u043f\u043e\u043a\u0438\u043d\u0443 \u043a\u0430\u0442\u0435\u0440.',
-      '\u042f \u043f\u043e\u043b\u0443\u0447\u0438\u043b \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0442\u0430\u0436 \u043f\u043e \u0431\u0435\u0437\u043e\u043f\u0430\u0441\u043d\u043e\u0441\u0442\u0438 \u0434\u043b\u044f \u044d\u0442\u043e\u0433\u043e \u0432\u044b\u0435\u0437\u0434\u0430, \u044f \u0435\u0433\u043e \u043f\u043e\u043d\u044f\u043b, \u0438 \u0443 \u043c\u0435\u043d\u044f \u0431\u044b\u043b\u0430 \u0432\u043e\u0437\u043c\u043e\u0436\u043d\u043e\u0441\u0442\u044c \u0437\u0430\u0434\u0430\u0442\u044c \u0432\u043e\u043f\u0440\u043e\u0441\u044b.',
-      '\u0424\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438, \u0441\u0434\u0435\u043b\u0430\u043d\u043d\u044b\u0435 \u0432 \u044d\u0442\u043e\u043c \u0432\u044b\u0435\u0437\u0434\u0435, \u0446\u0435\u043d\u0442\u0440 \u043c\u043e\u0436\u0435\u0442 \u0438\u0441\u043f\u043e\u043b\u044c\u0437\u043e\u0432\u0430\u0442\u044c \u043d\u0430 \u0441\u0432\u043e\u0438\u0445 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0430\u0445. \u042f \u043c\u043e\u0433\u0443 \u043e\u0442\u043a\u0430\u0437\u0430\u0442\u044c\u0441\u044f, \u043f\u043e\u0441\u0442\u0430\u0432\u0438\u0432 \u043e\u0442\u043c\u0435\u0442\u043a\u0443 \u0437\u0434\u0435\u0441\u044c. \u2610',
+    title: '\u041e\u0422\u041a\u0410\u0417 \u041e\u0422 \u041e\u0422\u0412\u0415\u0422\u0421\u0422\u0412\u0415\u041d\u041d\u041e\u0421\u0422\u0418 \u0418 \u041f\u0420\u0418\u041d\u042f\u0422\u0418\u0415 \u0420\u0418\u0421\u041a\u0410',
+    sub: '\u0414\u0430\u0439\u0432\u0438\u043d\u0433, \u0441\u0430\u0444\u0430\u0440\u0438 \u0438 \u0441\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433 \u00b7 \u0444\u043e\u0440\u043c\u0430 CDWS',
+    date: '\u0414\u0410\u0422\u0410', boat: '\u041a\u0410\u0422\u0415\u0420', sites: '\u041c\u0415\u0421\u0422\u041e / \u0421\u0410\u0419\u0422\u042b', guide: '\u0413\u041b\u0410\u0412\u041d\u042b\u0419 \u0413\u0418\u0414',
+    medicalBox: '\u041c\u0415\u0414\u0418\u0426\u0418\u041d\u0421\u041a\u0410\u042f \u0410\u041f\u0422\u0415\u0427\u041a\u0410', o2: '\u0414\u0410\u0412\u041b\u0415\u041d\u0418\u0415 \u0412 \u0411\u0410\u041b\u041b\u041e\u041d\u0415 O2', timeIn: '\u0412\u0425\u041e\u0414 \u0412 \u0412\u041e\u0414\u0423', timeOut: '\u0412\u042b\u0425\u041e\u0414 \u0418\u0417 \u0412\u041e\u0414\u042b',
+    diver: '\u0414\u0410\u0419\u0412\u0415\u0420', nat: '\u0413\u0420\u0410\u0416\u0414\u0410\u041d\u0421\u0422\u0412\u041e', hotel: '\u041e\u0422\u0415\u041b\u042c', room: '\u041d\u041e\u041c\u0415\u0420', idNo: '\u041f\u0410\u0421\u041f\u041e\u0420\u0422 / \u0423\u0414\u041e\u0421\u0422\u041e\u0412\u0415\u0420\u0415\u041d\u0418\u0415',
+    statementHead: '\u0417\u0410\u042f\u0412\u041b\u0415\u041d\u0418\u0415',
+    statement:
+      '\u042d\u0442\u043e \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435, \u0432 \u043a\u043e\u0442\u043e\u0440\u043e\u043c \u0432\u0430\u0441 \u0438\u043d\u0444\u043e\u0440\u043c\u0438\u0440\u0443\u044e\u0442 \u043e \u0440\u0438\u0441\u043a\u0430\u0445 \u0441\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433\u0430 \u0438 \u043f\u043e\u0434\u0432\u043e\u0434\u043d\u043e\u0433\u043e \u043f\u043b\u0430\u0432\u0430\u043d\u0438\u044f \u0441 \u043c\u0430\u0441\u043a\u043e\u0439. \u0412 \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0438 \u0442\u0430\u043a\u0436\u0435 \u0438\u0437\u043b\u043e\u0436\u0435\u043d\u044b \u043e\u0431\u0441\u0442\u043e\u044f\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u0430, \u043f\u0440\u0438 \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u0432\u044b \u0443\u0447\u0430\u0441\u0442\u0432\u0443\u0435\u0442\u0435 \u0432 \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0435 \u0441\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433\u0430 / \u043f\u043e\u0434\u0432\u043e\u0434\u043d\u043e\u0433\u043e \u043f\u043b\u0430\u0432\u0430\u043d\u0438\u044f \u043d\u0430 \u0441\u0432\u043e\u0439 \u0441\u0442\u0440\u0430\u0445 \u0438 \u0440\u0438\u0441\u043a. \u0412\u0430\u0448\u0430 \u043f\u043e\u0434\u043f\u0438\u0441\u044c \u043f\u043e\u0434 \u044d\u0442\u0438\u043c \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435\u043c \u0442\u0440\u0435\u0431\u0443\u0435\u0442\u0441\u044f \u043a\u0430\u043a \u0434\u043e\u043a\u0430\u0437\u0430\u0442\u0435\u043b\u044c\u0441\u0442\u0432\u043e \u0442\u043e\u0433\u043e, \u0447\u0442\u043e \u0432\u044b \u043f\u043e\u043b\u0443\u0447\u0438\u043b\u0438 \u0438 \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u043b\u0438 \u044d\u0442\u043e \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u0435. \u0412\u0430\u0436\u043d\u043e \u043f\u0440\u043e\u0447\u0438\u0442\u0430\u0442\u044c \u0441\u043e\u0434\u0435\u0440\u0436\u0430\u043d\u0438\u0435 \u0437\u0430\u044f\u0432\u043b\u0435\u043d\u0438\u044f \u0434\u043e \u043f\u043e\u0434\u043f\u0438\u0441\u0438. \u0415\u0441\u043b\u0438 \u0432\u0430\u043c \u0447\u0442\u043e-\u0442\u043e \u043d\u0435\u043f\u043e\u043d\u044f\u0442\u043d\u043e, \u043e\u0431\u0441\u0443\u0434\u0438\u0442\u0435 \u044d\u0442\u043e \u0441 \u0432\u0430\u0448\u0438\u043c \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0442\u043e\u0440\u043e\u043c. \u0415\u0441\u043b\u0438 \u0432\u044b \u043d\u0435\u0441\u043e\u0432\u0435\u0440\u0448\u0435\u043d\u043d\u043e\u043b\u0435\u0442\u043d\u0438\u0439, \u0444\u043e\u0440\u043c\u0443 \u0434\u043e\u043b\u0436\u0435\u043d \u0442\u0430\u043a\u0436\u0435 \u043f\u043e\u0434\u043f\u0438\u0441\u0430\u0442\u044c \u0440\u043e\u0434\u0438\u0442\u0435\u043b\u044c \u0438\u043b\u0438 \u043e\u043f\u0435\u043a\u0443\u043d.',
+    warningHead: '\u041f\u0420\u0415\u0414\u0423\u041f\u0420\u0415\u0416\u0414\u0415\u041d\u0418\u0415',
+    warning:
+      '\u0421\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433 \u0438 \u043f\u043e\u0434\u0432\u043e\u0434\u043d\u043e\u0435 \u043f\u043b\u0430\u0432\u0430\u043d\u0438\u0435 \u0441 \u043c\u0430\u0441\u043a\u043e\u0439 \u0441\u0432\u044f\u0437\u0430\u043d\u044b \u0441 \u0440\u0438\u0441\u043a\u0430\u043c\u0438, \u043a\u043e\u0442\u043e\u0440\u044b\u0435 \u043c\u043e\u0433\u0443\u0442 \u043f\u0440\u0438\u0432\u0435\u0441\u0442\u0438 \u043a \u0441\u0435\u0440\u044c\u0451\u0437\u043d\u043e\u0439 \u0442\u0440\u0430\u0432\u043c\u0435 \u0438\u043b\u0438 \u0441\u043c\u0435\u0440\u0442\u0438. \u0421\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433 \u0438 \u043f\u043e\u0434\u0432\u043e\u0434\u043d\u043e\u0435 \u043f\u043b\u0430\u0432\u0430\u043d\u0438\u0435 \u2014 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0438 \u0442\u044f\u0436\u0451\u043b\u044b\u0435 \u0437\u0430\u043d\u044f\u0442\u0438\u044f, \u0438 \u0432 \u044d\u0442\u043e\u0439 \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0435 \u0432\u044b \u0431\u0443\u0434\u0435\u0442\u0435 \u043d\u0430\u0433\u0440\u0443\u0436\u0430\u0442\u044c \u0441\u0435\u0431\u044f. \u0412\u044b \u043e\u0431\u044f\u0437\u0430\u043d\u044b \u043f\u0440\u0430\u0432\u0434\u0438\u0432\u043e \u0438 \u043f\u043e\u043b\u043d\u043e\u0441\u0442\u044c\u044e \u0441\u043e\u043e\u0431\u0449\u0438\u0442\u044c \u0438\u043d\u0441\u0442\u0440\u0443\u043a\u0442\u043e\u0440\u0430\u043c \u0438 \u0446\u0435\u043d\u0442\u0440\u0443, \u0447\u0435\u0440\u0435\u0437 \u043a\u043e\u0442\u043e\u0440\u044b\u0439 \u043f\u0440\u0435\u0434\u043b\u0430\u0433\u0430\u0435\u0442\u0441\u044f \u044d\u0442\u0430 \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0430, \u0441\u0432\u0435\u0434\u0435\u043d\u0438\u044f \u043e \u0441\u0432\u043e\u0435\u043c \u0437\u0434\u043e\u0440\u043e\u0432\u044c\u0435.',
+    exclusionHead: '\u0418\u0421\u041a\u041b\u042e\u0427\u0415\u041d\u0418\u0415 \u041e\u0422\u0412\u0415\u0422\u0421\u0422\u0412\u0415\u041d\u041d\u041e\u0421\u0422\u0418',
+    exclusionLead:
+      '\u041f\u0440\u043e\u0448\u043b\u044b\u0435 \u0438\u043b\u0438 \u043d\u0430\u0441\u0442\u043e\u044f\u0449\u0438\u0435 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u044f \u043c\u043e\u0433\u0443\u0442 \u0431\u044b\u0442\u044c \u043f\u0440\u043e\u0442\u0438\u0432\u043e\u043f\u043e\u043a\u0430\u0437\u0430\u043d\u0438\u0435\u043c \u0434\u043b\u044f \u043c\u043e\u0435\u0433\u043e \u0443\u0447\u0430\u0441\u0442\u0438\u044f \u0432 \u043f\u0440\u043e\u0433\u0440\u0430\u043c\u043c\u0435.',
+    affirmations: [
+      '\u042f \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e, \u0447\u0442\u043e \u0432 \u043d\u0430\u0441\u0442\u043e\u044f\u0449\u0435\u0435 \u0432\u0440\u0435\u043c\u044f \u043d\u0435 \u0441\u0442\u0440\u0430\u0434\u0430\u044e \u043f\u0440\u043e\u0441\u0442\u0443\u0434\u043e\u0439, \u0437\u0430\u043b\u043e\u0436\u0435\u043d\u043d\u043e\u0441\u0442\u044c\u044e \u043d\u043e\u0441\u0430 \u0438\u043b\u0438 \u0438\u043d\u0444\u0435\u043a\u0446\u0438\u0435\u0439 \u0443\u0445\u0430.',
+      '\u042f \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e, \u0447\u0442\u043e \u0443 \u043c\u0435\u043d\u044f \u043d\u0435 \u0431\u044b\u043b\u043e \u0441\u0443\u0434\u043e\u0440\u043e\u0433, \u0433\u043e\u043b\u043e\u0432\u043e\u043a\u0440\u0443\u0436\u0435\u043d\u0438\u0439 \u0438\u043b\u0438 \u043e\u0431\u043c\u043e\u0440\u043e\u043a\u043e\u0432.',
+      '\u042f \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e, \u0447\u0442\u043e \u0443 \u043c\u0435\u043d\u044f \u043d\u0435 \u0431\u044b\u043b\u043e \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0439 \u0441\u0435\u0440\u0434\u0446\u0430 (\u043d\u0430\u043f\u0440\u0438\u043c\u0435\u0440, \u0441\u0435\u0440\u0434\u0435\u0447\u043d\u043e-\u0441\u043e\u0441\u0443\u0434\u0438\u0441\u0442\u044b\u0445 \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0439, \u0441\u0442\u0435\u043d\u043e\u043a\u0430\u0440\u0434\u0438\u0438, \u0441\u0435\u0440\u0434\u0435\u0447\u043d\u043e\u0433\u043e \u043f\u0440\u0438\u0441\u0442\u0443\u043f\u0430).',
+      '\u042f \u0442\u0430\u043a\u0436\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e, \u0447\u0442\u043e \u0443 \u043c\u0435\u043d\u044f \u043d\u0435 \u0431\u044b\u043b\u043e \u0437\u0430\u0431\u043e\u043b\u0435\u0432\u0430\u043d\u0438\u0439 \u0434\u044b\u0445\u0430\u0442\u0435\u043b\u044c\u043d\u044b\u0445 \u043f\u0443\u0442\u0435\u0439, \u0442\u0430\u043a\u0438\u0445 \u043a\u0430\u043a \u0430\u0441\u0442\u043c\u0430, \u044d\u043c\u0444\u0438\u0437\u0435\u043c\u0430 \u0438\u043b\u0438 \u0442\u0443\u0431\u0435\u0440\u043a\u0443\u043b\u0451\u0437.',
+      '\u042f \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0430\u044e, \u0447\u0442\u043e \u0432 \u043d\u0430\u0441\u0442\u043e\u044f\u0449\u0435\u0435 \u0432\u0440\u0435\u043c\u044f \u043d\u0435 \u043f\u0440\u0438\u043d\u0438\u043c\u0430\u044e \u043b\u0435\u043a\u0430\u0440\u0441\u0442\u0432, \u043d\u0430 \u043a\u043e\u0442\u043e\u0440\u044b\u0445 \u0435\u0441\u0442\u044c \u043f\u0440\u0435\u0434\u0443\u043f\u0440\u0435\u0436\u0434\u0435\u043d\u0438\u0435 \u043e \u0432\u043b\u0438\u044f\u043d\u0438\u0438 \u043d\u0430 \u043c\u043e\u0438 \u0444\u0438\u0437\u0438\u0447\u0435\u0441\u043a\u0438\u0435 \u0438\u043b\u0438 \u0443\u043c\u0441\u0442\u0432\u0435\u043d\u043d\u044b\u0435 \u0441\u043f\u043e\u0441\u043e\u0431\u043d\u043e\u0441\u0442\u0438.',
     ],
+    yes: '\u0414\u0410', no: '\u041d\u0415\u0422',
+    signature: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c \u0414\u0410\u0419\u0412\u0415\u0420\u0410', parent: '\u041f\u041e\u0414\u041f\u0418\u0421\u042c \u0417\u0410\u041a\u041e\u041d\u041d\u041e\u0413\u041e \u041f\u0420\u0415\u0414\u0421\u0422\u0410\u0412\u0418\u0422\u0415\u041b\u042f', guideSign: '\u0413\u0418\u0414',
+    name: '\u0418\u041c\u042f', time: '\u0412\u0420\u0415\u041c\u042f',
+    note: '\u0422\u0435\u043a\u0441\u0442 \u0441\u043e\u043e\u0442\u0432\u0435\u0442\u0441\u0442\u0432\u0443\u0435\u0442 CDWS Liability Release & Assumption of Risk Agreement \u0434\u043b\u044f \u0434\u0430\u0439\u0432\u0438\u043d\u0433\u0430, \u0441\u0430\u0444\u0430\u0440\u0438 \u0438 \u0441\u043d\u043e\u0440\u043a\u0435\u043b\u0438\u043d\u0433\u0430. \u041e\u0434\u0438\u043d \u043d\u0430 \u0433\u043e\u0441\u0442\u044f, \u043f\u043e\u0434\u043f\u0438\u0441\u044b\u0432\u0430\u0435\u0442\u0441\u044f \u0434\u043e \u043f\u0435\u0440\u0432\u043e\u0433\u043e \u043f\u043e\u0433\u0440\u0443\u0436\u0435\u043d\u0438\u044f.',
   },
 };
 
 function releaseHtml({ centre = {}, lang = 'en' } = {}) {
   const L = RL_LANGS[lang] || RL_LANGS.en;
+  const tick = '<i class="rl-box"></i>';
   const sign = (cells) =>
     `<tr>${cells
       .map(([lab, w]) =>
@@ -1260,31 +1277,50 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
       .join('')}</tr>`;
   return `<div class="rl-sheet" dir="ltr">
     ${paperHead(centre, L.title, L.sub, [
-      [[L.date], [L.boat], [L.trip], [L.guide]],
-      [[L.diver, 2], [L.idNo], [L.date]],
+      [[L.date], [L.boat], [L.sites], [L.guide]],
+      [[L.medicalBox], [L.o2], [L.timeIn], [L.timeOut]],
     ])}
-    <table class="grid rl-grid">
-      <thead><tr>
-        <th class="c" style="width:5%">${esc(L.hash)}</th>
-        <th style="width:84%">${esc(L.declaration)}</th>
-        <th class="c" style="width:11%">${esc(L.initials)}</th>
-      </tr></thead>
-      <tbody>${L.decls.map(
-        (d, i) => `<tr>
-        <td class="c rl-n">${i + 1}</td>
-        <td class="rl-d">${esc(d)}</td>
-        <td class="c"><i class="rl-init"></i></td>
-      </tr>`,
-      ).join('')}</tbody>
+    <table class="hdr">
+      <colgroup><col style="width:22%"><col style="width:28%"><col style="width:12%"><col style="width:13%"><col style="width:25%"></colgroup>
+      <tr>
+        <td><span>${esc(L.diver)}</span><b></b></td>
+        <td><span>${esc(L.hotel)}</span><b></b></td>
+        <td><span>${esc(L.room)}</span><b></b></td>
+        <td><span>${esc(L.nat)}</span><b></b></td>
+        <td><span>${esc(L.idNo)}</span><b></b></td>
+      </tr>
     </table>
-    <p class="rl-line">${esc(L.closing)}</p>
-    <table class="md-sign rl-sign">
-      ${sign([[L.signature, '12%'], ['', '33%'], [L.name, '10%'], ['', '21%'], [L.date, '9%'], ['', '15%']])}
-      ${sign([[L.guardian, '12%'], ['', '33%'], [L.name, '10%'], ['', '21%'], [L.date, '9%'], ['', '15%']])}
-      ${sign([[L.guide, '12%'], ['', '33%'], [L.cardNo, '10%'], ['', '21%'], [L.time, '9%'], ['', '15%']])}
+    <div class="rl-sec"><b>${esc(L.statementHead)}</b><p>${esc(L.statement)}</p></div>
+    <div class="rl-sec"><b>${esc(L.warningHead)}</b><p>${esc(L.warning)}</p></div>
+    <div class="rl-sec">
+      <b>${esc(L.exclusionHead)}</b>
+      <p>${esc(L.exclusionLead)}</p>
+      <table class="grid rl-aff">
+        <colgroup><col style="width:5%"><col style="width:77%"><col style="width:9%"><col style="width:9%"></colgroup>
+        <thead><tr>
+          <th class="c">#</th><th>${esc(L.exclusionHead)}</th>
+          <th class="c">${esc(L.yes)}</th><th class="c">${esc(L.no)}</th>
+        </tr></thead>
+        <tbody>${L.affirmations
+          .map(
+            (a, i) => `<tr>
+          <td class="c">${i + 1}</td>
+          <td>${esc(a)}</td>
+          <td class="c">${tick}</td>
+          <td class="c">${tick}</td>
+        </tr>`,
+          )
+          .join('')}</tbody>
+      </table>
+    </div>
+    <table class="grid rl-sign">
+      <colgroup><col style="width:24%"><col style="width:34%"><col style="width:8%"><col style="width:34%"></colgroup>
+      ${sign([[L.signature, '24%'], ['', '34%'], [L.date, '8%'], ['', '34%']])}
+      ${sign([[L.parent, '24%'], ['', '34%'], [L.date, '8%'], ['', '34%']])}
+      ${sign([[L.guideSign, '24%'], ['', '34%'], [L.time, '8%'], ['', '34%']])}
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-RL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-RL-01 &nbsp;|&nbsp; Rev. 02 &nbsp;|&nbsp; Octode</div>
   </div>`;
 }
 

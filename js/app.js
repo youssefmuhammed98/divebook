@@ -1349,6 +1349,7 @@ const COUNT_NOUNS = {
   ticket: { ar: ['تذكرة واحدة', 'تذكرتان', 'تذاكر', 'تذكرة'], card: ['تذكرة', 'تذكرتان', 'تذاكر', 'تذكرة'], en: ['ticket', 'tickets'] },
   record: { ar: ['سجل واحد', 'سجلان', 'سجلات', 'سجلاً'], card: ['سجل', 'سجلان', 'سجلات', 'سجلاً'], en: ['record', 'records'] },
   entry: { ar: ['موعد واحد', 'موعدان', 'مواعيد', 'موعداً'], card: ['موعد', 'موعدان', 'مواعيد', 'موعداً'], en: ['date on the schedule', 'dates on the schedule'] },
+  noshow: { ar: ['مجاش واحد', 'مجاش اتنين', 'مجاش', 'مجاش'], card: ['مجاش', 'مجاش', 'مجاش', 'مجاش'], en: ['No-show', 'No-shows'] }
 };
 
 // The noun alone, for a label that already prints the number beside it: a stat
@@ -2968,13 +2969,18 @@ function bookingRow(b, { withSeller = false } = {}) {
   // Three states he reads at a glance: paid, still owes, cancelled. Colour and
   // a word together, because colour alone says nothing to a colour-blind eye
   // and nothing at all in a black-and-white print.
-  const st = b.cancelled ? 'cancelled' : dueNow > 0 ? 'due' : 'paid';
+  // A written-off balance is its own state: the guest never paid the rest and
+  // the centre decided not to collect it, so «Paid» on his row is a lie the desk
+  // reads every time it opens the list.
+  const st = b.cancelled ? 'cancelled' : b.writtenOff ? 'written' : dueNow > 0 ? 'due' : 'paid';
   const stChip =
     st === 'cancelled'
       ? `<span class="chip st-chip off">${esc(t('ملغي'))}</span>`
-      : st === 'due'
-        ? `<span class="chip st-chip warn">${esc(t('ناقص'))}</span>`
-        : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
+      : st === 'written'
+        ? `<span class="chip st-chip">${esc(t('مشطوب'))}</span>`
+        : st === 'due'
+          ? `<span class="chip st-chip warn">${esc(t('ناقص'))}</span>`
+          : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
   return `<a class="row st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">
       <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''} ${stChip}</span>
@@ -9301,6 +9307,9 @@ function closeData(date, sellerId) {
     bookings: live.length,
     guests: live.reduce((n, b) => n + partySize(b), 0),
     cancelled: dead.length,
+    // A guest who did not come is part of reconciling the day: the desk reads
+    // this sheet to close the drawer, and a no-show was invisible on it.
+    noShows: live.filter((b) => b.noShow).length,
     // The Paid column of this table, summed: the same rows the table lists.
     // It used to read the day's gross collected, which also counts money on a
     // ticket that was cancelled and refunded, so a table of one ticket paid
@@ -9446,6 +9455,7 @@ function renderClose() {
       <div class="cf">${statCard(f.bookings, 'booking')}</div>
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
+      ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.paid)}</b><span>${esc(t('مدفوع على تكتات اليوم'))}</span></div>
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
@@ -9472,7 +9482,15 @@ function renderClose() {
       return `<div class="card cash-card">
       <div class="list-total">الصافي النهاردة على أي تكت</div>
       <div class="cash-figs">${figs(cash)}</div>
-      ${older.length ? `<p class="hint">منها ${figs(older)} على تكتات من أيام تانية.</p>` : ''}
+      ${
+        older.length
+          ? `<p class="hint">${
+              getLang() === 'en'
+                ? `of it ${figs(older)} is on tickets from other days.`
+                : `منها ${figs(older)} على تكتات من أيام تانية.`
+            }</p>`
+          : ''
+      }
     </div>`;
     })()}
     ${(() => {

@@ -2164,3 +2164,9 @@ body.no-nav .topstrip { display: none; }
   /* a stacked row reads from the start edge, never centred */
   .row.stack .row-main{ text-align: start; }
 }
+@media screen{
+  /* The serial is written left-to-right but sits at the row's start edge:
+     in Arabic that is the right, in English the left. */
+  :dir(rtl) .row .serial-line{ text-align: right; }
+  :dir(ltr) .row .serial-line{ text-align: left; }
+}

@@ -974,6 +974,10 @@ export async function boot() {
   }
   const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
   route(start);
+  // Whatever screen this is, the phone is told if it is behind. The front door
+  // is exactly where a stale build does the most damage: it cannot repair a
+  // centre with code it does not have yet.
+  checkForNewBuild();
   installLock();
 }
 
@@ -1006,23 +1010,58 @@ function screenBusy() {
 // the other one, and two phones disagreeing about a room number is how an
 // argument starts. This says it once, quietly, and never stands between the
 // seller and the ticket: it is a line at the bottom of the screen, not a gate.
+// A phone that is behind the server has to be told, on the page it is already
+// looking at, and told in a way it cannot miss. A toast was the wrong shape: it
+// disappears, and a manager sitting on a stale build never learned that the fix
+// he was waiting for was already published. This runs on every load, whenever
+// the page comes back to the front, and once every ten minutes, and it puts a
+// bar on the screen that stays until the build matches.
 let buildChecked = false;
+function showBuildBar(served) {
+  if (document.getElementById('sw-bar')) return;
+  const el = document.createElement('div');
+  el.id = 'sw-bar';
+  el.className = 'sw-bar';
+  el.setAttribute('role', 'button');
+  el.tabIndex = 0;
+  el.textContent = 'فيه نسخة جديدة من التطبيق — اضغط للتحديث';
+  el.onclick = async () => {
+    try {
+      const rs = await navigator.serviceWorker.getRegistrations();
+      for (const r of rs) await r.update().catch(() => {});
+      const keys = await caches.keys();
+      for (const k of keys) await caches.delete(k).catch(() => {});
+    } catch (e) {
+      /* the reload below is the real fix either way */
+    }
+    location.reload();
+  };
+  el.onkeydown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') el.click();
+  };
+  document.body.insertBefore(el, document.body.firstChild);
+}
 async function checkForNewBuild() {
-  if (buildChecked) return;
-  buildChecked = true;
   try {
     const res = await fetch(`./sw.js?probe=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
     const text = await res.text();
     const m = text.match(/const VERSION = '([^']+)'/);
     const served = m && m[1];
-    if (!served || served === BUILD) return; // this phone is current
-    if ((await meta.get('updateNoticeFor')) === served) return; // said once per build
-    await meta.set('updateNoticeFor', served).catch(() => {});
-    toast(t('فيه تحديث للتطبيق — اقفل وافتحه'), 'warn');
+    if (!served || served === BUILD) {
+      buildChecked = true; // this phone is current
+      return;
+    }
+    showBuildBar(served);
   } catch (e) {
     /* no network, no notice: a seller offline is not behind, just offline */
   }
+}
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) checkForNewBuild();
+  });
+  setInterval(checkForNewBuild, 10 * 60 * 1000);
 }
 
 function onSyncStatus(r) {

@@ -11148,7 +11148,7 @@ function renderLists() {
             ${textField(`l-name-${type}`, 'اسم الرحلة', '', { span2: true })}
             ${textField(`l-price-${type}`, t('سعر الكبير'), '', { type: 'number', step: '0.01' })}
             ${textField(`l-price-child-${type}`, t('سعر الطفل'), '', { type: 'number', step: '0.01', hint: t('فاضي = زي الكبير') })}
-            ${textField(`l-price-infant-${type}`, t('سعر الرضيع'), '', { type: 'number', step: '0.01', hint: t('فاضي = ببلاش') })}
+            ${textField(`l-price-infant-${type}`, t('سعر الرضيع'), '', { type: 'number', step: '0.01', hint: t('فاضي = ببلاش'), span2: true })}
             ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
             ${textField(`l-s1-${type}`, 'موقع 1', '')}
             ${textField(`l-s2-${type}`, 'موقع 2', '')}

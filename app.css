@@ -2726,3 +2726,16 @@ body.no-nav .topstrip { display: none; }
   .sr-page-total td { background: #f2f6f9; font-weight: 700; }
   .sr-day-total td { background: #e8eef3; font-weight: 800; }
 }
+
+@media print {
+  /* The doctor's half is a sheet of its own and it was ending a third of the way
+     down it, with the foot floating under the last line. The boxes a doctor
+     signs and stamps in get the room they need, and the foot sits at the bottom
+     of the sheet where the family's foot belongs. */
+  #print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 265mm; }
+  /* A stamp needs room and a doctor writes beside it, so the two boxes take a
+     third of the sheet; stretched to the foot they read as two empty panels. */
+  #print-area.page-md .md-doc-half .md-boxes .md-box { height: 96mm; }
+  #print-area.page-md .md-doc-half .md-sign td { height: 12mm; }
+  #print-area.page-md .md-doc-half .sf-foot { margin-top: auto; }
+}

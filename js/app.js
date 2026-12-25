@@ -8979,18 +8979,11 @@ function renderReception() {
       // in, not the only one: a guest at the desk is one tap on his name, with
       // no camera and no network.
       live.length
-        ? `<h2 class="section">${esc(t('الصعود — دوس على الاسم'))}</h2>
-    <div class="card sheet-rows" id="board-list">
+        ? `<div class="card sheet-rows" id="board-list">
       ${live
-        .map((b) => {
-          const gs = guestList(b);
-          const done = gs.filter((g) => g.boardedAt).length;
-          const all = done >= gs.length;
-          return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+        .map((b) => `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
             <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.tripName ? ' · ' + esc(b.tripName) : ''}</span></div>
-            <div class="sr-nums"><span>${all ? esc(t('صعد الكل')) : `${esc(t('صعد'))} <b>${esc(arDigits(done))}</b> / ${esc(arDigits(gs.length))}`}</span></div>
-          </div>`;
-        })
+          </div>`)
         .join('')}
     </div>`
         : ''
@@ -9367,7 +9360,6 @@ async function renderSheets() {
               ${
                 g.rows.length
                   ? `<span>${esc(countPhrase(g.rows.reduce((n, r) => n + partySize(r), 0), 'guest'))}</span>
-              <span>صعدوا <b>${g.rows.reduce((n, r) => n + boardedOn(r), 0)}</b></span>
               <span>${esc(t('الباقي'))} <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>
               ${
                 moneyTotals(overOf(g.rows), 'amountPaid') === money(0, currency())
@@ -11332,12 +11324,8 @@ function renderScan() {
     el.innerHTML = rows.length
       ? rows
           .map((b) => {
-            const gs = guestList(b);
-            const done = gs.filter((g) => g.boardedAt).length;
-            const all = done >= gs.length;
             return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
               <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.serial ? ` · <span class="nw" dir="ltr">${esc(formatSerial(b.serial))}</span>` : ''}</span></div>
-              <div class="sr-nums"><span class="${all ? 'ok' : ''}">${all ? esc(t('صعد الكل')) : `${esc(t('صعد'))} <b>${esc(arDigits(done))}</b> / ${esc(arDigits(gs.length))}`}</span></div>
             </div>`;
           })
           .join('')

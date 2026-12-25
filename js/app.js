@@ -2981,7 +2981,7 @@ function bookingRow(b, { withSeller = false } = {}) {
         : st === 'due'
           ? `<span class="chip st-chip warn">${esc(t('ناقص'))}</span>`
           : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
-  return `<a class="row st-${st}" href="#/booking/${esc(b.id)}">
+  return `<a class="row stack st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">
       <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''} ${stChip}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>

@@ -2076,3 +2076,91 @@ body.no-nav .topstrip { display: none; }
    the one language whose questionnaire spilled onto a second page. */
 .a4.page-md.md-lang-ru .md-grid td, .a4.page-md .md-lang-ru .md-grid td { font-size: 7.7pt; padding: .6mm 1.4mm; }
 .a4.page-md .md-lang-ru .md-statement { font-size: 7.5pt; line-height: 1.2; }
+
+/* --- one design system for the screen UI -------------------------------
+   Everything below is screen-only: @media print is untouched so the
+   papers keep their own typography. Tokens are the only place a number
+   for type, spacing, radius or control height should live. */
+:root{
+  /* type scale */
+  --t-11:11px; --t-125:12.5px; --t-135:13.5px; --t-15:15px; --t-16:16px;
+  --t-17:17px; --t-20:20px; --t-24:24px;
+  /* spacing scale */
+  --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px;
+  /* radii */
+  --r-card:18px; --r-btn:16px; --r-btn2:14px; --r-chip:999px; --r-field:13px;
+  /* control heights */
+  --h-primary:54px; --h-primary-big:60px; --h-secondary:47px; --h-chip:40px; --h-field:49px;
+  /* one shadow for anything that floats */
+  --sh-1:0 6px 18px rgba(0,0,0,.18);
+  --sh-2:0 10px 30px rgba(0,0,0,.28);
+}
+@media screen{
+  /* cards: one shape */
+  .card, .trip-card, .set-list > .card, .chart-card, .rank-card, .log-day, .close-mini, .sheet-rows{
+    border-radius: var(--r-card) !important;
+  }
+  .card, .trip-card{ padding: var(--s-4); border: none; }
+  .set-list > .card{ border-radius: var(--r-card) !important; }
+  /* buttons: three shapes */
+  .btn-amber, button.primary, button.cyan{
+    height: var(--h-primary); padding: 0 var(--s-4); border-radius: var(--r-btn);
+    font-size: var(--t-17); line-height: 1; box-sizing: border-box;
+  }
+  button.primary.big{ height: var(--h-primary-big); padding: 0 var(--s-4); font-size: var(--t-17); }
+  button.cyan{ font-size: var(--t-16); }
+  button.ghost{
+    height: var(--h-secondary); padding: 0 var(--s-4); border-radius: var(--r-btn2);
+    font-size: var(--t-16); line-height: 1; box-sizing: border-box;
+  }
+  button.ghost.small, button.link{ height: var(--h-chip); min-height: var(--h-chip); font-size: var(--t-135); padding: 0 var(--s-3); }
+  .chip-btn{
+    height: var(--h-chip); min-height: var(--h-chip); padding: 0 var(--s-3);
+    border-radius: var(--r-chip); font-size: var(--t-125); box-sizing: border-box;
+    display: inline-flex; align-items: center; justify-content: center; gap: var(--s-1);
+  }
+  button:disabled, .chip-btn:disabled{ opacity: .45; filter: grayscale(.35); }
+  /* fields: one shape */
+  .form input:not([type=hidden]):not([type=checkbox]):not([type=radio]),
+  .form select, .form textarea, input.field, select.field, textarea.field{
+    height: var(--h-field); border-radius: var(--r-field); font-size: var(--t-16);
+    box-sizing: border-box;
+  }
+  .form textarea, textarea.field{ height: auto; min-height: 96px; padding: var(--s-3); line-height: 1.4; }
+  /* empty and loading: one shape, one wording pattern */
+  .empty, .c-empty{
+    padding: var(--s-5) var(--s-2); color: var(--muted); text-align: center;
+    font-size: var(--t-15); line-height: 1.6;
+  }
+}
+@media screen{
+  /* every remaining field on a screen, including the ones outside .form */
+  .filters input, .filters select{
+    height: var(--h-field); padding: 0 var(--s-3); font-size: var(--t-16); box-sizing: border-box;
+  }
+  .field-grid input:not([type="checkbox"]):not([type="radio"]), .field-grid select,
+  .pick-field, .field-grid .date-shell, .field-grid .date-shell input[type="date"]{
+    height: var(--h-field); border-radius: var(--r-field); font-size: var(--t-16); box-sizing: border-box;
+  }
+  #app select, .sheet select{
+    height: var(--h-field); border-radius: var(--r-field); font-size: var(--t-16);
+    padding: 0 var(--s-3); box-sizing: border-box; font-family: inherit;
+  }
+  input[type="file"]{ font-size: var(--t-135); }
+  /* one card background: no second navy */
+  .set-list > .card, .set-row, .card{ background: var(--card); }
+}
+@media screen{
+  /* A chip is a label on a line of text, not a control: it never grows to a
+     thumb height and never spills over the line under it. */
+  .chip, .chip.st-chip{
+    display: inline-flex; align-items: center; justify-content: center;
+    height: auto; min-height: 0; padding: 2px 9px; font-size: var(--t-125);
+    line-height: 1.35; vertical-align: middle; box-sizing: border-box;
+  }
+  .row .chip, .row-title .chip{ margin-inline-start: var(--s-1); }
+}
+@media screen{
+  /* a stacked row reads from the start edge, never centred */
+  .row.stack .row-main{ text-align: start; }
+}

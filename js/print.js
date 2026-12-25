@@ -2874,13 +2874,10 @@ export async function ticketCanvas(b, centre) {
   const name = String(centre.name || '').trim();
   let logoRight = 56;
   if (!logo) {
-    // No logo on this centre yet: an empty frame where it goes.
-    x.strokeStyle = 'rgba(255,255,255,.45)';
-    x.lineWidth = 3;
-    x.setLineDash([10, 8]);
-    x.strokeRect(56, 20, 300, 84);
-    x.setLineDash([]);
-    logoRight = 356;
+    // No logo on this centre yet. The name simply starts at the left margin: an
+    // empty dashed frame used to sit where the logo goes and the centre's own
+    // name was drawn straight over it.
+    logoRight = 56;
   }
   if (logo) {
     const maxW = 300;
@@ -2919,28 +2916,48 @@ export async function ticketCanvas(b, centre) {
 
   // Every guest on the ticket, in the order they were added. Six names fit; a
   // seventh and beyond would run into the QR panel, so the rest are counted.
-  const names = partyOf(b).map(fullName).filter(Boolean);
+  const names = [...new Set(partyOf(b).map(fullName).filter(Boolean))];
   const shown = names.length > 6 ? names.slice(0, 6) : names;
-  const nameRows = [
-    [names.length > 1 ? T.guests : T.name, shown[0] || ''],
-    ...shown.slice(1).map((n) => ['', n]),
-  ];
-  if (names.length > 6) nameRows.push(['', `+${names.length - 6} more`]);
+  // The guest's name is the biggest thing on the slip, the way it is the biggest
+  // thing on the app's own ticket card: the guest reads his own name first and
+  // the trip under it. The extra names of a party follow it, smaller.
+  const leadName = shown[0] || '';
+  let leadSize = 54;
+  x.textAlign = 'left';
+  x.fillStyle = '#ffffff';
+  x.font = `bold ${leadSize}px system-ui, sans-serif`;
+  while (leadName && x.measureText(leadName).width > W - 120 && leadSize > 30) {
+    leadSize -= 2;
+    x.font = `bold ${leadSize}px system-ui, sans-serif`;
+  }
+  if (leadName) x.fillText(leadName, 60, 196);
+  const restNames = shown.slice(1);
+  if (restNames.length || names.length > 6) {
+    const extra = [...restNames, ...(names.length > 6 ? [`+${names.length - 6} more`] : [])];
+    x.font = 'bold 28px system-ui, sans-serif';
+    x.fillStyle = '#cfe3f2';
+    let ry = 196 + 38;
+    for (const n of extra.slice(0, 5)) {
+      x.fillText(n, 60, ry);
+      ry += 34;
+    }
+  }
   const rows = [
-    ...nameRows,
     [T.trip, b.tripName],
     [T.boat, boatPair(b.boatName)],
     [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${timeText(b.tripTime, b.slot)}` : ''}`],
     [T.room, b.room],
     [T.hotel, b.hotel || '—'],
     [T.pax, `\u2066${b.pax || 1} / ${b.infants || 0}\u2069`],
-    [T.price, money(b.price, b.currency)],
-    [T.paid, money(b.amountPaid, b.currency)],
   ];
   // The rows share the card between the header and the QR panel; a party makes
   // the list longer, so the spacing gives way instead of the type running off.
-  const spacing = Math.max(50, Math.min(76, Math.floor(700 / Math.max(rows.length, 1))));
-  let y = 200;
+  // The rows share the space between the leading name and the money band: a
+  // ticket with six facts breathes instead of leaving a hole above the band.
+  const y0 = 196 + (restNames.length || names.length > 6 ? 34 * Math.min(restNames.length + (names.length > 6 ? 1 : 0), 5) : 0) + 56;
+  const bandTop = H - 420;
+  const spacing = Math.max(50, Math.min(104, Math.floor((bandTop - y0 - 24) / Math.max(rows.length, 1))));
+  let y = y0;
   for (const [k, v] of rows) {
     x.textAlign = 'left';
     x.fillStyle = '#93b0c6';

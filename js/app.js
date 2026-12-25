@@ -1298,6 +1298,14 @@ function bare(html, { label = true } = {}) {
   app(`<div class="screen center">${licenceBanner(state.licence, { manager: isManager() })}${html}</div>`);
 }
 
+// The last line of every screen: who makes the app, and which build this phone
+// is on. The number is the one thing that settles «is he looking at the fix or
+// at yesterday's copy», so it is on the screen itself and not only in a menu.
+function screenFoot() {
+  const v = String(BUILD || '').replace(/^divebook-/, '');
+  return `<div class="screen-foot"><span class="foot-brand">Octode</span><span class="foot-build" dir="ltr">${esc(v)}</span></div>`;
+}
+
 // A normal screen: top bar, content, bottom nav.
 const SCREEN_NAMES = {
   '': 'تسجيل الدخول', login: 'تسجيل الدخول', setup: 'إعداد السنتر', join: 'دخول بكود',
@@ -1341,7 +1349,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // under the thumb already says which screen this is, and a label plus a
   // floating «Octode» under the last card read as a broken ending. Removed from
   // the shell, so it is gone on every screen at once.
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence, { manager: isManager() }) : ''}${inner}</div>${nav ? bottomNav(active) : ''}`;
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence, { manager: isManager() }) : ''}${inner}${screenFoot()}</div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
   // read after the paint so it can never show a stale answer.
   paintHealth();
@@ -13788,7 +13796,7 @@ async function renderSettings() {
   // address the data syncs to belong to the manager. A seller sees his own
   // account and nothing he could point at another server.
   page(
-    `<h2 class="section">الإعدادات</h2>
+    `<h2 class="section set-head">${esc(t('الإعدادات'))}<button type="button" class="upd-link" id="build-upd">${esc(t('تحديث'))}</button></h2>
     <div class="set-list">
     ${
       isManager()
@@ -13850,13 +13858,6 @@ async function renderSettings() {
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>`
         : ''
     }
-    <button class="card set-row" id="build-upd" type="button">
-      <span class="set-main">
-        <b>${esc(t('حدّث التطبيق'))}</b>
-        <span class="set-sub" dir="ltr">${esc(BUILD)}</span>
-      </span>
-      <span class="set-chev">›</span>
-    </button>
     <div class="btn-row">
       <button class="ghost" id="s-out">خروج</button>
     </div>

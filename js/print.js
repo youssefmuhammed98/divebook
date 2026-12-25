@@ -2022,7 +2022,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       // — he wants the detail, and the total is the only thing that leaves a
       // cancelled ticket out.
       (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
-        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : ''}</td>
+        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
         <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
@@ -2031,7 +2031,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
-          r.cancelled ? '—' : r.writtenOff ? `<span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+          r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
         <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
@@ -2092,7 +2092,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   for (let i = 0; i < rows.length; i += PER_PAGE) chunks.push(rows.slice(i, i + PER_PAGE));
   if (!chunks.length) chunks.push([]);
   const rowOf = (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
-        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : ''}</td>
+        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
         <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
@@ -2101,7 +2101,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
-          r.cancelled ? '—' : r.writtenOff ? `<span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+          r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
         <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>

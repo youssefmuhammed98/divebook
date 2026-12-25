@@ -1973,3 +1973,18 @@ details.more[open] > summary::after { content: '−'; }
   padding: 8px 0 10px;
   margin-bottom: calc(var(--nav-h) + 10px);
 }
+
+/* A checkbox with a sentence beside it: the sentence wraps, the box does not
+   move. At 412px the English of «a sheet per seller» ran 7px past its card and
+   the last word was cut. */
+label.row-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+label.row-check input[type="checkbox"] {
+  flex: 0 0 auto;
+  margin-top: 3px;
+}

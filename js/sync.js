@@ -160,8 +160,10 @@ export async function mailGuest({ to, replyTo, fromName, subject, text, html, at
     token: session.accountKey,
     accountId: session.accountId,
     to,
-    // The centre's own address is the letter's sender and its reply-to. The
-    // worker refuses a letter without it, and it was never sent at all.
+    // The centre's own address is the letter's reply-to: the sender is the
+    // app's own address, which the mail service has verified, so the guest can
+    // answer the centre and the letter still lands. The worker refuses a letter
+    // with no reply-to, because a guest with no one to answer has no one.
     ...(replyTo ? { replyTo } : {}),
     ...(fromName ? { fromName } : {}),
     subject,

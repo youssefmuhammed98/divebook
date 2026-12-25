@@ -6265,7 +6265,8 @@ function ticketPanel(bk) {
       // the seller picks the chat in WhatsApp himself, as he would from the
       // gallery.
       if (!sendable) return '';
-      // One button, two roads: the letter goes from the centre's own address,
+      // One button, two roads: the letter leaves as the app's own address and the
+      // guest answers the centre, so the centre's email is the reply-to,
       // and WhatsApp opens with the same words already in it. The letter is the
       // part that can be finished here; WhatsApp is only opened, never sent, so
       // nothing on this screen claims the guest has the ticket until the man
@@ -6286,7 +6287,7 @@ function ticketPanel(bk) {
       const whyOff = !centreMail
         ? t('مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.')
         : mailBroken()
-          ? t('إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. السبب في «بيانات السنتر».')
+          ? t('إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق.')
           : '';
       // The line and the button travel together, and the block carries the bar's
       // own height as a floor: the last control on the ticket must be reachable
@@ -7185,10 +7186,6 @@ function renderBooking(id) {
                 return en
                   ? 'The email did not go — the ticket picture could not be made. WhatsApp is open.'
                   : 'الإيميل ما اتبعتش — صورة التكت مطلعتش. واتساب مفتوح.';
-              if (res && res.status === 409)
-                return en
-                  ? 'The email did not go — the mail service refused the centre address. WhatsApp is open.'
-                  : 'الإيميل ما اتبعتش — خدمة الإيميل رفضت إيميل السنتر. واتساب مفتوح.';
               return en
                 ? 'The email did not go — the server did not accept it. WhatsApp is open.'
                 : 'الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.';

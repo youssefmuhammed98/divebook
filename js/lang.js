@@ -7,6 +7,8 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.': 'Your account has not reached the server yet, so the other phones will not find your name.',
+  'حاول تاني': 'Try again',
   'مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.': 'The centre has no email address — add it in the centre details so the ticket can be sent.',
   'رحلات اليوم المجدولة': 'The day\'s scheduled trips',
   '＋ ضيف بيضيف ضيف على الرحلة دي.': '+ Guest adds a guest to that trip.',
@@ -1561,7 +1563,7 @@ Object.assign(DICT, {
   'اتنزّلت صورة التكت — ابعتها من واتساب': 'The ticket picture was saved — send it from WhatsApp',
   'مقدرتش أجهز صورة التكت': 'I could not put the ticket picture together',
   'إرسال الإيميل شغال — التكت بيروح على إيميل الضيف، وواتساب بيفتح معاه.': 'Email sending works — the ticket goes to the guest\'s email, and WhatsApp opens with it.',
-  'إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. السبب في «بيانات السنتر».': 'Email sending is not working in the app right now — the ticket goes by WhatsApp only. The reason is in the centre details.',
+  'إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق.': 'Email sending is not working in the app right now — the ticket goes by WhatsApp only. It is not the centre address; the app owner clears it.',
   'إرسال الإيميل من التطبيق مش شغال دلوقتي — السبب عند خدمة الإيميل، وبيتظبط من عند صاحب التطبيق. التكت بيروح واتساب لحد ما يتظبط.': 'Email sending from the app is not working right now — the cause is at the mail service, and the app owner fixes it. Tickets go by WhatsApp until it is put right.',
   // --- the device lock ---
   'فتح التطبيق بقفل الجهاز': 'Open the app with the device lock',

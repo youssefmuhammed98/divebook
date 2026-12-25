@@ -7173,6 +7173,10 @@ function renderBooking(id) {
                 return en
                   ? "The email did not go — the app's sending address is not cleared with the mail service yet. That is the app's side, not the centre's email, and the app owner clears it. WhatsApp is open."
                   : 'الإيميل ما اتبعتش — عنوان الإرسال بتاع التطبيق لسه ما اتظبطش عند خدمة الإيميل. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق. واتساب مفتوح.';
+              if (why === 'already-sent')
+                return en
+                  ? 'The email was already sent a moment ago, so it was not sent again. WhatsApp is open.'
+                  : 'الإيميل اتبعت خلاص من شوية، فمش هيتبعت تاني. واتساب مفتوح.';
               if (why === 'mail not configured')
                 return en
                   ? "The email did not go — the mail service is not set up for the app at all, which the app owner fixes. WhatsApp is open."
@@ -7206,6 +7210,7 @@ function renderBooking(id) {
           const letter = mailLetter(bk, state.centre || {}, from);
           return mailGuest({
             to,
+            booking: bk.id,
             replyTo: from,
             fromName: String((state.centre && state.centre.name) || '').trim(),
             subject: `${centreName || t('السنتر')} — ${t('تكت الحجز')} ${padSerial(bk.serial)}`,

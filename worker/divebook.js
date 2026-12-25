@@ -81,6 +81,15 @@ async function ensureSchema(env) {
     ).run();
   } catch (e) {
   }
+  // One row per letter the server has agreed to send. The app refuses a second
+  // tap on its own, but the app is not the only way in: a retried request, a
+  // second phone on the same ticket, or a build that predates the guard all
+  // arrive here as an ordinary letter. This is the row that makes the second
+  // one a refusal instead of a second letter to the guest.
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS mail_once (key TEXT PRIMARY KEY, at TEXT NOT NULL)").run();
+  } catch (e) {
+  }
   schemaReady = true;
 }
 __name(ensureSchema, "ensureSchema");
@@ -318,6 +327,55 @@ async function mailBudget(env, centre) {
 }
 __name(mailBudget, "mailBudget");
 
+// How long a letter counts as already sent. Long enough to swallow a double tap,
+// a retry and a second phone sending the same ticket; short enough that a seller
+// told the guest did not get it can send it again while the guest is still there.
+const MAIL_ONCE_MS = 10 * 60 * 1000;
+
+// What makes two letters the same letter: the centre, the booking, the guest and
+// the subject, which carries the ticket's serial. A resend of the same ticket is
+// the same letter; another ticket is another one.
+async function mailOnceKey(centre, booking, to, subject) {
+  return sha256Hex([centre, booking || "", to, subject].join("|"));
+}
+__name(mailOnceKey, "mailOnceKey");
+__name2(mailOnceKey, "mailOnceKey");
+
+// Claim first, then send. Two requests that arrive together cannot both read
+// "not sent" and both go out: the INSERT OR IGNORE is the decision, and only the
+// request that changed the row goes on to send. A claim whose letter failed is
+// given back, so a refusal is never the reason a guest goes without.
+async function claimMailOnce(env, key, now) {
+  const ins = await env.DB.prepare("INSERT OR IGNORE INTO mail_once (key, at) VALUES (?, ?)").bind(key, now).run();
+  const changes = ins && ins.meta && typeof ins.meta.changes === "number" ? ins.meta.changes : typeof (ins && ins.changes) === "number" ? ins.changes : 1;
+  if (changes > 0) return { ok: true };
+  const row = await env.DB.prepare("SELECT at FROM mail_once WHERE key = ?").bind(key).first();
+  const at = row && row.at ? Date.parse(row.at) : 0;
+  if (at && Date.now() - at < MAIL_ONCE_MS) return { ok: false, at: row.at };
+  await env.DB.prepare("UPDATE mail_once SET at = ? WHERE key = ?").bind(now, key).run();
+  return { ok: true };
+}
+__name(claimMailOnce, "claimMailOnce");
+__name2(claimMailOnce, "claimMailOnce");
+
+async function releaseMailOnce(env, key) {
+  try {
+    await env.DB.prepare("DELETE FROM mail_once WHERE key = ?").bind(key).run();
+  } catch (e) {
+  }
+}
+__name(releaseMailOnce, "releaseMailOnce");
+__name2(releaseMailOnce, "releaseMailOnce");
+
+async function pruneMailOnce(env) {
+  try {
+    await env.DB.prepare("DELETE FROM mail_once WHERE at < ?").bind(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).run();
+  } catch (e) {
+  }
+}
+__name(pruneMailOnce, "pruneMailOnce");
+__name2(pruneMailOnce, "pruneMailOnce");
+
 // Who the letter comes from. One place, so the payload and the check that
 // guards it can never disagree about the address.
 const MAIL_SENDER_EMAIL = "tickets@octode.net";
@@ -371,6 +429,13 @@ async function mailRoute(request, env) {
   const budget = await mailBudget(env, centre);
   if (!budget.ok)
     return tooManyTries(3600);
+  // One letter per ticket. The claim is taken before the send and given back if
+  // the send fails.
+  const booking = typeof body.booking === "string" ? body.booking.slice(0, 120) : "";
+  const onceKey = await mailOnceKey(centre, booking, to, subject);
+  const claimed = await claimMailOnce(env, onceKey, new Date().toISOString());
+  if (!claimed.ok)
+    return cors(new Response(JSON.stringify({ error: "already-sent", at: claimed.at || null }), { status: 409, headers: { "content-type": "application/json" } }));
   const res = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST",
     headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
@@ -395,12 +460,14 @@ async function mailRoute(request, env) {
     data = {};
   }
   if (!res.ok) {
+    await releaseMailOnce(env, onceKey);
     const why = String((data && data.message) || "");
     if (res.status === 400 && /sender/i.test(why)) {
       return cors(new Response(JSON.stringify({ error: "sender not verified", sender: MAIL_SENDER_EMAIL, detail: why.slice(0, 200) }), { status: 409, headers: { "content-type": "application/json" } }));
     }
     return cors(new Response(JSON.stringify({ error: "mail rejected", providerStatus: res.status, detail: why.slice(0, 200) }), { status: 502, headers: { "content-type": "application/json" } }));
   }
+  await pruneMailOnce(env);
   return cors(json({ ok: true, messageId: (data && data.messageId) || null }));
 }
 __name(mailRoute, "mailRoute");

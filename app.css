@@ -2184,3 +2184,26 @@ body.no-nav .topstrip { display: none; }
     color: #cfe6f2; font: inherit; font-size: var(--t-135); cursor: pointer;
   }
 }
+/* The printed ticket is the printable version of the app's ticket: white paper,
+   the app's navy ink, the gold rule, the app's card corner and its row order.
+   Navy fill stays on the phone, the image and the email; paper keeps the design
+   without the ink. */
+@media print {
+  .a4.page-dt .dt-sheet { color: #0d2b47; }
+  .a4.page-dt .dt-copy { border: 1pt solid #c3cdd4; border-radius: 4mm; padding: 2.4mm 3mm 1.6mm; }
+  .a4.page-dt .dt-head { border-bottom: 1.4pt solid #b8912f; padding-bottom: 1.8mm; }
+  .a4.page-dt .dt-centre { color: #0d2b47; font-size: 14pt; letter-spacing: -.2px; }
+  .a4.page-dt .dt-contact { color: #55636e; }
+  .a4.page-dt .dt-kind b { color: #0d2b47; }
+  .a4.page-dt .dt-kind span { color: #55636e; }
+  .a4.page-dt .dt-logo, .a4.page-dt .dt-qr { border: .7pt solid #c3cdd4; border-radius: 2.4mm; }
+  .a4.page-dt .dt-lead { padding: 1.4mm 0 .6mm; }
+  .a4.page-dt .dt-lead .dt-cell span { font-size: 6.6pt; color: #55636e; letter-spacing: .3px; }
+  .a4.page-dt .dt-lead .dt-cell b { font-size: 15pt; font-weight: 800; color: #0d2b47; line-height: 1.1; }
+  .a4.page-dt .dt-cell span { color: #55636e; }
+  .a4.page-dt .dt-cell b { color: #0d2b47; }
+  .a4.page-dt .dt-dive { background: #e8eef3; border-radius: 3mm; }
+  .a4.page-dt .dt-dive .dt-cell span { color: #55636e; }
+  .a4.page-dt .dt-balance { border-top: 1.2pt solid #b8912f; }
+  .a4.page-dt .dt-balance b { color: #0d2b47; }
+}

@@ -1876,7 +1876,7 @@ function kitLabel(b) {
   return words.length ? words.join(' \u00b7 ') : 'none';
 }
 
-function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR', lang = 'en' }) {
+export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR', lang = 'en' }) {
   const L = TICKET_LANGS[lang] || TICKET_LANGS.en;
   const paid = Number(b.amountPaid || 0);
   const price = Number(b.price || 0);
@@ -1894,11 +1894,11 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR', lan
       </div>
       <div class="dt-kind"><b>${esc(L.kind)}</b><span>${esc(copy === 'office' ? L.officeCopy : L.guestCopy)}</span></div>
     </div>
+    <div class="dt-lead">${cell(L.guest, stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}</div>
     <div class="dt-fields">
-      ${cell(L.guest, stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}
       ${cell(L.trip, b.tripName)}
-      ${cell(L.date, paperDate(b.tripDate))}
       ${cell(L.boat, b.boatName)}
+      ${cell(L.date, paperDate(b.tripDate))}
       ${cell(L.time, b.tripTime ? `${b.tripTime}` : '')}
       ${cell(L.hotelRoom, [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
       ${cell(L.pax, `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? L.child : L.adult}${Number(b.infants || 0) ? ` + ${b.infants} ${L.infant}` : ''}`)}

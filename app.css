@@ -585,10 +585,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      A4 minus 12mm a side. A printer with wider margins hands over a narrower
      box, and a fixed 186mm then hangs off the left edge in RTL: the first
      column, its header and the sheet's own border go missing. */
-  #print-area { display: block; color: #000; font-size: 11pt; width: 194mm; max-width: 100%; }
+  #print-area { display: block; color: #000; font-size: 11pt; width: 186mm; max-width: 100%; }
   /* A4 landscape less the same 8mm a side: the boat list and the report get
      281mm of table. */
-  #print-area.landscape { width: 281mm; }
+  #print-area.landscape { width: 273mm; }
   /* 186mm is A4 minus the 12mm margins above. max-width:100% is the safety net
      for a printer that cannot honour them: the sheet then fits the printable
      box it is actually given instead of hanging off one edge. In RTL the
@@ -1710,7 +1710,7 @@ p.money-line .ml-fig { white-space: nowrap; }
    the date with its weekday, the print time and a gold rule, then the sheet's
    own body, then the footer that names the centre, the form and the page. The
    day close was built this way first; the rest now match it. */
-.sf { display: block; padding-inline: 6mm; box-sizing: border-box; }
+.sf { display: block; box-sizing: border-box; }
 /* One head for every framed sheet: the centre's mark and its name big on the
    left, the sheet's own name as the title in the middle, the date on the right.
    The name used to be a small gold line under the title, which on paper read as

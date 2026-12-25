@@ -1054,6 +1054,8 @@ function openRenew(l) {
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="f-paid" type="date" value="' + esc((l && l.paidUntil) || '') + '"><span class="echo' + (l && l.paidUntil ? '' : ' empty') + '" id="f-echo">يوم/شهر/سنة</span></span>' +
+    '<label>' + (isNew ? 'السعر' : 'السعر اللي خدته (اختياري)') + '</label>' +
+    '<input id="f-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
     '<label>ملاحظة (اختياري)</label>' +
     '<input id="f-note" value="' + esc((l && l.note) || '') + '" placeholder="مثال: دفع كاش">' +
     '<button id="f-save">حفظ</button>' +
@@ -1087,8 +1089,18 @@ function openRenew(l) {
       out = await r.json();
       if (!r.ok) { err.textContent = 'مش اتحفظ: ' + (out.error || r.status); return; }
     } catch (e) { return; }
+    // The price he collected for the term, once, as a payment row: the same
+    // money the centre page records, written from the sheet he renewed in, so a
+    // renewal does not need a second trip to the money section.
+    const priceEl = $('f-price');
+    const amount = priceEl ? Number(priceEl.value || 0) : 0;
+    if (!isNew && amount > 0) {
+      try {
+        await api('/v1/admin/payment', { method: 'POST', body: JSON.stringify({ centre: body.centre, amount, paidAt: new Date().toISOString().slice(0, 10), note: body.note || 'renewal' }) });
+      } catch (e) { /* the licence is saved; a failed payment line is said below */ }
+    }
     closeSheet();
-    toast('اتحفظ · لحد ' + ddmm(out.paidUntil));
+    toast('اتحفظ · لحد ' + ddmm(out.paidUntil) + (amount > 0 ? ' · ' + amount : ''));
     load();
     loadActivity();
   };

@@ -1,0 +1,29 @@
+{
+  "result": {
+    "placement": {},
+    "compatibility_date": "2026-12-01",
+    "compatibility_flags": [],
+    "usage_model": "standard",
+    "tags": [],
+    "tail_consumers": [],
+    "logpush": false,
+    "annotations": {
+      "workers/triggered_by": "upload"
+    },
+    "bindings": [
+      {
+        "name": "BREVO_API_KEY",
+        "type": "secret_text"
+      },
+      {
+        "database_id": "bea7bb3c-8945-4f75-b147-0af1231d2a38",
+        "id": "bea7bb3c-8945-4f75-b147-0af1231d2a38",
+        "name": "DB",
+        "type": "d1"
+      }
+    ]
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}

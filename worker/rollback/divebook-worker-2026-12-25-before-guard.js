@@ -1,0 +1,645 @@
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// worker.v3.js
+var __defProp2 = Object.defineProperty;
+var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
+var CONFIG_KINDS = ["list", "trip", "centre"];
+var cloudflare_worker_default = {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method === "OPTIONS")
+      return cors(new Response(null, { status: 204 }));
+    if (url.pathname === "/health")
+      return cors(new Response("ok"));
+    try {
+      if (url.pathname === "/v1/accounts" && request.method === "POST")
+        return await accountsRoute(request, env);
+      if (url.pathname === "/v1/join" && request.method === "POST")
+        return await joinRoute(request, env);
+      if (url.pathname === "/v1/sync" && request.method === "POST")
+        return await syncRoute(request, env);
+      if (url.pathname === "/v1/serial" && request.method === "POST")
+        return await serialRoute(request, env);
+      if (url.pathname === "/v1/mail" && request.method === "POST")
+        return await mailRoute(request, env);
+      return cors(new Response("not found", { status: 404 }));
+    } catch (e) {
+      console.error("worker error", e && e.stack || e);
+      return cors(new Response(JSON.stringify({ error: "server error" }), { status: 500, headers: { "content-type": "application/json" } }));
+    }
+  }
+};
+async function joinRoute(request, env) {
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const centre = body.centre;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const auth = body.auth;
+  if (!isHex64(auth))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const authHash = await sha256Hex(auth);
+  const tkey = "join:" + centre;
+  const held = await throttleHeld(env, tkey);
+  if (held)
+    return tooManyTries(held);
+  const row = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (!row || row.auth_hash !== authHash) {
+    await throttleFail(env, tkey);
+    return cors(new Response("unauthorized", { status: 401 }));
+  }
+  await throttleClear(env, tkey);
+  const { results } = await env.DB.prepare(
+    "SELECT id, name, role, active FROM accounts WHERE centre_id = ? ORDER BY created_at"
+  ).bind(centre).all();
+  return cors(json({ accounts: (results || []).map((a) => ({ id: a.id, name: a.name, role: a.role, active: a.active !== 0 })) }));
+}
+__name(joinRoute, "joinRoute");
+__name2(joinRoute, "joinRoute");
+var schemaReady = false;
+async function ensureSchema(env) {
+  if (schemaReady)
+    return;
+  try {
+    await env.DB.prepare("ALTER TABLE records ADD COLUMN server_at TEXT").run();
+  } catch (e) {
+  }
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS centre_serial (centre_id TEXT NOT NULL, day TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (centre_id, day))"
+    ).run();
+  } catch (e) {
+  }
+  // One row per account that has been tried, and one per centre for the
+  // centre key at join. A four-digit PIN is ten thousand tries; five free
+  // attempts and then a wait that doubles is the whole defence.
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS auth_throttle (key TEXT PRIMARY KEY, fails INTEGER NOT NULL DEFAULT 0, locked_until TEXT, last_at TEXT)"
+    ).run();
+  } catch (e) {
+  }
+  schemaReady = true;
+}
+__name(ensureSchema, "ensureSchema");
+__name2(ensureSchema, "ensureSchema");
+async function syncRoute(request, env) {
+  await ensureSchema(env);
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const { centre, since, sinceSeq, changes } = body;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  if (changes != null && !Array.isArray(changes))
+    return cors(new Response("changes must be an array", { status: 400 }));
+  if (since != null && typeof since !== "string")
+    return cors(new Response("since must be a string", { status: 400 }));
+  if (sinceSeq != null && (typeof sinceSeq !== "number" || !Number.isFinite(sinceSeq) || sinceSeq < 0))
+    return cors(new Response("sinceSeq must be a number", { status: 400 }));
+  const who = await identify(env, centre, body);
+  if (who.error)
+    return authError(who);
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const writes = [];
+  for (const c of changes || []) {
+    if (!c || typeof c.id !== "string")
+      continue;
+    const kind = String(c.kind || "booking");
+    if (!who.canWrite(kind))
+      continue;
+    const owner = CONFIG_KINDS.includes(kind) ? null : who.role === "seller" ? who.accountId : c.ownerId || who.accountId || null;
+    writes.push({ c, kind, owner });
+  }
+  if (writes.length) {
+    const seenSeq = typeof sinceSeq === "number" ? sinceSeq : null;
+    const bump = /* @__PURE__ */ __name(() => env.DB.prepare("INSERT INTO centre_seq (centre_id, seq) VALUES (?, 1) ON CONFLICT DO UPDATE SET seq = seq + 1").bind(centre), "bump");
+    const stmts = [bump()];
+    for (const { c, kind, owner } of writes) {
+      const guard = seenSeq === null ? "" : " AND (records.seq <= ? OR records.owner_id = ?)";
+      const binds = [centre, c.id, kind, c.updatedAt, c.deleted ? 1 : 0, c.iv || null, c.ct || null, owner, centre, now, who.role];
+      if (seenSeq !== null) {
+        binds.push(seenSeq, who.accountId);
+      }
+      stmts.push(
+        env.DB.prepare(
+          `INSERT INTO records (centre_id, id, kind, updated_at, deleted, iv, ct, owner_id, seq, server_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, (SELECT seq FROM centre_seq WHERE centre_id = ?), ?)
+           ON CONFLICT (centre_id, id) DO UPDATE SET kind=excluded.kind, updated_at=excluded.updated_at,
+             deleted=excluded.deleted, iv=excluded.iv, ct=excluded.ct, owner_id=excluded.owner_id, seq=excluded.seq,
+             server_at=excluded.server_at
+           WHERE (records.owner_id IS NULL OR records.owner_id = excluded.owner_id OR ? = 'manager')${guard}`
+        ).bind(...binds)
+      );
+    }
+    const results2 = await env.DB.batch(stmts);
+    const lost = [];
+    for (let i = 0; i < writes.length; i++) {
+      const res = results2[i + 1];
+      const changed = res && res.meta && typeof res.meta.changes === "number" ? res.meta.changes : 1;
+      if (!changed)
+        lost.push(writes[i]);
+    }
+    if (lost.length) {
+      const extra = [bump()];
+      const stamp = Date.now();
+      for (const { c, kind } of lost) {
+        extra.push(
+          env.DB.prepare(
+            `INSERT INTO records (centre_id, id, kind, updated_at, deleted, iv, ct, owner_id, seq, server_at)
+             VALUES (?, ?, 'conflict', ?, 0, ?, ?, NULL, (SELECT seq FROM centre_seq WHERE centre_id = ?), ?)
+             ON CONFLICT (centre_id, id) DO NOTHING`
+          ).bind(centre, "conflict:" + c.id + ":" + stamp, c.updatedAt, c.iv || null, c.ct || null, centre, now)
+        );
+      }
+      await env.DB.batch(extra);
+    }
+  }
+  const configList = CONFIG_KINDS.map((k) => `'${k}'`).join(",");
+  const cols = "id, kind, updated_at, deleted, iv, ct, owner_id, seq";
+  const bySeq = typeof sinceSeq === "number";
+  const seller = who.role === "seller";
+  const ownFilter = seller ? ` AND (owner_id = ? OR kind IN (${configList}))` : "";
+  const ownBind = seller ? [who.accountId] : [];
+  const STALE_MS = 30 * 60 * 1e3;
+  const nowMs = Date.parse(now);
+  const sinceMs = since ? Date.parse(since) : NaN;
+  const stale = !since || !Number.isFinite(sinceMs) || !Number.isFinite(nowMs) || nowMs - sinceMs > STALE_MS;
+  let sql;
+  let bind;
+  if (bySeq) {
+    sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND seq > ?${ownFilter} ORDER BY seq LIMIT 1000`;
+    bind = [centre, sinceSeq, ...ownBind];
+  } else if (stale) {
+    sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND kind IN (${configList}) ORDER BY seq LIMIT 1000`;
+    bind = [centre];
+  } else {
+    sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND COALESCE(server_at, updated_at) > ?${ownFilter} ORDER BY seq LIMIT 1000`;
+    bind = [centre, since, ...ownBind];
+  }
+  const { results } = await env.DB.prepare(sql).bind(...bind).all();
+  const rows = results || [];
+  let cursor = null;
+  if (rows.length)
+    cursor = Number(rows[rows.length - 1].seq);
+  else if (!bySeq) {
+    const top = await env.DB.prepare("SELECT seq FROM centre_seq WHERE centre_id = ?").bind(centre).first();
+    cursor = top && typeof top.seq === "number" ? top.seq : null;
+  }
+  return cors(
+    json({
+      now,
+      role: who.role || "centre",
+      cursor,
+      changes: rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        updatedAt: r.updated_at,
+        deleted: r.deleted,
+        iv: r.iv,
+        ct: r.ct,
+        ownerId: r.owner_id,
+        seq: r.seq
+      }))
+    })
+  );
+}
+__name(syncRoute, "syncRoute");
+__name2(syncRoute, "syncRoute");
+async function serialRoute(request, env) {
+  await ensureSchema(env);
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const { centre } = body;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const day = typeof body.day === "string" ? body.day.trim() : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day))
+    return cors(new Response("day must be YYYY-MM-DD", { status: 400 }));
+  const size = Number(body.size);
+  if (!Number.isInteger(size) || size < 1 || size > 50)
+    return cors(new Response("size must be an integer 1..50", { status: 400 }));
+  const floorRaw = body.floor == null ? 0 : Number(body.floor);
+  if (!Number.isInteger(floorRaw) || floorRaw < 0 || floorRaw > 1e9)
+    return cors(new Response("floor must be an integer", { status: 400 }));
+  const who = await identify(env, centre, body);
+  if (who.error)
+    return authError(who);
+  const alloc = /* @__PURE__ */ __name(() => env.DB.prepare(
+    `INSERT INTO centre_serial (centre_id, day, seq) VALUES (?, ?, ?)
+     ON CONFLICT (centre_id, day) DO UPDATE SET seq = MAX(centre_serial.seq, ?) + ?
+     RETURNING seq`
+  ).bind(centre, day, Math.max(0, floorRaw) + size, floorRaw, size).first(), "alloc");
+  let row = null;
+  for (let attempt = 0; attempt < 4 && !row; attempt++) {
+    try {
+      row = await alloc();
+    } catch (e) {
+      if (attempt === 3)
+        throw e;
+      await new Promise((r) => setTimeout(r, 50 * (attempt + 1)));
+    }
+  }
+  const to = row && typeof row.seq === "number" ? row.seq : null;
+  if (to == null)
+    return cors(new Response(JSON.stringify({ error: "serial allocation failed" }), { status: 500, headers: { "content-type": "application/json" } }));
+  return cors(json({ from: to - size + 1, to }));
+}
+__name(serialRoute, "serialRoute");
+__name2(serialRoute, "serialRoute");
+async function accountsRoute(request, env) {
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const { centre, accounts } = body;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  if (accounts != null && !Array.isArray(accounts))
+    return cors(new Response("accounts must be an array", { status: 400 }));
+  const who = await repairCheck(env, centre, body) || await identify(env, centre, body);
+  if (who.error)
+    return authError(who);
+  const bootstrap = who.role === "centre" && who.bootstrap;
+  const repair = who.role === "centre" && who.repair;
+  if (who.role !== "manager" && !bootstrap && !repair)
+    return cors(new Response("forbidden", { status: 403 }));
+  const now = (/* @__PURE__ */ new Date()).toISOString();
+  const stmts = [];
+  for (const a of accounts || []) {
+    if (!a || typeof a.id !== "string" || !a.verifier)
+      continue;
+    if (!["manager", "assistant", "seller"].includes(a.role))
+      continue;
+    stmts.push(
+      env.DB.prepare(
+        `INSERT INTO accounts (centre_id, id, name, role, verifier, active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT (centre_id, id) DO UPDATE SET name=excluded.name, role=excluded.role,
+           verifier=excluded.verifier, active=excluded.active`
+      ).bind(centre, a.id, String(a.name || ""), a.role, String(a.verifier), a.active === false ? 0 : 1, now)
+    );
+  }
+  if (stmts.length)
+    await env.DB.batch(stmts);
+  if (repair)
+    await env.DB.prepare("UPDATE centres SET verifiers_sealed = 1 WHERE id = ?").bind(centre).run();
+  const { results } = await env.DB.prepare(
+    "SELECT id, name, role, active, created_at FROM accounts WHERE centre_id = ? ORDER BY created_at"
+  ).bind(centre).all();
+  return cors(json({ now, accounts: results || [] }));
+}
+__name(accountsRoute, "accountsRoute");
+__name2(accountsRoute, "accountsRoute");
+// Five wrong tries are free — a man who mistypes his own PIN on a wet boat is
+// not an attacker. From the fifth the account waits: a minute, then two, four,
+// and so on, never more than half an hour. A right PIN clears the row, so a
+// shop that had a bad morning is not carrying the wait into the afternoon.
+var THROTTLE_FREE = 5;
+var THROTTLE_BASE = 60;
+var THROTTLE_MAX = 1800;
+
+function throttleSeconds(fails) {
+  return Math.min(THROTTLE_BASE * Math.pow(2, Math.max(0, fails - THROTTLE_FREE)), THROTTLE_MAX);
+}
+
+async function throttleHeld(env, key) {
+  const row = await env.DB.prepare("SELECT locked_until FROM auth_throttle WHERE key = ?").bind(key).first();
+  if (!row || !row.locked_until)
+    return 0;
+  const until = Date.parse(row.locked_until);
+  if (!Number.isFinite(until))
+    return 0;
+  const left = Math.ceil((until - Date.now()) / 1000);
+  return left > 0 ? left : 0;
+}
+__name(throttleHeld, "throttleHeld");
+
+async function throttleFail(env, key) {
+  const now = new Date().toISOString();
+  const row = await env.DB.prepare("SELECT fails FROM auth_throttle WHERE key = ?").bind(key).first();
+  const fails = (row ? Number(row.fails) || 0 : 0) + 1;
+  const wait = fails >= THROTTLE_FREE ? throttleSeconds(fails) : 0;
+  const lockedUntil = wait ? new Date(Date.now() + wait * 1000).toISOString() : null;
+  await env.DB.prepare(
+    "INSERT INTO auth_throttle (key, fails, locked_until, last_at) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET fails = ?, locked_until = ?, last_at = ?"
+  ).bind(key, fails, lockedUntil, now, fails, lockedUntil, now).run();
+  return wait;
+}
+__name(throttleFail, "throttleFail");
+
+async function throttleClear(env, key) {
+  await env.DB.prepare("DELETE FROM auth_throttle WHERE key = ?").bind(key).run();
+}
+__name(throttleClear, "throttleClear");
+
+// A 429 that says how long to wait, in the header a browser already understands
+// and in the body for the app to read out loud.
+function tooManyTries(seconds) {
+  const res = json({ error: "too many tries", retryAfter: seconds });
+  res.headers.set("retry-after", String(seconds));
+  return cors(new Response(res.body, { status: 429, headers: res.headers }));
+}
+__name(tooManyTries, "tooManyTries");
+
+function authError(who) {
+  if (who.status === 429)
+    return tooManyTries(who.retryAfter || THROTTLE_BASE);
+  return cors(new Response(who.error, { status: who.status }));
+}
+__name(authError, "authError");
+
+async function identify(env, centre, body) {
+  // The throttle reads a table, and this is the first thing on this path that
+  // touches the database: without the schema the first wrong PIN is a 500
+  // instead of a 401, and a 500 is not a refusal.
+  await ensureSchema(env);
+  const token = body && body.token;
+  const fresh = await bootstrapCheck(env, centre, body);
+  if (fresh)
+    return fresh;
+  if (isHex64(token)) {
+    const verifier = await sha256Hex(token);
+    const accountId = typeof body.accountId === "string" ? body.accountId : null;
+    // The wait is checked before the PIN is looked at, so a locked account
+    // answers the same way whether the guess was right or wrong: the guess is
+    // never told it was right.
+    const tkey = "pin:" + centre + ":" + (accountId || "any");
+    const held = await throttleHeld(env, tkey);
+    if (held)
+      return { error: "too many tries", status: 429, retryAfter: held };
+    const row = accountId ? await env.DB.prepare("SELECT id, role, active, verifier FROM accounts WHERE centre_id = ? AND id = ?").bind(centre, accountId).first() : await env.DB.prepare("SELECT id, role, active, verifier FROM accounts WHERE centre_id = ? AND verifier = ?").bind(centre, verifier).first();
+    if (!row) {
+      await throttleFail(env, tkey);
+      return { error: "unauthorized", status: 401 };
+    }
+    if (row.verifier !== verifier) {
+      await throttleFail(env, tkey);
+      return { error: "unauthorized", status: 401 };
+    }
+    await throttleClear(env, tkey);
+    if (!row.active)
+      return { error: "account disabled", status: 403 };
+    const role = row.role;
+    return {
+      role,
+      accountId: row.id,
+      canWrite: (kind) => {
+        if (role === "manager")
+          return true;
+        if (role === "assistant")
+          return kind === "formprint";
+        if (role === "seller")
+          return !CONFIG_KINDS.includes(kind) && kind !== "account";
+        return false;
+      }
+    };
+  }
+  const auth = body && body.auth;
+  if (!isHex64(auth))
+    return { error: "unauthorized", status: 401 };
+  const authHash = await sha256Hex(auth);
+  const existing = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (!existing) {
+    await env.DB.prepare("INSERT INTO centres (id, auth_hash, created_at) VALUES (?, ?, ?)").bind(centre, authHash, (/* @__PURE__ */ new Date()).toISOString()).run();
+  } else if (existing.auth_hash !== authHash) {
+    return { error: "unauthorized", status: 401 };
+  }
+  const anyAccount = await env.DB.prepare("SELECT id FROM accounts WHERE centre_id = ? LIMIT 1").bind(centre).first();
+  if (anyAccount)
+    return { error: "centre key alone is not accepted once accounts exist", status: 403 };
+  return { role: "centre", accountId: null, bootstrap: true, canWrite: () => true };
+}
+__name(identify, "identify");
+__name2(identify, "identify");
+async function repairCheck(env, centre, body) {
+  if (!body || body.repair !== true)
+    return null;
+  const auth = body.auth;
+  if (!isHex64(auth))
+    return null;
+  const authHash = await sha256Hex(auth);
+  const c = await env.DB.prepare("SELECT auth_hash, verifiers_sealed, recovery_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (!c)
+    return null;
+  const recoveryOk = typeof body.recovery === "string" && body.recovery.length >= 16 && c.recovery_hash && await sha256Hex(body.recovery) === c.recovery_hash;
+  if (c.auth_hash !== authHash && !recoveryOk)
+    return { error: "unauthorized", status: 401 };
+  if (c.verifiers_sealed && !recoveryOk)
+    return { error: "verifiers already sealed for this centre", status: 403 };
+  const anyAccount = await env.DB.prepare("SELECT id FROM accounts WHERE centre_id = ? LIMIT 1").bind(centre).first();
+  if (!anyAccount)
+    return null;
+  const list = body.accounts || [];
+  if (!list.some((a) => a && a.role === "manager" && a.verifier)) {
+    return { error: "a repair must carry the manager account", status: 400 };
+  }
+  return { role: "centre", repair: true, canWrite: () => true };
+}
+__name(repairCheck, "repairCheck");
+__name2(repairCheck, "repairCheck");
+async function bootstrapCheck(env, centre, body) {
+  const auth = body && body.auth;
+  if (!isHex64(auth))
+    return null;
+  const authHash = await sha256Hex(auth);
+  const existing = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (existing && existing.auth_hash !== authHash)
+    return { error: "unauthorized", status: 401 };
+  const anyAccount = await env.DB.prepare("SELECT id FROM accounts WHERE centre_id = ? LIMIT 1").bind(centre).first();
+  if (anyAccount)
+    return null;
+  const recoveryHash = typeof body.recovery === "string" && body.recovery.length >= 16 ? await sha256Hex(body.recovery) : null;
+  if (!existing) {
+    await env.DB.prepare("INSERT INTO centres (id, auth_hash, created_at, recovery_hash) VALUES (?, ?, ?, ?)").bind(centre, authHash, (/* @__PURE__ */ new Date()).toISOString(), recoveryHash).run();
+  } else if (recoveryHash) {
+    await env.DB.prepare("UPDATE centres SET recovery_hash = COALESCE(recovery_hash, ?) WHERE id = ?").bind(recoveryHash, centre).run();
+  }
+  return { role: "centre", accountId: null, bootstrap: true, canWrite: () => true };
+}
+__name(bootstrapCheck, "bootstrapCheck");
+__name2(bootstrapCheck, "bootstrapCheck");
+function json(obj) {
+  return new Response(JSON.stringify(obj), { headers: { "content-type": "application/json" } });
+}
+__name(json, "json");
+__name2(json, "json");
+function cors(res) {
+  res.headers.set("access-control-allow-origin", "*");
+  res.headers.set("access-control-allow-headers", "content-type");
+  res.headers.set("access-control-allow-methods", "POST, OPTIONS");
+  return res;
+}
+__name(cors, "cors");
+__name2(cors, "cors");
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch (e) {
+    return null;
+  }
+}
+__name(readJson, "readJson");
+__name2(readJson, "readJson");
+function isHex64(s) {
+  return typeof s === "string" && /^[a-f0-9]{64}$/.test(s);
+}
+__name(isHex64, "isHex64");
+__name2(isHex64, "isHex64");
+async function sha256Hex(s) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+__name(sha256Hex, "sha256Hex");
+__name2(sha256Hex, "sha256Hex");
+// Mail goes out as the centre, never as the account that holds the key. The
+// provider only lets a verified address be the sender, so the centre's own
+// address has to be verified there before a single letter leaves: until it is,
+// this route refuses and the app says so. Nothing falls back to another
+// address, because a guest reading the reply-to would answer the wrong shop.
+var senderCache = { at: 0, list: null };
+
+async function brevoSenders(env) {
+  if (senderCache.list && Date.now() - senderCache.at < 600000)
+    return { list: senderCache.list };
+  let res;
+  try {
+    res = await fetch("https://api.brevo.com/v3/senders", {
+      headers: { "api-key": env.BREVO_API_KEY, accept: "application/json" }
+    });
+  } catch (e) {
+    return { error: "network", status: 0 };
+  }
+  if (!res.ok) {
+    let why = "";
+    try {
+      why = (await res.text()).slice(0, 200);
+    } catch (e) {
+      why = "";
+    }
+    return { error: "provider", status: res.status, detail: why };
+  }
+  let data = null;
+  try {
+    data = await res.json();
+  } catch (e) {
+    return { error: "provider", status: res.status };
+  }
+  const list = ((data && data.senders) || [])
+    .filter((s) => s && s.email && s.active !== false)
+    .map((s) => ({ email: String(s.email).trim().toLowerCase(), name: String(s.name || "").trim() }));
+  senderCache = { at: Date.now(), list };
+  return { list };
+}
+__name(brevoSenders, "brevoSenders");
+
+function badRequest(message) {
+  return cors(new Response(JSON.stringify({ error: message }), { status: 400, headers: { "content-type": "application/json" } }));
+}
+__name(badRequest, "badRequest");
+
+function isEmail(s) {
+  return typeof s === "string" && s.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
+}
+__name(isEmail, "isEmail");
+
+// A centre that has been broken into should not be able to use us as a way to
+// post thousands of letters. Two hundred an hour is far past a busy shop and
+// far short of a problem.
+async function mailBudget(env, centre) {
+  const hour = new Date().toISOString().slice(0, 13);
+  const key = "mail:" + centre + ":" + hour;
+  const now = new Date().toISOString();
+  await env.DB.prepare(
+    "INSERT INTO auth_throttle (key, fails, locked_until, last_at) VALUES (?, 1, NULL, ?) ON CONFLICT(key) DO UPDATE SET fails = auth_throttle.fails + 1, last_at = ?"
+  ).bind(key, now, now).run();
+  const row = await env.DB.prepare("SELECT fails FROM auth_throttle WHERE key = ?").bind(key).first();
+  const used = row ? Number(row.fails) || 0 : 1;
+  return { used, ok: used <= 200 };
+}
+__name(mailBudget, "mailBudget");
+
+async function mailRoute(request, env) {
+  await ensureSchema(env);
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const centre = body.centre;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const who = await identify(env, centre, body);
+  if (who.error)
+    return authError(who);
+  const to = typeof body.to === "string" ? body.to.trim() : "";
+  const replyTo = typeof body.replyTo === "string" ? body.replyTo.trim().toLowerCase() : "";
+  const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : "";
+  const subject = typeof body.subject === "string" ? body.subject.trim().slice(0, 200) : "";
+  const text = typeof body.text === "string" ? body.text.slice(0, 20000) : "";
+  const html = typeof body.html === "string" ? body.html.slice(0, 40000) : "";
+  // One picture, the ticket. The guest gets a ticket he can show, not a note
+  // saying he has one. Anything bigger than a few megabytes is not a ticket and
+  // is refused rather than passed on.
+  let attachment = null;
+  if (body.attachment && typeof body.attachment === "object") {
+    const name = typeof body.attachment.name === "string" ? body.attachment.name.trim().slice(0, 80) : "";
+    const content = typeof body.attachment.content === "string" ? body.attachment.content : "";
+    if (!/^[A-Za-z0-9+/=]+$/.test(content) || content.length > 8e6)
+      return badRequest("attachment must be base64 and under 6MB");
+    attachment = { name: name || "ticket.png", content };
+  }
+  if (!isEmail(to))
+    return badRequest("to must be an email address");
+  if (!isEmail(replyTo))
+    return badRequest("replyTo must be the centre's own email address");
+  if (!subject)
+    return badRequest("subject is required");
+  if (!text.trim())
+    return badRequest("text is required");
+  if (!env.BREVO_API_KEY)
+    return cors(new Response(JSON.stringify({ error: "mail not configured" }), { status: 503, headers: { "content-type": "application/json" } }));
+  // The provider is the authority on which addresses may send: a key without
+  // permission to list senders is not a reason to refuse, because the send
+  // itself will be refused if the address is not verified there. The list is
+  // only a shortcut that turns that refusal into a plain answer.
+  const senders = await brevoSenders(env);
+  if (senders.list && !senders.list.some((s) => s.email === replyTo))
+    return cors(new Response(JSON.stringify({ error: "sender not verified", sender: replyTo }), { status: 409, headers: { "content-type": "application/json" } }));
+  const budget = await mailBudget(env, centre);
+  if (!budget.ok)
+    return tooManyTries(3600);
+  const res = await fetch("https://api.brevo.com/v3/smtp/email", {
+    method: "POST",
+    headers: { "api-key": env.BREVO_API_KEY, "content-type": "application/json", accept: "application/json" },
+    body: JSON.stringify({
+      sender: { email: replyTo, name: fromName || undefined },
+      replyTo: { email: replyTo, name: fromName || undefined },
+      to: [{ email: to }],
+      subject,
+      textContent: text,
+      ...(html ? { htmlContent: html } : {}),
+      ...(attachment ? { attachment: [attachment] } : {})
+    })
+  });
+  let data = {};
+  try {
+    data = await res.json();
+  } catch (e) {
+    data = {};
+  }
+  if (!res.ok) {
+    const why = String((data && data.message) || "");
+    if (res.status === 400 && /sender/i.test(why)) {
+      return cors(new Response(JSON.stringify({ error: "sender not verified", sender: replyTo, detail: why.slice(0, 200) }), { status: 409, headers: { "content-type": "application/json" } }));
+    }
+    return cors(new Response(JSON.stringify({ error: "mail rejected", providerStatus: res.status, detail: why.slice(0, 200) }), { status: 502, headers: { "content-type": "application/json" } }));
+  }
+  return cors(json({ ok: true, messageId: (data && data.messageId) || null }));
+}
+
+export {
+  cloudflare_worker_default as default
+};
+//# sourceMappingURL=worker.v3.js.map
+

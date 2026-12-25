@@ -1,0 +1,24 @@
+{
+ "placement": {},
+ "compatibility_date": "2026-12-01",
+ "compatibility_flags": [],
+ "usage_model": "standard",
+ "tags": [],
+ "tail_consumers": [],
+ "logpush": false,
+ "annotations": {
+  "workers/triggered_by": "upload"
+ },
+ "bindings": [
+  {
+   "name": "ADMIN_KEY",
+   "type": "secret_text"
+  },
+  {
+   "database_id": "0ee675dc-e3fd-4c7b-b13c-334a38bf0d74",
+   "id": "0ee675dc-e3fd-4c7b-b13c-334a38bf0d74",
+   "name": "DB",
+   "type": "d1"
+  }
+ ]
+}

@@ -96,6 +96,22 @@ export async function licenceReadonly() {
   return st.mode === 'readonly';
 }
 
+// The licence a centre has, by the id its code hashes to. Asked when the sync
+// worker has never heard of the centre, which is exactly what a centre the
+// owner created in his panel looks like until the manager's phone makes its
+// first account.
+export async function licenceRow(centre) {
+  if (!licenceConfigured() || !centre) return null;
+  try {
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}`);
+    if (!res.ok) return null;
+    const row = await res.json();
+    return row && row.centre ? row : null;
+  } catch {
+    return null;
+  }
+}
+
 // One question to the licence server. Any answer that is not an answer (no
 // signal, a 500, a captive portal) leaves the last good one in place: the phone
 // is not punished for the network's bad day.

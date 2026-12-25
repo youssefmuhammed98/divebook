@@ -15,7 +15,7 @@ import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, s
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
-import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite } from './licence.js';
+import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -1799,7 +1799,11 @@ async function renderSetup() {
   // A centre is created only from an invite he issued. Without one this screen
   // does not exist, whatever address is typed: the front door is the centre code.
   const inviteToken = await meta.get('inviteToken').catch(() => null);
-  if (!invite || !inviteToken) return renderJoin();
+  // A centre the owner created in his panel arrives here with no invite token:
+  // its licence is already written against the code the manager typed. The
+  // invite object is the proof that setup may run; the token is only what
+  // claims a licence that does not exist yet.
+  if (!invite) return renderJoin();
   bare(`${brandMark()}
     <div class="lang-pill" id="setup-lang">
       <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
@@ -2106,6 +2110,28 @@ async function renderJoin() {
       let r = await fetchAccounts(key);
       clearTimeout(slow);
       if (r.error) {
+        // A centre the owner created in his panel has a licence and a code
+        // before it has any account: the manager's phone is what makes the
+        // first one. The sync worker answers 404 for it because there is
+        // nothing to list yet, and that used to read as «not a centre we know»
+        // — a code he had just made could not be used on a fresh phone. So the
+        // licence is asked next, and an active one carries this phone into
+        // setup the way an invite link already does.
+        if (r.error === 401 || r.error === 403 || r.error === 404) {
+          let row = null;
+          try {
+            row = await licenceRow(await centreHash(key));
+          } catch {
+            row = null;
+          }
+          if (row && row.state === 'active' && !row.retiredAt) {
+            await meta.set('invite', { name: row.name || '', phone: '', paidUntil: row.paidUntil || '' });
+            busy(false);
+            say(t2('السنتر لسه جديد — بنجهز أول حساب', 'A new centre — setting up the first account'), 'ok');
+            location.hash = '#/setup';
+            return;
+          }
+        }
         const enWhy = getLang() === 'en';
         const why = enWhy
           ? r.error === 'network'

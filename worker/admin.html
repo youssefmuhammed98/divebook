@@ -1113,6 +1113,7 @@ function openNewCentre() {
     '<span class="datewrap"><input id="n-paid" type="date"><span class="echo empty" id="n-echo">يوم/شهر/سنة</span></span>' +
     '<label>عدد الأجهزة</label><input id="n-cap" type="number" inputmode="numeric" min="1" max="50" value="8">' +
     '<button id="n-go">اعمل الاشتراك والكود</button>' +
+    '<button class="ghost" id="n-invite">السنتر هيتعمل من موبايله — اعمل لينك بدل الكود</button>' +
     '<button class="ghost" data-close>رجوع</button>' +
     '<div class="err" id="n-err"></div>',
   );
@@ -1136,6 +1137,7 @@ function openNewCentre() {
   paid.addEventListener('input', paint);
   fill();
   paint();
+  $('n-invite').onclick = () => openInvite();
   $('n-go').onclick = async () => {
     const body = {
       name: $('n-name').value.trim(),

@@ -5009,16 +5009,13 @@ function renderTrip() {
             const act = g.activity === 'snorkel' || g.activity === 'dive' ? g.activity : snorkelOnly ? 'snorkel' : 'dive';
             const diver = act === 'dive';
             return `<div class="party-row" data-row="${i}">
-        <!-- The card's own top line, in screen sides: the passport on the right
-             edge, the way out on the left edge, the name underneath both. -->
+        <!-- The card's own header, in screen sides: the way out on the left
+             edge, the passport on the right edge, and which guest this is
+             between them. What he is, what he does, then his name. -->
         <div class="party-top">
           <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور الباسبور" title="صور الباسبور">${icon('camera')}</button>
-          <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
-        </div>
-        <div class="party-line">
           <span class="party-n">ضيف ${i + 2}</span>
-          <input class="pn" data-f="firstName" dir="auto" placeholder="الاسم الأول" value="${esc(g.firstName || '')}">
-          <input class="pn" data-f="lastName" dir="auto" placeholder="اسم العائلة" value="${esc(g.lastName || '')}">
+          <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>
         <div class="party-line">
           <div class="seg s3 mini" data-paxseg="${i}">
@@ -5034,6 +5031,10 @@ function renderTrip() {
             <button type="button" class="seg-item${diver ? '' : ' on'}" data-act="snorkel">سنوركل</button>
           </div>
           <input type="hidden" data-f="activity" value="${act}">
+        </div>
+        <div class="party-line">
+          <input class="pn" data-f="firstName" dir="auto" placeholder="الاسم الأول" value="${esc(g.firstName || '')}">
+          <input class="pn" data-f="lastName" dir="auto" placeholder="اسم العائلة" value="${esc(g.lastName || '')}">
         </div>
         <div class="field-grid guest-fields">
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>

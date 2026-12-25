@@ -307,6 +307,9 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .pp-link:active { background: rgba(157, 189, 210, 0.12); }
 .party-top .pp-link { order: 0; }
 .party-top .trash-btn { order: 1; }
+/* «ضيف N» lives in the header now, centred between the two 36px controls,
+   so it is the first thing the eye lands on when scanning the guest list. */
+.party-top .party-n { flex: 1 1 auto; text-align: center; font-size: 13px; opacity: 0.85; }
 /* Both choices take the card's whole width: the guest type as three equal
    cells, the activity as two halves, so each is a wide tap instead of a
    cluster hugging one edge. Inside the guest card the plain seg surface is

@@ -3075,7 +3075,7 @@ function bookingRow(b, { withSeller = false } = {}) {
       : st === 'written'
         ? `<span class="chip st-chip">${esc(t('مشطوب'))}</span>`
         : st === 'due'
-          ? `<span class="chip st-chip warn">${esc(t('ناقص'))}</span>`
+          ? `<span class="chip st-chip warn">${esc(t2('ناقص', 'Unpaid'))}</span>`
           : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
   return `<a class="row stack st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">

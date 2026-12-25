@@ -2214,3 +2214,15 @@ body.no-nav .topstrip { display: none; }
     display: flex; align-items: center; justify-content: center;
   }
 }
+@media screen{
+  /* One section heading, whatever tag the screen happens to use: the papers
+     screen drew an h3 and got the browser's 18.72px, larger than the line above
+     it, so the hierarchy was upside down. */
+  h3.section{
+    font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-weight: 600;
+    line-height: 1.35;
+  }
+  /* The day close's two sub-headings sit in the same family as every other
+     section heading instead of a size below it. */
+  .close-mini-head{ font-size: 14px; }
+}

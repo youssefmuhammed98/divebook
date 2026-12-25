@@ -23,6 +23,10 @@
   --warn: #e9b94a;
   --radius: 18px;
   --nav-h: 116px;
+  /* The home indicator's strip, named once: every fixed strip at the foot of
+     the screen has to sit above the same inset, or one of them ends up behind
+     the bottom bar on the phones that have it. */
+  --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -41,14 +45,14 @@ html, body {
   line-height: 1.45;
 }
 
-body { padding-bottom: max(calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 48px), calc(var(--nav-clear, 0px) + 56px)); }
+body { padding-bottom: max(calc(var(--nav-h) + var(--safe-b) + 48px), calc(var(--nav-clear, 0px) + 56px)); }
 body.no-nav { padding-bottom: 24px; }
 /* The bar floats above the bottom edge, so the strip of page behind that gap is
    covered by a backdrop in the page colour. Without it the ticket shows through
    under the bar. */
 body::after {
   content: ''; position: fixed; left: 0; right: 0; bottom: 0;
-  height: calc(10px + env(safe-area-inset-bottom, 0px));
+  height: calc(10px + var(--safe-b));
   background: var(--bg); z-index: 19; pointer-events: none;
 }
 body.no-nav::after { display: none; }
@@ -100,7 +104,7 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      never start outside the page or end past it. The 12px gap comes from the
      insets themselves; box-sizing keeps the padding inside. */
   position: fixed; left: 12px; right: 12px; width: auto; box-sizing: border-box;
-  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(10px + var(--safe-b));
   display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; align-items: stretch;
   background: var(--card); border-radius: 22px; padding: 8px;
   box-shadow: 0 14px 34px rgba(0, 0, 0, .45); z-index: 20; max-width: 496px; margin-inline: auto;
@@ -531,12 +535,12 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .toast {
   /* Above the bottom nav, never on it and never over the top of the screen: a
      transient message does not cover the logo, the strip or a primary button. */
-  position: fixed; inset-inline: 16px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 12px);
+  position: fixed; inset-inline: 16px; bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
   background: #10314f; color: var(--text);
   padding: 13px 16px; border-radius: 14px; font-size: 14px; opacity: 0; transform: translateY(12px);
   transition: .2s; pointer-events: none; z-index: 70; box-shadow: 0 10px 26px rgba(0, 0, 0, .4);
 }
-body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
+body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
 .toast.show { opacity: 1; transform: none; }
 .toast.err { background: #4a1f1c; color: #ffd9d3; }
 .toast.warn { background: #453415; color: #ffe4a8; }
@@ -2025,11 +2029,11 @@ details.more[open] > summary::after { content: '−'; }
    the bar. Sticky is what puts the control above it with no scroll. */
 .send-block {
   position: sticky;
-  bottom: calc(var(--nav-h) + 10px);
+  bottom: calc(var(--nav-h) + 10px + var(--safe-b));
   z-index: 6;
   background: var(--bg);
   padding: 8px 0 10px;
-  margin-bottom: calc(var(--nav-h) + 10px);
+  margin-bottom: calc(var(--nav-h) + 10px + var(--safe-b));
 }
 
 /* A checkbox with a sentence beside it: the sentence wraps, the box does not

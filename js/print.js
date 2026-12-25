@@ -344,8 +344,12 @@ function contactLine(centre = {}) {
   const email = String(centre.email || '').trim();
   const parts = [phone, site, email || 'octode.net'].filter(Boolean);
   if (!parts.length) return '';
-  return `<span class="doc-contact">${parts
-    .map((p) => `<span dir="ltr">${esc(p)}</span>`)
+  // Each part is its own left-to-right run, with the direction stated on the
+  // element as well as in the stylesheet: a phone number printed beside an
+  // Arabic name came out with its digits reversed («4567 123 100 20+»), and a
+  // guest cannot ring a number written backwards.
+  return `<span class="doc-contact" dir="ltr" style="unicode-bidi:isolate">${parts
+    .map((p) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(p)}</span>`)
     .join(' &nbsp;·&nbsp; ')}</span>`;
 }
 
@@ -505,6 +509,41 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
   </div>`;
 }
 
+// The head every paper shares: the centre's mark and its name on the left, the
+// paper's own name big and centred, the date and the print time on the right,
+// then the rule. The forms that lay themselves out page by page (the medical
+// declaration, the release, the check-in, the nitrox log) ask for this instead
+// of building a head of their own, so a sheet handed to a guest and a sheet
+// handed to a guide read as the same company's paper.
+function familyHead(centre = {}, title = '', sub = '', { dateLabel = '', printTime = '', ar = false } = {}) {
+  return `<div class="sf-head">
+      <div class="sf-brand">
+        ${logoFor(centre, 150, 50)}
+        <div class="sf-centre">${esc(String(centre.name || ''))}</div>
+      </div>
+      <div class="sf-titles">
+        ${title ? `<div class="sf-title">${esc(title)}</div>` : ''}
+        ${sub ? `<div class="sf-sub">${esc(sub)}</div>` : ''}
+      </div>
+      <div class="sf-meta">
+        ${dateLabel ? `<div><span>${ar ? 'التاريخ' : 'Date'}</span><b>${esc(dateLabel)}</b></div>` : ''}
+        ${printTime ? `<div><span>${ar ? 'وقت الطباعة' : 'Printed'}</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
+      </div>
+    </div>
+    <div class="sf-rule"></div>`;
+}
+
+// The foot every paper shares, and the only place the maker's name is printed.
+function familyFoot(centre = {}, form = '', { rev = '01', pageNo = 0, pages = 0, ar = false } = {}) {
+  const name = String(centre.name || '');
+  return `<div class="sf-foot">
+      <span>${esc(name)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${ar ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
+      ${contactLine(centre)}
+      <span class="sf-od">Octode</span>
+      ${pages ? `<span>${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
+    </div>`;
+}
+
 // One row per ROOM, not per booking. Reception hands out keys and towels by
 // room: a family of four in 412 is one line saying 412 and four. The names are
 // on the boat list, which carries every passport as well. Two bookings in the
@@ -625,7 +664,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
         <td class="num">${r.writtenOff ? `<s class="ds-off">${esc(money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), r.currency || currency))}</s>` : esc(money(bal, r.currency || currency))}</td>
-        <td class="c ds-arr">${r.boardedAt ? `<b>&#9745;</b>${boardTime(r) ? ` <span class="boarded">${esc(boardTime(r))}</span>` : ''}` : '&#9744;'}</td>
+        <td class="c ds-arr">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
       </tr>`;
   };
 
@@ -741,7 +780,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   // The paper ends at the next ten above the last guest, not at a full sheet:
   // 61 guests used to print a fourth page carrying one name and nineteen empty
   // numbered rows.
-  const padded = Math.max(10, Math.ceil(Math.max(rows.length, 1) / 10) * 10);
+  const padded = Math.max(5, Math.ceil(Math.max(rows.length, 1) / 5) * 5);
   const total = Math.max(1, Math.ceil(padded / PER_SHEET));
   // The sheet has a column for the first name and a column for the rest. A
   // guest written into one box ("Ahmed Mohamed Hassan") is split here: the
@@ -799,7 +838,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
     sheets.push(sheetFrame({
       centre,
       title: P('قايمة المركب', 'Boat List'),
-      sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 ? ` &nbsp;·&nbsp; ${P('تكمله', 'continued')}` : ''}`,
+      sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 ? ` · ${P('تكمله', 'continued')}` : ''}`,
       dateLabel: fmtDate(date),
       printTime: clockNow(),
       form: 'SW-BL-01',
@@ -879,7 +918,6 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td dir="auto">${r ? cell(r.notes) : ''}</td>
     </tr>`;
   const headHtml = () => `
-      <div class="form-title">
         <table class="hdr dl-hdr">
         <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
         <tr>
@@ -946,7 +984,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
     sheets.push(sheetFrame({
       centre,
       title: P('قايمة الغطس', 'Diving List'),
-      sub: P('مانيفست المركب &nbsp;·&nbsp; ورقة لكل مركب في الرحلة &nbsp;·&nbsp; الجايد بيكتبها وهو ماشي', 'Boat manifest &nbsp;·&nbsp; one per boat per trip &nbsp;·&nbsp; the guide writes it as the day goes'),
+      sub: P('مانيفست المركب · ورقة لكل مركب في الرحلة · الجايد بيكتبها وهو ماشي', 'Boat manifest · one per boat per trip · the guide writes it as the day goes'),
       dateLabel: paperDate(date),
       printTime: clockNow(),
       form: 'SW-DL-01',
@@ -1044,10 +1082,7 @@ function physicianPage(centre, lang) {
   const row = (item) =>
     `<tr><td class="md-q">${esc(item)}</td><td class="c md-tick">${tick}</td><td class="c md-tick">${tick}</td></tr>`;
   return `<div class="md-sheet md-page2" dir="ltr">
-    <div class="form-title md-title">
-      <div class="ft-en">${esc(P.title)}</div>
-      <div class="ft-sub">${esc(P.sub)}</div>
-    </div>
+    ${familyHead(centre, P.title, P.sub)}
     <table class="hdr md-hdr">
       <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
       <tr>
@@ -1069,7 +1104,7 @@ function physicianPage(centre, lang) {
     </div>`,
       )
       .join('')}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; page 2 &nbsp;|&nbsp; Rev. 02 &nbsp;|&nbsp; Octode</div>
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2 })}
   </div>`;
 }
 
@@ -1265,11 +1300,7 @@ const MD_PAGE2 = {
 function medicalFormHtml({ centre = {}, lang = 'en' }) {
   const L = MD_LANGS[lang] || MD_LANGS.en;
   return `<div class="md-sheet md-lang-${esc(lang)}" dir="ltr">
-    ${centreHead(centre)}
-    <div class="form-title md-title">
-      <div class="ft-en">${esc(L.title)}</div>
-      <div class="ft-sub">${esc(L.sub)}</div>
-    </div>
+    ${familyHead(centre, L.title, L.sub)}
     <table class="hdr md-hdr">
       <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
       <tr>
@@ -1314,6 +1345,9 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
         <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2 })}
+  </div>
+  <div class="md-sheet md-lang-${esc(lang)} md-doc-half" dir="ltr">
     <div class="md-rule"></div>
     <div class="md-phys">${esc(L.physician)}</div>
     <table class="md-sign md-sign-doc">
@@ -1328,7 +1362,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
       <div class="md-box md-stamp">${esc(L.stamp)}</div>
     </div>
     <div class="form-note">${esc(L.note)}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; Rev. 02 &nbsp;|&nbsp; Octode</div>
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2 })}
   </div>
   ${physicianPage(centre, lang)}`;
 }
@@ -1539,7 +1573,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
       ${sign([[L.guideSign, '24%'], ['', '34%'], [L.time, '8%'], ['', '34%']])}
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-RL-01 &nbsp;|&nbsp; Rev. 02 &nbsp;|&nbsp; Octode</div>
+    ${familyFoot(centre, 'SW-RL-01', { rev: '02' })}
   </div>`;
 }
 
@@ -1593,11 +1627,7 @@ function paperHead(centre, title, sub, rows) {
           : `<td><span>${esc(label)}</span><b></b></td>`,
       )
       .join('');
-  return `${centreHead(centre)}
-    <div class="form-title">
-      <div class="ft-en">${esc(title)}</div>
-      <div class="ft-sub">${esc(sub)}</div>
-    </div>
+  return `${familyHead(centre, title, sub)}
     <table class="hdr">
       <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
       ${(rows || [[['Date'], ['Boat'], ['Trip'], ['Guide']]])
@@ -1657,7 +1687,7 @@ function checkInHtml({ centre = {} }) {
     ${checkInGuest(2)}
     <div class="dr-checked"><span>${P('اتشاف على الريسبشن', 'CHECKED AT THE DESK')}</span><span>${P('بواسطة', 'by')} <i class="dl-fill" style="width:34mm"></i></span><span>${P('الساعة', 'time')} <i class="dl-fill" style="width:20mm"></i></span></div>
     <div class="form-note">${P('اللي الغرفة بتطلبه ورقة التشيك إن: الاسم، والوصول والمغادرة، والفندق والأوضة، ومستوى الشهادة والجهة اللي صادرتها، وعدد الغطسات، وتاريخ آخر غطسة، والجنسية. ومفيش غير كده على الورقة.', 'What the Chamber asks a check-in form to carry: name, arrival and departure, hotel and room, certification level and organisation, number of dives, date of last dive, nationality. Nothing else is on it.')}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-DR-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01 &nbsp;|&nbsp; Octode</div>
+    ${familyFoot(centre, 'SW-DR-01', { rev: '01' })}
   </div>`;
 }
 
@@ -1725,7 +1755,7 @@ function nitroxLogHtml({ centre = {}, lang = 'en' }) {
       <tbody>${rows}</tbody>
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-NX-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+    ${familyFoot(centre, 'SW-NX-01', { rev: '01' })}
   </div>`;
 }
 

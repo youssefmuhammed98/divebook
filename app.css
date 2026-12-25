@@ -2653,3 +2653,26 @@ body.no-nav .topstrip { display: none; }
   .a4.page-bl .sf-head { padding-bottom: 1.4mm; }
   .a4.page-bl .sf-rule { margin-bottom: 1.6mm; }
 }
+@media print {
+  /* The paper's own name is one line where it can be: a title that breaks in
+     two reads as a mistake at the top of a sheet. Long official names (the
+     release, the medical declaration) balance their two lines instead of
+     leaving one word alone. */
+  .sf-title { font-size: 16.5pt; text-wrap: balance; }
+  /* The hotel column on the day sheet wraps: a name cut at the column edge
+     («Hilton Long Be») is not a hotel. */
+  .ds-table td:nth-child(4), .ds-table td.ds-name, .ds-table td:nth-child(5) { white-space: normal !important; overflow-wrap: anywhere; }
+  .ds-table td:nth-child(3) { white-space: nowrap; }
+}
+@media print {
+  /* Two tickets and the scissors line are one sheet: the cut and the two cards
+     give back the few millimetres that used to push the last line onto a page
+     of its own. */
+  .a4.page-dt .dt-cut { margin: 1.2mm 0; }
+  .a4.page-dt .dt-copy { padding-bottom: .8mm; }
+  .a4.page-dt .dt-fields { padding: .8mm 0 .7mm; }
+}
+@media print {
+  /* The doctor's half of the medical declaration starts its own page. */
+  .md-doc-half { break-before: page; page-break-before: always; }
+}

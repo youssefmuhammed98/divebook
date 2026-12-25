@@ -164,10 +164,13 @@ export function licenceBanner(st) {
       ? ' · ' + t('باقي {} يوم').replace('{}', days)
       : ' · ' + t('خلص من {} يوم').replace('{}', days);
   if (st.mode === 'warn') {
-    if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')}${left} — ${t('التطبيق شغال عادي')}</div>`;
+    // An unregistered centre has nothing to count down: a day figure here read
+    // «باقي 26653 يوم» — seventy-three years — which is not a fact about anything
+    // he can act on. The sentence he needs is that the app works.
+    if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
     // The same state as an unregistered centre, said the same way in both
     // languages: the server does not know it, and the app keeps working.
-    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')}${left} — ${t('التطبيق شغال عادي')}</div>`;
+    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
     return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك قرب يخلص')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
   }
   const why = st.reason === 'device-limit'

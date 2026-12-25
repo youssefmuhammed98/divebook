@@ -12710,7 +12710,7 @@ const PAPERS = [
       dateEl.onchange = paint;
       body.querySelector('#pw-go').onclick = async () => {
         const d = dateEl.value || todayISO();
-        const pick = wrap.querySelector('#pw-bl-pick');
+        const pick = wrap.querySelector('#pw-bl-pick-value');
         if (!pick) return toast(t('مفيش مراكب في اليوم ده'), 'err');
         const [bn, tn] = pick.value.split('||');
         const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d && b.boatName === bn && b.tripName === tn);
@@ -12739,7 +12739,7 @@ const PAPERS = [
       dateEl.onchange = paint;
       body.querySelector('#pw-go').onclick = async () => {
         const d = dateEl.value || todayISO();
-        const pick = wrap.querySelector('#pw-dl-pick');
+        const pick = wrap.querySelector('#pw-dl-pick-value');
         if (!pick) return toast(t('مفيش مراكب في اليوم ده'), 'err');
         const [bn, tn] = pick.value.split('||');
         const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d && b.boatName === bn && b.tripName === tn);
@@ -12852,7 +12852,7 @@ const PAPERS = [
         // prints nothing and says why.
         if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
         const d = body.querySelector('#pw-dc-date').value || todayISO();
-        const sel = body.querySelector('#pw-dc-seller');
+        const sel = body.querySelector('#pw-dc-seller-value');
         const sellerId = sel ? sel.value || null : me.id;
         const data = closeData(d, sellerId);
         const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'All sellers';
@@ -12889,7 +12889,7 @@ const PAPERS = [
         const from = body.querySelector('#pw-sr-from').value || `${todayISO().slice(0, 7)}-01`;
         const to = body.querySelector('#pw-sr-to').value || todayISO();
         if (from > to) return toast(t('المدى مقلوب — «من» بعد «إلى»'), 'err');
-        const sel = body.querySelector('#pw-sr-seller');
+        const sel = body.querySelector('#pw-sr-seller-value');
         const sellerId = sel ? sel.value || null : me.id;
         const rows = state.bookings
           .filter((b) => b.tripDate >= from && b.tripDate <= to && (!sellerId || b.sellerId === sellerId))

@@ -3113,7 +3113,7 @@ function bindCancelQueue(root = $('#app')) {
         },
         cancelAsk: null,
       });
-      await logEvent(`لغى حجز ${logWho(bk)}${ask.reasonLabel ? ` — ${ask.reasonLabel}` : ''}`, { kind: 'booking', targetId: bk.id });
+      await logEvent(`${t('لغى حجز')} ${logWho(bk)}${reasonText(ask) ? ` — ${reasonText(ask)}` : ''}`, { kind: 'booking', targetId: bk.id, reasonCode: ask.reasonCode || '' });
       await reload();
       syncNow();
       toast('اتلغى');
@@ -3550,7 +3550,13 @@ function fieldLabel(f) {
 
 function renderReview() {
   const scan = state.scan;
-  if (!scan) return (location.hash = '#/new');
+  // A deep link to this screen with nothing scanned used to drop the manager on
+  // the camera, which reads as the wrong screen rather than as "nothing is in
+  // progress". It goes to the list, and says why.
+  if (!scan) {
+    toast('مفيش مسح في النص — ابدأ تكت جديد', 'warn');
+    return (location.hash = '#/list');
+  }
   const f = scan.fields;
   const sourceLabel = scan.source === 'typed' ? 'كتبتها بنفسك' : scan.source === 'nid' ? 'من البطاقة' : scan.source === 'camera' ? 'من الكاميرا' : 'من صورة';
   const sourceEn = scan.source === 'typed' ? 'typed by hand' : scan.source === 'nid' ? 'the national ID card' : scan.source === 'camera' ? 'the camera' : 'a photo';
@@ -4639,7 +4645,10 @@ function selectField(name, label, value, options, opts = {}) {
 function renderTrip() {
   if (!canSell()) return goHome();
   const draft = state.draft;
-  if (!draft) return (location.hash = '#/new');
+  if (!draft) {
+    toast('مفيش تكت في النص — ابدأ تكت جديد', 'warn');
+    return (location.hash = '#/list');
+  }
 
   const trips = [...new Set(state.bookings.map((x) => x.tripName).filter(Boolean))];
   const boats = [...new Set(state.bookings.map((x) => x.boatName).filter(Boolean))];
@@ -7181,6 +7190,19 @@ function askExpiredPassport(who) {
   });
 }
 
+// The reason as a person reads it, from the code. Used at the moment a
+// cancellation is written as well as when it is drawn: the log used to bake the
+// Arabic label into the stored sentence, so no renderer could ever translate it
+// afterwards, and the log said «سبب تاني» inside an English line while the day
+// close said «Other reason».
+function reasonText(ask) {
+  if (!ask) return '';
+  const code = ask.reasonCode || '';
+  const known = code ? (CANCEL_REASONS.find(([k]) => k === code) || [])[1] : '';
+  if (known) return t(known);
+  return t(ask.reasonLabel || '') || '';
+}
+
 function cancelReasonLine(c) {
   if (!c) return '';
   // The label is taken from the code, not from whatever word was stored with the
@@ -7838,7 +7860,7 @@ function renderBooking(id) {
       }, 6000);
     }
     await logEvent(
-      `${t('لغى حجز')} ${logWho(bk)}${a.reasonLabel ? ` — ${a.reasonLabel}` : ''}${
+      `${t('لغى حجز')} ${logWho(bk)}${reasonText(a) ? ` — ${reasonText(a)}` : ''}${
         paid > 0 ? ` · ${t('الفلوس:')} ${moneyWord(moneyKind)}${movedTo ? ' — ' + movedTo : ''}` : ''
       }`,
       { kind: 'booking', targetId: bk.id },
@@ -7877,7 +7899,7 @@ function renderBooking(id) {
             reason: ask.reason,
           },
         });
-        await logEvent(`طلب إلغاء حجز ${logWho(bk)}${ask.reasonLabel ? ` — ${ask.reasonLabel}` : ''}`, { kind: 'booking', targetId: bk.id });
+        await logEvent(`${t('طلب إلغاء حجز')} ${logWho(bk)}${reasonText(ask) ? ` — ${reasonText(ask)}` : ''}`, { kind: 'booking', targetId: bk.id, reasonCode: ask.reasonCode || '' });
         await reload();
         syncNow();
         toast('الطلب اتبعت للمدير');

@@ -5802,7 +5802,12 @@ async function saveBooking(v, opts = {}) {
   // The write path itself refuses a role that cannot sell, not only the screen
   // in front of it: a ticket must never be writable from a screen that was
   // added later and forgot the check.
-  if (!canSell()) return null;
+  if (!canSell()) {
+    // The one refusal on this path that used to say nothing: the screen went
+    // quiet and the desk read it as a dead button.
+    toast(t2('الحساب ده مش بيبيع — التكت بيتعمل من حساب بائع أو مدير', 'This account cannot sell. A ticket is written from a seller or manager account'), 'err');
+    return null;
+  }
   if (await licenceLock('مش هينفع تسجل جديد')) return null;
   // The second refusal, on the way to the record: the box can be bypassed by a
   // screen that sets the value itself, and the ticket is the thing that must

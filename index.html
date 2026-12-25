@@ -298,20 +298,60 @@
           if (e.key === 'Enter' || e.key === ' ') onTap();
         };
       };
+      // One tap puts the phone on the build the server is serving, in one go: ask
+      // the waiting worker to take over, then reload once it has. If nothing is
+      // waiting, the caches are dropped and the page reloaded, which is the same
+      // end state from the other direction. The reload is guarded by a timer so
+      // a worker that never answers cannot leave him on a dead bar.
+      let applying = false;
+      const applyUpdate = () => {
+        if (applying) return;
+        applying = true;
+        // The reload that finishes an update must not put a bar back on the
+        // screen: the phone is current now, and a second «حدّث» on a current
+        // build reads as a button that did nothing.
+        try { sessionStorage.setItem('sw-just-updated', '1'); } catch (e) {}
+        const done = () => location.reload();
+        setTimeout(done, 1500);
+        navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+        Promise.resolve()
+          .then(() => navigator.serviceWorker.getRegistration())
+          .then((reg) => {
+            if (!reg) return done();
+            const w = reg.waiting || reg.active;
+            if (reg.waiting) {
+              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+              return null;
+            }
+            return reg.update().catch(() => {});
+          })
+          .catch(done);
+      };
+      window.__swApplyUpdate = applyUpdate;
       window.addEventListener('load', () => {
         navigator.serviceWorker
           .register('sw.js')
           .then((reg) => {
-            if (reg.waiting && navigator.serviceWorker.controller) {
-              bar('فيه نسخة جديدة من التطبيق — اضغط للتحديث', () => location.reload());
-            }
+            const offer = () => {
+              if (document.getElementById('sw-bar')) return;
+              bar('فيه نسخة جديدة من التطبيق — اضغط للتحديث', applyUpdate);
+            };
+            if (reg.waiting && navigator.serviceWorker.controller) offer();
+            // A phone that opens the app and never navigates still has to look
+            // for a new build: an installed app is resumed, not reloaded, so
+            // without these two the check only ever ran on the first open after
+            // a reboot.
+            const check = () => reg.update().catch(() => {});
+            check();
+            document.addEventListener('visibilitychange', () => {
+              if (document.visibilityState === 'visible') check();
+            });
+            setInterval(check, 30 * 60 * 1000);
             reg.addEventListener('updatefound', () => {
               const nw = reg.installing;
               if (!nw) return;
               nw.addEventListener('statechange', () => {
-                if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-                  bar('فيه نسخة جديدة من التطبيق — اضغط للتحديث', () => location.reload());
-                }
+                if (nw.state === 'installed' && navigator.serviceWorker.controller) offer();
               });
             });
           })
@@ -319,6 +359,12 @@
       });
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController) return;
+        try {
+          if (sessionStorage.getItem('sw-just-updated')) {
+            sessionStorage.removeItem('sw-just-updated');
+            return;
+          }
+        } catch (e) {}
         if (document.getElementById('sw-bar')) return;
         bar('اتحدّث التطبيق — اضغط لإعادة التحميل', () => location.reload());
       });

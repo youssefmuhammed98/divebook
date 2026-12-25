@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v310';
+const VERSION = 'divebook-v311';
 const ASSETS = [
   './',
   'index.html',
@@ -73,11 +73,38 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// A tap on «حدّث» asks the waiting worker to take over at once instead of on the
+// next open. Without this a phone could sit on a finished download until he
+// closed the app, which is the thing that made updates feel like they never
+// arrived.
+self.addEventListener('message', (e) => {
+  if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // sync server goes straight to the network
+  // The page itself is asked for from the network first. Cache-first on the HTML
+  // is what let a phone keep yesterday's shell for ever: it was online, it had a
+  // new build available, and it still opened the copy in its cache every time.
+  // Offline it falls back to the cached shell, so a boat with no signal is
+  // unchanged.
+  if (req.mode === 'navigate') {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put('index.html', copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match('index.html', { ignoreSearch: true })),
+    );
+    return;
+  }
   // The service worker's own script and the build stamp are never answered from
   // the cache. This is what broke the "a newer version is ready" bar: the probe
   // read the cached sw.js, so the served version always matched the one on the

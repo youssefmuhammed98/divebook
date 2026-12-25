@@ -1040,7 +1040,10 @@ function showBuildBar(served) {
   el.setAttribute('role', 'button');
   el.tabIndex = 0;
   el.textContent = 'فيه نسخة جديدة من التطبيق — اضغط للتحديث';
-  el.onclick = () => updateToNewest();
+  // One tap, one reload: the page's own updater applies a waiting worker and
+  // reloads as soon as it takes over. updateToNewest stays as the fallback for a
+  // page opened without that script.
+  el.onclick = () => (window.__swApplyUpdate ? window.__swApplyUpdate() : updateToNewest());
   el.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') el.click();
   };
@@ -13862,7 +13865,7 @@ async function renderSettings() {
   );
 
   const buildUpd = $('#build-upd');
-  if (buildUpd) buildUpd.onclick = () => updateToNewest();
+  if (buildUpd) buildUpd.onclick = () => (window.__swApplyUpdate ? window.__swApplyUpdate() : updateToNewest());
 
   const langOpen = $('#lang-open');
   if (langOpen) langOpen.onclick = () => langPickerSheet();

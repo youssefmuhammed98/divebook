@@ -800,6 +800,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   /* The boat column wraps instead of being cut: a two-line boat name is still a
      boat name, a clipped one is a guess. */
   .report-lines .boat-cell { white-space: normal; word-break: break-word; line-height: 1.15; }
+  .report-lines td.cell-main { white-space: normal; word-break: break-word; line-height: 1.2; }
   .report-lines .cxl-tag { display: inline-block; margin-inline-start: 4px; padding: 0 4px; border: 1px solid #b3261e; border-radius: 3px; color: #b3261e; font-size: 6.4pt; vertical-align: middle; }
   .ticket-pair { display: flex; flex-direction: column; }
   /* Two whole tickets to one A4 sheet: the pair is measured, not hoped for. A
@@ -2685,4 +2686,22 @@ body.no-nav .topstrip { display: none; }
   /* Each page of the sales report is a sheet of its own. */
   .sr-page { break-after: page; page-break-after: always; }
   .sr-page:last-child { break-after: auto; page-break-after: auto; }
+}
+@media print {
+  /* The day sheet fills its page: twenty lines, each tall enough to write
+     beside, and the foot still at the bottom of the same sheet. */
+  .ds-table td { height: 10.6mm; }
+  /* The release's own name is long: two lines at this size, not three. */
+  .a4.page-rl .sf-title { font-size: 13.5pt; }
+}
+@media print {
+  /* Each page of the day close is a sheet of its own, with its own foot. */
+  .dc-page { break-after: page; page-break-after: always; }
+  .dc-page:last-child { break-after: auto; page-break-after: auto; }
+  .dc-table tfoot tr.dc-page-total td { background: #f2f6f9; font-weight: 700; }
+  .dc-table tfoot tr.dc-day-total td { background: #e8eef3; font-weight: 800; }
+}
+@media print {
+  .sr-page-total td { background: #f2f6f9; font-weight: 700; }
+  .sr-day-total td { background: #e8eef3; font-weight: 800; }
 }

@@ -7,6 +7,7 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.': 'The centre has no email address — add it in the centre details so the ticket can be sent.',
   'رحلات اليوم المجدولة': 'The day\'s scheduled trips',
   '＋ ضيف بيضيف ضيف على الرحلة دي.': '+ Guest adds a guest to that trip.',
   'كل الحجوزات': 'All bookings',

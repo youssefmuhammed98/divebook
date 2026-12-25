@@ -6216,11 +6216,17 @@ function ticketPanel(bk) {
       // The line comes before the button, not after it: the send button is the
       // last control on the ticket, and the fixed bottom bar covered the line
       // underneath it, so a refusal drew itself where nobody could see it.
+      // No centre address, no letter: the button is off and says why. A guest
+      // must never get a ticket that appears to come from another company, so
+      // there is no address to fall back to — not another centre's, not a
+      // personal one.
+      const centreMail = String((state.centre && state.centre.email) || '').trim();
+      const whyOff = centreMail ? '' : t('مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.');
       // The line and the button travel together, and the block carries the bar's
       // own height as a floor: the last control on the ticket must be reachable
       // without a scroll, and the line must be readable when it speaks.
-      return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite"></div>
-        <button class="cyan" id="send-ticket">${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
+      return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite">${esc(whyOff)}</div>
+        <button class="cyan" id="send-ticket"${centreMail ? '' : ' disabled'}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
     })()}
     ${
       bk.writtenOff

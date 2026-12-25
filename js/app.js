@@ -7183,7 +7183,12 @@ function askExpiredPassport(who) {
 
 function cancelReasonLine(c) {
   if (!c) return '';
-  const label = c.reasonCode ? t(c.reasonLabel || '') : '';
+  // The label is taken from the code, not from whatever word was stored with the
+  // record: the log and the day close were printing the same cancellation two
+  // ways — «سبب تاني» in an English sentence on one, «Other reason» on the other
+  // — because one read the stored label and the other mapped the code.
+  const known = c.reasonCode ? (CANCEL_REASONS.find(([k]) => k === c.reasonCode) || [])[1] : '';
+  const label = known ? t(known) : c.reasonCode ? t(c.reasonLabel || '') : '';
   if (label && c.reason) return `${label} — ${c.reason}`;
   if (label) return label;
   return c.reason || '';
@@ -12837,8 +12842,8 @@ async function renderBackup() {
       }
     </div>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
-    <button class="ghost" id="bk-push-all">ارفع كل البيانات للسيرفر من جديد</button>
-    <p class="hint" id="bk-push-note" style="margin-top:6px">لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.</p>
+    <button class="ghost" id="bk-push-all">${esc(t2('ارفع كل البيانات للسيرفر من جديد', 'Upload everything to the server again'))}</button>
+    <p class="hint" id="bk-push-note" style="margin-top:6px">${esc(t2('لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.', 'If the server has lost something while the app believed it was in sync, this sends everything on the phone again.'))}</p>
     <p class="hint">${
       getLang() === 'en'
         ? 'The file carries everything: bookings, accounts, the lists and the centre code. Keep it somewhere safe, and do not send it by email or chat: whoever has the file has the centre code and can open this centre\'s data.'
@@ -12851,7 +12856,7 @@ async function renderBackup() {
     pushAll.onclick = async () => {
       const note = $('#bk-push-note');
       pushAll.disabled = true;
-      if (note) note.textContent = 'بجمع اللي على التليفون…';
+      if (note) note.textContent = t2('بجمع اللي على التليفون…', 'Gathering what is on the phone…');
       try {
         const r = await reuploadEverything();
         const res = r.result || {};
@@ -13430,8 +13435,8 @@ function dataSheet() {
       <button class="card set-row" id="ds-push-all" type="button">
         <span class="set-ico">${icon('backup')}</span>
         <span class="set-main">
-          <b>ارفع كل البيانات للسيرفر من جديد</b>
-          <span class="set-sub">لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، ده يبعت كل اللي على التليفون تاني.</span>
+          <b>${esc(t2('ارفع كل البيانات للسيرفر من جديد', 'Upload everything to the server again'))}</b>
+          <span class="set-sub">${esc(t2('لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، ده يبعت كل اللي على التليفون تاني.', 'If the server has lost something while the app believed it was in sync, this sends everything on the phone again.'))}</span>
         </span>
         <span class="set-chev">›</span>
       </button>
@@ -13457,7 +13462,7 @@ function dataSheet() {
   };
   sh.el.querySelector('#ds-push-all').onclick = async () => {
     const row = sh.el.querySelector('#ds-push-all .set-sub');
-    if (row) row.textContent = 'بجمع اللي على التليفون…';
+    if (row) row.textContent = t2('بجمع اللي على التليفون…', 'Gathering what is on the phone…');
     try {
       const r = await reuploadEverything();
       const res = r.result || {};

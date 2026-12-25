@@ -28,6 +28,7 @@ import {
   printBoatLists,
   printDiveList,
   printDiveTicket,
+  langForCountry,
   printBlankPaper,
   printDayClose,
   printMorningPack,

@@ -1336,6 +1336,9 @@ export const DICT = {
   "إيميل السنتر": "Centre email",
   "لوجو السنتر (صورة — بتظهر على التكت والورق)": "Centre logo (an image — it shows on the ticket and the papers)",
   "اختار صورة": "Choose an image",
+  "اللينكات مش شغالة في النسخة دي لسه.": "Links are not switched on in this build yet.",
+  "الاشتراكات بتتفتح من عند صاحب التطبيق لما يفعّلها. لحد ساعتها، لو عندك كود السنتر ادخل بيه.": "Subscriptions are opened by the app's owner when he switches them on. Until then, if you have the centre code, use it to get in.",
+
   "مفيش صورة مختارة": "No image chosen",
   "الصورة محفوظة": "An image is saved",
   "الاسم واللوجو والعنوان والتليفون والموقع ورقم الترخيص بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.": "The name, logo, address, phone, location and licence number print at the top of every paper in the app. What you leave empty does not print at all.",

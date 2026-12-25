@@ -1690,7 +1690,17 @@ async function renderInvite(token) {
   const info = await inviteInfo(token);
   const retry = `<button class="primary" data-go="#/invite/${esc(token)}">جرّب تاني</button>`;
   if (!info || !info.ok) {
-    const offline = !info || info.error === 'offline' || info.error === 'off';
+    // A build with no licence server in it is not a phone with no signal, and
+    // saying «no net» would send the manager to look at his router. The links
+    // are switched off in this build until the service can issue them.
+    if (info && info.error === 'off') {
+      bare(`${brandMark()}${brandCentre()}
+        <p class="muted">اللينكات مش شغالة في النسخة دي لسه.</p>
+        <div class="card"><p>الاشتراكات بتتفتح من عند صاحب التطبيق لما يفعّلها. لحد ساعتها، لو عندك كود السنتر ادخل بيه.</p></div>
+        <button class="ghost" data-go="#/join">عندي كود السنتر</button>`);
+      return;
+    }
+    const offline = !info || info.error === 'offline';
     bare(`${brandMark()}${brandCentre()}
       <p class="muted">${offline ? 'مفيش نت — اللينك محتاج نت عشان يتأكد.' : 'اللينك ده مش معروف. اطلب من صاحب التطبيق لينك جديد.'}</p>
       ${offline ? retry : ''}

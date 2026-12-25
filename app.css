@@ -247,6 +247,28 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .party-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
 .party-n { font-weight: 700; font-size: 14px; opacity: 0.9; }
 .party-row .field-grid label { font-size: 12px; }
+
+/* A guest row is a line, not a card: a name, big or small, and a diver tick.
+   Everything else he carries opens underneath only when it is needed, so a
+   family that snorkels never sees a licence field. */
+.party-line { display: flex; align-items: center; gap: 8px; }
+.party-line + .party-line { margin-top: 8px; }
+.party-line .party-n { flex: none; font-size: 13px; opacity: 0.85; }
+.party-line .pn { flex: 1 1 0; min-width: 0; }
+.seg.mini { display: inline-grid; grid-auto-flow: column; width: auto; gap: 4px; margin: 0; flex: none; }
+.seg.mini .seg-item { padding: 6px 12px; font-size: 12.5px; min-height: 36px; border-radius: 11px; }
+.check.mini { margin: 0; gap: 6px; font-size: 12.5px; align-items: center; flex: none; }
+.check.mini input { width: 22px; height: 22px; margin: 0; }
+.party-more { margin-top: 8px; }
+.party-more > summary { font-size: 12.5px; color: var(--cyan, #4fd1e0); cursor: pointer; padding: 6px 0; }
+.party-more[open] > summary { margin-bottom: 4px; }
+.guest-dive { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, #2b4a66); }
+.lead-note { margin: 0 0 10px; }
+.private-card { display: flex; flex-direction: column; gap: 2px; }
+.private-card .check { margin: 0 0 4px; }
+.private-card .hint { margin: 0; }
+.pay-line .pay-due { font-weight: 800; }
+.pay-line .pay-due.owed { color: var(--amber, #f0b429); }
 .scan-party { margin: 8px 0 10px; }
 .scan-guest { display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 7px 0; border-bottom: 1px dashed rgba(255, 255, 255, 0.12); }
 .scan-guest:last-child { border-bottom: 0; }
@@ -573,7 +595,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   :where(#app, .sheet-back) input[type="radio"] {
     appearance: none; -webkit-appearance: none;
     width: 22px; height: 22px; margin: 0; flex: none;
-    border: 1.6px solid var(--line); border-radius: 7px;
+    border: 1.6px solid rgba(183, 210, 228, 0.45); border-radius: 7px;
     background: var(--field);
     display: inline-grid; place-content: center;
     cursor: pointer;

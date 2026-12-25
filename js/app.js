@@ -4718,7 +4718,7 @@ function renderTrip() {
              <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
              ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']])}
            </div>
-           <p class="hint">مش إجبارية — سيبها فاضية لو الضيف مش عارف.</p></div>`
+           </div>`
         : ''}
       <div class="card">
         <div class="field-grid">
@@ -4729,8 +4729,8 @@ function renderTrip() {
           ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
           ${listPickerField('boat')}
           ${listPickerField('hotel', { span2: true })}
-          ${textField('room', 'رقم الغرفة', '', { hint: 'مطلوب لو فيه فندق — أكتر من غرفة: 112, 114' })}
-          ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          ${textField('room', 'رقم الغرفة', '')}
+          ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t2('الإجمالي لكل الضيوف على التكت — مش سعر الفرد', 'Total for every guest on this ticket, not per person') })}
           <div class="span2" id="price-lock" hidden>
             <p class="hint">سعر الرحلة ثابت عند المدير — مش هينفع تغيّره. لو محتاج سعر تاني، اطلب موافقة المدير والسعر الثابت هو اللي هيتحفظ.</p>
             <button type="button" class="link" id="price-ask-btn">طلب تعديل السعر</button>
@@ -4738,7 +4738,7 @@ function renderTrip() {
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t('فاضي = السعر كامل') })}
+          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="span2 pay-line" id="pay-line"></div>
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
@@ -4771,7 +4771,6 @@ function renderTrip() {
               <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+49" aria-label="كود الدولة">
               ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
             </div>
-            ${contactsSupported() ? `<button type="button" class="link" id="pick-contact">${esc(t('اختار من جهات الاتصال'))}</button>` : ''}
             <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
           </div>
           <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
@@ -4858,12 +4857,16 @@ function renderTrip() {
         </label>
       </div>
       <h2 class="section">الضيوف على التكت</h2>
+      <p class="hint lead-note">صورة الباسبور للضيف الأول بس — كل ضيف تاني اسمه وكبير ولا طفل، ولو غواص بيفتح بيانات غوصه لوحده.</p>
       <div class="card">
         <div id="party-list"></div>
         <div id="infant-list"></div>
         <input type="hidden" name="party" id="party-json" value="">
       </div>
-      <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
+      <div class="card private-card">
+        <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت — المركب كله للضيوف دول</span></label>
+        <p class="hint">المركب كله للضيوف دول لوحدهم — مفيش رحلة تانية عليه في نفس اليوم.</p>
+      </div>
       <div class="serial-low" id="serial-warn" hidden></div>
       <button class="primary" type="submit">إنشاء التكت </button>
       <button class="link" type="button" id="draft-drop">امسح المسودة وأبدأ من جديد</button>
@@ -4887,6 +4890,7 @@ function renderTrip() {
   // sheet counts the family and the money is charged once.
   let party = [];
   let infantParty = [];
+  const openRows = new Set();
   const partyBox = $('#party-list');
   const infantBox = $('#infant-list');
   // Twenty rows is the page, not the limit on people: a bigger party prints a
@@ -4933,24 +4937,58 @@ function renderTrip() {
         </div>
       </div>`;
   };
+  // A second diver's data has to fit the same record the lead guest's does, so
+  // the boat list and the coast-guard notice print him the way they print the
+  // lead: the same four fields, from the same names on the guest row.
+  const guestDiveHtml = (g) => `<div class="span2 guest-dive">
+    <div class="field-grid">
+      <label>المستوى<select data-f="certLevel">${['', 'Intro / Discover Scuba', 'Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor', 'Technical / other', 'No card yet']
+        .map((v) => `<option value="${esc(v)}"${String(g.certLevel || '') === v ? ' selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label>
+      <label>جهة الإصدار<select data-f="certOrg">${['', 'PADI', 'SSI', 'CMAS', 'NAUI', 'TDI', 'RAID', 'Other']
+        .map((v) => `<option value="${esc(v)}"${String(g.certOrg || '') === v ? ' selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label>
+      <label>رقم الشهادة<input data-f="certNo" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.certNo || '')}"></label>
+      <label>عدد الغطسات<input data-f="loggedDives" type="number" min="0" value="${esc(g.loggedDives == null ? '' : g.loggedDives)}"></label>
+      <label>آخر غطسة<input data-f="lastDiveDate" type="date" value="${esc(g.lastDiveDate || '')}"></label>
+      <label>الجاز<select data-f="gas">${[['air', 'Air'], ['nx32', 'Nitrox 32'], ['nx36', 'Nitrox 36']]
+        .map(([v, t2v]) => `<option value="${v}"${String(g.gas || 'air') === v ? ' selected' : ''}>${t2v}</option>`).join('')}</select></label>
+    </div>
+  </div>`;
   const paintParty = () => {
     if (!partyBox) return;
     partyBox.innerHTML = party.length
       ? party
-          .map(
-            (g, i) => `<div class="party-row" data-row="${i}">
-        <div class="party-head"><span class="party-n">ضيف ${i + 2}</span><button type="button" class="chip-btn" data-drop="${i}">امسح</button></div>
-        <div class="field-grid">
-          <label>الاسم الأول<input data-f="firstName" dir="auto" value="${esc(g.firstName || '')}"></label>
-          <label>اسم العائلة<input data-f="lastName" dir="auto" value="${esc(g.lastName || '')}"></label>
-          <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
-          <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
-          <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
-          <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
+          .map((g, i) => {
+            const kid = g.paxType === 'child';
+            const diver = !!g.diver;
+            const open = diver || openRows.has(i);
+            return `<div class="party-row" data-row="${i}">
+        <div class="party-line">
+          <span class="party-n">ضيف ${i + 2}</span>
+          <input class="pn" data-f="firstName" dir="auto" placeholder="الاسم الأول" value="${esc(g.firstName || '')}">
+          <input class="pn" data-f="lastName" dir="auto" placeholder="اسم العائلة" value="${esc(g.lastName || '')}">
         </div>
-      </div>`,
-          )
+        <div class="party-line">
+          <div class="seg s2 mini" data-paxseg="${i}">
+            <button type="button" class="seg-item${kid ? '' : ' on'}" data-pax="adult">كبير</button>
+            <button type="button" class="seg-item${kid ? ' on' : ''}" data-pax="child">طفل</button>
+          </div>
+          <input type="hidden" data-f="paxType" value="${kid ? 'child' : 'adult'}">
+          <label class="check mini"><input type="checkbox" data-diver="${i}"${diver ? ' checked' : ''}><span>غواص</span></label>
+          <button type="button" class="chip-btn" data-drop="${i}">امسح</button>
+        </div>
+        <details class="party-more"${open ? ' open' : ''}>
+          <summary>${diver ? 'بيانات الغوص والباقي' : 'باقي البيانات'}</summary>
+          <div class="field-grid">
+            <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
+            <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
+            <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
+            <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
+            ${diver ? guestDiveHtml(g) : ''}
+            <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
+          </div>
+        </details>
+      </div>`;
+          })
           .join('')
       : '';
     for (const row of partyBox.querySelectorAll('[data-row]')) {
@@ -4961,6 +4999,36 @@ function renderTrip() {
           syncParty();
         });
       }
+      // Big or small, per guest: the money and the boat both read it.
+      const seg = row.querySelector('[data-paxseg]');
+      if (seg)
+        seg.onclick = (e) => {
+          const btn = e.target.closest && e.target.closest('[data-pax]');
+          if (!btn) return;
+          party[i].paxType = btn.dataset.pax;
+          for (const b2 of seg.querySelectorAll('[data-pax]')) b2.classList.toggle('on', b2 === btn);
+          const hid = row.querySelector('[data-f="paxType"]');
+          if (hid) hid.value = btn.dataset.pax;
+          syncParty();
+          if (paintPayCurrent) paintPayCurrent();
+        };
+      // Diving is the guest's own answer: ticking it opens his licence fields
+      // in place, and the family that only snorkels never sees them.
+      const dv = row.querySelector('[data-diver]');
+      if (dv)
+        dv.onchange = () => {
+          party[i].diver = dv.checked;
+          if (dv.checked) openRows.add(i);
+          else openRows.delete(i);
+          paintParty();
+          syncParty();
+        };
+      const det = row.querySelector('details.party-more');
+      if (det)
+        det.ontoggle = () => {
+          if (det.open) openRows.add(i);
+          else openRows.delete(i);
+        };
     }
     if (infantBox) {
       infantBox.innerHTML = infantParty.length
@@ -5040,6 +5108,10 @@ function renderTrip() {
   // child and says so on the line, rather than inventing a number.
   let autoLast = '';
   let autoNote = '';
+  // Has he touched the paid box himself? Until he does, it follows the total:
+  // the number is on screen and he lowers it when the guest paid less, so an
+  // empty box can never quietly mean «paid in full».
+  let paidTouched = false;
   const autoPrice = () => {
     const tripNameEl = form.querySelector('[name="tripName"]');
     const trip = state.lists.find((l) => l.type === 'trip' && l.name === (tripNameEl && tripNameEl.value));
@@ -5067,6 +5139,8 @@ function renderTrip() {
     if (typed === '' || typed === autoLast) {
       priceEl.value = String(total);
       autoLast = String(total);
+      const paidBox = form.querySelector('[name="amountPaid"]');
+      if (paidBox && !paidTouched) paidBox.value = priceEl.value;
     }
     const bits = [`${adults} × ${money(adult, cur)}`];
     if (children) bits.push(`${children} × ${money(child, cur)}`);
@@ -5085,7 +5159,7 @@ function renderTrip() {
       payLine.textContent = '';
       return;
     }
-    const paid = typed === '' ? price : Number(typed) || 0;
+    const paid = typed === '' ? 0 : Number(typed) || 0;
     const cur = (curEl && curEl.value) || 'EUR';
     // The box says what is wrong the moment it is wrong, instead of letting him
     // read a «-50» as a ticket total and only finding out at the day close.
@@ -5097,11 +5171,25 @@ function renderTrip() {
     }
     const words =
       getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : ['الإجمالي', 'المدفوع', 'الباقي'];
-    payLine.textContent = `${words[0]} ${money(price, cur)} · ${words[1]} ${money(paid, cur)} · ${words[2]} ${money(price - paid, cur)}${autoNote ? ` · ${autoNote}` : ''}`;
+    const due = Math.round((price - paid) * 100) / 100;
+    payLine.innerHTML = `<span>${words[0]} ${money(price, cur)}</span> · <span>${words[1]} ${money(paid, cur)}</span> · <b class="pay-due${due > 0 ? ' owed' : ''}">${words[2]} ${money(due, cur)}</b>${autoNote ? ` · <span class="pay-auto">${esc(autoNote)}</span>` : ''}`;
   };
   paintPay();
   form.addEventListener('input', paintPay);
   form.addEventListener('change', paintPay);
+  form.addEventListener(
+    'input',
+    (e) => {
+      const t = e.target;
+      if (!t || !t.name) return;
+      if (t.name === 'amountPaid') paidTouched = true;
+      if (t.name === 'price' && !paidTouched) {
+        const paidBox = form.querySelector('[name="amountPaid"]');
+        if (paidBox) paidBox.value = t.value;
+      }
+    },
+    true,
+  );
   paintPayCurrent = paintPay;
 
   const plusBtn = $('#pax-plus');
@@ -5209,6 +5297,7 @@ function renderTrip() {
     $('#mode-snorkel').classList.toggle('on', snorkelOnly);
     party = v.__party ? parseParty(v.__party) : [];
     infantParty = v.__infants ? parseParty(v.__infants) : [];
+    paidTouched = String((form.querySelector('[name="amountPaid"]') || {}).value || '').trim() !== '';
     paintParty();
     paintPay();
   };
@@ -5895,8 +5984,11 @@ function priceFromTrip(trip, split) {
 }
 
 function paidOf(v) {
+  // Empty is nothing taken, never «paid in full». The form fills the box with
+  // the ticket's own total the moment the price is there, so the number the
+  // guest owes is always on screen and he lowers it if they paid less.
   const typed = String(v.amountPaid == null ? '' : v.amountPaid).trim();
-  if (typed === '') return priceOf(v);
+  if (typed === '') return 0;
   return Number(typed) || 0;
 }
 

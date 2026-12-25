@@ -13344,6 +13344,14 @@ function dataSheet() {
         </span>
         <span class="set-chev">›</span>
       </button>
+      <button class="card set-row" id="ds-push-all" type="button">
+        <span class="set-ico">${icon('backup')}</span>
+        <span class="set-main">
+          <b>ارفع كل البيانات للسيرفر من جديد</b>
+          <span class="set-sub">لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، ده يبعت كل اللي على التليفون تاني.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
       <button class="card set-row" id="ds-backup" type="button">
         <span class="set-ico">${icon('backup')}</span>
         <span class="set-main">
@@ -13363,6 +13371,21 @@ function dataSheet() {
     if (!input) return;
     sh.close();
     input.click();
+  };
+  sh.el.querySelector('#ds-push-all').onclick = async () => {
+    const row = sh.el.querySelector('#ds-push-all .set-sub');
+    if (row) row.textContent = 'بجمع اللي على التليفون…';
+    try {
+      const r = await reuploadEverything();
+      const res = r.result || {};
+      if (row)
+        row.textContent = res.error
+          ? `ما اتبعتش (${res.error}). جرّب تاني لما النت يرجع.`
+          : `اتبعت ${r.marked} سجل للسيرفر.`;
+      if (!res.error) toast(`اتبعت ${r.marked} سجل`);
+    } catch (e) {
+      if (row) row.textContent = 'ما اتبعتش — جرّب تاني.';
+    }
   };
   sh.el.querySelector('#ds-backup').onclick = () => {
     sh.close();

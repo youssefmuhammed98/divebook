@@ -297,10 +297,20 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .trash-btn:active { background: rgba(226, 112, 111, 0.14); }
 .party-top .pp-link { margin: 0; }
 .act-seg { flex: none; margin: 0; }
-.pp-link { display: inline-flex; align-items: center; gap: 6px; }
-.pp-link svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+/* The passport is the icon alone now: same 36 box as the trash so both
+   edges of the top line balance and neither is a small target. */
+.pp-link {
+  width: 36px; height: 36px; display: grid; place-items: center;
+  padding: 0; border-radius: 11px; color: #9dbdd2;
+}
+.pp-link svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.pp-link:active { background: rgba(157, 189, 210, 0.12); }
 .party-top .pp-link { order: 0; }
 .party-top .trash-btn { order: 1; }
+/* Both choices take the card's whole width: the guest type as three equal
+   cells, the activity as two halves, so each is a wide tap instead of a
+   cluster hugging one edge. */
+.party-line .seg { width: 100%; flex: 1 1 100%; }
 .act-seg .seg-item { padding: 6px 9px; font-size: 12px; min-height: 36px; }
 .guest-fields { margin-top: 8px; }
 /* The summary strip reads like the ticket it is about to become. */

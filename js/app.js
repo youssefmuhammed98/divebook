@@ -5012,7 +5012,7 @@ function renderTrip() {
         <!-- The card's own top line, in screen sides: the passport on the right
              edge, the way out on the left edge, the name underneath both. -->
         <div class="party-top">
-          <button type="button" class="link pp-link" data-pp="${i}">${icon('camera')} صور الباسبور</button>
+          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور الباسبور" title="صور الباسبور">${icon('camera')}</button>
           <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>
         <div class="party-line">

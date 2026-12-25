@@ -1,0 +1,5 @@
+#!/bin/sh
+# A build that moves the service worker's VERSION but not js/version.js is
+# invisible to every phone: the app compares version.js with what the site serves.
+# So the push stops here instead of shipping a build nobody notices.
+exec node scripts/bump-version.mjs --check

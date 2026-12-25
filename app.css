@@ -2045,3 +2045,17 @@ input[type="file"]::file-selector-button {
    and a label that wraps instead of squeezing the line to nothing. */
 .rl-sign td { height: 28px; font-size: 9pt; }
 .rl-sign .md-lab { padding-right: 6px; line-height: 1.2; }
+
+/* ---------- the front door ----------
+   The first thing a centre sees: the mark, one line about what the app is, the
+   language switch, one field and one button. Nothing else, and nothing that
+   belongs to a working screen. */
+.welcome { display: flex; flex-direction: column; align-items: center; width: 100%; gap: 6px; padding-top: 4px; }
+.welcome .product-lock { margin-bottom: 2px; }
+.welcome-line { margin: 0 0 2px; max-width: 30ch; text-align: center; font-size: 14.5px; line-height: 1.6; color: var(--muted); }
+.welcome .lang-pill { margin: 0 0 8px; }
+.welcome #join-form { margin: 0; }
+
+/* A centred screen (welcome, sign-in, setup) is not a working screen: the date,
+   the clock and the wind belong to the app's day, not to a welcome. */
+body.no-nav .topstrip { display: none; }

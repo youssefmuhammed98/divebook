@@ -893,7 +893,7 @@ export async function boot() {
     // A link that opens a centre lands here first: the invite screen says whose
     // centre it is and refuses a link that was already used or has expired.
     if ((location.hash || '').startsWith('#/invite/')) route(location.hash);
-    else renderSetup();
+    else renderJoin();
     return;
   }
   await setCentreKey(centreKey);
@@ -1240,8 +1240,10 @@ function app(html) {
 
 // A centred screen without the bar or the nav: setup, join, login, recovery.
 // It still says which screen it is at the foot, like every other one.
-function bare(html) {
-  const name = screenName();
+function bare(html, { label = true } = {}) {
+  // A welcome is not a screen of the app: no screen name under it, because
+  // «تسجيل الدخول» under a first-run page points at something that is not there.
+  const name = label ? screenName() : '';
   app(`<div class="screen center">${licenceBanner(state.licence)}${html}${
     name ? `<div class="screen-name">${esc(t(name))}</div>` : ''
   }</div>`);
@@ -1742,6 +1744,10 @@ async function renderSetup() {
   // the link carried a token, the server answered with the shop's name, and the
   // manager only has to write his own name and PIN.
   const invite = (await meta.get('invite')) || null;
+  // A centre is created only from an invite he issued. Without one this screen
+  // does not exist, whatever address is typed: the front door is the centre code.
+  const inviteToken = await meta.get('inviteToken').catch(() => null);
+  if (!invite || !inviteToken) return renderJoin();
   bare(`${brandMark()}
     ${brandCentre()}
     ${invite && invite.name ? `<div class="card"><b>اتفتحلك سنتر «${esc(invite.name)}»</b>${invite.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(invite.paidUntil))}</div>` : ''}</div>` : ''}
@@ -1905,15 +1911,38 @@ async function renderJoin() {
   // screen is ready.
   const savedUrl = String((await meta.get('syncUrl', '')) || '').trim();
   const url = savedUrl || DEFAULT_SYNC_URL;
-  bare(`<h1 class="brand">جهاز جديد</h1>
-    <p class="muted">اكتب كود السنتر اللي ظهر على تليفون البيع.</p>
+  // The front door. A centre exists only when a code he issued opens it, so this
+  // screen is the whole of what a stranger sees: the mark, one line about what
+  // the app is, the language switch, one field and one button. No centre is
+  // created here and nothing is stored until the code is proved good.
+  const en = getLang() === 'en';
+  bare(`<div class="welcome">
+    ${brandMark()}
+    <p class="welcome-line">${esc(
+      en
+        ? 'The whole centre in one phone: from the booking to the day\'s papers.'
+        : 'السنتر كله في تليفون واحد: من الحجز لحد ورقة اليوم.',
+    )}</p>
+    <div class="lang-pill" id="join-lang">
+      <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
+      <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
+    </div>
     <form id="join-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>كود السنتر<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…"></label>
-      <label>عنوان المزامنة<input name="url" dir="ltr" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(url)}"></label>
-      <button class="primary" type="submit" id="join-go">افتح البيانات</button>
-      <button class="ghost" type="button" id="join-qr">دخول بكود من تليفون المدير</button>
+      <label>${esc(en ? 'Centre code' : 'كود السنتر')}<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…"></label>
+      <button class="primary" type="submit" id="join-go">${esc(en ? 'Open the centre' : 'افتح السنتر')}</button>
+      <button class="ghost" type="button" id="join-qr">${esc(en ? 'Have a code on the manager\'s phone? Scan it' : 'عندي كود السنتر — جهاز تاني')}</button>
       <div class="hint center" id="join-msg" role="status" aria-live="polite"></div>
-    </form>`);
+    </form>
+  </div>`, { label: false });
+  const joinLang = $('#join-lang');
+  if (joinLang)
+    joinLang.onclick = (e) => {
+      const b = e.target.closest('[data-lang]');
+      if (!b || b.dataset.lang === getLang()) return;
+      setLang(b.dataset.lang);
+      renderJoin();
+      meta.set('lang', b.dataset.lang).catch(() => null);
+    };
   const form = $('#join-form');
   const go = $('#join-go');
   const msgEl = $('#join-msg');
@@ -1931,7 +1960,9 @@ async function renderJoin() {
   const busy = (on, text) => {
     if (go) {
       go.disabled = !!on;
-      go.textContent = on ? 'بيفتح…' : 'افتح البيانات';
+      go.textContent = on
+        ? getLang() === 'en' ? 'Opening…' : 'بيفتح…'
+        : getLang() === 'en' ? 'Open the centre' : 'افتح السنتر';
     }
     if (on) say(text || 'بيدوّر على بيانات السنتر…', 'wait');
   };
@@ -2009,14 +2040,20 @@ async function renderJoin() {
       const r = await fetchAccounts(key);
       clearTimeout(slow);
       if (r.error) {
-        const why =
-          r.error === 'network'
+        const enWhy = getLang() === 'en';
+        const why = enWhy
+          ? r.error === 'network'
+            ? 'No connection on this phone'
+            : r.error === 401 || r.error === 403 || r.error === 404
+              ? 'That code is not a centre we know. Check it with the centre that gave it to you'
+              : 'The server answered ' + r.error
+          : r.error === 'network'
             ? 'مفيش نت على التليفون'
-            : r.error === 401 || r.error === 403
-              ? 'الكود مش مظبوط'
+            : r.error === 401 || r.error === 403 || r.error === 404
+              ? 'الكود ده مش سنتر معروف. راجعه مع السنتر اللي اداك الكود'
               : 'السيرفر رد ' + r.error;
         busy(false);
-        say('مقدرتش أفتح البيانات — ' + why, 'err');
+        say((getLang() === 'en' ? 'Could not open the data: ' : 'مقدرتش أفتح البيانات — ') + why, 'err');
         return;
       }
       if (!r.accounts.length) {

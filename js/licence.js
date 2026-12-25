@@ -155,7 +155,11 @@ export async function refreshLicence() {
 // be Arabic whatever the language, and it dropped Arabic into the middle of a
 // translated line — «The subscription is not registered yet · باقي 14 يوم».
 // Every piece here goes through t(), placeholders included.
-export function licenceBanner(st) {
+export function licenceBanner(st, opts = {}) {
+  // The countdown is the manager's business: he is the one who pays it. A seller
+  // reading «باقي 3 أيام» on the home screen is noise he cannot act on, and it
+  // reads as a threat about his own job. Only the manager sees the warning.
+  const manager = opts.manager !== false;
   if (!st || st.mode === 'off' || st.mode === 'ok') return '';
   const days = st.daysLeft == null ? '' : String(Math.abs(st.daysLeft));
   const left = st.daysLeft == null
@@ -171,7 +175,8 @@ export function licenceBanner(st) {
     // The same state as an unregistered centre, said the same way in both
     // languages: the server does not know it, and the app keeps working.
     if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
-    return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك قرب يخلص')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
+    if (st.reason === 'expiring' && !manager) return '';
+    return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك هينتهي قريب')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
   }
   const why = st.reason === 'device-limit'
     ? t('الاشتراك متسجل على {} أجهزة — كلمنا نزود العدد').replace('{}', String(st.cap || 0))
@@ -182,7 +187,13 @@ export function licenceBanner(st) {
         : st.reason === 'no-licence'
           ? t('مفيش اشتراك متسجل للسنتر ده')
           : t('الاشتراك خلص');
-  return `<div class="lic-strip stop">${why} — ${t('التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع')}</div>`;
+  // At the lock the manager has to hear it plainly and know there is a way back,
+  // not just that the app is quiet. A seller cannot renew anything, so he gets
+  // the neutral line and the manager's name instead of a dead end.
+  const stopTail = manager
+    ? `${t('التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع')} · ${t('الاشتراك وقف — كلمنا عشان نجدده')}`
+    : `${t('التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع')} · ${t('كلم المدير عشان يتجدد')}`;
+  return `<div class="lic-strip stop">${why} — ${stopTail}</div>`;
 }
 
 // What the centre calls itself, sent to the licence server so the owner sees a

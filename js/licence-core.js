@@ -8,7 +8,12 @@
 // it got and keeps working for a while; only a licence server that says
 // «suspended», or a long silence, takes the pen away.
 export const OFFLINE_GRACE_DAYS = 14;
-export const EXPIRY_GRACE_DAYS = 7;
+// Two numbers that were one by accident. How long the app keeps working after
+// paidUntil without a payment (grace), and how long before paidUntil the manager
+// starts hearing about it (warning). They move independently: he may want a
+// month of warning and a week of grace, or the reverse.
+export const EXPIRY_GRACE_DAYS = 10;
+export const EXPIRY_WARN_DAYS = 10;
 
 const DAY = 24 * 60 * 60 * 1000;
 const asDate = (iso) => {
@@ -85,8 +90,8 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
   }
 
 
-  if (!until || daysLeft <= EXPIRY_GRACE_DAYS) {
-    return { mode: 'warn', reason: 'expiring', paidUntil, daysLeft, detail: 'الاشتراك قرب يخلص' };
+  if (!until || daysLeft <= EXPIRY_WARN_DAYS) {
+    return { mode: 'warn', reason: 'expiring', paidUntil, daysLeft, detail: 'الاشتراك هينتهي قريب' };
   }
 
   if (silence > OFFLINE_GRACE_DAYS - 4) {

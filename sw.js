@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v277';
+const VERSION = 'divebook-v278';
 const ASSETS = [
   './',
   'index.html',
@@ -78,6 +78,11 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== location.origin) return; // sync server goes straight to the network
+  // The service worker's own script and the build stamp are never answered from
+  // the cache. This is what broke the "a newer version is ready" bar: the probe
+  // read the cached sw.js, so the served version always matched the one on the
+  // phone and the bar could never appear on a real device.
+  if (url.pathname.endsWith('/sw.js') || url.pathname.endsWith('/js/version.js')) return;
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;

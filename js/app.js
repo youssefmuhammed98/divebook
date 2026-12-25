@@ -1017,6 +1017,21 @@ function screenBusy() {
 // the page comes back to the front, and once every ten minutes, and it puts a
 // bar on the screen that stays until the build matches.
 let buildChecked = false;
+// The one action that puts a phone on the build the server is serving: ask the
+// service worker for a new script, drop the caches, reload. Used by the bar and
+// by the same control in the settings, so a phone can always be moved forward
+// without clearing anything or losing a record.
+async function updateToNewest() {
+  try {
+    const rs = await navigator.serviceWorker.getRegistrations();
+    for (const r of rs) await r.update().catch(() => {});
+    const keys = await caches.keys();
+    for (const k of keys) await caches.delete(k).catch(() => {});
+  } catch (e) {
+    /* the reload below is the real fix either way */
+  }
+  location.reload();
+}
 function showBuildBar(served) {
   if (document.getElementById('sw-bar')) return;
   const el = document.createElement('div');
@@ -1025,17 +1040,7 @@ function showBuildBar(served) {
   el.setAttribute('role', 'button');
   el.tabIndex = 0;
   el.textContent = 'فيه نسخة جديدة من التطبيق — اضغط للتحديث';
-  el.onclick = async () => {
-    try {
-      const rs = await navigator.serviceWorker.getRegistrations();
-      for (const r of rs) await r.update().catch(() => {});
-      const keys = await caches.keys();
-      for (const k of keys) await caches.delete(k).catch(() => {});
-    } catch (e) {
-      /* the reload below is the real fix either way */
-    }
-    location.reload();
-  };
+  el.onclick = () => updateToNewest();
   el.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') el.click();
   };
@@ -1286,7 +1291,7 @@ function bare(html, { label = true } = {}) {
   // A welcome is not a screen of the app: no screen name under it, because
   // «تسجيل الدخول» under a first-run page points at something that is not there.
   const name = label ? screenName() : '';
-  app(`<div class="screen center">${licenceBanner(state.licence)}${html}${
+  app(`<div class="screen center">${licenceBanner(state.licence, { manager: isManager() })}${html}${
     name ? `<div class="screen-name">${esc(t(name))}</div>` : ''
   }</div>`);
 }
@@ -1327,7 +1332,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // The subscription strip is a fact about the centre, not about the screen he
   // is on: it says its piece on the home screen and stays off the papers and
   // the forms, where it is in the way.
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence) : ''}${inner}${
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence, { manager: isManager() }) : ''}${inner}${
     screenName() ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
   }<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
@@ -13627,12 +13632,22 @@ async function renderSettings() {
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>`
         : ''
     }
+    <button class="card set-row" id="build-upd" type="button">
+      <span class="set-main">
+        <b>${esc(t('حدّث التطبيق'))}</b>
+        <span class="set-sub" dir="ltr">${esc(BUILD)}</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>
     <div class="btn-row">
       <button class="ghost" id="s-out">خروج</button>
     </div>
     </div>`,
     { active: '', back: '#/home' },
   );
+
+  const buildUpd = $('#build-upd');
+  if (buildUpd) buildUpd.onclick = () => updateToNewest();
 
   const langOpen = $('#lang-open');
   if (langOpen) langOpen.onclick = () => langPickerSheet();

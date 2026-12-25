@@ -2905,14 +2905,14 @@ export async function ticketCanvas(b, centre) {
   x.font = 'bold 26px system-ui, sans-serif';
   x.fillText(b.snorkelOnly ? T.snorkel : T.dive, nameX, 110);
 
-  x.strokeStyle = '#2b5476';
-  x.lineWidth = 3;
-  x.setLineDash([10, 8]);
+  // A real separator, not a dashed line that reads as a fold: a hairline in the
+  // card's own border colour.
+  x.strokeStyle = '#1d4363';
+  x.lineWidth = 2;
   x.beginPath();
-  x.moveTo(50, 132);
-  x.lineTo(W - 50, 132);
+  x.moveTo(56, 132);
+  x.lineTo(W - 56, 132);
   x.stroke();
-  x.setLineDash([]);
 
   // Every guest on the ticket, in the order they were added. Six names fit; a
   // seventh and beyond would run into the QR panel, so the rest are counted.
@@ -2955,8 +2955,12 @@ export async function ticketCanvas(b, centre) {
   // The rows share the space between the leading name and the money band: a
   // ticket with six facts breathes instead of leaving a hole above the band.
   const y0 = 196 + (restNames.length || names.length > 6 ? 34 * Math.min(restNames.length + (names.length > 6 ? 1 : 0), 5) : 0) + 56;
-  const bandTop = H - 420;
-  const spacing = Math.max(50, Math.min(104, Math.floor((bandTop - y0 - 24) / Math.max(rows.length, 1))));
+  // A ticket is a small piece of paper: the facts sit in one block with one
+  // rhythm, and the money band follows the block instead of floating below a
+  // hole. A long party steps the rhythm down rather than running into the band.
+  const rowH = rows.length > 7 ? 58 : 68;
+  const spacing = rowH;
+  const bandTop = Math.min(H - 340, y0 + rows.length * rowH + 40);
   let y = y0;
   for (const [k, v] of rows) {
     x.textAlign = 'left';
@@ -3010,12 +3014,12 @@ export async function ticketCanvas(b, centre) {
 
   // QR + balance panel
   x.fillStyle = '#0a3157';
-  x.fillRect(40, H - 400, W - 80, 300);
+  x.fillRect(40, bandTop, W - 80, 300);
   const qrSize = 220;
   const qrX = rtl ? W - 90 - qrSize : 80;
   x.fillStyle = '#ffffff';
-  x.fillRect(qrX - 10, H - 360, qrSize + 20, qrSize + 20);
-  drawMatrix(x, ticketPayload(b), qrX, H - 350, qrSize);
+  x.fillRect(qrX - 10, bandTop + 40, qrSize + 20, qrSize + 20);
+  drawMatrix(x, ticketPayload(b), qrX, bandTop + 50, qrSize);
 
   const hasMoney = b.price != null && b.price !== '';
   const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
@@ -3025,35 +3029,47 @@ export async function ticketCanvas(b, centre) {
   x.textAlign = rtl ? 'left' : 'right';
   x.fillStyle = '#9dbdd4';
   x.font = '22px system-ui, sans-serif';
-  x.fillText(`${T.price} ${cash(hasMoney ? b.price : null)}   ·   ${T.paid} ${cash(hasMoney ? b.amountPaid : null)}`, tx, H - 330);
+  x.fillText(`${T.price} ${cash(hasMoney ? b.price : null)}   ·   ${T.paid} ${cash(hasMoney ? b.amountPaid : null)}`, tx, bandTop + 70);
   x.textAlign = rtl ? 'left' : 'right';
   x.fillStyle = '#9dbdd4';
   x.font = '24px system-ui, sans-serif';
-  x.fillText(T.due, tx, H - 300);
+  x.fillText(T.due, tx, bandTop + 100);
   x.fillStyle = '#e9b94a';
   x.font = 'bold 54px system-ui, sans-serif';
   x.direction = 'ltr';
-  x.fillText(cash(due), tx, H - 240);
+  x.fillText(cash(due), tx, bandTop + 160);
   x.direction = rtl ? 'rtl' : 'ltr';
   x.fillStyle = '#a8c6da';
   x.font = '24px system-ui, sans-serif';
   x.direction = 'ltr';
-  x.fillText(b.serial, tx, H - 180);
+  x.fillText(b.serial, tx, bandTop + 220);
 
+  // The footer follows the band, and the canvas is cut to it: a ticket is as
+  // tall as what is on it, not a fixed page with a hole at the bottom.
+  const footY = bandTop + 320;
   x.fillStyle = '#06182c';
-  x.fillRect(0, H - 90, W, 90);
+  x.fillRect(0, footY, W, 90);
   x.fillStyle = '#ffffff';
   x.font = '26px system-ui, sans-serif';
   x.textAlign = 'center';
   x.direction = 'ltr';
   // The phone and the email on one line: the guest's copy is the sheet that
   // gets photographed and kept, and both ways of reaching the centre fit.
-  x.fillText([String(centre.phone || '').trim(), String(centre.email || '').trim()].filter(Boolean).join('  ·  '), W / 2, H - 56);
+  x.fillText([String(centre.phone || '').trim(), String(centre.email || '').trim()].filter(Boolean).join('  ·  '), W / 2, footY + 34);
   // The ticket is the only paper that carries the product's name; the centre's
   // own sheets stay the centre's.
   x.fillStyle = '#6f92ab';
   x.font = '18px system-ui, sans-serif';
-  x.fillText('Powered by Octode', W / 2, H - 20);
+  x.fillText('Powered by Octode', W / 2, footY + 70);
+  // Cut the page to the ticket: everything below the footer is empty canvas.
+  const used = footY + 90;
+  if (used < H) {
+    const cut = document.createElement('canvas');
+    cut.width = W;
+    cut.height = used;
+    cut.getContext('2d').drawImage(c, 0, 0);
+    return cut;
+  }
   return c;
 }
 

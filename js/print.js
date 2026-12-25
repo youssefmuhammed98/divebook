@@ -592,6 +592,13 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const adultsOf = (b) => Math.max(0, headsOf(b) - infantsOf(b) - childrenOf(b));
   const balanceOf = (b) =>
     b.writtenOff ? 0 : Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+  // What was written off is the amount the manager wrote off, not what the
+  // ticket happened to owe: the record holds the figure he signed.
+  const writtenOffAmount = (b) => {
+    const w = b && b.writtenOff;
+    if (w && typeof w === 'object' && w.amount != null) return Math.round(Number(w.amount) * 100) / 100;
+    return Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+  };
   const nameOf = (b) => stripEmoji(`${String(b.firstName || '').trim()} ${String(b.lastName || '').trim()}`).trim();
 
   const rows = [];
@@ -663,7 +670,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${r.writtenOff ? `<s class="ds-off">${esc(money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), r.currency || currency))}</s>` : esc(money(bal, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? `<s class="ds-off">${esc(money(writtenOffAmount(r), (r.writtenOff && r.writtenOff.currency) || r.currency || currency))}</s>` : esc(money(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
       </tr>`;
   };
@@ -2067,27 +2074,67 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       </tfoot>
     </table>
     `;
-  printDoc(
-    sheetFrame({
-      centre,
-      title: W('تقرير مبيعات بائع', 'Seller sales report'),
-      // «كل البائعين» arrives from the screen as the Arabic words for "all
-      // sellers"; an English paper says All, and a real name is never touched.
-      sub: ar
-        ? `${sellerName || 'الكل'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`
-        : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${fmtDate(from)} to ${fmtDate(to)}`,
-      dateLabel: ar ? arabicDay(to) : englishDay(to),
-      printTime: clockNow(),
-      form: 'SW-SR-01',
-      frameLang: ar ? 'ar' : 'en',
-      // This sheet paginates by the browser and cannot count its own pages, so
-      // it prints no page number instead of a false «1 من 1».
-      pages: 0,
-      extraClass: 'sr',
-      body: head + table,
-    }),
-    { landscape: true, paper: 'landscape', dir: ar ? 'rtl' : 'ltr' },
-  );
+  // The report cuts its own pages: the browser's own pagination put the total
+  // row on top of the foot of the sheet (a total printed over the centre's
+  // phone number), and it could not say which page was which. Each page is a
+  // sheet of its own with the table's head repeated, the totals under the last
+  // line of the report, and its own foot with its page number.
+  const PER_PAGE = 14;
+  const chunks = [];
+  for (let i = 0; i < rows.length; i += PER_PAGE) chunks.push(rows.slice(i, i + PER_PAGE));
+  if (!chunks.length) chunks.push([]);
+  const rowOf = (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
+        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : ''}</td>
+        <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
+        <td dir="auto">${esc(r.tripName || '—')}</td>
+        <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
+        <td dir="auto" class="num">${esc(r.pax || 1)}</td>
+        <td dir="auto" class="cell-main">${esc(nameOf(r))}</td>
+        <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${
+          r.cancelled ? '—' : r.writtenOff ? `<span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+        }</td>
+        <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
+        <td dir="auto">${esc(r.sellerName || '—')}</td>
+      </tr>`;
+  const thead = `<thead><tr>
+        <th class="num">${W('السيريال', 'Serial')}</th><th>${W('التاريخ', 'Date')}</th><th>${W('الرحلة', 'Trip')}</th><th>${W('المركب', 'Boat')}</th><th class="num">${W('أفراد', 'Guests')}</th>
+        <th>${W('اسم الضيف', 'Guest')}</th><th class="num">${W('السعر', 'Price')}</th><th class="num">${W('المدفوع', 'Paid')}</th><th class="num">${W('الباقي', 'Due')}</th>
+        <th>${W('الفندق / الغرفة', 'Hotel / room')}</th><th>${W('البائع', 'Seller')}</th>
+      </tr></thead>`;
+  const totalRow = `<tfoot>
+        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
+      </tfoot>`;
+  const colgroup = `<colgroup>
+        <col style="width:13%"><col style="width:7%"><col style="width:10%"><col style="width:11%"><col style="width:4%">
+        <col style="width:16%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:6%">
+      </colgroup>`;
+  const html = chunks
+    .map((chunk, i) => {
+      const last = i === chunks.length - 1;
+      const bodyRows = chunk.length
+        ? chunk.map(rowOf).join('')
+        : `<tr><td dir="auto" colspan="11" class="empty">${W('لا توجد حجوزات في هذه الفترة', 'No bookings in this period')}</td></tr>`;
+      return `<div class="sr-page">${sheetFrame({
+        centre,
+        title: W('تقرير مبيعات بائع', 'Seller sales report'),
+        sub: ar
+          ? `${sellerName || 'الكل'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`
+          : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${fmtDate(from)} to ${fmtDate(to)}`,
+        dateLabel: ar ? arabicDay(to) : englishDay(to),
+        printTime: clockNow(),
+        form: 'SW-SR-01',
+        frameLang: ar ? 'ar' : 'en',
+        pages: chunks.length,
+        pageNo: i + 1,
+        extraClass: 'sr',
+        body: `${i === 0 ? head : ''}
+          <table class="doc-table rf-grid report-lines">${colgroup}${thead}<tbody>${bodyRows}</tbody>${last ? totalRow : ''}</table>`,
+      })}</div>`;
+    })
+    .join('');
+  printDoc(html, { landscape: true, paper: 'landscape', dir: ar ? 'rtl' : 'ltr' });
 }
 
 // A plain text sheet on A4 portrait — the CDWS notice printed as it reads on
@@ -2608,18 +2655,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     : '';
   const centreName = String(centre.name || '');
   const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`${W('تقفيل اليوم', 'Day Close')} — ${whoName} — ${dateLabel}`)}">
-    <div class="dc-head">
-      ${logoFor(centre, 150, 50)}
-      <div class="dc-titles">
-        <div class="dc-title">${W('تقفيل اليوم', 'Day Close')}</div>
-        <div class="dc-centre">${esc(centreName)}</div>
-      </div>
-      <div class="dc-meta">
-        <div><span>${W('البائع', 'Seller')}</span><b>${esc(whoName || '—')}</b></div>
-        <div><span>${W('التاريخ', 'Date')}</span><b>${esc(dateLabel || '—')}</b></div>
-        <div><span>${W('وقت الطباعة', 'Printed')}</span><b dir="ltr">${esc(printTime || '')}</b></div>
-      </div>
-    </div>
+    ${familyHead(centre, W('تقفيل اليوم', 'Day Close'), `${W('البائع', 'Seller')}: ${whoName || '—'}`, { dateLabel: dateLabel || '', printTime: printTime || '', ar })}
     <div class="dc-rule"></div>
     <div class="dc-band">
       ${dcBox(sums.bookings || 0, 'booking')}
@@ -2665,9 +2701,6 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         ${moneyCells(sums.due)}
         <td></td>
       </tr>
-      <tr class="dc-foot-row">
-        <td colspan="10"><div class="dc-foot-in"><span>${esc(centreName)} — ${W('تقفيل اليوم', 'Day Close')}${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</span><span>${esc(whoName || '—')} · ${esc(dateLabel || '—')} · Octode</span></div></td>
-      </tr>
       </tfoot>
     </table>
     <table class="dc-mini dc-block">
@@ -2692,6 +2725,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <div class="dc-sign-box"><span>${W('توقيع المدير', 'Manager signature')}</span><i></i></div>
       <div class="dc-sign-box dc-cash"><span>${W('فرق الكاش', 'Cash difference')}</span><i></i></div>
     </div>
+    ${familyFoot(centre, 'SW-DC-01', { rev: '01', ar })}
   </div>`;
   // The browser paginates this sheet. A JS height model cut page 1 after nine
   // tickets and left 40% of it white, then pushed the notes and signatures onto

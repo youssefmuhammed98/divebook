@@ -1805,10 +1805,10 @@ p.money-line .ml-fig { white-space: nowrap; }
 .home-cash { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 2px 10px; padding: 9px 13px; border-radius: 12px; background: rgba(176,138,46,.10); border: 1px solid rgba(176,138,46,.35); color: var(--muted); font-size: 13px; }
 .home-cash b { color: var(--amber); font-size: 15px; font-weight: 800; }
 @media print {
-  /* A report that fills two pages left its footer alone on a third, blank sheet.
-     Fixed in the print flow it costs no room, so it rides at the foot of the
-     page it belongs to and the empty sheet is gone. */
-  .sf.sr .sf-foot { position: fixed; bottom: 3mm; left: 4mm; right: 4mm; margin: 0; }
+  /* The report cuts its own pages now, and each of them carries its own foot in
+     the flow. A fixed foot printed the first page's number on every page and
+     sat on top of the foot that was already there. */
+  .sf.sr .sf-foot { position: static; }
 }
 .dc-fig { white-space: nowrap; line-height: 1.25; }
 
@@ -2675,4 +2675,14 @@ body.no-nav .topstrip { display: none; }
 @media print {
   /* The doctor's half of the medical declaration starts its own page. */
   .md-doc-half { break-before: page; page-break-before: always; }
+}
+@media print {
+  /* A figure belongs on the line that names it: «Written off:» on one line and
+     its money on the next reads as two facts. */
+  .sr-note > b { display: inline; }
+}
+@media print {
+  /* Each page of the sales report is a sheet of its own. */
+  .sr-page { break-after: page; page-break-after: always; }
+  .sr-page:last-child { break-after: auto; page-break-after: auto; }
 }

@@ -4717,6 +4717,11 @@ function renderTrip() {
              ${textField('dob', 'تاريخ الميلاد', '', { type: 'date' })}
              <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
              ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']])}
+             <!-- Beside the gender, where the card had a bare half: a guest
+                  booked without a passport still often has the number in his
+                  hand, and the seller types it here instead of leaving the
+                  ticket marked no-passport for ever. -->
+             ${textField('passportNumber', 'رقم الباسبور (اختياري)', '', { ltr: true })}
            </div>
            </div>`
         : ''}
@@ -5624,6 +5629,10 @@ function renderTrip() {
         {
           ...state.draft,
           ...v,
+          // A number typed by hand makes this a passport ticket, exactly as it
+          // does on the booking-edit screen: the record should not stay marked
+          // no-passport while it holds a number the seller read off the passport.
+          noPassport: !!(state.draft && state.draft.noPassport) && !String(v.passportNumber || '').trim(),
           idCard: !!(state.scan && state.scan.idCard),
           snorkelOnly,
           guests: party.filter((g) => g && g.paxType !== 'infant'),
@@ -8476,7 +8485,7 @@ function renderEditBooking(id) {
       if (before !== next[key]) changes[key] = next[key];
     }
     // A ticket booked without a passport that has one now stops being a
-    // no-passport ticket; the paper would otherwise still print NO PASSPORT.
+    // no-passport ticket, so nothing downstream keeps marking it as one.
     if (bk.noPassport && next.passportNumber) changes.noPassport = false;
     const fresh = await store.get(bk.id).catch(() => null);
     if (fresh) {
@@ -10876,7 +10885,7 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
         i + 1,
         name || '—',
         r.nationality || '—',
-        r.passportNumber || (r.noPassport ? 'NO PP' : '—'),
+        r.passportNumber || '—',
         r.hotel || '—',
         r.room || '—',
         r.snorkelOnly ? 'Snorkel' : 'Dive',
@@ -10899,7 +10908,7 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
     const miss = [];
     const name = `${r.firstName || ''} ${r.lastName || ''}`.trim() || '—';
     if (!r.nationality) miss.push('nationality');
-    if (!r.passportNumber) miss.push(r.noPassport ? 'passport (NO PP)' : 'passport');
+    if (!r.passportNumber) miss.push('passport');
     if (!r.hotel) miss.push('hotel');
     if (!r.room) miss.push('room');
     if (!r.snorkelOnly) {
@@ -11002,7 +11011,7 @@ function cdwsSheet({ date, boatName, tripName, setup, rows }) {
       fmtDate(r.dob),
       iso3(r.nationality),
       r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '',
-      r.noPassport ? 'NO PASSPORT' : r.passportNumber || '',
+      r.passportNumber || '',
       r.hotel || '',
       r.room || '',
       r.snorkelOnly ? 'Snorkel' : 'Dive',

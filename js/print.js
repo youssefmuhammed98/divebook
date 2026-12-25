@@ -2306,7 +2306,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
         <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
-        <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
+        <td class="c">${esc(b.passportNumber || '')}</td>
         ${withKit ? `<td class="eq">${esc(P(kitWordsAr(b), kitWordsEn(b)))}</td>` : ''}
         <td class="c"></td>
       </tr>`;
@@ -2476,9 +2476,10 @@ function dcFigs(list, empty = '') {
 // A passport number the reader could not stand behind, and that no person has
 // confirmed against the passport, is not printed: the paper carries «— ?» and
 // the footer explains it. A number that is on no passport is worse than a blank.
+// A guest with no number is simply blank: the column is a passport column, and
+// the words «NO PASSPORT» on a guest's paper were a mark he did not want printed.
 function ppCell(r) {
   if (!r) return '';
-  if (r.noPassport) return '<b class="npb">NO PASSPORT</b>';
   const c = r.check || null;
   const doubtful = c && (c.docNumber === false || c.composite === false) && !r.ppCheckedAt;
   const num = String(r.passportNumber || '').trim();
@@ -2818,7 +2819,6 @@ function expiryTag(r, tripDate) {
 }
 
 const minorTag = '<span class="u18">U18</span> ';
-const noPpTag = '<span class="u18">NO PP</span> ';
 
 // --- the ticket image for the customer --------------------------------
 

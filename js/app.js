@@ -6226,7 +6226,7 @@ function ticketPanel(bk) {
       // own height as a floor: the last control on the ticket must be reachable
       // without a scroll, and the line must be readable when it speaks.
       return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite">${esc(whyOff)}</div>
-        <button class="cyan" id="send-ticket"${centreMail ? '' : ' disabled'}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
+        <button class="cyan" id="send-ticket"${centreMail && !sendInFlight(bk.id) ? '' : ' disabled'}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
     })()}
     ${
       bk.writtenOff
@@ -6793,6 +6793,18 @@ let docTabFor = '';
 let sheetsDate = '';
 let sheetsBoat = '';
 
+// A ticket that is already being sent is not sent again. The flag is kept on
+// the state, not on the button: the panel is redrawn while the letter is in
+// flight, and the second tap lands on a fresh button that never saw the first.
+function sendInFlight(id) {
+  return !!(state.sending && state.sending[id]);
+}
+function setSending(id, on) {
+  if (!state.sending) state.sending = {};
+  if (on) state.sending[id] = true;
+  else delete state.sending[id];
+}
+
 function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
   if (!bk) {
@@ -7049,6 +7061,14 @@ function renderBooking(id) {
       send.onclick = async () => {
         const caption = ticketCaption(bk);
         const digits = waDigits(bk.guestPhone);
+        // One tap, one letter: a second tap while this one is still working does
+        // nothing at all.
+        if (sendInFlight(bk.id)) return;
+        setSending(bk.id, true);
+        let pending = 2;
+        const step = () => {
+          if (--pending <= 0) setSending(bk.id, false);
+        };
         send.disabled = true;
         // The letter is started first and never waited for: the share sheet
         // needs the tap that is happening now, and a second of waiting for the
@@ -7125,7 +7145,8 @@ function renderBooking(id) {
             else if (res && res.skipped) say(t('مفيش إيميل على التكت، فواتساب بس. التكت لسه ما اتبعتش من واتساب.'), 'warn');
             else say(mailFailLine(res), 'err');
           })
-          .catch(() => say(mailFailLine(null), 'err'));
+          .catch(() => say(mailFailLine(null), 'err'))
+          .finally(step);
         try {
           const pic = await ticketFile(bk, state.centre);
           // One tap, picture and all: the phone's own share sheet carries the
@@ -7158,6 +7179,7 @@ function renderBooking(id) {
         } catch (e) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {
+          step();
           send.disabled = false;
         }
       };

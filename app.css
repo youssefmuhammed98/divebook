@@ -2679,8 +2679,10 @@ body.no-nav .topstrip { display: none; }
 }
 @media print {
   /* A figure belongs on the line that names it: «Written off:» on one line and
-     its money on the next reads as two facts. */
+     its money on the next reads as two facts. The figure comes out of dcFigs as
+     a div, and a div inside the line is what pushed it down. */
   .sr-note > b { display: inline; }
+  .sr-note .dc-fig { display: inline; }
 }
 @media print {
   /* Each page of the sales report is a sheet of its own. */

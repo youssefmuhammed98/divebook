@@ -24,7 +24,14 @@ import { getLang } from './lang.js';
 // side by side, chosen when the sheet is built. One switch governs every paper
 // the centre's own staff read; the guest's ticket and the reception sheet are
 // the two that do not follow it, and they say so where they are built.
-const P = (ar, en) => (getLang() === 'ar' ? ar : en);
+//
+// His rule (25 Dec): every paper prints English, in both app languages. The one
+// exception is the reception sheet, which is his own design and stays Arabic;
+// the guest ticket was already English. The Arabic of every label is still
+// written beside its English in this file, so turning the papers back to the
+// app's language is this one switch — but until he says so, it stays off.
+export const PAPERS_FOLLOW_APP_LANGUAGE = false;
+const P = (ar, en) => (PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? ar : en);
 
 // A printed count agrees with itself: one booking, two bookings. The paper is
 // read by people who will notice «1 bookings», so every English count on every
@@ -692,7 +699,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         dateLabel: fmtDate(date),
         printTime: clockNow(),
         form: 'SW-DS-01',
-        frameLang: getLang() === 'ar' ? 'ar' : 'en',
+        frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
         pages: pages.length,
         body: `<table class="ds-meta"><tr>
           <td class="ds-meta-date"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</td>
@@ -1595,7 +1602,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   // One paper, two languages, chosen by the language the app is in: the sales
   // report is the manager's own sheet, so it is Arabic for an Arabic manager
   // and English all the way through for an English one. Never half and half.
-  const ar = getLang() === 'ar';
+  const ar = PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
   const W = (a, e) => (ar ? a : e);
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
@@ -1912,7 +1919,7 @@ function kitWordsAr(b) {
 const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export function paperDay(iso) {
-  return getLang() === 'ar' ? arabicDay(iso) : englishDay(iso);
+  return PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? arabicDay(iso) : englishDay(iso);
 }
 function englishDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
@@ -1930,33 +1937,36 @@ function arCount(n, [one, two, few, many]) {
 }
 
 export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
+  // Arabic-Indic digits belong to an Arabic paper; an English one counts the way
+  // the app's English does.
+  const num = (n) => (PAPERS_FOLLOW_APP_LANGUAGE ? arD(n) : String(n));
   const PER_PAGE = 20;
   const live = (groups || []).filter((g) => (g.rows || []).length);
   const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
 
   const rowHtml = (b, i, withKit) => `<tr>
-        <td class="c">${arD(i + 1)}</td>
+        <td class="c">${num(i + 1)}</td>
         <td>${esc(stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`) || '—')}</td>
         <td class="c">${esc(b.room || '')}</td>
         <td>${esc(b.hotel || '')}</td>
         <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
         <td class="c">${b.noPassport || !b.passportNumber ? '<span class="u18">NO PASSPORT</span>' : esc(b.passportNumber || '')}</td>
-        ${withKit ? `<td class="eq">${esc(kitWordsAr(b))}</td>` : ''}
+        ${withKit ? `<td class="eq">${esc(P(kitWordsAr(b), kitWordsEn(b)))}</td>` : ''}
         <td class="c"></td>
       </tr>`;
 
   const openTable = (withKit) => `<table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th>الاسم</th><th class="c" style="width:16mm">الأوضة</th><th>الفندق</th>
-        <th class="c" style="width:16mm">أفراد/رضّع</th><th class="c" style="width:32mm">الباسبور</th>
-        ${withKit ? '<th class="c" style="width:26mm">العدة</th>' : ''}
-        <th class="c" style="width:18mm">وصل؟</th>
+        <th class="c" style="width:8mm">#</th><th>${P('الاسم', 'Name')}</th><th class="c" style="width:16mm">${P('الأوضة', 'Room')}</th><th>${P('الفندق', 'Hotel')}</th>
+        <th class="c" style="width:16mm">${P('أفراد/رضّع', 'Pax/Inf')}</th><th class="c" style="width:32mm">${P('الباسبور', 'Passport')}</th>
+        ${withKit ? `<th class="c" style="width:26mm">${P('العدة', 'Equipment')}</th>` : ''}
+        <th class="c" style="width:18mm">${P('وصل؟', 'Arrived?')}</th>
       </tr></thead><tbody>`;
 
   // The boat and the trip, once per block. The count sits on the table under it,
   // because the divers and the snorkelers are counted apart.
-  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">المركب</span> <span class="rs-boat-name">${softBreak(boatField(g.boatName), 8)}</span> <span class="ds-k">الرحلة</span> <b>${esc(g.tripName || '')}</b></div>`;
-  const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? 'غواصين' : 'سنوركل'}</span> <b>${arD(total)}</b>${
-    parts > 1 ? ` <span class="ds-k">— صفوف ${arD(part * PER_PAGE + 1)}–${arD(Math.min((part + 1) * PER_PAGE, total))} من ${arD(total)}</span>` : ''
+  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">${P('المركب', 'Boat')}</span> <span class="rs-boat-name">${softBreak(boatField(g.boatName), 8)}</span> <span class="ds-k">${P('الرحلة', 'Trip')}</span> <b>${esc(g.tripName || '')}</b></div>`;
+  const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? P('غواصين', 'Divers') : P('سنوركل', 'Snorkelers')}</span> <b>${num(total)}</b>${
+    parts > 1 ? ` <span class="ds-k">${P('— صفوف', '— rows')} ${num(part * PER_PAGE + 1)}–${num(Math.min((part + 1) * PER_PAGE, total))} ${P('من', 'of')} ${num(total)}</span>` : ''
   }</div>`;
 
   // One table per kind of guest. A boat carrying both gets two, each with its
@@ -1995,15 +2005,15 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     .map(
       (pg, pageIdx) => `<div class="ds-page">${sheetFrame({
         centre,
-        title: 'ورقة الرسابشن',
-        sub: 'الأسماء والمراكب والأوض — من غير فلوس',
-        dateLabel: arabicDay(date),
+        title: P('ورقة الرسابشن', 'Reception sheet'),
+        sub: P('الأسماء والمراكب والأوض — من غير فلوس', 'Names, boats and rooms — no money'),
+        dateLabel: paperDay(date),
         printTime: clockNow(),
         form: 'SW-RS-01',
         pages: pages.length,
         pageNo: pageIdx + 1,
-        frameLang: 'ar',
-        body: `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']))}</div>
+        frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
+        body: `<div class="rs-meta"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(P(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']), enPlural(bookings, 'booking', 'bookings')))}</div>
         ${pg.blocks
           .map(
             (bl) => `<section class="rs-boat">${blockHead(bl.t.g)}${kindLine(bl.t.kind, bl.t.rows.length, bl.part, bl.parts)}${openTable(bl.t.kind === 'divers')}${bl.slice
@@ -2017,21 +2027,21 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
 
   return body || `<div class="ds-page">${sheetFrame({
     centre,
-    title: 'ورقة الرسابشن',
-    sub: 'الأسماء والمراكب والأوض — من غير فلوس',
-    dateLabel: arabicDay(date),
+    title: P('ورقة الرسابشن', 'Reception sheet'),
+    sub: P('الأسماء والمراكب والأوض — من غير فلوس', 'Names, boats and rooms — no money'),
+    dateLabel: paperDay(date),
     printTime: clockNow(),
     form: 'SW-RS-01',
     pages: 1,
-    frameLang: 'ar',
-    body: `<div class="rs-meta"><b>التاريخ</b> ${esc(fmtDate(date))}</div><div class="empty">مفيش حجوزات في اليوم ده</div>`,
+    frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
+    body: `<div class="rs-meta"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</div><div class="empty">${P('مفيش حجوزات في اليوم ده', 'No bookings on this day')}</div>`,
   })}</div>`;
 }
 
 // The paper is Arabic: it is laid out right to left even when the app around it
 // is being read in English.
 export function printReceptionSheet(opts) {
-  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: 'rtl' });
+  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: P('rtl', 'ltr') });
 }
 
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
@@ -2130,7 +2140,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
   // one switch governs both.
-  const ar = getLang() === 'ar';
+  const ar = PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
   const W = (a, e) => (ar ? a : e);
   const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
   const DC_COUNT_AR = {

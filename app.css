@@ -1716,7 +1716,7 @@ p.money-line .ml-fig { white-space: nowrap; }
    The name used to be a small gold line under the title, which on paper read as
    a caption rather than the company that issued the sheet. */
 .sf-head {
-  display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.25fr) minmax(0, .9fr);
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) minmax(0, 1fr);
   align-items: center; gap: 3mm; padding-bottom: 2mm;
 }
 .sf-brand { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 1mm; max-width: 46mm; }
@@ -1725,6 +1725,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sf-meta { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .sf-meta div { display: flex; gap: 2.5mm; justify-content: flex-end; align-items: baseline; }
 .sf-meta div span { white-space: nowrap; }
+/* The date on a sheet is one line: a year alone under a weekday reads as a
+   mistake on a paper a manager hands to reception. */
+.sf-meta div b { white-space: nowrap; font-size: 8pt; }
 .sf-title { font-size: 19pt; font-weight: 800; color: #0d2b47; line-height: 1.1; letter-spacing: .2px; }
 .sf-sub { font-size: 8.4pt; color: #55636e; margin-top: .8mm; }
 .sf-centre { font-size: 11pt; font-weight: 800; color: #12222e; letter-spacing: .2px; line-height: 1.15; text-align: start; overflow-wrap: anywhere; }

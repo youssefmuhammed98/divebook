@@ -2024,13 +2024,21 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
    narrow phone and cut the English off at the edge; one row per item reads the
    same in both directions, the box at the start of the line — right in Arabic,
    left in English — and the label gets the rest of the width to wrap in. */
-.kit-grid { display: grid; grid-template-columns: 1fr; gap: 4px; margin-bottom: 10px; }
+/* The kit: two columns of three, and every row a grid of its own so the box has
+   a column that nothing can be drawn under. As one flex row the label's last
+   letters ran beneath the box on his phone (Regulator, Wetsuit 5 mm, Mask and
+   fins), and the six rows stacked into a tall column with half the card empty. */
+.kit-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 10px; margin-bottom: 12px; }
 .kit-grid .check {
-  margin: 0; padding: 7px 2px; gap: 12px; align-items: center;
-  font-size: 14px; line-height: 1.35;
+  display: grid; grid-template-columns: 22px minmax(0, 1fr); align-items: center;
+  gap: 8px; margin: 0; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: 12px;
+  font-size: 13.5px; line-height: 1.25;
 }
-.kit-grid .check span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.kit-grid .check span { min-width: 0; overflow-wrap: anywhere; }
 .kit-grid .check input { width: 22px; height: 22px; margin: 0; }
+/* The two numbers keep their full width under the two columns. */
+.kit-grid + .field-grid { margin-top: 2px; }
 .seg.s3 { grid-template-columns: 1fr 1fr 1fr; }
 
 /* The dive card and the kit are needed on a real dive ticket and are noise on

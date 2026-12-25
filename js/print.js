@@ -670,7 +670,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${r.writtenOff ? `<s class="ds-off">${esc(money(writtenOffAmount(r), (r.writtenOff && r.writtenOff.currency) || r.currency || currency))}</s>` : esc(money(bal, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? `${esc(money(0, r.currency || currency))} <span class="ds-wo">${P('مشطوب', 'written off')}</span>` : esc(money(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
       </tr>`;
   };

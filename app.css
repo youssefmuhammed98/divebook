@@ -953,6 +953,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .ds-table th { background: #e8eef3; font-weight: 700; font-size: 6.4pt; }
   .ds-table .c { text-align: center; }
   .ds-table .num { text-align: left; direction: ltr; }
+  .ds-table .ds-wo { display: block; margin: .3mm auto 0; font-size: 4.6pt; letter-spacing: .1px; text-transform: uppercase; color: #000; border: .4pt solid #000; padding: 0 .5mm; border-radius: .6mm; white-space: nowrap; }
 
   /* SW-BL-01 */
   /* The heading band is budgeted for the narrowest page box the app offers
@@ -2570,7 +2571,7 @@ body.no-nav .topstrip { display: none; }
      solid black while its neighbours draw grey — one line across the blank rows
      reading heavier than the rest. A whole-pixel height gives every boundary the
      same offset, so every line is drawn the same. */
-  #print-area.page-ds .ds-table tbody td { height: 30px; padding: 1.2mm 1.1mm; }
+  #print-area.page-ds .ds-table tbody td { height: 43px; padding: 1.2mm 1.1mm; }
   #print-area.page-ds .ds-table td.ds-serial { white-space: nowrap; overflow: hidden; font-size: 7.4pt; padding-inline-end: 1.4mm; }
   #print-area.page-ds .ds-table td.ds-arr { white-space: nowrap; }
   #print-area.page-ds .ds-table td.ds-arr .boarded { font-size: 7.4pt; font-weight: 400; }

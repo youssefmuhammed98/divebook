@@ -18,6 +18,7 @@ import { esc, money, fmtDate, timeText, padSerial } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
+import { getLang } from './lang.js';
 
 // A printed count agrees with itself: one booking, two bookings. The paper is
 // read by people who will notice «1 bookings», so every English count on every
@@ -1549,6 +1550,11 @@ function softBreak(text, every = 12) {
 }
 
 export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
+  // One paper, two languages, chosen by the language the app is in: the sales
+  // report is the manager's own sheet, so it is Arabic for an Arabic manager
+  // and English all the way through for an English one. Never half and half.
+  const ar = getLang() === 'ar';
+  const W = (a, e) => (ar ? a : e);
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
   // the three money figures side by side. A cancelled ticket keeps its line and
@@ -1590,7 +1596,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       // — he wants the detail, and the total is the only thing that leaves a
       // cancelled ticket out.
       (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
-        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ' <span class="cxl-tag">ملغي</span>' : ''}</td>
+        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : ''}</td>
         <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
@@ -1599,7 +1605,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
-          r.cancelled ? '—' : r.writtenOff ? '<span class="cxl-tag">مشطوب</span>' : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+          r.cancelled ? '—' : r.writtenOff ? `<span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : money(Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
         <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
@@ -1627,12 +1633,12 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   };
   const head = `
     <div class="dc-band sr-band">
-      <div class="dc-box dc-box-money"><b>${figs(figList('rev'))}</b><span>إيراد الرحلات</span></div>
-      <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>المحصل</span></div>
-      <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>الباقي</span></div>
+      <div class="dc-box dc-box-money"><b>${figs(figList('rev'))}</b><span>${W('إيراد الرحلات', 'Trip revenue')}</span></div>
+      <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>${W('المحصل', 'Collected')}</span></div>
+      <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>${W('الباقي', 'Balance due')}</span></div>
     </div>
-    ${backList.length ? `<div class="sr-note">رجع (نقدي): <b dir="ltr">${figs(backList)}</b> — مش جزء من إيراد الرحلات.</div>` : ''}
-    ${woList.length ? `<div class="sr-note">مشطوب: <b dir="ltr">${figs(woList)}</b> — مش جزء من الباقي.</div>` : ''}`;
+    ${backList.length ? `<div class="sr-note">${W('رجع (نقدي)', 'Refunded (cash)')}: <b dir="ltr">${figs(backList)}</b> — ${W('مش جزء من إيراد الرحلات', 'not part of the trip revenue')}.</div>` : ''}
+    ${woList.length ? `<div class="sr-note">${W('مشطوب', 'Written off')}: <b dir="ltr">${figs(woList)}</b> — ${W('مش جزء من الباقي', 'not part of the balance')}.</div>` : ''}`;
   const table = `
     <table class="doc-table rf-grid report-lines">
       <colgroup>
@@ -1640,31 +1646,36 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <col style="width:16%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:6%">
       </colgroup>
       <thead><tr>
-        <th class="num">السيريال</th><th>التاريخ</th><th>الرحلة</th><th>المركب</th><th class="num">أفراد</th>
-        <th>اسم الضيف</th><th class="num">السعر</th><th class="num">المدفوع</th><th class="num">الباقي</th>
-        <th>الفندق / الغرفة</th><th>البائع</th>
+        <th class="num">${W('السيريال', 'Serial')}</th><th>${W('التاريخ', 'Date')}</th><th>${W('الرحلة', 'Trip')}</th><th>${W('المركب', 'Boat')}</th><th class="num">${W('أفراد', 'Guests')}</th>
+        <th>${W('اسم الضيف', 'Guest')}</th><th class="num">${W('السعر', 'Price')}</th><th class="num">${W('المدفوع', 'Paid')}</th><th class="num">${W('الباقي', 'Due')}</th>
+        <th>${W('الفندق / الغرفة', 'Hotel / room')}</th><th>${W('البائع', 'Seller')}</th>
       </tr></thead>
-      <tbody>${body || '<tr><td dir="auto" colspan="11" class="empty">لا توجد حجوزات في هذه الفترة</td></tr>'}</tbody>
+      <tbody>${body || `<tr><td dir="auto" colspan="11" class="empty">${W('لا توجد حجوزات في هذه الفترة', 'No bookings in this period')}</td></tr>`}</tbody>
       <tfoot>
-        <tr><td dir="auto" colspan="6">الإجمالي (${live.length} تذكرة)</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? 'زيادة ' + moneyList('over') : '')}</td></tr>
+        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
       </tfoot>
     </table>
     `;
   printDoc(
     sheetFrame({
       centre,
-      title: 'تقرير مبيعات بائع',
-      sub: `${sellerName || 'الكل'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`,
-      dateLabel: arabicDay(to),
+      title: W('تقرير مبيعات بائع', 'Seller sales report'),
+      // «كل البائعين» arrives from the screen as the Arabic words for "all
+      // sellers"; an English paper says All, and a real name is never touched.
+      sub: ar
+        ? `${sellerName || 'الكل'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`
+        : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${fmtDate(from)} to ${fmtDate(to)}`,
+      dateLabel: ar ? arabicDay(to) : englishDay(to),
       printTime: clockNow(),
       form: 'SW-SR-01',
+      frameLang: ar ? 'ar' : 'en',
       // This sheet paginates by the browser and cannot count its own pages, so
       // it prints no page number instead of a false «1 من 1».
       pages: 0,
       extraClass: 'sr',
       body: head + table,
     }),
-    { landscape: true, paper: 'landscape', dir: 'rtl' },
+    { landscape: true, paper: 'landscape', dir: ar ? 'rtl' : 'ltr' },
   );
 }
 
@@ -1854,6 +1865,17 @@ function kitWordsAr(b) {
 
 // 1 «حجز», 2 «حجزان», 3-10 «4 حجوزات», 11+ «21 حجزاً»: the paper never writes
 // «1 حجوزات».
+// The same day the Arabic label says, in the words an English sheet uses:
+// «Friday 25 December 2026».
+const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+function englishDay(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return `${EN_DAYS[dt.getUTCDay()]} ${d} ${EN_MONTHS[m - 1]} ${y}`;
+}
+
 function arCount(n, [one, two, few, many]) {
   const v = Math.abs(Number(n) || 0);
   if (v <= 1) return one;

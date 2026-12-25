@@ -2984,7 +2984,6 @@ function renderHome() {
                 <span class="trip-meta">
                   ${tr.dive ? '<span class="pill dive">غوص</span>' : ''}
                   ${tr.snorkel ? '<span class="pill snorkel">سنوركل</span>' : ''}
-                  <span class="pill count">${esc(countPhrase(tr.heads || 0, 'guest'))}</span>
                 </span>
               </button>`,
             )
@@ -3084,7 +3083,7 @@ function bookingRow(b, { withSeller = false } = {}) {
           : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
   return `<a class="row stack st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">
-      <span class="row-title">${esc(partyLabel(b))}${partySize(b) > 1 ? ` <span class="chip">${countPhrase(partySize(b), 'guest')}</span>` : ''} ${stChip}</span>
+      <span class="row-title">${esc(partyLabel(b))} ${stChip}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
       <span class="row-sub">${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || '—')} · ${esc(t('غرفة'))} ${esc(b.room || '—')}${b.cancelAsk && !b.cancelled ? ` · <span class="chip">${esc(t('طلب إلغاء'))}</span>` : ''}</span>
       <span class="row-sub">${esc(b.hotel || '—')}${withSeller && b.sellerName ? ' · ' + esc(b.sellerName) : ''}${owes ? ' ' + owes : ''}</span>

@@ -1410,7 +1410,9 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .ticket-price .tp-row { display: flex; align-items: baseline; justify-content: flex-end; gap: 8px; }
 .ticket-price .tp-row b { font-size: 17px; font-weight: 700; color: #eaf4fb; line-height: 1.5; }
 .ticket-price .tp-row.due { margin-top: 4px; }
-.ticket-price .tp-row.due b { font-size: 26px; font-weight: 800; color: var(--amber); }
+.ticket-price .tp-row.due b { font-size: 26px; font-weight: 800; color: #eaf4fb; }
+/* Only a balance that is actually owed is coloured. */
+.ticket-price .tp-row.due.owed b { color: var(--amber); }
 .print-ticket-money { display: flex; flex-direction: column; gap: 2px; }
 .print-ticket-money .ptm-row { display: flex; justify-content: space-between; gap: 10px; font-size: 11pt; }
 .print-ticket-money .ptm-row b { font-weight: 700; }

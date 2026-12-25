@@ -6734,7 +6734,9 @@ function ticketPanel(bk) {
           ${
             // A written-off balance is not the guest's business: the ticket he
             // carries shows the price and what he paid, and nothing else.
-            bk.writtenOff ? '' : `<div class="tp-row due"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>`
+            // Amber is the mark of money still owed. At zero the balance is a
+            // fact, not a warning, so it reads in the ticket's own ink.
+            bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>`
           }
           <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
             showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''

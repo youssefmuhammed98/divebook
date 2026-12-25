@@ -14,7 +14,7 @@ import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToC
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
 import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite } from './licence.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
@@ -3202,12 +3202,12 @@ function tripPricesSheet(item, done) {
     const c = $('#tp-cur', s.el).value;
     const fixed = !!($('#tp-fixed', s.el) && $('#tp-fixed', s.el).checked);
     const patch = {
-      price: price === '' ? null : Number(price),
-      priceChild: child === '' ? null : Number(child),
+      price: price === '' ? null : readNumber(price),
+      priceChild: child === '' ? null : readNumber(child),
       // An infant takes a place on the boat, so it can carry a price of its own.
       // Empty is what the app did before there was a field at all: the infant is
       // free, and no trip that already exists changes when this ships.
-      priceInfant: infant === '' ? null : Number(infant),
+      priceInfant: infant === '' ? null : readNumber(infant),
       currency: c,
       // A fixed price is the manager's number: from now on the ticket takes it
       // and a seller who needs another one asks for it.
@@ -3215,9 +3215,9 @@ function tripPricesSheet(item, done) {
     };
     await store.patch('list', item.id, patch);
     await logEvent(
-      `غيّر أسعار ${item.name}: كبير ${price === '' ? 'بدون' : money(Number(price), c)}${
-        child === '' ? '' : ` · طفل ${money(Number(child), c)}`
-      }${infant === '' ? '' : ` · رضيع ${money(Number(infant), c)}`}${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
+      `غيّر أسعار ${item.name}: كبير ${price === '' ? 'بدون' : money(readNumber(price), c)}${
+        child === '' ? '' : ` · طفل ${money(readNumber(child), c)}`
+      }${infant === '' ? '' : ` · رضيع ${money(readNumber(infant), c)}`}${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
       { kind: 'list', targetId: item.id },
     );
     await reload();
@@ -4914,7 +4914,7 @@ function renderTrip() {
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
           <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
           <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
           <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`;
@@ -4932,7 +4932,7 @@ function renderTrip() {
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
           <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
           <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" value="${esc(g.passportNumber || '')}"></label>
+          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
           <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`,
@@ -5314,7 +5314,7 @@ function renderTrip() {
       s.el.querySelector('#pa-save').onclick = () => {
         const price = String(s.el.querySelector('#pa-price').value || '').trim();
         const reason = String(s.el.querySelector('#pa-reason').value || '').trim();
-        const num = Number(price);
+        const num = readNumber(price);
         if (!price || !Number.isFinite(num) || num <= 0) return toast('اكتب سعر صحيح', 'err');
         if (!reason) return toast('اكتب سبب التعديل', 'err');
         form.querySelector('#price-ask-price').value = String(num);
@@ -5435,9 +5435,9 @@ function renderTrip() {
     // guest's hand and put fifty into the day's takings against forty-five
     // fifty-five of revenue: the drawer stops reconciling with the report. The
     // change is handed over at the desk; the ticket records the price.
-    const priceNum = Math.round(Number(String(merged.price || '').replace(',', '.')) * 100) / 100;
+    const priceNum = Math.round(readNumber(merged.price) * 100) / 100;
     const paidRaw = String(merged.amountPaid == null ? '' : merged.amountPaid).trim();
-    const paidNum = paidRaw === '' ? priceNum : Math.round(Number(paidRaw.replace(',', '.')) * 100) / 100;
+    const paidNum = paidRaw === '' ? priceNum : Math.round(readNumber(paidRaw) * 100) / 100;
     if (Number.isFinite(priceNum) && Number.isFinite(paidNum) && paidNum > priceNum + 0.004) {
       problems.push(
         getLang() === 'en'
@@ -8242,7 +8242,7 @@ function renderEditBooking(id) {
   const dueEl = $('#edit-due');
   if (priceEl && dueEl)
     priceEl.addEventListener('input', () => {
-      const p = Number(String(priceEl.value || '').replace(',', '.'));
+      const p = readNumber(priceEl.value);
       const left = Math.max(0, Math.round(((Number.isFinite(p) ? p : 0) - Number(bk.amountPaid || 0)) * 100) / 100);
       dueEl.textContent = money(left, bk.currency);
     });
@@ -8281,7 +8281,7 @@ function renderEditBooking(id) {
       snorkelOnly: mode === 'snorkel',
       // A price is money: it goes through the same change list as every other
       // field, so the history line says who changed it and what it was.
-      price: Math.round(Number(String(v.price || '').replace(',', '.')) * 100) / 100,
+      price: Math.round(readNumber(v.price) * 100) / 100,
     };
     if (!Number.isFinite(next.price) || String(v.price || '').trim() === '') return toast(t('اكتب السعر'), 'err');
     next.price = Math.max(0, Math.min(MAX_TICKET_MONEY, next.price));
@@ -11805,11 +11805,11 @@ function renderLists() {
       const rec = { id: listId(type, name), type, name, active: true, createdAt: new Date().toISOString() };
       if (type === 'trip') {
         const price = String(document.querySelector(`[name="l-price-${type}"]`).value || '').trim();
-        rec.price = price === '' ? null : Number(price);
+        rec.price = price === '' ? null : readNumber(price);
         const child = String(document.querySelector(`[name="l-price-child-${type}"]`).value || '').trim();
-        rec.priceChild = child === '' ? null : Number(child);
+        rec.priceChild = child === '' ? null : readNumber(child);
         const infant = String(document.querySelector(`[name="l-price-infant-${type}"]`).value || '').trim();
-        rec.priceInfant = infant === '' ? null : Number(infant);
+        rec.priceInfant = infant === '' ? null : readNumber(infant);
         rec.currency = document.querySelector(`[name="l-cur-${type}"]`).value;
         rec.slots = ['AM', 'PM'];
         rec.sites = ['1', '2', '3'].map((n) => String(document.querySelector(`[name="l-s${n}-${type}"]`).value || '').trim());
@@ -12343,7 +12343,7 @@ function collectSheet(bk) {
   });
   s.el.querySelector('#col-go').onclick = async () => {
     if (await licenceLock('التحصيل مقفول')) return;
-    const amount = Math.round(Number(String(input.value || '').replace(',', '.')) * 100) / 100;
+    const amount = Math.round(readNumber(input.value) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return toast(t('اكتب مبلغ أكبر من صفر'), 'err');
     if (amount > due + 0.004) return toast(`${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`, 'err');
     const left = Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0) - amount) * 100) / 100);
@@ -12708,8 +12708,8 @@ async function renderCentreInfo() {
     <div class="card form">
       <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
       <label>اسم السنتر<input id="ci-name" value="${esc(state.centre.name || '')}"></label>
-      <label>التليفون<input id="ci-phone" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
-      <label>الموقع الإلكتروني<input id="ci-site" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
+      <label>التليفون<input id="ci-phone" type="tel" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
+      <label>الموقع الإلكتروني<input id="ci-site" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
@@ -12737,7 +12737,7 @@ async function renderCentreInfo() {
     <h2 class="section">المزامنة والكود</h2>
     <div class="set-list">
       <div class="card form">
-        <label>عنوان المزامنة (URL)<input id="s-sync" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
+        <label>عنوان المزامنة (URL)<input id="s-sync" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
         <div class="btn-row">
           <button class="ghost" id="s-sync-save">احفظ العنوان</button>
         </div>

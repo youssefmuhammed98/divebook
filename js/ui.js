@@ -36,6 +36,37 @@ export function money(amount, currency = 'EUR') {
   return `\u2066${sym} ${s}\u2069`;
 }
 
+// What a person actually types into a number field, read as a number. The
+// desk's keyboards are Arabic as often as English: ٤٥٠ is four hundred and
+// fifty, ٫ is the decimal point, and a comma can be either a decimal comma
+// (25,5) or a thousands separator (1,500). Number('٤٥٠') is NaN and
+// Number('1,500') is 1.5, and both used to save the wrong money without a word.
+const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+const FA_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+export function readNumber(raw) {
+  let s = String(raw == null ? '' : raw).trim();
+  if (!s) return NaN;
+  s = s
+    .replace(/[٠-٩]/g, (d) => String(AR_DIGITS.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(FA_DIGITS.indexOf(d)))
+    .replace(/\u066B/g, '.') // the Arabic decimal separator
+    .replace(/\u066C/g, '') // the Arabic thousands separator
+    .replace(/[\s\u00A0]/g, '');
+  if (s.includes(',') && s.includes('.')) {
+    // Both present: the comma groups thousands, the dot is the decimal point.
+    s = s.replace(/,/g, '');
+  } else if (s.includes(',')) {
+    const parts = s.split(',');
+    // One comma with one or two digits after it is a decimal comma; three
+    // digits after it, or more than one comma, is a thousands separator.
+    s = parts.length === 2 && parts[1].length > 0 && parts[1].length <= 2 ? parts.join('.') : parts.join('');
+  }
+  s = s.replace(/[^0-9.\-]/g, '');
+  if (!/[0-9]/.test(s)) return NaN; // letters alone are not zero
+  const n = Number(s);
+  return Number.isFinite(n) ? n : NaN;
+}
+
 export function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

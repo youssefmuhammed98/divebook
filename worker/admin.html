@@ -1,0 +1,1534 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Octode — الاشتراكات</title>
+<meta name="description" content="مفتاح اشتراكات Octode: السناتر، اللينكات، الأجهزة، والسجل.">
+<link rel="manifest" href="/admin/manifest.webmanifest">
+<meta name="theme-color" content="#0b1a2b">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Octode">
+<link rel="apple-touch-icon" href="/admin/icon-180.png">
+<link rel="icon" href="/admin/icon-192.png">
+<style>
+:root{
+  --navy:#0b1a2b; --navy2:#0e2135; --card:#10233b; --line:#1d3a58; --line2:#24486c;
+  --ink:#e8f1f8; --muted:#8fa8bd; --gold:#e9b94a; --gold-dim:rgba(233,185,74,.14);
+  --on:#3ddc97; --off:#ff9b93; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;background:var(--navy);color:var(--ink);
+  font:15px/1.6 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  -webkit-tap-highlight-color:transparent;
+  padding:0 env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+}
+.wrap{max-width:520px;margin:0 auto;padding:0 16px}
+h1{font-size:19px;margin:0}
+h3{font-size:16px;margin:0 0 6px}
+p.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
+p.hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;unicode-bidi:isolate}
+.hidden{display:none !important}
+
+/* ---------- the opening: the same sequence as the dive centre app ----------
+   The octopus cells fall in, the name rises letter by letter, the gold wave
+   draws under it, the tagline fades, the slots fill, and the whole thing takes
+   itself away on the beat of the last slot. Same beats, same easing, gold on
+   navy here instead of cyan on navy. */
+#splash{position:fixed;inset:0;z-index:60;background:var(--navy);color:var(--ink);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+  transition:opacity .3s ease}
+#splash.gone{opacity:0;pointer-events:none}
+#splash .s-glow{position:absolute;inset:0;background:radial-gradient(circle at 50% 40%,#e9b94a26,transparent 60%);opacity:0}
+#splash.on .s-glow{animation:sgl 5s ease-in-out .3s infinite alternate}
+@keyframes sgl{from{opacity:.2}to{opacity:1}}
+#splash .s-in{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:20px;text-align:center}
+#s-icon{position:absolute;left:50%;top:50%;width:128px;height:128px;transform:translate(-50%,-50%);pointer-events:none}
+#s-icon .c{fill:#e9b94a}
+#s-icon .c.e{fill:#0b1a2b}
+#splash.on #s-icon{animation:siconout .18s ease forwards .15s}
+@keyframes siconout{to{opacity:0}}
+#s-oct{width:min(62vw,230px);height:auto;overflow:visible}
+#splash .c{fill:#e9b94a;transform-box:fill-box;transform-origin:center}
+#splash .c.e{fill:#0b1a2b}
+#splash .cw{opacity:0;transform-box:fill-box;transform-origin:center}
+#splash.on .cw{animation:sdrop .6s cubic-bezier(.3,1.6,.5,1) forwards;animation-delay:calc(var(--d) + .15s)}
+#splash.on .c.e{animation:sblink 3.2s ease-in-out infinite;animation-delay:2.8s}
+#splash.on .c.t{animation:swig 1.5s ease-in-out infinite alternate;animation-delay:2.6s}
+@keyframes sdrop{from{opacity:0;transform:translateY(-34px) scale(.3)}to{opacity:1;transform:none}}
+@keyframes sblink{0%,90%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
+@keyframes swig{from{transform:translateX(0)}to{transform:translateX(var(--w))}}
+#s-wm{direction:ltr;margin:14px 0 0;font:800 clamp(40px,12vw,54px)/1 ui-monospace,Menlo,Consolas,monospace;letter-spacing:3px;display:flex}
+#s-wm span{opacity:0;display:inline-block}
+#s-wm .k{color:var(--gold)}
+#splash.on #s-wm span{animation:srise .5s cubic-bezier(.2,1.4,.4,1) forwards;animation-delay:calc(2.1s + var(--i)*.09s)}
+@keyframes srise{from{opacity:0;transform:translateY(22px)}to{opacity:1;transform:none}}
+#s-wv path{stroke-dasharray:200;stroke-dashoffset:200}
+#splash.on #s-wv path{animation:sdr .8s ease forwards 2.9s}
+@keyframes sdr{to{stroke-dashoffset:0}}
+#splash .s-tag{margin:4px 0 14px;color:var(--muted);font-size:15px;opacity:0;direction:ltr}
+#splash.on .s-tag{animation:sfd .7s ease forwards 3.2s}
+@keyframes sfd{to{opacity:1}}
+#s-bar{display:flex;gap:5px;direction:ltr;opacity:0}
+#splash.on #s-bar{animation:sbarin .4s ease forwards 3.3s}
+@keyframes sbarin{to{opacity:1}}
+#s-bar i{width:20px;height:9px;border-radius:2px;background:#ffffff22}
+#splash.on #s-bar i{animation:sfill .25s forwards;animation-delay:calc(3.4s + var(--i)*.22s)}
+@keyframes sfill{to{background:var(--gold)}}
+#splash .b{position:absolute;bottom:-20px;background:var(--gold);opacity:0}
+#splash.on .b{animation:sup linear infinite}
+@keyframes sup{0%{transform:translateY(0);opacity:0}10%{opacity:.3}100%{transform:translateY(-115vh);opacity:0}}
+@keyframes sfade{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){
+  #splash.on .cw{animation-name:sfade;animation-timing-function:linear}
+  #splash.on .c.e{animation:none}
+  #splash.on .c.t{animation:none}
+  #splash.on .s-glow{animation:none;opacity:.55}
+  #splash .b{display:none}
+}
+
+/* ---------- the gate: setup once, then a PIN ---------- */
+#gate{min-height:100vh;display:flex;flex-direction:column;justify-content:center;padding:28px 0}
+
+/* The unlock screen uses the whole phone: who this is at the top, the question
+   and the pad in the middle of what is left, the way out at the bottom. The
+   three blocks are spread, so a tall phone never leaves a dead navy half. */
+#unlock{
+  min-height:100dvh;display:flex;flex-direction:column;justify-content:space-between;
+  padding:calc(env(safe-area-inset-top) + 26px) 0 calc(env(safe-area-inset-bottom) + 20px);
+}
+#unlock .u-top{display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+#unlock .u-top img{width:54px;height:54px;border-radius:15px}
+#unlock .u-name{font-size:15px;font-weight:800;letter-spacing:.4px}
+#unlock .u-name span{color:var(--gold)}
+#unlock .u-sub{font-size:12px;color:var(--muted);letter-spacing:.3px}
+#unlock .u-mid{display:flex;flex-direction:column;align-items:center;gap:2px}
+#unlock .u-title{font-size:19px;font-weight:800;margin:0 0 2px}
+#unlock .u-hint{font-size:12.5px;color:var(--muted);margin:0 0 6px}
+#unlock .pin-dots{margin:14px 0 4px}
+#unlock .pin-dots i{width:15px;height:15px}
+#unlock .pad{width:100%;max-width:330px;gap:12px;margin-top:18px}
+#unlock .pad button{padding:20px 0;font-size:23px;border-radius:18px}
+#unlock .pad button.wide{font-size:15px}
+#unlock .u-bot{display:flex;flex-direction:column;align-items:center;gap:10px}
+#unlock .u-foot{font-size:11.5px;color:#5c7186;letter-spacing:.6px}
+.brand{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.brand img{width:46px;height:46px;border-radius:13px}
+.brand b{display:block;font-size:17px}
+.brand span{display:block;font-size:12.5px;color:var(--muted)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px}
+label{display:block;font-size:12.5px;color:var(--muted);margin:10px 0 5px}
+input,select{
+  width:100%;padding:12px;border-radius:12px;border:1px solid var(--line2);
+  background:#0d1f33;color:var(--ink);font:inherit;
+}
+input:focus,select:focus{outline:none;border-color:var(--gold)}
+button{
+  padding:13px 18px;border-radius:13px;border:0;background:var(--gold);color:#10233b;
+  font:inherit;font-weight:800;cursor:pointer;width:100%;margin-top:12px;
+}
+button:active{transform:translateY(1px)}
+button.ghost{background:transparent;border:1px solid var(--line2);color:var(--ink);font-weight:600}
+button.danger{background:#e5484d;color:#fff}
+button.link{background:none;border:0;color:var(--muted);font-weight:600;width:auto;margin:14px auto 0;padding:6px;text-decoration:underline;font-size:13px}
+.err{color:var(--off);font-size:13px;margin-top:10px;min-height:18px}
+.ok{color:var(--on);font-size:13px;margin-top:10px}
+
+/* the PIN pad */
+.pin-dots{display:flex;justify-content:center;gap:14px;margin:22px 0 6px}
+.pin-dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line2);display:block;transition:.15s}
+.pin-dots i.on{background:var(--gold);border-color:var(--gold);transform:scale(1.1)}
+.pin-dots.bad i{border-color:var(--off);background:var(--off)}
+.shake{animation:shake .4s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px;direction:ltr}
+.pad button{
+  margin:0;background:#12283f;border:1px solid var(--line);color:var(--ink);
+  font-size:21px;font-weight:700;padding:16px 0;border-radius:16px;
+}
+.pad button.wide{font-size:15px;font-weight:600;color:var(--muted)}
+
+/* ---------- the app ---------- */
+#app{padding-bottom:96px}
+header.top{
+  position:sticky;top:0;z-index:20;background:rgba(11,26,43,.94);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--line);
+  padding:12px 0;
+}
+header.top .wrap{display:flex;align-items:center;gap:10px}
+header.top img{width:32px;height:32px;border-radius:9px}
+header.top b{font-size:16px}
+header.top .who{flex:1;min-width:0}
+header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-top:-2px}
+.iconbtn{
+  width:38px;height:38px;flex:none;padding:0;margin:0;border-radius:11px;
+  background:transparent;border:1px solid var(--line2);color:var(--muted);
+  display:flex;align-items:center;justify-content:center;
+}
+.iconbtn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+.tabs{
+  position:fixed;bottom:0;left:0;right:0;z-index:30;display:flex;
+  background:rgba(14,33,53,.97);border-top:1px solid var(--line);
+  padding:6px 0 calc(6px + env(safe-area-inset-bottom));
+}
+.tabs button{
+  margin:0;flex:1;background:none;border:0;color:var(--muted);font-weight:600;
+  font-size:12.5px;padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:3px;
+}
+.tabs button.on{color:var(--gold)}
+.tabs button svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+.centre{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:12px}
+.centre .head{display:flex;align-items:flex-start;gap:10px;background:none;border:0;padding:0;margin:0;width:100%;text-align:start;color:inherit;font:inherit;cursor:pointer}
+.centre .logo{width:44px;height:44px;flex:none;border-radius:12px;object-fit:cover;background:#0d1f33;border:1px solid var(--line)}
+.centre .logo.none{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px}
+.cp-head{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+.cp-head img,.cp-head .logo{width:56px;height:56px;border-radius:16px;object-fit:cover;background:#0d1f33;border:1px solid var(--line);flex:none}
+.cp-head .who{flex:1;min-width:0}
+.cp-head .who b{display:block;font-size:17px}
+.cp-head .who span{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.kv:last-child{border-bottom:0}
+.kv span{color:var(--muted);font-size:13px}
+.cap-edit{display:flex;align-items:center;gap:8px;margin-top:10px}
+.cap-edit input{width:80px;text-align:center;direction:ltr}
+.cap-edit button{width:auto;margin:0;padding:10px 14px;font-size:13px}
+.centre .who{flex:1;min-width:0}
+.centre .nm{font-size:15.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.centre .id{font-size:11.5px;color:var(--muted);margin-top:2px}
+.centre .meta{font-size:13px;margin-top:6px;color:var(--ink)}
+.centre .meta .dim{color:var(--muted)}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:800;flex:none}
+.pill.on{background:rgba(45,190,140,.16);color:var(--on)}
+.pill.off{background:rgba(255,123,114,.16);color:var(--off)}
+.acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.acts button{
+  width:auto;margin:0;padding:11px 8px;font-size:13px;font-weight:700;white-space:nowrap;
+  background:#12283f;border:1px solid var(--line);color:var(--ink);border-radius:11px;
+}
+.acts button.gold{background:var(--gold-dim);border-color:rgba(233,185,74,.4);color:var(--gold)}
+.acts button.stop{color:var(--off);border-color:rgba(255,123,114,.35)}
+.acts button.start{color:var(--on);border-color:rgba(61,220,151,.35)}
+
+.sec-title{display:flex;align-items:center;justify-content:space-between;margin:18px 0 10px}
+.sec-title b{font-size:14px;color:var(--muted);font-weight:700}
+.sec-title button{width:auto;margin:0;padding:8px 12px;font-size:13px}
+
+.act{display:flex;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+.act:last-child{border-bottom:0}
+.act .who{flex:1;min-width:0}
+.act .what{font-size:13.5px}
+.act .who-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.act .when{font-size:11.5px;color:var(--muted);flex:none;direction:ltr;unicode-bidi:isolate}
+.empty{color:var(--muted);font-size:13px;text-align:center;padding:26px 8px}
+
+/* ---------- sheets ---------- */
+#sheet{position:fixed;inset:0;z-index:50}
+.sheet-back{
+  position:absolute;inset:0;background:rgba(3,10,18,.62);
+  display:flex;align-items:flex-end;justify-content:center;
+}
+.sheet{
+  width:100%;max-width:520px;background:var(--navy2);border:1px solid var(--line);
+  border-radius:20px 20px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom));
+  max-height:88vh;overflow:auto;animation:up .22s ease-out;
+}
+@keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+.sheet .row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.sheet .row:last-of-type{border-bottom:0}
+.sheet .row .who{flex:1;min-width:0}
+.sheet .row .who-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
+.sheet .row button{width:auto;margin:0;padding:8px 12px;font-size:12.5px}
+.sheet .copyrow{display:flex;gap:8px;align-items:center}
+.sheet .copyrow .val{
+  flex:1;min-width:0;background:#0d1f33;border:1px solid var(--line2);border-radius:11px;
+  padding:10px 12px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.sheet .copyrow button{width:auto;margin:0;padding:10px 12px;font-size:12.5px}
+.msg{background:#0d1f33;border:1px solid var(--line2);border-radius:12px;padding:12px;font-size:13px;line-height:1.7;white-space:pre-wrap}
+.datewrap{position:relative;display:block}
+.datewrap input{color:transparent}
+.datewrap .echo{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);pointer-events:none;direction:ltr;font-size:15px}
+.datewrap .echo.empty{color:#6d879e}
+.toast{
+  position:fixed;bottom:calc(78px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  background:#16293f;border:1px solid var(--line2);color:var(--ink);padding:10px 16px;border-radius:999px;
+  font-size:13px;z-index:70;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;transition:opacity .2s;
+}
+.toast.on{opacity:1}
+
+/* ---------- renewals, search, the money, the danger zone ---------- */
+.renew{background:linear-gradient(180deg,rgba(226,183,90,.14),rgba(226,183,90,.05));border:1px solid rgba(226,183,90,.35);border-radius:16px;padding:12px 14px;margin:0 0 14px}
+.renew h4{margin:0 0 8px;font-size:13px;color:var(--gold);font-weight:800}
+.renew .r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid rgba(226,183,90,.16)}
+.renew .r:first-of-type{border-top:0}
+.renew .r b{font-size:13.5px;font-weight:700}
+.renew .r span{font-size:12.5px;color:var(--muted)}
+.renew .r.late b{color:#f0a5a5}
+.filters{display:flex;flex-direction:column;gap:9px;margin:2px 0 4px}
+.filters input{margin:0}
+.chips{display:flex;gap:7px;overflow-x:auto;padding-bottom:2px}
+.chips button{width:auto;margin:0;padding:7px 12px;font-size:12.5px;border-radius:999px;background:transparent;border:1px solid var(--line2);color:var(--muted);font-weight:600}
+.chips button.on{background:rgba(226,183,90,.16);border-color:rgba(226,183,90,.5);color:var(--gold)}
+.fail{background:rgba(200,80,80,.1);border:1px solid rgba(200,80,80,.4);border-radius:16px;padding:14px;text-align:center}
+.fail p{margin:0 0 10px;font-size:13.5px;color:#f0b4b4}
+.note-line{font-size:12.5px;color:var(--gold);margin-top:6px}
+.ver-line{font-size:11.5px;color:var(--muted);margin-top:4px}
+.pay-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-top:1px solid var(--line)}
+.pay-row:first-of-type{border-top:0}
+.pay-row b{font-size:14px}
+.pay-row span{font-size:12px;color:var(--muted)}
+.sum{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.03);border-radius:12px;padding:10px 12px;margin:8px 0}
+.sum b{font-size:15px;color:var(--gold)}
+.danger-zone{border:1px solid rgba(200,80,80,.35);border-radius:16px;padding:14px;background:rgba(200,80,80,.06)}
+.danger-zone h3{color:#f0a5a5}
+.danger-zone p{font-size:12.5px;color:var(--muted);line-height:1.6}
+.typebox{margin-top:8px}
+.typebox input{text-align:center;letter-spacing:.08em}
+a.tap{color:var(--gold);text-decoration:none;border-bottom:1px dotted rgba(226,183,90,.5);unicode-bidi:isolate}
+a.tap:active{opacity:.7}
+.touch{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.touch a{flex:1 1 45%;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--line2);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;background:rgba(255,255,255,.02)}
+.touch a svg{width:15px;height:15px;stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.sheet button[disabled]{opacity:.4}
+</style>
+</head><body>
+
+<div id="splash" aria-hidden="true">
+  <div class="s-glow"></div>
+  <svg id="s-icon" viewBox="14 14 71.2 71.2" aria-hidden="true"></svg>
+  <div class="s-in">
+    <svg id="s-oct" viewBox="8 8 84 84" role="img" aria-label="Octode"></svg>
+    <h1 id="s-wm"></h1>
+    <svg id="s-wv" width="130" height="14" viewBox="0 0 130 14" aria-hidden="true"><path d="M4 8Q19 0 34 8T64 8T94 8T126 8" stroke="#e9b94a" stroke-width="4" fill="none" stroke-linecap="round"/></svg>
+    <p class="s-tag">Every centre, one screen.</p>
+    <div id="s-bar" aria-hidden="true"></div>
+  </div>
+</div>
+
+<!-- first run: paste the key once, choose a PIN -->
+<main id="setup" class="hidden">
+  <div class="wrap">
+    <div class="brand">
+      <img src="/admin/icon-192.png" alt="">
+      <div><b>Octode — الاشتراكات</b><span>مرة واحدة بس، بعد كده الرقم السري</span></div>
+    </div>
+    <div class="card">
+      <p class="sub">الصق مفتاح الإدارة، واختار رقم سري من ٤ لـ ٦ أرقام. المفتاح بيتشفر على الجهاز ده ومش بيتبعت لأي حد؛ الرقم بيفتحه.</p>
+      <label>مفتاح الإدارة</label>
+      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="admin key">
+      <label>الرقم السري</label>
+      <input id="pin1" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••">
+      <label>الرقم السري تاني</label>
+      <input id="pin2" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••">
+      <button id="setup-go">افتح</button>
+      <div class="err" id="setup-err"></div>
+    </div>
+    <p class="hint">المفتاح محفوظ في الـ vault باسم «Octode licence admin key». لو الرقم ضاع: «نسيت الرقم» بيمسح الجهاز وترجع تلصق المفتاح.</p>
+  </div>
+</main>
+
+<!-- every other time: the PIN -->
+<main id="unlock" class="hidden">
+  <div class="u-top">
+    <img src="/admin/icon-192.png" alt="">
+    <div class="u-name"><span>Octode</span></div>
+    <div class="u-sub">الاشتراكات · لوحة المالك</div>
+  </div>
+  <div class="u-mid">
+    <h2 class="u-title">ادخل الرقم السري</h2>
+    <p class="u-hint">الرقم اللي اخترته أول مرة على الجهاز ده</p>
+    <div class="pin-dots" id="dots"></div>
+    <div class="err" id="unlock-err" style="text-align:center;margin:0"></div>
+    <div class="pad" id="pad"></div>
+  </div>
+  <div class="u-bot">
+    <button class="link" id="forgot">نسيت الرقم؟</button>
+    <div class="u-foot">OCTODE</div>
+  </div>
+</main>
+
+<!-- the app itself -->
+<main id="app" class="hidden">
+  <header class="top">
+    <div class="wrap">
+      <img src="/admin/icon-192.png" alt="">
+      <div class="who"><b>الاشتراكات</b><span id="counts">—</span></div>
+      <button class="iconbtn" id="lock" title="اقفل">
+        <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <section id="tab-centres">
+      <div id="renew"></div>
+      <div class="filters">
+        <input id="q" placeholder="دوّر بالاسم أو التليفون أو الكود" autocomplete="off">
+        <div class="chips" id="chips">
+          <button data-f="all" class="on">الكل</button>
+          <button data-f="active">شغال</button>
+          <button data-f="suspended">موقوف</button>
+          <button data-f="soon">قرب يخلص</button>
+        </div>
+      </div>
+      <div class="sec-title">
+        <b>السناتر</b>
+        <span style="display:flex;gap:8px">
+          <button class="ghost" id="export">تصدير</button>
+          <button class="ghost" id="add">+ اشتراك جديد</button>
+        </span>
+      </div>
+      <div id="list"></div>
+      <div class="err" id="listerr"></div>
+    </section>
+
+    <section id="tab-log" class="hidden">
+      <div class="sec-title">
+        <b>السجل</b>
+        <button class="ghost" id="actreload">تحديث</button>
+      </div>
+      <div class="card" id="activity"></div>
+    </section>
+  </div>
+
+  <nav class="tabs">
+    <button id="tabbtn-centres" class="on">
+      <svg viewBox="0 0 24 24"><path d="M4 20V9.5L12 4l8 5.5V20"/><path d="M9.5 20v-6h5v6"/></svg>
+      السناتر
+    </button>
+    <button id="tabbtn-log">
+      <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
+      السجل
+    </button>
+  </nav>
+</main>
+
+<main id="centrepage" class="hidden">
+  <header class="top">
+    <div class="wrap">
+      <button class="iconbtn" id="cp-back" title="رجوع">
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="who"><b>السنتر</b><span id="cp-sub">—</span></div>
+    </div>
+  </header>
+  <div class="wrap" id="cp-body"></div>
+</main>
+
+<div id="sheet" class="hidden"></div>
+
+<script>
+'use strict';
+const $ = (id) => document.getElementById(id);
+const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const VAULT = 'octode-admin-vault';
+const APP_URL = 'https://youssefmuhammed98.github.io/divebook/';
+
+let KEY = '';            // in memory only, never on disk
+let LICENCES = [];
+let lockTimer = null;
+
+/* ---------------- crypto: the PIN is what opens the key ---------------- */
+const b64e = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const b64d = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function derive(pin, salt) {
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: 150000, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt', 'decrypt'],
+  );
+}
+
+async function saveVault(key, pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const k = await derive(pin, salt);
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, k, new TextEncoder().encode(key));
+  localStorage.setItem(VAULT, JSON.stringify({ v: 1, len: pin.length, salt: b64e(salt), iv: b64e(iv), ct: b64e(ct) }));
+}
+
+async function openVault(pin) {
+  const raw = localStorage.getItem(VAULT);
+  if (!raw) return null;
+  const v = JSON.parse(raw);
+  try {
+    const k = await derive(pin, b64d(v.salt));
+    const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(v.iv) }, k, b64d(v.ct));
+    return new TextDecoder().decode(plain);
+  } catch (e) {
+    return null;
+  }
+}
+
+const vaultInfo = () => {
+  const raw = localStorage.getItem(VAULT);
+  return raw ? JSON.parse(raw) : null;
+};
+
+/* ---------------- talking to the worker ---------------- */
+async function api(path, opts = {}) {
+  const r = await fetch(path, {
+    ...opts,
+    headers: { 'content-type': 'application/json', 'x-admin-key': KEY, ...(opts.headers || {}) },
+  });
+  if (r.status === 401) {
+    lock('المفتاح مرفوض — ادخل الرقم تاني');
+    throw new Error('unauthorized');
+  }
+  return r;
+}
+
+/* ---------------- screens ---------------- */
+function show(which) {
+  for (const id of ['setup', 'unlock', 'app', 'centrepage']) $(id).classList.toggle('hidden', id !== which);
+}
+
+// The opening sequence owns its own timing; anything that wants it gone early
+// calls this, and a tap does the same after 1.5s.
+function splashOff() {
+  if (window.__splashLeave) window.__splashLeave();
+}
+
+function lock(msg) {
+  KEY = '';
+  LICENCES = [];
+  clearTimeout(lockTimer);
+  paintDots(0);
+  $('unlock-err').textContent = msg || '';
+  show('unlock');
+  splashOff();
+}
+
+function startIdle() {
+  clearTimeout(lockTimer);
+  lockTimer = setTimeout(() => { if (KEY) lock('قفل لوحده — ادخل الرقم'); }, 10 * 60 * 1000);
+}
+['click', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (KEY) startIdle(); }, { passive: true }));
+
+/* ---------------- first run ---------------- */
+$('setup-go').onclick = async () => {
+  const key = $('key').value.trim();
+  const p1 = $('pin1').value.trim();
+  const p2 = $('pin2').value.trim();
+  const err = $('setup-err');
+  err.textContent = '';
+  if (!key) { err.textContent = 'لصق المفتاح الأول'; return; }
+  if (!/^\d{4,6}$/.test(p1)) { err.textContent = 'الرقم السري من ٤ لـ ٦ أرقام'; return; }
+  if (p1 !== p2) { err.textContent = 'الرقمين مش زي بعض'; return; }
+  KEY = key;
+  try {
+    const r = await api('/v1/admin/list');
+    if (!r.ok) { KEY = ''; err.textContent = 'المفتاح مش مقبول (' + r.status + ')'; return; }
+  } catch (e) {
+    KEY = '';
+    err.textContent = 'مفيش نت — جرّب تاني';
+    return;
+  }
+  await saveVault(key, p1);
+  $('key').value = ''; $('pin1').value = ''; $('pin2').value = '';
+  enterApp();
+};
+
+/* ---------------- the PIN pad ---------------- */
+let typed = '';
+function paintDots(n, bad) {
+  const len = (vaultInfo() || {}).len || 4;
+  const dots = $('dots');
+  dots.className = 'pin-dots' + (bad ? ' bad' : '');
+  dots.innerHTML = Array.from({ length: len }, (_, i) => '<i class="' + (i < n ? 'on' : '') + '"></i>').join('');
+}
+function buildPad() {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'del', '0', 'ok'];
+  $('pad').innerHTML = keys
+    .map((k) => {
+      if (k === 'del') return '<button class="wide" data-k="del">مسح</button>';
+      if (k === 'ok') return '<button class="wide" data-k="ok">افتح</button>';
+      return '<button data-k="' + k + '">' + k + '</button>';
+    })
+    .join('');
+  $('pad').querySelectorAll('button').forEach((b) => {
+    b.onclick = () => press(b.dataset.k);
+  });
+}
+function press(k) {
+  const len = (vaultInfo() || {}).len || 4;
+  if (k === 'del') { typed = typed.slice(0, -1); paintDots(typed.length); return; }
+  if (k === 'ok') { submitPin(); return; }
+  if (typed.length >= len) return;
+  typed += k;
+  paintDots(typed.length);
+  if (typed.length === len) submitPin();
+}
+async function submitPin() {
+  const len = (vaultInfo() || {}).len || 4;
+  if (typed.length !== len) return;
+  const pin = typed;
+  typed = '';
+  const key = await openVault(pin);
+  if (!key) {
+    paintDots(0, true);
+    $('dots').classList.add('shake');
+    $('unlock-err').textContent = 'الرقم غلط';
+    setTimeout(() => $('dots').classList.remove('shake'), 420);
+    return;
+  }
+  $('unlock-err').textContent = '';
+  KEY = key;
+  paintDots(0);
+  enterApp();
+}
+$('forgot').onclick = () => {
+  ask({
+    title: 'تمسح الرقم والمفتاح من الجهاز؟',
+    body: 'هترجع تلصق مفتاح الإدارة تاني وتختار رقم جديد. البيانات على السيرفر مش بتتأثر.',
+    ok: 'امسح',
+    danger: true,
+  }).then((yes) => {
+    if (!yes) return;
+    localStorage.removeItem(VAULT);
+    typed = '';
+    $('key').value = ''; $('pin1').value = ''; $('pin2').value = '';
+    show('setup');
+  });
+};
+
+/* ---------------- the app ---------------- */
+function enterApp() {
+  show('app');
+  splashOff();
+  startIdle();
+  load();
+  loadActivity();
+}
+$('lock').onclick = () => lock('');
+
+let FILTER = 'all';
+let QUERY = '';
+let LISTFAIL = '';
+
+const daysLeft = (iso) => {
+  if (!iso) return null;
+  const d = new Date(String(iso) + 'T00:00:00');
+  if (!isFinite(d.getTime())) return null;
+  const now = new Date();
+  const a = Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+  const b = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((a - b) / 86400000);
+};
+
+async function load() {
+  $('listerr').textContent = '';
+  LISTFAIL = '';
+  let data;
+  try {
+    const r = await api('/v1/admin/list');
+    if (!r.ok) throw new Error('list ' + r.status);
+    data = await r.json();
+    if (!data || !Array.isArray(data.licences)) throw new Error('bad list');
+  } catch (e) {
+    // A failed call is not an empty list. Never say «مفيش سناتر» for a failure:
+    // he would read that as his centres being gone.
+    LISTFAIL = 'مش عارف أجيب السناتر';
+    paint();
+    return;
+  }
+  // A rotated centre lives on as its replacement; the retired row is history.
+  LICENCES = (data.licences || []).filter((l) => l.state !== 'retired');
+  paint();
+}
+
+function paint() {
+  const on = LICENCES.filter((l) => l.state === 'active').length;
+  $('counts').textContent = LISTFAIL ? 'مش عارف أجيب السناتر' : LICENCES.length ? LICENCES.length + ' سنتر · ' + on + ' شغال' : 'مفيش سناتر لسه';
+  paintRenew();
+  if (LISTFAIL) {
+    $('list').innerHTML =
+      '<div class="fail"><p>' + esc(LISTFAIL) + ' — يمكن النت قطع. السناتر على السيرفر زي ما هي.</p>' +
+      '<button id="retry">جرّب تاني</button></div>';
+    $('retry').onclick = () => load();
+    return;
+  }
+  const rows = LICENCES.filter(matches);
+  $('list').innerHTML = LICENCES.length
+    ? rows.length
+      ? rows.map(cardHTML).join('')
+      : '<div class="card empty">مفيش سنتر مطابق للفلتر ده.</div>'
+    : '<div class="card empty">مفيش سناتر متسجلة. «+ اشتراك جديد» بيفتح اشتراك لسنتر.</div>';
+  $('list').querySelectorAll('[data-open]').forEach((b) => {
+    b.onclick = () => openCentre(b.dataset.open);
+  });
+  $('list').querySelectorAll('[data-act]').forEach((b) => {
+    b.onclick = () => {
+      const l = LICENCES.find((x) => x.centre === b.dataset.centre);
+      const act = b.dataset.act;
+      if (act === 'link') return openLink(l);
+      if (act === 'devices') return openDevices(l);
+      if (act === 'renew') return openRenew(l);
+      if (act === 'state') return toggleState(l);
+    };
+  });
+}
+
+function matches(l) {
+  const d = daysLeft(l.paidUntil);
+  if (FILTER === 'active' && l.state !== 'active') return false;
+  if (FILTER === 'suspended' && l.state === 'active') return false;
+  if (FILTER === 'soon' && !(d !== null && d <= 7)) return false;
+  const q = QUERY.trim().toLowerCase();
+  if (!q) return true;
+  return [l.name, l.phone, l.code, l.centre].some((v) => String(v || '').toLowerCase().includes(q));
+}
+
+// Who to chase today: stopped centres, and licences that end within a week or
+// have already ended. At most five, the most urgent first.
+function paintRenew() {
+  const box = $('renew');
+  if (LISTFAIL) { box.innerHTML = ''; return; }
+  const late = LICENCES.filter((l) => l.state !== 'active' || (daysLeft(l.paidUntil) !== null && daysLeft(l.paidUntil) < 0));
+  const soon = LICENCES.filter((l) => l.state === 'active' && daysLeft(l.paidUntil) !== null && daysLeft(l.paidUntil) >= 0 && daysLeft(l.paidUntil) <= 7);
+  const items = late.concat(soon).slice(0, 5);
+  if (!items.length) { box.innerHTML = ''; return; }
+  box.innerHTML =
+    '<div class="renew"><h4>' + (late.length ? 'محتاجين متابعة' : 'قربوا يخلصوا') + '</h4>' +
+    items.map((l) => {
+      const d = daysLeft(l.paidUntil);
+      const label = l.state !== 'active' ? 'موقوف' : d === null ? 'مفيش تاريخ' : d < 0 ? 'خلص من ' + Math.abs(d) + ' يوم' : d === 0 ? 'بيخلص النهارده' : 'باقي ' + d + ' يوم';
+      return '<div class="r' + (l.state !== 'active' || (d !== null && d < 0) ? ' late' : '') + '" data-open="' + esc(l.centre) + '"><b>' + esc(l.name || l.centre.slice(0, 8)) + '</b><span>' + esc(label) + '</span></div>';
+    }).join('') + '</div>';
+  box.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openCentre(b.dataset.open)));
+}
+
+function cardHTML(l) {
+  const name = l.name || 'سنتر بدون اسم';
+  const state = l.state === 'active';
+  const logo = l.logo
+    ? '<img class="logo" src="' + esc(l.logo) + '" alt="">'
+    : '<span class="logo none">?</span>';
+  const d = daysLeft(l.paidUntil);
+  const soon = state && d !== null && d <= 7;
+  return (
+    '<div class="centre">' +
+    '<button class="head" data-open="' + esc(l.centre) + '" type="button">' + logo + '<div class="who">' +
+    '<div class="nm">' + esc(name) + '</div>' +
+    '<div class="id mono">' + esc(String(l.centre).slice(0, 16)) + '…</div>' +
+    '</div><span class="pill ' + (state ? (soon ? 'warn' : 'on') : 'off') + '">' + (state ? (soon ? 'قرب يخلص' : 'شغال') : 'موقوف') + '</span></button>' +
+    '<div class="meta">' + esc(prettyVals(l.plan) || '—') + ' <span class="dim">·</span> مدفوع لحد ' + esc(ddmm(l.paidUntil) || '—') + '</div>' +
+    '<div class="meta dim">' + (l.devices || 0) + ' من ' + (l.deviceCap || 8) + ' جهاز' + (l.phone ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="tel:' + esc(String(l.phone).replace(/[^+0-9]/g, '')) + '">' + esc(l.phone) + '</a>' : '') +
+    (l.site ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="' + esc(l.site) + '" target="_blank" rel="noopener">' + esc(String(l.site).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '') + '</div>' +
+    (l.note ? '<div class="note-line">' + esc(l.note) + '</div>' : '') +
+    (l.appVer ? '<div class="ver-line">نسخة التطبيق ' + esc(l.appVer) + '</div>' : '') +
+    '<div class="acts">' +
+    '<button class="gold" data-act="renew" data-centre="' + esc(l.centre) + '">تجديد</button>' +
+    '<button data-act="link" data-centre="' + esc(l.centre) + '">لينك السنتر</button>' +
+    '<button data-act="devices" data-centre="' + esc(l.centre) + '">الأجهزة</button>' +
+    '<button class="' + (state ? 'stop' : 'start') + '" data-act="state" data-centre="' + esc(l.centre) + '">' + (state ? 'وقّف' : 'شغّل') + '</button>' +
+    '</div></div>'
+  );
+}
+
+$('q').oninput = () => { QUERY = $('q').value; if (!LISTFAIL) paint(); };
+$('chips').querySelectorAll('button').forEach((b) => {
+  b.onclick = () => {
+    FILTER = b.dataset.f;
+    $('chips').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+    if (!LISTFAIL) paint();
+  };
+});
+$('export').onclick = async () => {
+  try {
+    const r = await api('/v1/admin/export');
+    if (!r.ok) return toast('مش عارف أصدّر');
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'octode-centres-' + new Date().toISOString().slice(0, 10) + '.csv';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    toast('اتصدّر');
+  } catch (e) { toast('مش عارف أصدّر'); }
+};
+
+const ddmm = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
+
+async function toggleState(l) {
+  const next = l.state === 'active' ? 'suspended' : 'active';
+  if (next === 'suspended') {
+    const yes = await ask({
+      title: 'توقف «' + (l.name || l.centre.slice(0, 8)) + '»؟',
+      body: 'التطبيق عند السنتر يبقى قراية بس: مفيش حجز جديد ولا تعديل، والطباعة والبيانات كلها زي ما هي. ترجّعها بـ «شغّل».',
+      ok: 'وقّف',
+      danger: true,
+    });
+    if (!yes) return;
+  }
+  try {
+    const r = await api('/v1/admin/state', { method: 'POST', body: JSON.stringify({ centre: l.centre, state: next }) });
+    if (!r.ok) return toast('مش عارف أغير الحالة');
+  } catch (e) { return; }
+  toast(next === 'active' ? 'شغال' : 'اتوقف');
+  load();
+  loadActivity();
+}
+
+/* ---------------- one centre, everything about it ---------------- */
+async function openCentre(centre) {
+  show('centrepage');
+  const body = $('cp-body');
+  body.innerHTML = '<div class="card empty">بجيب بيانات السنتر…</div>';
+  let d;
+  try {
+    const r = await api('/v1/admin/centre?centre=' + encodeURIComponent(centre));
+    d = await r.json();
+    if (!r.ok) { body.innerHTML = '<div class="card empty">مش عارف أجيب السنتر ده</div>'; return; }
+  } catch (e) {
+    body.innerHTML = '<div class="card empty">مفيش نت</div>';
+    return;
+  }
+  const lic = d.licence || {};
+  const state = lic.state === 'active';
+  const name = d.name || 'سنتر بدون اسم';
+  const logo = d.logo ? '<img src="' + esc(d.logo) + '" alt="">' : '<span class="logo" style="display:flex;align-items:center;justify-content:center;color:var(--muted)">?</span>';
+  $('cp-sub').textContent = name;
+  const devRows = (d.devices || []).length
+    ? d.devices.map((x) =>
+        '<div class="row"><div class="who"><div class="mono" style="font-size:12.5px">' + esc(String(x.device).slice(0, 12)) + '…</div>' +
+        '<div class="who-sub">أول مرة ' + esc(when(x.first_seen)) + ' · آخر مرة ' + esc(when(x.last_seen)) + '</div></div>' +
+        '<button class="ghost" data-rm="' + esc(x.device) + '">شيل</button></div>',
+      ).join('')
+    : '<div class="empty">مفيش أجهزة مسجلة.</div>';
+  const actRows = (d.activity || []).length
+    ? d.activity.map((x) =>
+        '<div class="act"><div class="who"><div class="what">' + esc(ACTION[x.action] || x.action) + '</div>' +
+        '<div class="who-sub">' + esc(prettyVals(x.after)) + '</div></div>' +
+        '<div class="when">' + esc(whenAr(x.at)) + '</div></div>',
+      ).join('')
+    : '<div class="empty">مفيش حركة لسه.</div>';
+  const money = (n) => (Number(n || 0) ? Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0') + ' ج.م';
+  const today = new Date().toISOString().slice(0, 10);
+  const thisMonth = today.slice(0, 7);
+  const pays = d.payments || [];
+  const monthTotal = pays.filter((x) => String(x.paid_at || '').slice(0, 7) === thisMonth).reduce((a, x) => a + Number(x.amount || 0), 0);
+  const payRows = pays.length
+    ? pays.slice(0, 12).map((x) =>
+        '<div class="pay-row"><div><b>' + esc(money(x.amount)) + '</b>' + (x.note ? ' <span>' + esc(x.note) + '</span>' : '') + '</div>' +
+        '<span>' + esc(ddmm(x.paid_at) || '') + '</span></div>',
+      ).join('')
+    : '';
+
+  body.innerHTML =
+    '<div class="cp-head">' + logo + '<div class="who"><b>' + esc(name) + '</b>' +
+    '<span class="mono">' + esc(String(d.centre).slice(0, 20)) + '…</span></div>' +
+    '<span class="pill ' + (state ? 'on' : 'off') + '">' + (state ? 'شغال' : 'موقوف') + '</span></div>' +
+
+    '<div class="card"><h3>الاشتراك</h3>' +
+    '<div class="kv"><span>الخطة</span><b>' + esc(prettyVals(lic.plan) || '—') + '</b></div>' +
+    '<div class="kv"><span>مدفوع لحد</span><b>' + esc(ddmm(lic.paidUntil) || '—') + '</b></div>' +
+    '<div class="kv"><span>بدأ</span><b>' + esc(ddmm(lic.startedAt) || '—') + '</b></div>' +
+    '<div class="kv"><span>آخر تحديث</span><b>' + esc(whenAr(lic.updatedAt) || '—') + '</b></div>' +
+    '<button id="cp-renew">تجديد الاشتراك</button></div>' +
+
+    '<div class="card"><h3>ملاحظة</h3>' +
+    '<input id="cp-note" value="' + esc(lic.note || '') + '" placeholder="مثال: دفع كاش ٣ شهور، كلم أحمد">' +
+    '<button class="ghost" id="cp-note-save">حفظ الملاحظة</button></div>' +
+
+    '<div class="card"><h3>الفلوس</h3>' +
+    (payRows || '<div class="empty">مفيش دفعات متسجلة.</div>') +
+    '<div class="sum"><span>الشهر ده</span><b>' + esc(money(monthTotal)) + '</b></div>' +
+    '<div class="cap-edit"><input id="cp-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="المبلغ"><button id="cp-amt-save">سجّل دفعة</button></div>' +
+    '<input id="cp-amt-date" type="date" value="' + esc(today) + '">' +
+    '<input id="cp-amt-note" placeholder="ملاحظة (اختياري)">' +
+    '<p class="hint">سجلك انت، مش فاتورة: المبلغ والتاريخ اللي انت كتبتهم، والمجموع فوق.</p></div>' +
+
+    '<div class="card"><h3>الأجهزة والمستخدمين</h3>' +
+    '<div class="kv"><span>مسجل دلوقتي</span><b>' + (d.devices || []).length + '</b></div>' +
+    '<div class="kv"><span>الحد المسموح</span><b>' + (lic.deviceCap || 8) + '</b></div>' +
+    '<div class="cap-edit"><input id="cp-cap" type="number" min="1" max="99" value="' + (lic.deviceCap || 8) + '"><button id="cp-cap-save">غيّر الحد</button></div>' +
+    '<p class="hint">الحد هو عدد الموبايلات اللي تقدر تفتح بيانات السنتر. لو وصلوا الحد، أي موبايل جديد بيترفض ورسالة بتقوله.</p>' +
+    '<div style="margin-top:10px">' + devRows + '</div></div>' +
+
+    '<div class="card"><h3>التواصل</h3>' +
+    '<div class="kv"><span>التليفون</span><b>' + (d.phone ? '<a class="tap mono" dir="ltr" href="tel:' + esc(String(d.phone).replace(/[^+0-9]/g, '')) + '">' + esc(d.phone) + '</a>' : '—') + '</b></div>' +
+    '<div class="kv"><span>الموقع</span><b>' + (d.site ? '<a class="tap" dir="ltr" href="' + esc(d.site) + '" target="_blank" rel="noopener">' + esc(String(d.site).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '—') + '</b></div>' +
+    '<div class="touch">' +
+    (d.phone ? '<a href="tel:' + esc(String(d.phone).replace(/[^+0-9]/g, '')) + '"><svg viewBox="0 0 24 24"><path d="M6 3h3l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v3a2 2 0 0 1-2.2 2A16 16 0 0 1 4 5.2 2 2 0 0 1 6 3Z"/></svg>اتصل</a>' : '') +
+    (d.site ? '<a href="' + esc(d.site) + '" target="_blank" rel="noopener"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18 15 15 0 0 1 0-18Z"/></svg>افتح الموقع</a>' : '') +
+    '</div></div>' +
+
+    '<div class="card"><h3>الحالة والكود</h3>' +
+    '<div class="kv"><span>الحالة</span><b>' + (state ? 'شغال' : 'موقوف') + '</b></div>' +
+    '<div class="kv"><span>كود السنتر</span><b class="mono" dir="ltr" style="font-size:12px;unicode-bidi:isolate">' + esc(lic.code || '—') + '</b></div>' +
+    '<div class="kv"><span>نسخة التطبيق</span><b>' + esc(d.appVer || '—') + '</b></div>' +
+    '<div class="acts" style="margin-top:12px">' +
+    '<button class="' + (state ? 'stop' : 'start') + '" id="cp-state">' + (state ? 'وقّف السنتر' : 'شغّل السنتر') + '</button>' +
+    '<button id="cp-link">لينك السنتر</button></div>' +
+    '<p class="hint">لو الكود وصل لحد غلط، «كود جديد» بيعمل كود تاني للسنتر. الكود القديم يفضل شغال ٧ أيام بعدها، عشان السنتر يلحق يكتب الجديد على موبايله.</p>' +
+    '<button class="ghost" id="cp-rotate">كود جديد</button></div>' +
+
+    '<div class="card"><h3>السجل</h3>' + actRows + '</div>' +
+
+    '<div class="card danger-zone"><h3>امسح السنتر</h3>' +
+    '<p>بيمسح الاشتراك، والأجهزة المسجلة، والاسم واللوجو، والدفعات اللي متسجلة. مفيش رجوع من هنا، والسجل بس هو اللي بيفضل فيه سطر إن السنتر ده اتشال.</p>' +
+    '<button class="danger" id="cp-delete">امسح السنتر</button></div>';
+
+  $('cp-renew').onclick = () => openRenew({ centre: d.centre, name, plan: lic.plan, paidUntil: lic.paidUntil, note: lic.note, deviceCap: lic.deviceCap });
+  $('cp-link').onclick = () => openLink({ centre: d.centre, name, code: lic.code });
+  $('cp-state').onclick = async () => {
+    const next = state ? 'suspended' : 'active';
+    if (next === 'suspended') {
+      const yes = await ask({ title: 'توقف «' + name + '»؟', body: 'التطبيق عند السنتر يبقى قراية بس: مفيش حجز جديد ولا تعديل، والطباعة والبيانات كلها زي ما هي.', ok: 'وقّف', danger: true });
+      if (!yes) return;
+    }
+    try { const r = await api('/v1/admin/state', { method: 'POST', body: JSON.stringify({ centre: d.centre, state: next }) }); if (!r.ok) return toast('مش عارف أغير الحالة'); } catch (e) { return; }
+    toast(next === 'active' ? 'شغال' : 'اتوقف');
+    load(); openCentre(d.centre);
+  };
+  $('cp-cap-save').onclick = async () => {
+    const cap = Number($('cp-cap').value);
+    if (!cap || cap < 1 || cap > 99) return toast('الحد من ١ لـ ٩٩');
+    const now = (d.devices || []).length;
+    // Lowering the cap under the phones already selling cuts one of them off at
+    // the counter, so it names the phone that loses its slot before it happens.
+    if (cap < now) {
+      const ordered = (d.devices || []).slice().sort((a, b) => String(b.last_seen).localeCompare(String(a.last_seen)));
+      const losing = ordered[cap];
+      const label = losing ? String(losing.device).slice(0, 10) + '… (آخر مرة ' + when(losing.last_seen) + ')' : 'أقدم موبايل';
+      const ok = await askType({
+        title: 'تنزّل الحد لـ ' + cap + '؟',
+        body: 'مسجل ' + now + ' جهاز. الموبايل اللي هيخسر مكانه: ' + label + '. مش هيقدر يفتح بيانات السنتر غير لما تكتب الكود تاني.',
+        word: 'شيل',
+        ok: 'نزّل الحد',
+      });
+      if (!ok) return;
+    }
+    try { const r = await api('/v1/admin/cap', { method: 'POST', body: JSON.stringify({ centre: d.centre, cap }) }); if (!r.ok) return toast('مش عارف أغيّر الحد'); } catch (e) { return; }
+    toast('الحد بقى ' + cap);
+    load(); openCentre(d.centre);
+  };
+
+  $('cp-note-save').onclick = async () => {
+    const note = $('cp-note').value.trim();
+    try { const r = await api('/v1/admin/note', { method: 'POST', body: JSON.stringify({ centre: d.centre, note }) }); if (!r.ok) return toast('مش اتحفظت'); } catch (e) { return; }
+    toast('اتحفظت');
+    load(); openCentre(d.centre);
+  };
+
+  $('cp-amt-save').onclick = async () => {
+    const amount = Number($('cp-amt').value);
+    if (!amount || amount <= 0) return toast('اكتب المبلغ');
+    const paidAt = $('cp-amt-date').value || today;
+    const note = $('cp-amt-note').value.trim();
+    try { const r = await api('/v1/admin/payment', { method: 'POST', body: JSON.stringify({ centre: d.centre, amount, paidAt, note }) }); if (!r.ok) return toast('مش اتحفظت'); } catch (e) { return; }
+    toast('اتسجلت');
+    load(); openCentre(d.centre);
+  };
+
+  $('cp-rotate').onclick = async () => {
+    const ok = await askType({
+      title: 'كود جديد لـ «' + name + '»؟',
+      body: 'بيتعمل كود تاني، والاشتراك والأجهزة والاسم بينقلوا عليه. الكود القديم يفضل شغال ٧ أيام بعد كده، وبعدهم السنتر لازم يكون كتب الكود الجديد.',
+      word: 'غيّر',
+      ok: 'اعمل كود جديد',
+    });
+    if (!ok) return;
+    let out;
+    try {
+      const r = await api('/v1/admin/rotate', { method: 'POST', body: JSON.stringify({ centre: d.centre }) });
+      out = await r.json();
+      if (!r.ok) return toast('مش عارف أعمل كود: ' + (out.error || r.status));
+    } catch (e) { return; }
+    load(); loadActivity();
+    openSheet(
+      '<h3>الكود الجديد</h3>' +
+      '<p class="sub">ابعت الكود ده للسنتر يكتبه على موبايله. الكود القديم شغال لحد ' + esc(ddmm(String(out.oldUntil || '').slice(0, 10))) + '.</p>' +
+      '<div class="copyrow"><span class="val mono">' + esc(out.code) + '</span><button class="ghost" id="new-code">انسخ</button></div>' +
+      '<button id="new-done">تم</button>',
+    );
+    $('sheet').querySelector('#new-code').onclick = () => copy(out.code);
+    $('sheet').querySelector('#new-done').onclick = () => { closeSheet(); openCentre(out.centre); };
+  };
+
+  $('cp-delete').onclick = async () => {
+    const ok = await askType({
+      title: 'تمسح «' + name + '» خالص؟',
+      body: 'هيتشال: الاشتراك وتاريخه، والأجهزة المسجلة (' + (d.devices || []).length + ')، والاسم واللوجو، والدفعات (' + pays.length + '). مفيش رجوع. لو السنتر على موبايله، التطبيق هيسأل السيرفر ويلاقي مفيش اشتراك.',
+      word: 'امسح',
+      ok: 'امسح السنتر',
+    });
+    if (!ok) return;
+    try { const r = await api('/v1/admin/delete', { method: 'POST', body: JSON.stringify({ centre: d.centre, confirm: 'DELETE' }) }); if (!r.ok) return toast('مش عارف أمسح'); } catch (e) { return; }
+    toast('اتمسح');
+    show('app'); load(); loadActivity();
+  };
+  body.querySelectorAll('[data-rm]').forEach((b) => {
+    b.onclick = async () => {
+      const yes = await ask({ title: 'تشيل الجهاز ده؟', body: 'الموبايل ده هيحتاج يكتب كود السنتر تاني عشان يشتغل.', ok: 'شيله', danger: true });
+      if (!yes) return;
+      try { const r = await api('/v1/admin/devices', { method: 'DELETE', body: JSON.stringify({ centre: d.centre, device: b.dataset.rm }) }); if (!r.ok) return toast('مش عارف أشيله'); } catch (e) { return; }
+      toast('اتشال');
+      load(); openCentre(d.centre);
+    };
+  });
+}
+$('cp-back').onclick = () => { show('app'); load(); };
+
+/* ---------------- sheets ---------------- */
+function openSheet(html) {
+  const sh = $('sheet');
+  sh.classList.remove('hidden');
+  sh.innerHTML = '<div class="sheet-back"><div class="sheet">' + html + '</div></div>';
+  const back = sh.querySelector('.sheet-back');
+  back.onclick = (e) => { if (e.target === back) closeSheet(); };
+  sh.querySelectorAll('[data-close]').forEach((b) => (b.onclick = closeSheet));
+}
+function closeSheet() {
+  const sh = $('sheet');
+  sh.classList.add('hidden');
+  sh.innerHTML = '';
+}
+
+function ask({ title, body = '', ok = 'أيوه', danger = false }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    openSheet(
+      '<h3>' + esc(title) + '</h3>' +
+      (body ? '<p class="sub" dir="auto">' + esc(body) + '</p>' : '') +
+      '<button class="' + (danger ? 'danger' : '') + '" id="ask-yes">' + esc(ok) + '</button>' +
+      '<button class="ghost" data-close>رجوع</button>',
+    );
+    $('sheet').querySelector('#ask-yes').onclick = () => { answered = true; closeSheet(); resolve(true); };
+    const back = $('sheet').querySelector('.sheet-back');
+    const prev = back.onclick;
+    back.onclick = (e) => { if (!answered) { answered = true; resolve(false); } prev(e); };
+  });
+}
+
+// A confirmation that costs a word to type. The only door to the actions that
+// cannot be undone from this page.
+function askType({ title, body = '', word, ok = 'كمّل', danger = true }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    openSheet(
+      '<h3>' + esc(title) + '</h3>' +
+      (body ? '<p class="sub" dir="auto">' + esc(body) + '</p>' : '') +
+      '<div class="typebox"><label>اكتب «' + esc(word) + '» عشان تكمل</label><input id="type-word" dir="auto" autocomplete="off"></div>' +
+      '<button class="' + (danger ? 'danger' : '') + '" id="ask-yes" disabled>' + esc(ok) + '</button>' +
+      '<button class="ghost" data-close>رجوع</button>',
+    );
+    const sh = $('sheet');
+    const input = sh.querySelector('#type-word');
+    const yes = sh.querySelector('#ask-yes');
+    input.addEventListener('input', () => { yes.disabled = input.value.trim() !== word; });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && input.value.trim() === word) yes.click(); });
+    yes.onclick = () => { if (input.value.trim() !== word) return; answered = true; closeSheet(); resolve(true); };
+    const back = sh.querySelector('.sheet-back');
+    const prev = back.onclick;
+    back.onclick = (e) => { if (!answered) { answered = true; resolve(false); } prev(e); };
+    setTimeout(() => input.focus(), 80);
+  });
+}
+
+const copy = async (text) => {
+  try { await navigator.clipboard.writeText(text); toast('اتنسخ'); return true; }
+  catch (e) { toast('مش قادر أنسخ'); return false; }
+};
+
+function openRenew(l) {
+  const isNew = !l || !l.centre;
+  const centre = l ? l.centre : '';
+  openSheet(
+    '<h3>' + (isNew ? 'اشتراك جديد' : 'تجديد «' + esc(l.name || centre.slice(0, 8)) + '»') + '</h3>' +
+    (isNew ? '<label>كود السنتر (٦٤ حرف)</label><input id="f-centre" dir="ltr" class="mono" placeholder="centre id">' : '<p class="sub mono">' + esc(centre.slice(0, 24)) + '…</p>') +
+    '<label>الخطة</label><select id="f-plan">' +
+    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '"' + (l && l.plan === p ? ' selected' : '') + '>' + p + '</option>').join('') +
+    '</select>' +
+    '<label>مدفوع لحد</label>' +
+    '<span class="datewrap"><input id="f-paid" type="date" value="' + esc((l && l.paidUntil) || '') + '"><span class="echo' + (l && l.paidUntil ? '' : ' empty') + '" id="f-echo">يوم/شهر/سنة</span></span>' +
+    '<label>ملاحظة (اختياري)</label>' +
+    '<input id="f-note" value="' + esc((l && l.note) || '') + '" placeholder="مثال: دفع كاش">' +
+    '<button id="f-save">حفظ</button>' +
+    (isNew ? '<button class="ghost" id="f-invite">سنتر جديد ما لوش كود — اعمل لينك</button>' : '') +
+    '<button class="ghost" data-close>رجوع</button>' +
+    '<div class="err" id="f-err"></div>',
+  );
+  const paid = $('f-paid'), echo = $('f-echo');
+  const paint = () => {
+    echo.textContent = paid.value ? ddmm(paid.value) : 'يوم/شهر/سنة';
+    echo.classList.toggle('empty', !paid.value);
+  };
+  paid.addEventListener('change', paint);
+  paid.addEventListener('input', paint);
+  paint();
+  const inviteBtn = $('f-invite');
+  if (inviteBtn) inviteBtn.onclick = () => openInvite();
+  $('f-save').onclick = async () => {
+    const body = {
+      centre: (isNew ? $('f-centre').value : centre).trim().toLowerCase(),
+      plan: $('f-plan').value,
+      paidUntil: paid.value,
+      note: $('f-note').value.trim(),
+    };
+    const err = $('f-err');
+    if (!/^[0-9a-f]{64}$/.test(body.centre)) { err.textContent = 'الكود لازم ٦٤ حرف hex'; return; }
+    if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
+    let out;
+    try {
+      const r = await api('/v1/admin/licence', { method: 'POST', body: JSON.stringify(body) });
+      out = await r.json();
+      if (!r.ok) { err.textContent = 'مش اتحفظ: ' + (out.error || r.status); return; }
+    } catch (e) { return; }
+    closeSheet();
+    toast('اتحفظ · لحد ' + ddmm(out.paidUntil));
+    load();
+    loadActivity();
+  };
+}
+
+// The way he sells one: the manager's name, the price he actually collected, the
+// term, and how long it is paid for. The centre exists from that moment, with a
+// code he can hold in his hand and send before the manager has installed
+// anything. The code's own text is the identity — the phone hashes it and lands
+// on this exact centre — so nothing has to be created on the manager's side
+// first.
+function openNewCentre() {
+  const plans = ['monthly', 'yearly', 'setup'];
+  openSheet(
+    '<h3>اشتراك جديد</h3>' +
+    '<label>اسم المدير / السنتر</label><input id="n-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
+    '<label>السعر اللي خدته</label><input id="n-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+    '<label>الخطة</label><select id="n-plan">' +
+      plans.map((p) => '<option value="' + p + '">' + p + '</option>').join('') +
+    '</select>' +
+    '<label>مدفوع لحد</label>' +
+    '<span class="datewrap"><input id="n-paid" type="date"><span class="echo empty" id="n-echo">يوم/شهر/سنة</span></span>' +
+    '<label>عدد الأجهزة</label><input id="n-cap" type="number" inputmode="numeric" min="1" max="50" value="8">' +
+    '<button id="n-go">اعمل الاشتراك والكود</button>' +
+    '<button class="ghost" data-close>رجوع</button>' +
+    '<div class="err" id="n-err"></div>',
+  );
+  const paid = $('n-paid'), echo = $('n-echo'), plan = $('n-plan');
+  const paint = () => {
+    echo.textContent = paid.value ? ddmm(paid.value) : 'يوم/شهر/سنة';
+    echo.classList.toggle('empty', !paid.value);
+  };
+  // A term is a date he can check, not a number of days he has to work out.
+  const fill = () => {
+    if (paid.value) return;
+    const d = new Date();
+    if (plan.value === 'yearly') d.setFullYear(d.getFullYear() + 1);
+    else if (plan.value === 'monthly') d.setMonth(d.getMonth() + 1);
+    else return;
+    paid.value = d.toISOString().slice(0, 10);
+    paint();
+  };
+  plan.addEventListener('change', fill);
+  paid.addEventListener('change', paint);
+  paid.addEventListener('input', paint);
+  fill();
+  paint();
+  $('n-go').onclick = async () => {
+    const body = {
+      name: $('n-name').value.trim(),
+      price: Number($('n-price').value || 0),
+      plan: plan.value,
+      paidUntil: paid.value,
+      cap: Number($('n-cap').value || 8),
+    };
+    const err = $('n-err');
+    if (!body.name) { err.textContent = 'اكتب اسم المدير'; return; }
+    if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
+    if (!(body.price >= 0)) { err.textContent = 'السعر لازم رقم'; return; }
+    let out;
+    try {
+      const r = await api('/v1/admin/new-centre', { method: 'POST', body: JSON.stringify(body) });
+      out = await r.json();
+      if (!r.ok) { err.textContent = 'مش اتعمل: ' + (out.error || r.status); return; }
+    } catch (e) { err.textContent = 'مفيش نت'; return; }
+    const msg = [
+      'أهلاً 👋 ده تطبيق Octode بتاع سنتر ' + out.name + ': ' + APP_URL,
+      'كود السنتر: ' + out.code,
+      'نزّل التطبيق على الموبايل، وأول مرة تدخل الكود.',
+    ].join('\n');
+    openSheet(
+      '<h3>الاشتراك اتعمل</h3>' +
+      '<p class="sub">' + esc(out.name) + ' · ' + esc(out.plan) + ' · مدفوع لحد ' + esc(ddmm(out.paidUntil)) + ' · ' + esc(String(out.price)) + '</p>' +
+      '<label>كود السنتر</label>' +
+      '<div class="copyrow"><span class="val mono" id="nc-code">' + esc(out.code) + '</span><button class="ghost" id="nc-copy">انسخ</button></div>' +
+      '<button id="nc-msg">انسخ الرسالة والكود</button>' +
+      '<button class="ghost" id="nc-open">افتح السنتر</button>' +
+      '<button class="ghost" data-close>تم</button>',
+    );
+    $('nc-copy').onclick = () => copy(out.code);
+    $('nc-msg').onclick = () => copy(msg);
+    $('nc-open').onclick = () => { closeSheet(); openCentre(out.centre); };
+    load();
+    loadActivity();
+  };
+}
+
+// A centre that has no code yet: the owner cannot write its licence because the
+// code only exists once the manager's phone makes it. He writes a link instead —
+// the terms travel in it, and the first phone that opens it claims the licence
+// under its own id. One use, a week to open it.
+function openInvite() {
+  openSheet(
+    '<h3>سنتر جديد — لينك</h3>' +
+    '<p class="sub">السنتر ده ما لوش كود لسه. اكتب بياناته، واللينك هو اللي بيعمل الاشتراك على أول تليفون يفتحه.</p>' +
+    '<label>اسم السنتر</label><input id="i-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
+    '<label>التليفون</label><input id="i-phone" dir="ltr" class="mono" placeholder="+20…">' +
+    '<label>الخطة</label><select id="i-plan">' +
+    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '">' + p + '</option>').join('') +
+    '</select>' +
+    '<label>مدفوع لحد</label>' +
+    '<span class="datewrap"><input id="i-paid" type="date"><span class="echo empty" id="i-echo">يوم/شهر/سنة</span></span>' +
+    '<label>عدد الأجهزة</label><input id="i-cap" type="number" inputmode="numeric" min="1" max="100" value="8">' +
+    '<button id="i-go">اعمل اللينك</button>' +
+    '<button class="ghost" data-close>رجوع</button>' +
+    '<div class="err" id="i-err"></div>',
+  );
+  const paid = $('i-paid'), echo = $('i-echo');
+  const paint = () => {
+    echo.textContent = paid.value ? ddmm(paid.value) : 'يوم/شهر/سنة';
+    echo.classList.toggle('empty', !paid.value);
+  };
+  paid.addEventListener('change', paint);
+  paid.addEventListener('input', paint);
+  $('i-go').onclick = async () => {
+    const body = {
+      name: $('i-name').value.trim(),
+      phone: $('i-phone').value.trim(),
+      plan: $('i-plan').value,
+      paidUntil: paid.value,
+      deviceCap: Number($('i-cap').value || 8),
+    };
+    const err = $('i-err');
+    if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
+    let out;
+    try {
+      const r = await api('/v1/admin/invite', { method: 'POST', body: JSON.stringify(body) });
+      out = await r.json();
+      if (!r.ok) { err.textContent = 'مش اتعمل: ' + (out.error || r.status); return; }
+    } catch (e) { err.textContent = 'مفيش نت'; return; }
+    const link = APP_URL + '#/invite/' + out.token;
+    openSheet(
+      '<h3>اللينك جاهز</h3>' +
+      '<p class="sub">ابعته للمدير على واتساب. بيفتح مرة واحدة، وصالح ' + esc(String(out.days || 7)) + ' يوم.</p>' +
+      '<div class="card mono" style="word-break:break-all">' + esc(link) + '</div>' +
+      '<button id="i-copy">انسخ اللينك</button>' +
+      '<button class="ghost" data-close>تم</button>',
+    );
+    $('i-copy').onclick = async () => {
+      try { await navigator.clipboard.writeText(link); toast('اتنسخ'); }
+      catch (e) { toast('انسخه بإيدك'); }
+    };
+    load();
+    loadActivity();
+  };
+}
+
+function openLink(l) {
+  const code = l.code || '';
+  const name = l.name || '';
+  const shown = name || code || l.centre.slice(0, 8);
+  const msg = [
+    'أهلاً 👋 ده تطبيق Octode بتاع سنتر ' + shown + ': ' + APP_URL,
+    'كود السنتر: ' + (code || '—'),
+    'نزّل التطبيق على الموبايل، وأول مرة تدخل الكود.',
+  ].join('\n');
+  openSheet(
+    '<h3>لينك السنتر</h3>' +
+    '<p class="sub">ابعتهم للسنتر مرة واحدة: اللينك والكود.</p>' +
+    '<label>التطبيق</label>' +
+    '<div class="copyrow"><span class="val mono">' + esc(APP_URL) + '</span><button class="ghost" id="cp-app">انسخ</button></div>' +
+    '<label>اسم السنتر</label>' +
+    (name
+      ? '<div class="copyrow"><span class="val">' + esc(name) + '</span></div>'
+      : '<input id="set-name" placeholder="اسم السنتر">') +
+    '<label>كود السنتر</label>' +
+    (code
+      ? '<div class="copyrow"><span class="val mono">' + esc(code) + '</span><button class="ghost" id="cp-code">انسخ</button></div>'
+      : '<input id="set-code" dir="ltr" class="mono" placeholder="XXXX-XXXX-…"><div class="hint">الكود مش متسجل على السيرفر — اكتبه هنا مرة واحدة وهو بيفضل.</div>') +
+    '<label>رسالة واتساب</label>' +
+    '<div class="msg" dir="rtl">' + esc(msg) + '</div>' +
+    '<button id="cp-msg">انسخ الرسالة</button>' +
+    (!name || !code ? '<button class="ghost" id="save-details">احفظ الاسم والكود</button>' : '') +
+    '<button class="ghost" data-close>رجوع</button>',
+  );
+  const sh = $('sheet');
+  sh.querySelector('#cp-app').onclick = () => copy(APP_URL);
+  const cc = sh.querySelector('#cp-code');
+  if (cc) cc.onclick = () => copy(code);
+  sh.querySelector('#cp-msg').onclick = () => copy(msg);
+  const save = sh.querySelector('#save-details');
+  if (save) {
+    save.onclick = async () => {
+      const body = { centre: l.centre };
+      const c = sh.querySelector('#set-code');
+      const n = sh.querySelector('#set-name');
+      if (c && c.value.trim()) body.code = c.value.trim();
+      if (n && n.value.trim()) body.name = n.value.trim();
+      if (!body.code && !body.name) return toast('اكتب الاسم أو الكود الأول');
+      try {
+        const r = await api('/v1/admin/code', { method: 'POST', body: JSON.stringify(body) });
+        if (!r.ok) return toast('مش اتحفظ');
+      } catch (e) { return; }
+      closeSheet();
+      toast('اتحفظ');
+      load();
+      loadActivity();
+    };
+  }
+}
+
+async function openDevices(l) {
+  let d;
+  try {
+    const r = await api('/v1/admin/devices?centre=' + encodeURIComponent(l.centre));
+    d = await r.json();
+  } catch (e) { return; }
+  const rows = (d.devices || []).map((x) =>
+    '<div class="row"><div class="who"><div class="mono" style="font-size:12.5px">' + esc(String(x.device).slice(0, 12)) + '…</div>' +
+    '<div class="who-sub">أول مرة ' + esc(when(x.first_seen)) + ' · آخر مرة ' + esc(when(x.last_seen)) + '</div></div>' +
+    '<button class="ghost" data-rm="' + esc(x.device) + '">شيل</button></div>',
+  ).join('');
+  openSheet(
+    '<h3>أجهزة «' + esc(l.name || l.centre.slice(0, 8)) + '»</h3>' +
+    '<p class="sub">' + (d.count || 0) + ' من ' + (l.deviceCap || 8) + ' جهاز. شيل جهاز البائع اللي غيّر الموبايل عشان تفضى مكان.</p>' +
+    (rows || '<p class="sub">مفيش أجهزة مسجلة.</p>') +
+    '<button class="ghost" data-close>رجوع</button>',
+  );
+  $('sheet').querySelectorAll('[data-rm]').forEach((b) => {
+    b.onclick = async () => {
+      const yes = await ask({
+        title: 'تشيل الجهاز ده؟',
+        body: 'الموبايل ده هيحتاج يكتب كود السنتر تاني عشان يشتغل.',
+        ok: 'شيله',
+        danger: true,
+      });
+      if (!yes) return;
+      try {
+        const r = await api('/v1/admin/devices', { method: 'DELETE', body: JSON.stringify({ centre: l.centre, device: b.dataset.rm }) });
+        if (!r.ok) return toast('مش عارف أشيله');
+      } catch (e) { return; }
+      toast('اتشال');
+      load();
+      loadActivity();
+      openDevices(l);
+    };
+  });
+}
+
+const when = (iso) => (iso ? String(iso).slice(0, 16).replace('T', ' ') : '—');
+// dd/mm/yyyy hh:mm, the order he reads
+const whenAr = (iso) => {
+  if (!iso) return '—';
+  const s = String(iso);
+  const d = s.slice(0, 10).split('-').reverse().join('/');
+  const t = s.slice(11, 16);
+  return (t ? d + ' ' + t : d);
+};
+// The log's values in his words: his date order, his language.
+const prettyVals = (s) =>
+  String(s || '')
+    .replace(/\b\d{4}-\d{2}-\d{2}\b/g, (m) => m.split('-').reverse().join('/'))
+    .replace(/\bactive\b/g, 'شغال')
+    .replace(/\bsuspended\b/g, 'موقوف')
+    .replace(/\bmonthly\b/g, 'شهري')
+    .replace(/\byearly\b/g, 'سنوي')
+    .replace(/\bsetup\b/g, 'تأسيس');
+const detail = (a) => {
+  if (a.action === 'started') return 'بقى شغال';
+  if (a.action === 'stopped') return 'بقى موقوف';
+  return prettyVals(a.after);
+};
+const ACTION = {
+  'subscription saved': 'اتحفظ الاشتراك',
+  started: 'اتشغّل',
+  stopped: 'اتوقف',
+  'device cap': 'حد الأجهزة',
+  'device removed': 'جهاز اتشال',
+  'centre details': 'بيانات السنتر',
+};
+
+async function loadActivity() {
+  let d;
+  try {
+    const r = await api('/v1/admin/activity?limit=50');
+    d = await r.json();
+  } catch (e) { return; }
+  const rows = (d.activity || []).map((a) => {
+    const what = detail(a);
+    return (
+      '<div class="act"><div class="who"><div class="what">' + esc(ACTION[a.action] || a.action) + '</div>' +
+      '<div class="who-sub">' + esc(String(a.centre || '').slice(0, 10)) + '… ' + (what ? '· ' + esc(what) : '') + '</div></div>' +
+      '<div class="when">' + esc(whenAr(a.at)) + '</div></div>'
+    );
+  }).join('');
+  $('activity').innerHTML = rows || '<div class="empty">مفيش حركة لسه.</div>';
+}
+
+/* tabs */
+function tab(which) {
+  $('tab-centres').classList.toggle('hidden', which !== 'centres');
+  $('tab-log').classList.toggle('hidden', which !== 'log');
+  $('tabbtn-centres').classList.toggle('on', which === 'centres');
+  $('tabbtn-log').classList.toggle('on', which === 'log');
+}
+$('tabbtn-centres').onclick = () => tab('centres');
+$('tabbtn-log').onclick = () => { tab('log'); loadActivity(); };
+$('actreload').onclick = loadActivity;
+$('add').onclick = () => openNewCentre();
+
+let toastTimer = null;
+function toast(msg) {
+  let t = document.querySelector('.toast');
+  if (!t) { t = document.createElement('div'); t.className = 'toast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('on'), 1900);
+}
+
+/* ---------------- boot ---------------- */
+(async function boot() {
+  buildPad();
+  const started = Date.now();
+  const v = vaultInfo();
+  if (!v) {
+    show('setup');
+    $('key').focus();
+  } else {
+    paintDots(0);
+    show('unlock');
+  }
+  // The splash is not a loading spinner: it is the app's own face for the first
+  // moment, and it never sits there longer than it takes to paint.
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' }).catch(() => {});
+  }
+})();
+</script>
+
+<script>
+  // The opening: the launch icon's octopus, then his cascade, then the card —
+  // the same sequence and the same beats as the dive centre app, so the two
+  // apps open the same way. It takes itself away at 5.5s, or on the first tap
+  // after 1.5s. The PIN screen boots underneath it, so nothing waits on it.
+  (function () {
+    var splash = document.getElementById('splash');
+    if (!splash) return;
+    var G = ['..XXXX..', '.XXXXXX.', 'XXXXXXXX', 'XXEXXEXX', 'XXXXXXXX', '.X.XX.X.', 'X..XX..X', '.X....X.'];
+    var NS = 'http://www.w3.org/2000/svg';
+    var oct = document.getElementById('s-oct');
+    var icon = document.getElementById('s-icon');
+    var AWAY_MS = 5 * 60 * 1000;
+    var SKIP_AFTER = 1500;
+    var playing = false, startedAt = 0, timer = null, hiddenAt = 0, startPending = false;
+
+    function cell(cls, x, y) {
+      var r = document.createElementNS(NS, 'rect');
+      r.setAttribute('x', 14 + x * 9);
+      r.setAttribute('y', 14 + y * 9);
+      r.setAttribute('width', 8.2);
+      r.setAttribute('height', 8.2);
+      r.setAttribute('rx', 1.2);
+      r.setAttribute('class', 'c' + cls);
+      r.style.setProperty('--w', (x % 2 ? 1.6 : -1.6) + 'px');
+      return r;
+    }
+    G.forEach(function (row, y) {
+      for (var x = 0; x < 8; x++) {
+        var ch = row[x];
+        if (ch === '.') continue;
+        var cls = (ch === 'E' ? ' e' : '') + (y >= 5 ? ' t' : '');
+        icon.appendChild(cell(cls, x, y));
+        var g = document.createElementNS(NS, 'g');
+        g.setAttribute('class', 'cw');
+        g.appendChild(cell(cls, x, y));
+        g.style.setProperty('--d', y * 90 + x * 35 + Math.random() * 120 + 'ms');
+        oct.appendChild(g);
+      }
+    });
+    var wm = document.getElementById('s-wm');
+    'Octode'.split('').forEach(function (ch, i) {
+      var sp = document.createElement('span');
+      sp.textContent = ch;
+      sp.style.setProperty('--i', i);
+      if (i > 2) sp.className = 'k';
+      wm.appendChild(sp);
+    });
+    var bar = document.getElementById('s-bar');
+    for (var i = 0; i < 8; i++) {
+      var b = document.createElement('i');
+      b.style.setProperty('--i', i);
+      bar.appendChild(b);
+    }
+    for (var j = 0; j < 12; j++) {
+      var q = document.createElement('div'), z = 4 + Math.random() * 6;
+      q.className = 'b';
+      q.style.cssText = 'left:' + Math.random() * 100 + '%;width:' + z + 'px;height:' + z + 'px;animation-duration:' + (7 + Math.random() * 7) + 's;animation-delay:' + Math.random() * 6 + 's';
+      splash.appendChild(q);
+    }
+    function play() {
+      if (playing) return;
+      if (document.hidden) { startPending = true; return; }
+      startPending = false;
+      clearTimeout(timer);
+      splash.style.display = '';
+      splash.classList.remove('gone');
+      splash.classList.remove('on');
+      void splash.offsetWidth;
+      splash.classList.add('on');
+      playing = true;
+      startedAt = Date.now();
+      timer = setTimeout(leave, 5500);
+    }
+    function leave() {
+      if (!playing) return;
+      playing = false;
+      clearTimeout(timer);
+      splash.classList.add('gone');
+      setTimeout(function () {
+        if (playing) return;
+        splash.classList.remove('on');
+        splash.style.display = 'none';
+      }, 320);
+    }
+    window.__splashLeave = leave;
+    function skip() {
+      if (!playing || Date.now() - startedAt < SKIP_AFTER) return;
+      leave();
+    }
+    ['pointerdown', 'keydown', 'touchstart'].forEach(function (ev) {
+      window.addEventListener(ev, skip, { passive: true });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { hiddenAt = Date.now(); return; }
+      if (startPending) { play(); return; }
+      if (!hiddenAt) return;
+      var away = Date.now() - hiddenAt;
+      hiddenAt = 0;
+      if (away >= AWAY_MS) play();
+    });
+    function startWhenPainted() {
+      requestAnimationFrame(function () {
+        requestAnimationFrame(function () { setTimeout(play, 80); });
+      });
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', startWhenPainted, { once: true });
+    else startWhenPainted();
+  })();
+</script>
+<script>(function(){var B32='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';function norm(raw){var t=String(raw||'').toUpperCase().replace(/[^A-Z0-9]/g,'');if(t.indexOf('OCTODE')===0)t=t.slice(6);if(t.length!==32)return null;for(var i=0;i<t.length;i++){if(B32.indexOf(t.charAt(i))<0)return null;}return t;}function hex(buf){var a=new Uint8Array(buf);var o='';for(var i=0;i<a.length;i++){o+=(a[i]<16?'0':'')+a[i].toString(16);}return o;}function hash32(t){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(t)).then(hex);}var orig=window.openRenew;window.openRenew=function(l){orig(l);var f=document.getElementById('f-centre');if(!f)return;var lab=f.previousElementSibling;var box=document.createElement('div');box.innerHTML='<label>كود السنتر المقروء</label><input id=f-read dir=ltr class=mono placeholder=OCTODE-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX><div class=hint id=f-read-hint>الصق الكود اللي السنتر بيديهولك، وهو بيحسب ال٦٤ حرف لوحده.</div>';if(lab&&lab.parentNode)lab.parentNode.insertBefore(box,lab);else f.parentNode.insertBefore(box,f);var inp=document.getElementById('f-read');var hint=document.getElementById('f-read-hint');f.addEventListener('input',function(){f.dataset.fromCode='';});inp.addEventListener('input',function(){var v=inp.value.trim();if(!v){hint.textContent='الصق الكود اللي السنتر بيديهولك، وهو بيحسب ال٦٤ حرف لوحده.';hint.style.color='';return;}var t=norm(v);if(!t){hint.textContent='ده مش كود سنتر صح. الكود بيبدأ بـ OCTODE- وبعده ٨ مجموعات من ٤ حروف أو أرقام.';hint.style.color='#ff9b93';if(f.dataset.fromCode==='1'){f.value='';f.dataset.fromCode='';}return;}hash32(t).then(function(h){f.value=h;f.dataset.fromCode='1';hint.textContent='تمام — ال٦٤ حرف اتملوا من الكود.';hint.style.color='#3ddc97';});});};})();</script>
+</body></html>

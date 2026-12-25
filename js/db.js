@@ -308,6 +308,18 @@ export async function nextSeq(key) {
   });
 }
 
+// Every record back in the queue, for the one case where the phone believes it
+// is in sync and the server does not have the rows: a cursor that is ahead of a
+// server that was emptied or reset. Nothing is sent here; the next sync pushes
+// the queue it finds.
+export async function markAllDirty() {
+  const rows = await tx('records', 'readonly', (s) => s.getAll());
+  await tx('records', 'readwrite', (s) => {
+    for (const r of rows) s.put({ ...r, dirty: 1 });
+  });
+  return rows.length;
+}
+
 export const store = {
   async put(kind, data, id = null, opts = {}) {
     const key = id || data.id || uuid();

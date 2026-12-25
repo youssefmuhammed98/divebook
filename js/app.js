@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial } from './ui.js';
@@ -12755,6 +12755,8 @@ async function renderBackup() {
       }
     </div>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
+    <button class="ghost" id="bk-push-all">ارفع كل البيانات للسيرفر من جديد</button>
+    <p class="hint" id="bk-push-note" style="margin-top:6px">لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.</p>
     <p class="hint">${
       getLang() === 'en'
         ? 'The file carries everything: bookings, accounts, the lists and the centre code. Keep it somewhere safe, and do not send it by email or chat: whoever has the file has the centre code and can open this centre\'s data.'
@@ -12762,6 +12764,26 @@ async function renderBackup() {
     }</p>`,
     { active: 'settings', back: '#/settings' },
   );
+  const pushAll = $('#bk-push-all');
+  if (pushAll)
+    pushAll.onclick = async () => {
+      const note = $('#bk-push-note');
+      pushAll.disabled = true;
+      if (note) note.textContent = 'بجمع اللي على التليفون…';
+      try {
+        const r = await reuploadEverything();
+        const res = r.result || {};
+        if (res.error) {
+          if (note) note.textContent = `ما اتبعتش (${res.error}). جرّب تاني لما النت يرجع.`;
+        } else {
+          if (note) note.textContent = `اتبعت ${r.marked} سجل للسيرفر.`;
+          toast(`اتبعت ${r.marked} سجل`);
+        }
+      } catch (e) {
+        if (note) note.textContent = 'ما اتبعتش — جرّب تاني.';
+      }
+      pushAll.disabled = false;
+    };
   const now = $('#bk-now');
   if (now)
     now.onclick = async () => {

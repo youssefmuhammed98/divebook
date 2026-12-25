@@ -4,7 +4,7 @@
 // The server holds ciphertext only. Auth is the centre key itself (hashed), so
 // there is no account to create on the server and nothing to reset.
 
-import { meta, store } from './db.js';
+import { meta, store, markAllDirty } from './db.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 
 // A request that cannot hang. Without this, one stalled fetch leaves the
@@ -397,4 +397,17 @@ export async function reserveSerials({ day, size = 1, floor = 0 }) {
   } catch (e) {
     return { error: 'network' };
   }
+}
+
+// The phone believes it is in sync and the server does not have the rows. That
+// happens when a centre's rows are gone from the server but this phone's cursor
+// is already past them: every sync then sends nothing, pulls nothing, and comes
+// back a clean 200 while the server stays empty. This puts the whole store back
+// in the queue and rewinds the cursors, so the next sync is a full upload.
+export async function reuploadEverything() {
+  const n = await markAllDirty();
+  await meta.set('lastSeq', 0);
+  await meta.set('lastSync', '1970-01-01T00:00:00.000Z');
+  const r = await syncNowFresh({ force: true });
+  return { marked: n, result: r };
 }

@@ -2424,7 +2424,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         pages: pages.length,
         pageNo: pageIdx + 1,
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
-        body: `<div class="rs-meta"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(P(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']), enPlural(bookings, 'booking', 'bookings')))}</div>
+        body: `<div class="rs-meta"><b>${esc(P(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']), enPlural(bookings, 'booking', 'bookings')))}</b></div>
         ${pg.blocks
           .map(
             (bl) => `<section class="rs-boat">${blockHead(bl.t.g)}${kindLine(bl.t.kind, bl.t.rows.length, bl.part, bl.parts)}${openTable(bl.t.kind === 'divers')}${bl.slice
@@ -2445,7 +2445,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     form: 'SW-RS-01',
     pages: 1,
     frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
-    body: `<div class="rs-meta"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</div><div class="empty">${P('مفيش حجوزات في اليوم ده', 'No bookings on this day')}</div>`,
+    body: `<div class="empty">${P('مفيش حجوزات في اليوم ده', 'No bookings on this day')}</div>`,
   })}</div>`;
 }
 

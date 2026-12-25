@@ -7512,11 +7512,6 @@ function renderBooking(id) {
     </div>
     <div id="doc-panel"></div>
     ${historyBlock(bk)}
-    ${bk.noPassport
-      ? `<div class="pp-note">${esc(t('الضيف ده محجوز من غير باسبور — الاسم مكتوب بالإيد. الباسبور مش متشيك.'))}${
-          editable ? `<button class="pp-add" id="add-pp">${esc(t('أضف الباسبور دلوقتي'))}</button>` : ''
-        }</div>`
-      : ''}
     ${pastVisitsCard(bk)}
     ${(() => {
       // Two phones can edit one ticket. When both touched the same field, the
@@ -7998,13 +7993,6 @@ function renderBooking(id) {
       renderBooking(bk.id);
     };
   }
-  const addPp = $('#add-pp');
-  if (addPp)
-    addPp.onclick = () => {
-      state.attachTo = { id: bk.id, at: Date.now() };
-      state.scan = null;
-      location.hash = '#/new';
-    };
   // A cancellation is recorded, never erased: the row stays with who cancelled
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {

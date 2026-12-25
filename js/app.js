@@ -5009,9 +5009,11 @@ function renderTrip() {
             const act = g.activity === 'snorkel' || g.activity === 'dive' ? g.activity : snorkelOnly ? 'snorkel' : 'dive';
             const diver = act === 'dive';
             return `<div class="party-row" data-row="${i}">
+        <!-- The card's own top line, in screen sides: the passport on the right
+             edge, the way out on the left edge, the name underneath both. -->
         <div class="party-top">
-          <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
           <button type="button" class="link pp-link" data-pp="${i}">صور الباسبور</button>
+          <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>
         <div class="party-line">
           <span class="party-n">ضيف ${i + 2}</span>

@@ -2304,3 +2304,14 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-bl .form-foot { font-size: 8pt; }
   #print-area .sf-title { line-height: 1.08; }
 }
+
+/* The portrait sheets: a box you can write in. The landscape list keeps its
+   twenty rows and was approved as it is, so it is excluded by name. */
+@media print {
+  #print-area:not(.page-bl) .grid td { padding: 2mm 1.2mm; font-size: 9.5pt; line-height: 1.35; }
+  #print-area:not(.page-bl) .grid th { padding: 1.4mm 1.2mm; font-size: 8.5pt; line-height: 1.3; }
+  #print-area:not(.page-bl) .hdr td { padding: 1.8mm 2mm; }
+  #print-area:not(.page-bl) .hdr b { min-height: 4.6mm; font-size: 10pt; }
+  #print-area:not(.page-bl) .hdr span { font-size: 8.2pt; }
+  #print-area:not(.page-bl) .sf-count, #print-area:not(.page-bl) .cdws-count { padding: 2.4mm 2mm; }
+}

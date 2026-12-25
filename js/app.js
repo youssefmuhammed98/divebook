@@ -7550,6 +7550,12 @@ function renderBooking(id) {
         // button when it comes.
         const to = String(bk.guestEmail || '').trim();
         const from = String((state.centre && state.centre.email) || '').trim();
+        // Said before the share sheet opens, not after: the press leaves for
+        // WhatsApp, and a sentence drawn while the page is on its way out is a
+        // sentence nobody reads. The email half cannot go without a centre
+        // address, and he hears it while the ticket screen is still in front of
+        // him.
+        if (!from) say(t('الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.'), 'err');
         // The letter ends with the centre's name and the address the guest can
         // answer, and nothing else: no street, no postcode, no placeholder
         // standing in for one. WhatsApp gets the message on its own, without

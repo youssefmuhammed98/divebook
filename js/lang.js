@@ -1431,6 +1431,7 @@ export const DICT = {
   "الاشتراك قرب يخلص": "The subscription is nearly up",
   "الاشتراك هينتهي قريب": "The subscription ends soon",
   "مش مدفوع": "Unpaid",
+  "الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.": "The email did not go — the centre has no email address. Set it in the centre details (بيانات السنتر). WhatsApp is open.",
   "الاشتراك وقف — كلمنا عشان نجدده": "The subscription has stopped — talk to us to renew it",
   "كلم المدير عشان يتجدد": "Ask the manager to renew it",
   "النسخة": "Build",

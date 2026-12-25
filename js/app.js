@@ -7759,12 +7759,14 @@ const EDIT_LABELS = {
   hotel: 'الفندق',
   room: 'الغرفة',
   snorkelOnly: 'غوص ولا سنوركل',
+  price: 'السعر',
 };
 
 // The value written the way he reads it on the ticket, so a history line shows
 // what it was and what it became instead of two raw codes.
 function editText(key, v) {
   if (key === 'tripDate' || key === 'dob') return fmtDate(v) || '—';
+  if (key === 'price') return money(Number(v || 0), 'EUR');
   if (key === 'snorkelOnly') return v ? 'سنوركل' : 'غوص';
   if (key === 'sex') return v === 'F' ? 'أنثى' : v === 'M' ? 'ذكر' : '—';
   return String(v == null ? '' : v).trim() || '—';
@@ -7793,6 +7795,7 @@ const EDIT_LABEL = {
   hotel: 'الفندق',
   room: 'الغرفة',
   snorkelOnly: 'سنوركل',
+  price: 'السعر',
 };
 
 // Two phones can hold the same ticket. Before a change is written, the record is
@@ -7871,12 +7874,12 @@ function renderEditBooking(id) {
       </div>
       <h2 class="section">${esc(t('الفلوس'))}</h2>
       <div class="card">
-        <div class="kv">
-          ${kv('السعر', money(bk.price, bk.currency))}
-          ${kv('المدفوع', money(bk.amountPaid, bk.currency))}
-          ${kv(t('الباقي'), money(due, bk.currency))}
+        <div class="field-grid">
+          ${textField('price', 'السعر', bk.price, { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, required: true })}
+          <div class="field-block"><span class="lbl-row">${esc(t('المدفوع'))}</span><div class="kv">${money(bk.amountPaid, bk.currency)}</div></div>
+          <div class="field-block"><span class="lbl-row">${esc(t('الباقي'))}</span><div class="kv" id="edit-due">${money(due, bk.currency)}</div></div>
         </div>
-        <p class="hint">${esc(t('السعر والمدفوع مش بيتغيروا من هنا — التحصيل من زرار التحصيل على التكت.'))}</p>
+        <p class="hint">${esc(t('السعر بيتغير من هنا، والتغيير بيتسجل في سجل الحركة باسمك وبالقيمة القديمة. المدفوع بيتغير من زرار التحصيل في التكت.'))}</p>
       </div>
       <button class="primary" type="submit">${esc(t('احفظ التعديل'))}</button>
       <button class="ghost" type="button" id="edit-back">${esc(t('رجوع'))}</button>
@@ -7886,6 +7889,16 @@ function renderEditBooking(id) {
 
   bindDates($('#edit-form'));
   bindCountryControls($('#edit-form'));
+  // The balance is the number a price change moves, so it moves with the field
+  // instead of waiting for the save to tell him what he did.
+  const priceEl = $('#edit-form [name="price"]');
+  const dueEl = $('#edit-due');
+  if (priceEl && dueEl)
+    priceEl.addEventListener('input', () => {
+      const p = Number(String(priceEl.value || '').replace(',', '.'));
+      const left = Math.max(0, Math.round(((Number.isFinite(p) ? p : 0) - Number(bk.amountPaid || 0)) * 100) / 100);
+      dueEl.textContent = money(left, bk.currency);
+    });
   const seg = $('#edit-mode');
   for (const b of seg.querySelectorAll('[data-mode]')) {
     b.onclick = () => {
@@ -7919,12 +7932,22 @@ function renderEditBooking(id) {
       hotel: String(v.hotel || '').trim(),
       room: String(v.room || '').trim(),
       snorkelOnly: mode === 'snorkel',
+      // A price is money: it goes through the same change list as every other
+      // field, so the history line says who changed it and what it was.
+      price: Math.round(Number(String(v.price || '').replace(',', '.')) * 100) / 100,
     };
+    if (!Number.isFinite(next.price) || String(v.price || '').trim() === '') return toast(t('اكتب السعر'), 'err');
+    next.price = Math.max(0, Math.min(MAX_TICKET_MONEY, next.price));
     if (!next.tripDate) return toast(t('اختار التاريخ'), 'err');
     if (!next.boatName || !next.tripName) return toast(t('المركب والرحلة مطلوبين'), 'err');
     if (!next.firstName && !next.lastName) return toast(t('الاسم مطلوب'), 'err');
     const changes = {};
     for (const key of Object.keys(next)) {
+      if (key === 'price') {
+        const before = Math.round(Number(bk.price || 0) * 100) / 100;
+        if (before !== next.price) changes.price = next.price;
+        continue;
+      }
       const before = key === 'snorkelOnly' ? !!bk.snorkelOnly : String(bk[key] == null ? '' : bk[key]).trim();
       if (before !== next[key]) changes[key] = next[key];
     }

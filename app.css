@@ -296,7 +296,9 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .trash-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .trash-btn:active { background: rgba(226, 112, 111, 0.14); }
 .party-top .pp-link { margin: 0; }
-.act-seg { flex: none; border-inline-start: 1px solid rgba(183, 210, 228, 0.22); padding-inline-start: 8px; }
+.act-seg { flex: none; margin: 0; }
+.pp-link { display: inline-flex; align-items: center; gap: 6px; }
+.pp-link svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .party-top .pp-link { order: 0; }
 .party-top .trash-btn { order: 1; }
 .act-seg .seg-item { padding: 6px 9px; font-size: 12px; min-height: 36px; }

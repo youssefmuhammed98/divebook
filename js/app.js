@@ -5012,7 +5012,7 @@ function renderTrip() {
         <!-- The card's own top line, in screen sides: the passport on the right
              edge, the way out on the left edge, the name underneath both. -->
         <div class="party-top">
-          <button type="button" class="link pp-link" data-pp="${i}">صور الباسبور</button>
+          <button type="button" class="link pp-link" data-pp="${i}">${icon('camera')} صور الباسبور</button>
           <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>
         <div class="party-line">
@@ -5027,6 +5027,8 @@ function renderTrip() {
             <button type="button" class="seg-item${kind === 'infant' ? ' on' : ''}" data-pax="infant">رضيع</button>
           </div>
           <input type="hidden" data-f="paxType" value="${kind}">
+        </div>
+        <div class="party-line">
           <div class="seg s2 mini act-seg" data-actseg="${i}">
             <button type="button" class="seg-item${diver ? ' on' : ''}" data-act="dive">غوص</button>
             <button type="button" class="seg-item${diver ? '' : ' on'}" data-act="snorkel">سنوركل</button>

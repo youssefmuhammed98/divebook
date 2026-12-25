@@ -13419,7 +13419,7 @@ async function renderSettings() {
         <b>بيانات السنتر</b>
         <span class="set-sub">
           <span class="set-sub-name" dir="auto">${esc(state.centre.name || '—')}</span>
-          <span class="set-sub-meta"><span dir="ltr" style="unicode-bidi:isolate">${esc(state.centre.phone || '—')}</span><span class="set-dot">·</span><span dir="ltr" style="unicode-bidi:isolate">${esc(state.centre.website || state.centre.location || '—')}</span></span>
+          <span class="set-sub-meta">${[state.centre.phone, state.centre.website || state.centre.location].filter(Boolean).map((v) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(v)}</span>`).join('<span class="set-dot">·</span>')}</span>
         </span>
       </span>
       <span class="set-chev">›</span>

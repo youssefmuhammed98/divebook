@@ -549,7 +549,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const openTable = (withKit) => `<table class="ds-table">
         <thead><tr>
           <th class="c" style="width:6mm">#</th>
-          <th style="width:24mm">Ticket No.</th>
+          <th style="width:31mm">Ticket No.</th>
           <th style="width:28mm">Name</th>
           <th class="c" style="width:12mm">Room</th>
           <th>Hotel</th>
@@ -716,7 +716,7 @@ const BL_COLS = [
   // are gone: he ticks those on the paper, and the room they took was what
   // squeezed the names. Their width went to the two name columns and to the
   // hotel, which is the one that used to wrap onto a second line.
-  ['# Nr.', 'c', '3.0%'],
+  ['# Nr.', 'c', '4.2%'],
   // He read the sheet and said the names had far more room than they need and
   // the hotel far less. The two name columns give up nineteen points between
   // them — enough left for the longest family name on one line — and the hotel
@@ -724,15 +724,15 @@ const BL_COLS = [
   // long and it is the one thing on this sheet a driver has to read.
   ['First Name', '', '12.5%'],
   ['Last Name', '', '15.5%'],
-  ['Birth Date', 'c', '7.6%'],
-  ['Country', 'c', '6.2%'],
-  ['Sex', 'c', '4.4%'],
-  ['Passport No.', 'c', '9.0%'],
+  ['Birth Date', 'c', '9.6%'],
+  ['Country', 'c', '8.2%'],
+  ['Sex', 'c', '5.4%'],
+  ['Passport No.', 'c', '10.5%'],
   // He asked for the flag chips off this sheet entirely: they were read as
   // noise at the gangway and the paper is not where a minor is flagged. Their
   // width went to the hotel, which is the longest real text here, and a point
   // to the family name, which was the tightest after the last change.
-  ['Hotel Name', '', '25.8%'],
+  ['Hotel Name', '', '18.3%'],
   ['Room', 'c', '5.8%'],
   // S1/S2/S3 keep the width the heading needs to be read whole and the pen
   // needs to tick.

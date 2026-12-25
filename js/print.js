@@ -2774,24 +2774,27 @@ export function printTicketPlaceholder({ centre, b, currency }) {
   );
 }
 
-// --- the guest ticket is bilingual: English and German on every ticket ----
-
-// One ticket for every guest, in English and German together, the way the paper
-// forms are. There is no Arabic ticket.
+// --- the guest ticket is English, and only English ------------------------
+//
+// The ticket travels to a guest who may speak anything, and a slip carrying
+// three languages at once reads like a form, not like a ticket. English is the
+// one language every desk and every guest can act on, and it is the rule the
+// centre has kept since 16 December: English on screen, on WhatsApp and in
+// print. No Arabic, no German.
 const TICKET_TEXT = {
-  name: 'Guest / Gast',
-  guests: 'Guests / Gäste',
-  trip: 'Trip / Ausflug',
-  boat: 'Boat / Boot',
-  date: 'Date / Datum',
-  room: 'Room / Zimmer',
+  name: 'Guest',
+  guests: 'Guests',
+  trip: 'Trip',
+  boat: 'Boat',
+  date: 'Date',
+  room: 'Room',
   hotel: 'Hotel',
-  pax: 'Pax / Inf',
-  price: 'Price / Preis',
-  paid: 'Paid / Bezahlt',
-  due: 'Balance / Restbetrag',
-  dive: 'DIVING / TAUCHEN',
-  snorkel: 'SNORKEL / SCHNORCHELN',
+  pax: 'Pax',
+  price: 'Price',
+  paid: 'Paid',
+  due: 'Balance',
+  dive: 'DIVING',
+  snorkel: 'SNORKEL',
 };
 
 // The party on a ticket, guest 1 first. A booking with no guests array is one

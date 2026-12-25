@@ -285,7 +285,32 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
   white-space: nowrap;
 }
 .party-line { gap: 6px; }
-.party-foot { justify-content: flex-end; margin-top: 6px; }
+/* The guest card's own top line: the way out at one edge, the passport at the
+   other, and the name underneath both. */
+.party-top { display: flex; align-items: center; justify-content: space-between; margin: -2px 0 6px; }
+.trash-btn {
+  flex: none; width: 36px; height: 36px; display: grid; place-items: center;
+  border: none; border-radius: 11px; background: transparent; color: #e2706f;
+  padding: 0;
+}
+.trash-btn svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.trash-btn:active { background: rgba(226, 112, 111, 0.14); }
+.party-top .pp-link { margin: 0; }
+.act-seg { flex: none; }
+.act-seg .seg-item { padding: 6px 9px; font-size: 12px; min-height: 36px; }
+.guest-fields { margin-top: 8px; }
+/* The summary strip reads like the ticket it is about to become. */
+.pay-strip { display: flex; flex-direction: column; gap: 8px; }
+.pay-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.pay-head b { font-size: 13.5px; }
+.pay-guests { font-size: 12.5px; color: #9dbdd2; }
+.pay-cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.pay-cell { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; border: 1px solid var(--line, #2b4a66); border-radius: 11px; background: var(--field); }
+.pay-cell span { font-size: 11.5px; color: #9dbdd2; }
+.pay-cell b { font-size: 15px; font-weight: 800; }
+.pay-cell.due.owed { border-color: rgba(240, 180, 41, 0.55); }
+.pay-cell.due.owed b { color: var(--amber, #f0b429); }
+.pay-auto { font-size: 11.5px; color: #9dbdd2; }
 .seg.s3.mini .seg-item { padding: 6px 7px; font-size: 12px; }
 .dive-mark { padding: 7px 9px; font-size: 12px; }
 .quiet-drop:active { background: rgba(183, 210, 228, 0.1); }
@@ -295,7 +320,7 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .guest-dive { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, #2b4a66); }
 /* A date inside a guest row's half column: the browser's own date text plus
    its picker button needs the room, or the last digit runs under the icon. */
-.party-more input[type="date"] { font-size: 14px; padding-inline: 8px; }
+.guest-fields input[type="date"] { font-size: 14px; padding-inline: 8px; }
 .lead-note { margin: 0 0 10px; }
 .private-card { display: flex; flex-direction: column; gap: 2px; }
 .private-card .check { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }

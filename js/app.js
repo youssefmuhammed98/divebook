@@ -4879,7 +4879,6 @@ function renderTrip() {
   // guest on the same ticket is a row here. Pax follows the party, so the boat
   // sheet counts the family and the money is charged once.
   let party = [];
-  const openRows = new Set();
   const partyBox = $('#party-list');
   // Twenty rows is the page, not the limit on people: a bigger party prints a
   // continuation sheet. The counter keeps a sanity bound far above a boat.
@@ -4963,7 +4962,6 @@ function renderTrip() {
         }
       }
     }
-    openRows.add(i);
     paintParty();
     syncParty();
     toast(fresh.length ? 'الضيف ده امتلى من الباسبور' : changes.length ? 'البيانات اتظبطت من الصورة' : 'الصورة مفيهاش حاجة جديدة');
@@ -5006,9 +5004,15 @@ function renderTrip() {
       ? party
           .map((g, i) => {
             const kind = g.paxType === 'infant' ? 'infant' : g.paxType === 'child' ? 'child' : 'adult';
-            const diver = !!g.diver;
-            const open = diver || openRows.has(i);
+            // What this guest is doing today: the ticket's own type unless he
+            // says otherwise, so a snorkel family needs no taps at all.
+            const act = g.activity === 'snorkel' || g.activity === 'dive' ? g.activity : snorkelOnly ? 'snorkel' : 'dive';
+            const diver = act === 'dive';
             return `<div class="party-row" data-row="${i}">
+        <div class="party-top">
+          <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
+          <button type="button" class="link pp-link" data-pp="${i}">صور الباسبور</button>
+        </div>
         <div class="party-line">
           <span class="party-n">ضيف ${i + 2}</span>
           <input class="pn" data-f="firstName" dir="auto" placeholder="الاسم الأول" value="${esc(g.firstName || '')}">
@@ -5021,21 +5025,19 @@ function renderTrip() {
             <button type="button" class="seg-item${kind === 'infant' ? ' on' : ''}" data-pax="infant">رضيع</button>
           </div>
           <input type="hidden" data-f="paxType" value="${kind}">
-          <button type="button" class="dive-mark${diver ? ' on' : ''}" data-diver="${i}" aria-pressed="${diver ? 'true' : 'false'}">غوص</button>
-        </div>
-        <details class="party-more"${open ? ' open' : ''}>
-          <summary><span class="when-closed">باقي البيانات</span><span class="when-open">إخفاء البيانات</span><button type="button" class="link pp-link" data-pp="${i}">صور الباسبور</button></summary>
-          <div class="field-grid">
-            <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
-            <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
-            <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-            <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
-            ${diver ? guestDiveHtml(g) : ''}
-            <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
+          <div class="seg s2 mini act-seg" data-actseg="${i}">
+            <button type="button" class="seg-item${diver ? ' on' : ''}" data-act="dive">غوص</button>
+            <button type="button" class="seg-item${diver ? '' : ' on'}" data-act="snorkel">سنوركل</button>
           </div>
-        </details>
-        <div class="party-line party-foot">
-          <button type="button" class="chip-btn quiet-drop" data-drop="${i}">شيل الضيف</button>
+          <input type="hidden" data-f="activity" value="${act}">
+        </div>
+        <div class="field-grid guest-fields">
+          <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
+          <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
+          <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
+          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
+          ${diver ? guestDiveHtml(g) : ''}
+          <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`;
           })
@@ -5064,15 +5066,19 @@ function renderTrip() {
         };
       // Diving is the guest's own answer: ticking it opens his licence fields
       // in place, and the family that only snorkels never sees them.
-      const dv = row.querySelector('[data-diver]');
-      if (dv)
-        dv.onclick = () => {
-          const on = !party[i].diver;
-          party[i].diver = on;
-          if (on) openRows.add(i);
-          else openRows.delete(i);
+      // Dive or snorkel, per guest: the choice is the ticket's own until he
+      // changes it, and only «غوص» draws that guest's dive data.
+      const actSeg = row.querySelector('[data-actseg]');
+      if (actSeg)
+        actSeg.onclick = (e) => {
+          const btn = e.target.closest && e.target.closest('[data-act]');
+          if (!btn) return;
+          const act = btn.dataset.act === 'snorkel' ? 'snorkel' : 'dive';
+          party[i].activity = act;
+          party[i].diver = act === 'dive';
           paintParty();
           syncParty();
+          if (paintPayCurrent) paintPayCurrent();
         };
       // The second guest's passport, in his hand: read it, fill that guest's
       // row only, and never quietly replace something the seller typed.
@@ -5084,12 +5090,6 @@ function renderTrip() {
           e.preventDefault();
           e.stopPropagation();
           guestPassport(i);
-        };
-      const det = row.querySelector('details.party-more');
-      if (det)
-        det.ontoggle = () => {
-          if (det.open) openRows.add(i);
-          else openRows.delete(i);
         };
     }
     bindCountryControls(partyBox);
@@ -5210,7 +5210,18 @@ function renderTrip() {
     const words =
       getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : ['الإجمالي', 'المدفوع', 'الباقي'];
     const due = Math.round((price - paid) * 100) / 100;
-    payLine.innerHTML = `<span>${words[0]} ${money(price, cur)}</span> · <span>${words[1]} ${money(paid, cur)}</span> · <b class="pay-due${due > 0 ? ' owed' : ''}">${words[2]} ${money(due, cur)}</b>${autoNote ? ` · <span class="pay-auto">${esc(autoNote)}</span>` : ''}`;
+    const heads = namedParty().heads;
+    // The strip is the ticket's own shape: who is on it, then the three figures
+    // he reads back to the guest before he presses the button.
+    payLine.innerHTML = `<div class="pay-strip">
+        <div class="pay-head"><b>${esc(t('ملخص التكت'))}</b><span class="pay-guests">${heads} ${heads === 1 ? esc(t('ضيف')) : esc(t('ضيوف'))}</span></div>
+        <div class="pay-cells">
+          <div class="pay-cell"><span>${words[0]}</span><b>${money(price, cur)}</b></div>
+          <div class="pay-cell"><span>${words[1]}</span><b>${money(paid, cur)}</b></div>
+          <div class="pay-cell due${due > 0 ? ' owed' : ''}"><span>${words[2]}</span><b>${money(due, cur)}</b></div>
+        </div>
+        ${autoNote ? `<div class="pay-auto">${esc(autoNote)}</div>` : ''}
+      </div>`;
   };
   paintPay();
   form.addEventListener('input', paintPay);
@@ -6220,7 +6231,12 @@ async function saveBooking(v, opts = {}) {
     // lines than the ticket says.
     pax: partyCount,
     // Guest 1 is the booking's own fields; this holds the rest of the party.
-    guests: partyRows.map((g) => ({
+    guests: partyRows.map((g) => {
+      // A guest on snorkel carries no dive data, even if he was marked a diver
+      // first and changed his mind: nothing may print a certification for a
+      // snorkeller.
+      const snorkelGuest = g.activity === 'snorkel';
+      return {
       // Each row carries its own kind. The adult/child switch on the form is
       // guest 1's, and copying it onto every row made a party of one child and
       // one adult read as two children on the ticket — and priced as two.
@@ -6239,16 +6255,18 @@ async function saveBooking(v, opts = {}) {
       // The guest's own dive data. Without these four the boat list and the
       // coast-guard notice printed a blank certification for a second diver,
       // which is the one thing the paper exists to show.
-      diver: g.diver === true,
-      certLevel: String(g.certLevel || '').trim(),
-      certOrg: String(g.certOrg || '').trim(),
-      certNo: String(g.certNo || '').trim(),
-      loggedDives: g.loggedDives === '' || g.loggedDives == null ? null : Number(g.loggedDives),
-      lastDiveDate: g.lastDiveDate || '',
-      gas: ['air', 'nx32', 'nx36'].includes(g.gas) ? g.gas : 'air',
+      diver: !snorkelGuest && (g.diver === true || g.activity === 'dive'),
+      activity: g.activity === 'snorkel' ? 'snorkel' : g.activity === 'dive' ? 'dive' : '',
+      certLevel: snorkelGuest ? '' : String(g.certLevel || '').trim(),
+      certOrg: snorkelGuest ? '' : String(g.certOrg || '').trim(),
+      certNo: snorkelGuest ? '' : String(g.certNo || '').trim(),
+      loggedDives: snorkelGuest || g.loggedDives === '' || g.loggedDives == null ? null : Number(g.loggedDives),
+      lastDiveDate: snorkelGuest ? '' : g.lastDiveDate || '',
+      gas: snorkelGuest ? '' : ['air', 'nx32', 'nx36'].includes(g.gas) ? g.gas : 'air',
       notes: String(g.notes || '').trim(),
       boardedAt: g.boardedAt || null,
-    })),
+      };
+    }),
     // Infants are people on the boat list with their own row and their own data;
     // the count stays on the record because the money and the day sheet read it.
     infantGuests: infantRows.map((g) => ({
@@ -6462,6 +6480,7 @@ function guestOfBooking(b) {
     lastDiveDate: x.lastDiveDate || '',
     gas: x.gas || '',
     diver: !!x.diver,
+    activity: x.activity === 'snorkel' ? 'snorkel' : x.activity === 'dive' ? 'dive' : '',
     notes: x.notes || '',
     boardedAt: x.boardedAt || null,
     paxType: x.paxType === 'child' ? 'child' : x.paxType === 'infant' ? 'infant' : x.paxType === 'adult' ? 'adult' : '',

@@ -292,6 +292,8 @@ export const DICT = {
   'رحلات النهارده': "Today's trips",
   'ضيوف النهاردة': "Today's guests",
   'ضيوف': 'Guests',
+  'ضيف': 'Guest',
+  'ملخص التكت': 'Ticket summary',
   'رحلات': 'Trips',
   'الرحلات': 'Trips',
   'التكت': 'Ticket',

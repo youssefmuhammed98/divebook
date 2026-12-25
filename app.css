@@ -257,6 +257,7 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .party-line .pn { flex: 1 1 0; min-width: 0; }
 .seg.mini { display: inline-grid; grid-auto-flow: column; width: auto; gap: 4px; margin: 0; flex: none; }
 .seg.mini .seg-item { padding: 6px 12px; font-size: 12.5px; min-height: 36px; border-radius: 11px; }
+.seg.s3.mini .seg-item { padding: 6px 9px; }
 .check.mini { margin: 0; gap: 6px; font-size: 12.5px; align-items: center; flex: none; }
 .check.mini input { width: 22px; height: 22px; margin: 0; }
 .party-more { margin-top: 8px; }
@@ -264,6 +265,18 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .party-more .when-open { display: none; }
 .party-more[open] .when-open { display: inline; }
 .party-more[open] .when-closed { display: none; }
+/* The dive mark: a small word that fills when the guest dives, so the row
+   reads «this one is diving» rather than «a checkbox with a label». */
+.dive-mark {
+  flex: none; border: 1px solid rgba(183, 210, 228, 0.45); border-radius: 11px;
+  background: var(--field); color: #cfe2ee; font: inherit; font-size: 12.5px;
+  padding: 7px 11px; min-height: 36px; line-height: 1;
+}
+.dive-mark.on { background: var(--cyan); border-color: var(--cyan); color: var(--cyan-ink); font-weight: 800; }
+.pp-link { flex: none; font-size: 12.5px; padding: 4px 2px; margin-inline-start: auto; background: none; border: none; }
+.party-line .chip-btn { flex: none; }
+.pay-review { display: block; }
+.pay-review .pay-line { margin: 0; }
 .party-more[open] > summary { margin-bottom: 4px; }
 .guest-dive { margin-top: 6px; padding-top: 8px; border-top: 1px solid var(--line, #2b4a66); }
 /* A date inside a guest row's half column: the browser's own date text plus

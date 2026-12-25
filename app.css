@@ -2739,3 +2739,19 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-md .md-doc-half .md-sign td { height: 12mm; }
   #print-area.page-md .md-doc-half .sf-foot { margin-top: auto; }
 }
+
+@media print {
+  /* A reception sheet that holds a few names still ends at its foot: the foot
+     belongs at the bottom of the sheet, not under the last name. It is placed
+     there, not pushed with a minimum height, so a full sheet cannot spill. */
+  #print-area.page-rs .sf.rs-last { position: relative; min-height: 265mm; }
+  #print-area.page-rs .sf.rs-last .sf-foot { position: absolute; inset-inline: 0; bottom: 0; }
+}
+
+@media print {
+  /* A doctor who wants to qualify an approval writes on the sheet, not on the
+     back of it: a ruled block under the two boxes, the width of the sheet. */
+  #print-area.page-md .md-doc-half .md-remarks { margin-top: 5mm; }
+  #print-area.page-md .md-doc-half .md-remarks-h { font-size: 7.6pt; font-weight: 700; letter-spacing: .3px; margin-bottom: 1.6mm; }
+  #print-area.page-md .md-doc-half .md-remarks i { display: block; border-bottom: .4pt solid #000; height: 8.4mm; }
+}

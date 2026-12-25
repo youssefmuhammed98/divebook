@@ -2323,11 +2323,15 @@ body.no-nav .topstrip { display: none; }
   /* A row on a portrait sheet is a box a person writes in, not a ruled line:
      nine millimetres is the height of a handwritten entry. The notice's rows
      per page are cut to match, so a full boat still paginates itself. */
+  /* 34px, not 9mm: nine millimetres is 34.016px, so every row boundary lands
+     on a different fraction of a pixel and the one that lands on a whole pixel
+     draws solid while its neighbours draw grey — one line reading heavier than
+     the rest. A whole-pixel height gives every boundary the same offset. */
   #print-area:not(.page-bl) .grid td,
   #print-area:not(.page-bl) .cdws-table td,
   #print-area:not(.page-bl) .ds-table td,
   #print-area:not(.page-bl) .rs-table td,
-  #print-area:not(.page-bl) .sr-table td { height: 9mm; }
+  #print-area:not(.page-bl) .sr-table td { height: 34px; }
   #print-area:not(.page-bl) .ds-table th, #print-area:not(.page-bl) .ds-table td { font-size: 9pt; padding: 1.6mm 1.1mm; }
   #print-area:not(.page-bl) .ds-table td.ds-note { font-size: 8pt; }
   #print-area:not(.page-bl) .ds-meta td { padding: 1.8mm 2mm; }
@@ -2347,7 +2351,12 @@ body.no-nav .topstrip { display: none; }
   /* One row height for a filled row and a blank one. The ticket number keeps
      to one line so a row that carries a boarding time is not taller than its
      neighbours, and the time sits beside the tick where it belongs. */
-  #print-area.page-ds .ds-table tbody td { height: 8mm; padding: 1.2mm 1.1mm; }
+  /* 30px, not 8mm: a row at 8mm is 30.234px, so every row boundary lands on a
+     different fraction of a pixel and the one that lands on a whole pixel draws
+     solid black while its neighbours draw grey — one line across the blank rows
+     reading heavier than the rest. A whole-pixel height gives every boundary the
+     same offset, so every line is drawn the same. */
+  #print-area.page-ds .ds-table tbody td { height: 30px; padding: 1.2mm 1.1mm; }
   #print-area.page-ds .ds-table td.ds-serial { white-space: nowrap; overflow: hidden; font-size: 7.4pt; padding-inline-end: 1.4mm; }
   #print-area.page-ds .ds-table td.ds-arr { white-space: nowrap; }
   #print-area.page-ds .ds-table td.ds-arr .boarded { font-size: 7.4pt; font-weight: 400; }

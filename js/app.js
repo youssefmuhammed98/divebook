@@ -5016,12 +5016,20 @@ function renderTrip() {
     const hidden = form.querySelector('#pax-type-input');
     if (hidden) hidden.value = k;
   };
+  // What he has typed since this screen opened. A draft from an earlier visit
+  // must never be poured into a new booking behind his back: it is offered, and
+  // only fills the form when he presses «كمّل المسودة» (state.draft) or when it
+  // is this session's own typing (state.tripDraft).
+  const touched = new Set();
   const fillDraft = async () => {
+    const continuing = !!(state.draft || state.tripDraft);
+    if (!continuing) return;
     const stored = state.tripDraft || (await readDraft());
     const v = stored && (stored.v || stored);
     if (!v) return;
     for (const [k, val] of Object.entries(v)) {
       if (k.startsWith('__')) continue;
+      if (touched.has(k)) continue;
       for (const el of form.querySelectorAll(`[name="${k}"]`)) {
         if (el.type === 'checkbox') el.checked = val === 'on' || val === 'true' || val === true;
         else el.value = val == null ? '' : String(val);
@@ -5049,13 +5057,20 @@ function renderTrip() {
     paintPay();
   };
   let keepT = null;
-  const keep = () => {
+  const keep = (now) => {
     state.tripDraft = draftNow();
     clearTimeout(keepT);
-    keepT = setTimeout(() => saveDraft(state.tripDraft), 250);
+    // A picker choice is a finished decision, so it is written at once. Typing
+    // stays debounced, because every keystroke is not a decision.
+    if (now) saveDraft(state.tripDraft);
+    else keepT = setTimeout(() => saveDraft(state.tripDraft), 250);
   };
-  form.addEventListener('input', keep);
-  form.addEventListener('change', keep);
+  const noteTouch = (e) => {
+    const n = e.target && e.target.name;
+    if (n) touched.add(n);
+  };
+  form.addEventListener('input', (e) => { noteTouch(e); keep(false); });
+  form.addEventListener('change', (e) => { noteTouch(e); keep(true); });
   fillDraft();
   const drop = $('#draft-drop');
   if (drop)

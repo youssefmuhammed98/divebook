@@ -591,7 +591,10 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .pad { padding: 4px; }
 .pin-head { text-align: center; font-weight: 800; font-size: 18px; margin-bottom: 6px; }
 .pin-dots { text-align: center; letter-spacing: 8px; font-size: 22px; height: 30px; color: var(--cyan); }
-.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+/* A keypad is numbers, not prose: it reads 1 2 3 from the left in both
+   languages. Inside an RTL page the grid lays its columns out right to left, so
+   the row showed 3 2 1 — wrong for a PIN pad wherever it is used. */
+.keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; direction: ltr; }
 .keypad button {
   padding: 18px; font-size: 22px; border-radius: 14px; border: 1px solid var(--line);
   background: var(--field); color: var(--text); font-family: inherit;

@@ -2284,6 +2284,22 @@ function avatarColour(index) {
   return AV_COLOURS[Math.max(0, Number(index) || 0) % AV_COLOURS.length];
 }
 
+// The language pair sits on the person list and on the PIN step. It was wired
+// only on the person list, so on the PIN step tapping English did nothing at
+// all: the pill moved its highlight and the page stayed Arabic. Both screens
+// call this, and each passes the way it draws itself again.
+function wireLangPill(rerender) {
+  const langPill = $('#login-lang');
+  if (!langPill) return;
+  langPill.onclick = async (e) => {
+    const b = e.target.closest('[data-lang]');
+    if (!b || b.dataset.lang === getLang()) return;
+    setLang(b.dataset.lang);
+    meta.set('lang', b.dataset.lang).catch(() => null);
+    rerender();
+  };
+}
+
 function renderLogin() {
   if (state.account) return goHome();
   const staff = state.accounts.filter((a) => a.active !== false);
@@ -2308,18 +2324,7 @@ function renderLogin() {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
   };
-  // The language pair on the sign-in screen. It was drawn but never wired, so
-  // tapping English did nothing. It now switches the screen and writes the
-  // choice to the device, so the app opens in that language after sign-in.
-  const langPill = $('#login-lang');
-  if (langPill)
-    langPill.onclick = async (e) => {
-      const b = e.target.closest('[data-lang]');
-      if (!b || b.dataset.lang === getLang()) return;
-      setLang(b.dataset.lang);
-      renderLogin();
-      meta.set('lang', b.dataset.lang).catch(() => null);
-    };
+  wireLangPill(renderLogin);
   // The recovery code belongs to the manager: a seller holding it is holding
   // something he cannot use, and the sheet he was shown asked for it anyway.
   const recOpen = $('#rec-open');
@@ -2435,6 +2440,7 @@ function pinSheet(account) {
       <button class="kp-blank" disabled aria-hidden="true"></button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>
     </div>
     <button class="primary pin-go" id="pin-go">${esc(t('دخول'))}</button>`);
+  wireLangPill(() => pinSheet(account));
   const s = { close: () => renderLogin(), el: document.getElementById('app') };
   let pin = '';
   let locked = null;

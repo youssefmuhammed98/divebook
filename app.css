@@ -2059,3 +2059,20 @@ input[type="file"]::file-selector-button {
 /* A centred screen (welcome, sign-in, setup) is not a working screen: the date,
    the clock and the wind belong to the app's day, not to a welcome. */
 body.no-nav .topstrip { display: none; }
+
+/* ---------- the physician's page (SW-MD-01, page 2) ----------
+   The Chamber's boxes A to G. Its own sheet, so the guest's questionnaire stays
+   one page and the doctor gets the follow-up questions on theirs. */
+.a4.page-md .md-page2 { page-break-before: always; }
+.a4.page-md .md-bsec { margin: 1.6mm 0 0; }
+.a4.page-md .md-bhead { display: block; font-size: 7.6pt; letter-spacing: .2px; margin: 0 0 .6mm; }
+.a4.page-md .md-bgrid th { font-size: 6.8pt; padding: .4mm .5mm; }
+.a4.page-md .md-bgrid td { font-size: 6.6pt; padding: .3mm 1mm; line-height: 1.16; }
+/* Seven boxes of follow-up questions fit one sheet in two columns; one column
+   pushed boxes F and G onto a third page. */
+.a4.page-md .md-bcols { column-count: 2; column-gap: 6mm; }
+.a4.page-md .md-bsec { break-inside: avoid; }
+/* Russian runs longer than English or German on the same questions, and it was
+   the one language whose questionnaire spilled onto a second page. */
+.a4.page-md.md-lang-ru .md-grid td, .a4.page-md .md-lang-ru .md-grid td { font-size: 7.7pt; padding: .6mm 1.4mm; }
+.a4.page-md .md-lang-ru .md-statement { font-size: 7.5pt; line-height: 1.2; }

@@ -1928,9 +1928,9 @@ async function renderJoin() {
       <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
     </div>
     <form id="join-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>${esc(en ? 'Centre code' : 'كود السنتر')}<input name="code" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-…"></label>
+      <label>${esc(en ? 'Centre code' : 'كود السنتر')}<input name="code" dir="ltr" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
       <button class="primary" type="submit" id="join-go">${esc(en ? 'Open the centre' : 'افتح السنتر')}</button>
-      <button class="ghost" type="button" id="join-qr">${esc(en ? 'Have a code on the manager\'s phone? Scan it' : 'عندي كود السنتر — جهاز تاني')}</button>
+      <button class="ghost" type="button" id="join-qr">${esc(en ? 'Have a code on the manager\'s phone? Scan it' : 'عندك كود على تليفون المدير؟ امسحه')}</button>
       <div class="hint center" id="join-msg" role="status" aria-live="polite"></div>
     </form>
   </div>`, { label: false });

@@ -1075,13 +1075,238 @@ const MD_LANGS = {
   },
 };
 
+// The Chamber's page two: the boxes behind a YES on page one. It prints on its
+// own sheet, so the guest's questionnaire stays one page and the doctor gets the
+// questions he is being asked to answer.
+function physicianPage(centre, lang) {
+  const L = MD_LANGS[lang] || MD_LANGS.en;
+  const P = MD_PAGE2[lang] || MD_PAGE2.en;
+  const boxes = MD_BOXES[lang] || MD_BOXES.en;
+  const tick = '<i class="rl-box"></i>';
+  const row = (item) =>
+    `<tr><td class="md-q">${esc(item)}</td><td class="c md-tick">${tick}</td><td class="c md-tick">${tick}</td></tr>`;
+  return `<div class="md-sheet md-page2" dir="ltr">
+    <div class="form-title md-title">
+      <div class="ft-en">${esc(P.title)}</div>
+      <div class="ft-sub">${esc(P.sub)}</div>
+    </div>
+    <table class="hdr md-hdr">
+      <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
+      <tr>
+        <td><span>${esc(P.name)}</span><b></b></td>
+        <td><b></b></td>
+        <td><span>${esc(P.born)}</span><b></b></td>
+        <td><b></b></td>
+      </tr>
+    </table>
+    <div class="md-bcols">${boxes
+      .map(
+        (b) => `<div class="md-bsec">
+      <b class="md-bhead">${esc(L.box)} ${esc(b.k)} — ${esc(b.head)}</b>
+      <table class="grid md-grid md-bgrid">
+        <colgroup><col style="width:84%"><col style="width:8%"><col style="width:8%"></colgroup>
+        <thead><tr><th></th><th class="c">${esc(P.yes)}</th><th class="c">${esc(P.no)}</th></tr></thead>
+        <tbody>${b.items.map(row).join('')}</tbody>
+      </table>
+    </div>`,
+      )
+      .join('')}</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; page 2 &nbsp;|&nbsp; Rev. 02 &nbsp;|&nbsp; Octode</div>
+  </div>`;
+}
+
 // Which follow-up box each of the ten questions opens, and which three the
 // Chamber marks with an asterisk instead.
 const MD_BOX = ['A', 'B', '*', 'C', '*', 'D', 'E', 'F', 'G', '*'];
 
+
+// The Chamber's page two: the follow-up questions behind each answer on page
+// one. Box A to box G, in the paper's own language.
+const MD_BOXES = {
+  en: [
+    { k: "A", head: "I have / have had:", items: [
+      "Chest surgery, heart surgery, heart valve surgery, an implantable medical device (for example a stent, a pacemaker or a neurostimulator), pneumothorax, and/or chronic lung disease.",
+      "Asthma, wheezing, severe allergies, hay fever or congested airways within the last 12 months that limits my physical activity or exercise.",
+      "A problem or illness involving my heart such as angina, chest pain on exertion, heart failure, immersion pulmonary oedema, heart attack or stroke, or I am taking medication for any heart condition.",
+      "Recurrent bronchitis and currently coughing within the past 12 months, or I have been diagnosed with emphysema.",
+      "Symptoms affecting my lungs, breathing, heart and/or blood in the last 30 days that impair my physical or mental performance.",
+    ] },
+    { k: "B", head: "I am over 45 years of age and:", items: [
+      "I currently smoke or inhale nicotine by other means.",
+      "I have a high cholesterol level.",
+      "I have high blood pressure.",
+      "A close blood relative died suddenly or of cardiac disease or stroke before the age of 50, or I have a family history of heart disease before the age of 50, including abnormal heart rhythms, coronary artery disease or cardiomyopathy.",
+    ] },
+    { k: "C", head: "I have / have had:", items: [
+      "Sinus surgery within the last 6 months.",
+      "Ear disease or ear surgery, hearing loss, or problems with balance.",
+      "Recurrent sinusitis within the past 12 months.",
+      "Eye surgery within the past 3 months.",
+    ] },
+    { k: "D", head: "I have / have had:", items: [
+      "Head injury with loss of consciousness within the past 5 years.",
+      "Persistent neurologic injury or disease.",
+      "Recurring migraine headaches within the past 12 months, or I take medication to prevent them.",
+      "Blackouts or fainting, full or partial loss of consciousness, within the last 5 years.",
+      "Epilepsy, seizures or convulsions, or I take medication to prevent them.",
+    ] },
+    { k: "E", head: "I have / have had:", items: [
+      "Behavioural health, mental or psychological problems requiring medical or psychiatric treatment.",
+      "Major depression, suicidal thoughts, panic attacks, or uncontrolled bipolar disorder requiring medication or psychiatric treatment.",
+      "A diagnosed mental health condition, or a learning or developmental disorder, that requires ongoing care or special accommodation.",
+      "An addiction to drugs or alcohol requiring treatment within the last 5 years.",
+    ] },
+    { k: "F", head: "I have / have had:", items: [
+      "Recurrent back problems in the last 6 months that limit my everyday activity.",
+      "Back or spinal surgery within the last 12 months.",
+      "Diabetes, controlled by diet or medication, or gestational diabetes within the last 12 months.",
+      "An uncorrected hernia that limits my physical abilities.",
+      "Active or untreated ulcers, problem wounds, or ulcer surgery within the last 6 months.",
+    ] },
+    { k: "G", head: "I have had:", items: [
+      "Ostomy surgery and I do not have medical clearance to swim or take physical activity.",
+      "Dehydration requiring medical treatment within the last 7 days.",
+      "Active or untreated stomach or intestinal ulcers, or ulcer surgery within the last 6 months.",
+      "Frequent heartburn, regurgitation, or gastro-oesophageal reflux disease (GERD).",
+      "Active or uncontrolled ulcerative colitis or Crohn’s disease.",
+      "Bariatric surgery within the last 12 months.",
+    ] },
+  ],
+  de: [
+    { k: "A", head: "Ich hatte / habe:", items: [
+      "Operation an Brustkorb oder Herz, Herzklappenoperation, ein implantierbares medizinisches Gerät (zum Beispiel Stent, Herzschrittmacher oder Neurostimulator), Pneumothorax und/oder chronische Lungenerkrankung.",
+      "Asthma, pfeifende Atmung, schwere Allergien, Heuschnupfen oder verstopfte Atemwege innerhalb der letzten 12 Monate, die meine körperliche Belastbarkeit einschränken.",
+      "Ein Problem oder eine Erkrankung des Herzens wie Angina pectoris, Brustschmerz bei Belastung, Herzschwäche, Lungenödem beim Tauchen, Herzinfarkt oder Schlaganfall, oder ich nehme Medikamente für eine Herzerkrankung.",
+      "Wiederkehrende Bronchitis und aktuell Husten innerhalb der letzten 12 Monate, oder bei mir wurde ein Emphysem festgestellt.",
+      "Beschwerden an Lunge, Atmung, Herz und/oder Blut in den letzten 30 Tagen, die meine körperliche oder geistige Leistungsfähigkeit beeinträchtigen.",
+    ] },
+    { k: "B", head: "Ich bin über 45 Jahre alt und:", items: [
+      "Ich rauche derzeit oder nehme Nikotin auf andere Weise auf.",
+      "Ich habe einen hohen Cholesterinwert.",
+      "Ich habe hohen Blutdruck.",
+      "Ein naher Blutsverwandter ist plötzlich oder an einer Herzerkrankung oder einem Schlaganfall vor dem 50. Lebensjahr gestorben, oder es gibt in meiner Familie Herzerkrankungen vor dem 50. Lebensjahr, einschließlich Herzrhythmusstörungen, koronarer Herzkrankheit oder Kardiomyopathie.",
+    ] },
+    { k: "C", head: "Ich hatte / habe:", items: [
+      "Nasennebenhöhlen-Operation innerhalb der letzten 6 Monate.",
+      "Ohrenerkrankung oder Ohrenoperation, Hörverlust oder Gleichgewichtsstörungen.",
+      "Wiederkehrende Nasennebenhöhlenentzündung innerhalb der letzten 12 Monate.",
+      "Augenoperation innerhalb der letzten 3 Monate.",
+    ] },
+    { k: "D", head: "Ich hatte / habe:", items: [
+      "Kopfverletzung mit Bewusstlosigkeit innerhalb der letzten 5 Jahre.",
+      "Andauernde neurologische Verletzung oder Erkrankung.",
+      "Wiederkehrende Migräne innerhalb der letzten 12 Monate, oder ich nehme Medikamente dagegen.",
+      "Ohnmacht oder Bewusstlosigkeit, vollständig oder teilweise, innerhalb der letzten 5 Jahre.",
+      "Epilepsie, Anfälle oder Krämpfe, oder ich nehme Medikamente dagegen.",
+    ] },
+    { k: "E", head: "Ich hatte / habe:", items: [
+      "Psychische oder seelische Probleme, die ärztliche oder psychiatrische Behandlung erfordern.",
+      "Schwere Depression, Suizidgedanken, Panikattacken oder eine unbehandelte bipolare Störung, die Medikamente oder psychiatrische Behandlung erfordert.",
+      "Eine diagnostizierte psychische Erkrankung oder eine Lern- oder Entwicklungsstörung, die laufende Betreuung oder besondere Rücksicht erfordert.",
+      "Eine Sucht nach Drogen oder Alkohol, die innerhalb der letzten 5 Jahre behandelt werden musste.",
+    ] },
+    { k: "F", head: "Ich hatte / habe:", items: [
+      "Wiederkehrende Rückenprobleme in den letzten 6 Monaten, die meinen Alltag einschränken.",
+      "Rücken- oder Wirbelsäulenoperation innerhalb der letzten 12 Monate.",
+      "Diabetes, mit Diät oder Medikamenten eingestellt, oder Schwangerschaftsdiabetes innerhalb der letzten 12 Monate.",
+      "Einen nicht korrigierten Leistenbruch, der meine körperliche Belastbarkeit einschränkt.",
+      "Aktive oder unbehandelte Geschwüre, schlecht heilende Wunden oder eine Magenoperation innerhalb der letzten 6 Monate.",
+    ] },
+    { k: "G", head: "Ich hatte:", items: [
+      "Eine künstliche Darmöffnung (Stoma) und keine ärztliche Freigabe zum Schwimmen oder für körperliche Belastung.",
+      "Flüssigkeitsmangel, der innerhalb der letzten 7 Tage ärztlich behandelt werden musste.",
+      "Aktive oder unbehandelte Magen- oder Darmgeschwüre oder eine Magenoperation innerhalb der letzten 6 Monate.",
+      "Häufiges Sodbrennen, Aufstoßen oder Refluxkrankheit (GERD).",
+      "Aktive oder unbehandelte Colitis ulcerosa oder Morbus Crohn.",
+      "Eine Adipositas-Operation innerhalb der letzten 12 Monate.",
+    ] },
+  ],
+  ru: [
+    { k: "A", head: "У меня было / есть:", items: [
+      "Операция на грудной клетке или сердце, операция на клапане сердца, имплантируемое устройство (например стент, кардиостимулятор или нейростимулятор), пневмоторакс и/или хроническое заболевание легких.",
+      "Астма, свистящее дыхание, тяжёлые аллергии, сенная лихорадка или заложенные дыхательные пути в течение последних 12 месяцев, что ограничивает мою физическую нагрузку.",
+      "Проблема или заболевание сердца: стенокардия, боль в груди при нагрузке, сердечная недостаточность, отёк лёгких при погружении, инфаркт или инсульт, или я принимаю лекарства от заболевания сердца.",
+      "Хронический бронхит и кашель в течение последних 12 месяцев, или мне поставили диагноз эмфизема.",
+      "Симптомы, затрагивающие лёгкие, дыхание, сердце и/или кровь в последние 30 дней, которые мешают мне физически или умственно.",
+    ] },
+    { k: "B", head: "Мне больше 45 лет и:", items: [
+      "Я курю или употребляю никотин другим способом.",
+      "У меня высокий уровень холестерина.",
+      "У меня высокое давление.",
+      "Близкий кровный родственник умер внезапно или от болезни сердца либо инсульта до 50 лет, или в моей семье были болезни сердца до 50 лет, включая нарушения ритма, ишемическую болезнь сердца или кардиомиопатию.",
+    ] },
+    { k: "C", head: "У меня было / есть:", items: [
+      "Операция на носовых пазухах в течение последних 6 месяцев.",
+      "Заболевание ушей или операция на ушах, потеря слуха или проблемы с равновесием.",
+      "Хронический синусит в течение последних 12 месяцев.",
+      "Операция на глазах в течение последних 3 месяцев.",
+    ] },
+    { k: "D", head: "У меня было / есть:", items: [
+      "Травма головы с потерей сознания в течение последних 5 лет.",
+      "Стойкое неврологическое повреждение или заболевание.",
+      "Повторяющаяся мигрень в течение последних 12 месяцев, или я принимаю лекарства от неё.",
+      "Обмороки или потеря сознания, полная или частичная, в течение последних 5 лет.",
+      "Эпилепсия, приступы или судороги, или я принимаю лекарства от них.",
+    ] },
+    { k: "E", head: "У меня было / есть:", items: [
+      "Психические или психологические проблемы, требующие врачебного или психиатрического лечения.",
+      "Тяжёлая депрессия, мысли о суициде, панические атаки или неконтролируемое биполярное расстройство, требующие лекарств или психиатрического лечения.",
+      "Диагностированное психическое заболевание или нарушение обучения или развития, требующее постоянного наблюдения или особых условий.",
+      "Зависимость от наркотиков или алкоголя, требовавшая лечения в течение последних 5 лет.",
+    ] },
+    { k: "F", head: "У меня было / есть:", items: [
+      "Повторяющиеся проблемы со спиной в последние 6 месяцев, ограничивающие мою повседневную активность.",
+      "Операция на спине в течение последних 12 месяцев.",
+      "Диабет, компенсированный диетой или лекарствами, или гестационный диабет в течение последних 12 месяцев.",
+      "Некорректированная грыжа, ограничивающая мою физическую активность.",
+      "Активная или нелеченая язва, плохо заживающие раны, или операция по поводу язвы в течение последних 6 месяцев.",
+    ] },
+    { k: "G", head: "У меня было:", items: [
+      "Операция с наложением стомы и нет медицинского допуска к плаванию или физической нагрузке.",
+      "Обезвоживание, требовавшее медицинской помощи в течение последних 7 дней.",
+      "Активная или нелеченая язва желудка или кишечника или операция по поводу язвы в течение последних 6 месяцев.",
+      "Частая изжога, отрыжка или гастроэзофагеальный рефлюкс (GERD).",
+      "Активный или неконтролируемый язвенный колит или болезнь Крона.",
+      "Операция по снижению веса (бариатрическая) в течение последних 12 месяцев.",
+    ] },
+  ],
+};
+
+
+// What the physician's page says about itself, in the paper's language.
+const MD_PAGE2 = {
+  "en": {
+    "title": "DIVER MEDICAL — PHYSICIAN'S PAGE",
+    "sub": "The follow-up questions behind the answers on page 1",
+    "name": "PARTICIPANT NAME",
+    "born": "BIRTHDATE",
+    "date": "DATE",
+    "yes": "YES",
+    "no": "NO"
+  },
+  "de": {
+    "title": "TAUCHER — SEITE DES ARZTES",
+    "sub": "Die Nachfragen zu den Antworten auf Seite 1",
+    "name": "NAME DES TEILNEHMERS",
+    "born": "GEBURTSDATUM",
+    "date": "DATUM",
+    "yes": "JA",
+    "no": "NEIN"
+  },
+  "ru": {
+    "title": "ДАЙВЕР — СТРАНИЦА ВРАЧА",
+    "sub": "Уточняющие вопросы к ответам на первой странице",
+    "name": "ИМЯ УЧАСТНИКА",
+    "born": "ДАТА РОЖДЕНИЯ",
+    "date": "ДАТА",
+    "yes": "ДА",
+    "no": "НЕТ"
+  }
+};
+
 function medicalFormHtml({ centre = {}, lang = 'en' }) {
   const L = MD_LANGS[lang] || MD_LANGS.en;
-  return `<div class="md-sheet" dir="ltr">
+  return `<div class="md-sheet md-lang-${esc(lang)}" dir="ltr">
     ${centreHead(centre)}
     <div class="form-title md-title">
       <div class="ft-en">${esc(L.title)}</div>
@@ -1145,8 +1370,9 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
       <div class="md-box md-stamp">${esc(L.stamp)}</div>
     </div>
     <div class="form-note">${esc(L.note)}</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
-  </div>`;
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-MD-01 &nbsp;|&nbsp; Rev. 02 &nbsp;|&nbsp; Octode</div>
+  </div>
+  ${physicianPage(centre, lang)}`;
 }
 
 export function printMedicalForm({ centre = {}, copies = 1, lang = 'en' } = {}) {

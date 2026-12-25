@@ -7558,19 +7558,17 @@ function renderBooking(id) {
     ${(() => {
       const gs = guestList(bk);
       if (gs.length < 2) return '';
-      const boarded = gs.filter((g) => g.boardedAt).length;
-      const at = (v) => (v ? fmtTime(v) : '—');
       // A guest added by mistake can be taken off again; the party's price and
       // what was paid stay exactly as they are, and pax follows the party.
       const canDrop = !bk.cancelled && gs.length > 1 && (editable || isManager());
-      return `<h2 class="section">الضيوف (${gs.length}) — صعد ${boarded} من ${gs.length}</h2>
+      return `<h2 class="section">الضيوف (${gs.length})</h2>
       <div class="card"><div class="boat-guests">
         ${gs
           .map((g, i) =>
             guestBlock(
               { ...g, room: bk.room, hotel: bk.hotel },
               i,
-              `${g.boardedAt ? `<span class="bg-board">صعد ${esc(at(g.boardedAt))}</span>` : ''}${
+              `${
                 canDrop ? `<button class="chip-btn danger bg-drop" data-drop-guest="${i}">امسح</button>` : ''
               }`,
             ),

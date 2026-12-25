@@ -9,7 +9,7 @@ import qrcode from '../vendor/qrcode.js';
 
 // The switch for the guest link. Off until he says go: with it off every ticket
 // keeps the two-line text QR it has always had, so nothing changes in his hand.
-export const QR_LINKS = false;
+export const QR_LINKS = true;
 
 // A random per-ticket key: 32 bytes, base64url, not the serial and not the id.
 // The serial counts up and the id is a uuid the app also knows, so neither can

@@ -33,6 +33,25 @@ bytes, so a developer can read what actually runs.
 - Until 25 Dec this worker existed only in Cloudflare; nothing in the repo
   could rebuild it.
 
+
+### Deploying the licence worker: the trap
+
+Uploading a script **replaces its bindings**. A `PUT` whose metadata carries no
+bindings leaves the D1 binding gone: `/v1/health` still answers, and every route
+that touches the database throws `error code: 1101` while the ones that only read
+headers keep working. That looks like a code fault and is not one.
+
+- Put the binding in the upload metadata itself:
+  `-F 'metadata={"main_module":"divebook-licence.js","compatibility_date":"2026-12-01","bindings":[{"type":"d1","name":"DB","id":"0ee675dc-e3fd-4c7b-b13c-334a38bf0d74"}]};type=application/json'`
+- Secrets survive an upload. `ADMIN_KEY` stays a `secret_text` binding and keeps
+  its value; do not send it in the metadata, because the API refuses a
+  `secret_text` binding with no `text` value (10021).
+- `PUT .../settings` is not allowed with the deploy token (10405). The bindings
+  have to come through the upload, not a second call.
+- After any deploy, check `GET .../settings` lists both `ADMIN_KEY` and `DB`, and
+  ask for one licence of a centre that does not exist: it must answer 404, not
+  1101.
+
 ## How a deploy happens
 
 Not `wrangler deploy`: the deploy is a `PUT` of the script to

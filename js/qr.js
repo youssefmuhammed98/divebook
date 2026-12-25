@@ -22,7 +22,7 @@ export function newQrToken() {
 
 export function ticketLink(token) {
   const t = String(token || '');
-  return /^[A-Za-z0-9_-]{20,64}$/.test(t) ? `https://divebook.youssef-muhammed.workers.dev/t/${t}` : '';
+  return /^[A-Za-z0-9_-]{20,64}$/.test(t) ? `https://tickets.octode.net/t/${t}` : '';
 }
 
 export function ticketPayload(b) {

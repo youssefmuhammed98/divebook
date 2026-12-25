@@ -2527,11 +2527,31 @@ async function pushAccountSafe(a) {
 
 // Accounts created before a sync URL was set never reached the server. The
 // manager's device retries them on the next successful sync.
-async function flushVerifiers() {
+let verifierServerChecked = false;
+async function flushVerifiers(force = false) {
   if (!isManager()) return;
   const all = state.accounts.filter((a) => a.verifier);
-  const pending = all.filter((a) => !a.verifierPushed);
-  if (!pending.length) return;
+  if (!all.length) return;
+  // A local flag is not evidence. «verifierPushed» can be true on every account
+  // while the server holds none of them — that is exactly how a centre ends up
+  // with its records uploaded and a phone at the front door being told it has no
+  // accounts. So the server is asked before the flags are believed: if it says
+  // the centre has no accounts, they go up whatever the flags say.
+  if (!force) {
+    const pending = all.filter((a) => !a.verifierPushed);
+    let serverEmpty = false;
+    if (!pending.length && verifierServerChecked) return;
+    try {
+      const srv = await fetchAccounts(await meta.get('centreKey'));
+      serverEmpty = !!(srv && !srv.error && Array.isArray(srv.accounts) && srv.accounts.length === 0);
+      if (!srv || srv.error) {
+        /* no answer: try again on the next sync */
+      } else verifierServerChecked = !serverEmpty;
+    } catch (e) {
+      /* no answer: fall back to the flags, and the next sync asks again */
+    }
+    if (!pending.length && !serverEmpty) return;
+  }
   // One request carries every verifier, so a centre whose accounts were made
   // before the server existed is repaired in a single step rather than luck.
   let r = await pushAllAccounts(all);
@@ -12773,6 +12793,7 @@ async function renderBackup() {
       try {
         const r = await reuploadEverything();
         const res = r.result || {};
+        if (!res.error) await flushVerifiers(true).catch(() => {});
         if (res.error) {
           if (note) note.textContent = `ما اتبعتش (${res.error}). جرّب تاني لما النت يرجع.`;
         } else {
@@ -13378,6 +13399,7 @@ function dataSheet() {
     try {
       const r = await reuploadEverything();
       const res = r.result || {};
+      if (!res.error) await flushVerifiers(true).catch(() => {});
       if (row)
         row.textContent = res.error
           ? `ما اتبعتش (${res.error}). جرّب تاني لما النت يرجع.`

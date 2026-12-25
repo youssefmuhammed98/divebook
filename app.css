@@ -2705,6 +2705,9 @@ body.no-nav .topstrip { display: none; }
   .dc-table tfoot tr.dc-day-total td { background: #e8eef3; font-weight: 800; }
 }
 @media print {
+  /* The reception sheet's lines are written on at the desk, and its first sheet
+     was ending a hand's width above the foot. */
+  #print-area.page-rs .ds-table td { height: 44px; }
   .sr-page-total td { background: #f2f6f9; font-weight: 700; }
   .sr-day-total td { background: #e8eef3; font-weight: 800; }
 }

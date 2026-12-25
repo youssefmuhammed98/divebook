@@ -2002,11 +2002,10 @@ async function renderJoin() {
     const slow = setTimeout(() => say('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'wait'), 6000);
     try {
       await setSyncUrl(String(data.get('url') || '').trim() || DEFAULT_SYNC_URL);
-      await meta.set('centreKey', key);
-      await setCentreKey(key);
       // The centre code is the only thing this device has, so the staff list
       // comes from the join endpoint; the records arrive after the person signs
-      // in.
+      // in. The code is checked first and written only when it is a real centre:
+      // a code that fails here used to be left on the phone anyway.
       const r = await fetchAccounts(key);
       clearTimeout(slow);
       if (r.error) {
@@ -2025,6 +2024,8 @@ async function renderJoin() {
         say('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'err');
         return;
       }
+      await meta.set('centreKey', key);
+      await setCentreKey(key);
       for (const a of r.accounts) {
         const id = a.id;
         await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
@@ -2914,7 +2915,10 @@ function bookingRow(b, { withSeller = false } = {}) {
       ? `<span class="row-amount${b.cancelled ? ' cancelled' : ''}">${esc(money(b.amountPaid, b.currency))}</span>`
       : '';
   // Who still owes: the same two numbers the ticket prints, nothing new.
-  const dueNow = Number(b.price || 0) - Number(b.amountPaid || 0);
+  // A written-off balance is not owed. The ticket row said «عليه باقي €40» after
+  // the write-off while the owed screen and the day close both said nothing was
+  // owed, and two screens disagreeing about the same €40 is what he spots first.
+  const dueNow = b.writtenOff ? 0 : Number(b.price || 0) - Number(b.amountPaid || 0);
   const owes =
     !b.cancelled && dueNow > 0
       ? `<span class="chip warn">${esc(t('عليه باقي'))} ${esc(money(dueNow, b.currency))}</span>`
@@ -10354,8 +10358,10 @@ async function joinFromPayload(text) {
   const [centreKey, accountId, token] = raw.slice(JOIN_PREFIX.length).split(':');
   if (!centreKey || !accountId || !token) return { error: 'bad-code' };
   await setSyncUrl(DEFAULT_SYNC_URL);
-  await meta.set('centreKey', centreKey);
-  await setCentreKey(centreKey);
+  // The code is checked before it is written. A wrong code used to be stored on
+  // the phone first and refused a moment later, which left the device holding a
+  // centre it does not have and every later invite refusing with «this app
+  // already has a centre».
   const r = await fetchAccounts(centreKey);
   if (r.error) return { error: 'network' };
   const acc = (r.accounts || []).find((a) => a.id === accountId);
@@ -10365,6 +10371,8 @@ async function joinFromPayload(text) {
   // centre key and the PIN proves the person; the moment the worker stores the
   // token this line starts rejecting a second scan of the same picture.
   if (acc.joinToken && String(acc.joinToken) !== String(token)) return { error: 'used' };
+  await meta.set('centreKey', centreKey);
+  await setCentreKey(centreKey);
   for (const a of r.accounts) {
     const id = a.id;
     await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false, ...(a.joinToken ? { joinToken: a.joinToken } : {}) });
@@ -11793,12 +11801,12 @@ function renderSellerReport() {
             (p) =>
               `<tr><td dir="auto">${esc(p.name)}${
                 p.cancelled ? ` <span class="chip">${esc(t('ملغي'))} ${p.cancelled}</span>` : ''
-              }</td><td dir="auto">${p.rows.length}</td><td dir="auto" class="money-cell">${esc(moneyLine(cashInRange(from, to, p.id || null)))}</td><td dir="auto" class="money-cell">${moneyCell(dueOf(p.rows))}</td></tr>`,
+              }</td><td dir="auto">${p.rows.length}</td><td dir="auto" class="money-cell">${esc(moneyLine(cashInRange(from, to, p.id || null)))}</td><td dir="auto" class="money-cell">${moneyCell(dueOf(p.rows.filter((b) => !b.writtenOff)))}</td></tr>`,
           )
           .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات في الفترة دي</td></tr>'
       }
     </tbody>
-    <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${esc(moneyLine(cashInRange(from, to, null)))}</th><th class="money-cell">${moneyCell(dueOf(live))}</th></tr></tfoot>
+    <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${esc(moneyLine(cashInRange(from, to, null)))}</th><th class="money-cell">${moneyCell(dueOf(live.filter((b) => !b.writtenOff)))}</th></tr></tfoot>
     </table></div>
     <div class="hint">${esc(t('محصّل'))} ${esc(moneyLine(cashInRange(from, to, null)))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
     <p class="hint">${esc(t('قراءة بس — مفيش حجز بيتغير من هنا.'))}</p>`,
@@ -12627,7 +12635,11 @@ async function renderBackup() {
       }
     </div>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
-    <p class="hint">النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم وكود السنتر. خليها في مكان أمين.</p>`,
+    <p class="hint">${
+      getLang() === 'en'
+        ? 'The file carries everything: bookings, accounts, the lists and the centre code. Keep it somewhere safe, and do not send it by email or chat: whoever has the file has the centre code and can open this centre\'s data.'
+        : 'النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم وكود السنتر. خليها في مكان أمين، وما تبعتهاش على الإيميل ولا الشات — اللي معاه الملف معاه كود السنتر، ويقدر يفتح بيانات السنتر.'
+    }</p>`,
     { active: 'settings', back: '#/settings' },
   );
   const now = $('#bk-now');
@@ -13692,6 +13704,10 @@ async function restoreBackup(file) {
   // are stamped now and marked to push, so the server is rolled back too; a
   // restore that only moved the phone would be undone by the next sync.
   const session = await meta.get('session').catch(() => null);
+  // The phone's own language stays. A backup carries the language of the phone
+  // that made it, and restoring one onto an English phone used to hand it back
+  // in Arabic with no way to tell why.
+  const phoneLang = getLang();
   const stamp = new Date().toISOString();
   const records = recs.map((r) => ({ ...r, updatedAt: stamp, dirty: 1 }));
   const metaRows = (data.meta || []).filter((m) => m && m.k && m.k !== 'session' && m.k !== 'centreKey');
@@ -13702,6 +13718,8 @@ async function restoreBackup(file) {
     return toast('الرجوع فشل — البيانات القديمة زي ما هي', 'err');
   }
   await setCentreKey(key);
+  await meta.set('lang', phoneLang).catch(() => {});
+  setLang(phoneLang);
   // The file carries the device tag and the block of numbers the phone was
   // selling from. Restored onto a second phone, both would mint the same
   // offline serials — the same ticket number on two boats. This phone gets its

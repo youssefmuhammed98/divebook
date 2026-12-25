@@ -541,190 +541,125 @@ function firstGuestName(r) {
 // gangway, not by an inspector. Only the form number stays in Latin, because
 // that is the number the office files it under.
 function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
-  // Twelve rows a table, not eight: eight cut a boat of nine into a block of
-  // eight and a block of one with the whole head repeated and half a page left
-  // empty.
-  const PER_TABLE = 12;
-  const MIN_ROWS = 4;
-  // A boat with nobody on it is not a boat of the day: four empty blocks and a
-  // page of paper saying «0» is paper nobody reads.
-  const live = (groups || []).filter((g) => (g.rows || []).length);
+  // The desk reads the day as two lists, not a boat at a time: everything the
+  // snorkellers are doing, then everything the divers are doing, and the boat
+  // is a column in the row now that it no longer heads a table. Each table
+  // carries its own total of what is still owed, and the grid fills the paper.
+  const childrenOf = (b) =>
+    Array.isArray(b && b.guests) ? b.guests.filter((g) => g && g.paxType === 'child').length : 0;
+  const adultsOf = (b) => Math.max(0, headsOf(b) - infantsOf(b) - childrenOf(b));
+  const balanceOf = (b) =>
+    b.writtenOff ? 0 : Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
 
-  // One row of the paper. The kit is the ticket's own: the seller's ticks at
-  // booking, in the order he ticked them, and nothing at all for a guest he
-  // ticked nothing for.
-  const rowHtml = (r, n, withKit) => {
-    const price = Number(r.price || 0);
-    const paid = Number(r.amountPaid || 0);
-    // A balance the manager wrote off is not owed: the day sheet says so in the
-    // column where the figure would have been, so the paper and the close
-    // screen tell the same story.
-    const rest = r.writtenOff ? 0 : Math.max(price - paid, 0);
+  const rows = [];
+  (groups || []).forEach((g) => {
+    (g.rows || []).forEach((r) => rows.push({ r, g, kind: isSnorkelBooking(r) ? 'snorkel' : 'dive' }));
+  });
+  if (!rows.length) return '';
+  const snorkel = rows.filter((x) => x.kind === 'snorkel');
+  const dive = rows.filter((x) => x.kind === 'dive');
+
+  const rowHtml = (x, n) => {
+    const r = x.r;
+    const bal = balanceOf(r);
     return `<tr>
         <td class="c">${arD(n)}</td>
         <td class="ltr ds-serial">${esc(padSerial(r.serial))}</td>
-        <td style="overflow:hidden">${esc(firstGuestName(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
-        <td class="c">${esc(Math.max(1, headsOf(r) - infantsOf(r)))}</td>
+        <td>${esc(x.g.boatName || '')}</td>
+        <td class="c">${esc(adultsOf(r))}</td>
+        <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        ${withKit ? `<td class="eq">${esc(kitWordsEn(r))}</td>` : ''}
-        <td class="num">${r.writtenOff ? `<span class="cxl-tag">${P('مشطوب', 'WRITTEN OFF')}</span>` : esc(money(rest, r.currency || currency))}</td>
-        <td class="num">${esc(money(paid, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? `<span class="cxl-tag">${P('مشطوب', 'WRITTEN OFF')}</span>` : esc(money(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? `<b>&#9745;</b>${boardTime(r) ? ` <span class="boarded">${esc(boardTime(r))}</span>` : ''}` : '&#9744;'}</td>
-        <td class="ds-note">${esc(String(r.notes || '').trim().slice(0, 26))}</td>
       </tr>`;
   };
 
-  const openTable = (withKit) => `<table class="ds-table">
-        <thead><tr>
-          <th class="c" style="width:6mm">#</th>
-          <th style="width:25mm">${P('رقم التكت', 'Ticket No.')}</th>
-          <th style="width:24mm">${P('الاسم', 'Name')}</th>
-          <th class="c" style="width:12mm">${P('الأوضة', 'Room')}</th>
-          <th>${P('الفندق', 'Hotel')}</th>
-          <th class="c" style="width:8mm">${P('أفراد', 'Pax')}</th>
-          <th class="c" style="width:7mm">${P('رضّع', 'Inf')}</th>
-          ${withKit ? `<th style="width:14mm">${P('العدة', 'Kit')}</th>` : ''}
-          <th class="num" style="width:15mm">${P('الباقي', 'Balance')}</th>
-          <th class="num" style="width:13mm">${P('المدفوع', 'Paid')}</th>
-          <th class="c" style="width:15mm">${P('وصل', 'Arrived')}</th>
-          <th style="width:14mm">${P('ملاحظات', 'Notes')}</th>
-        </tr></thead><tbody>`;
+  const colgroup = `<colgroup>
+        <col style="width:6mm"><col style="width:25mm"><col style="width:12mm"><col><col style="width:28mm">
+        <col style="width:14mm"><col style="width:16mm"><col style="width:13mm"><col style="width:20mm"><col style="width:20mm">
+      </colgroup>`;
+  const thead = `<thead><tr>
+        <th class="c">#</th>
+        <th>${P('رقم التكت', 'Ticket No.')}</th>
+        <th class="c">${P('الأوضة', 'Room')}</th>
+        <th>${P('الفندق', 'Hotel')}</th>
+        <th>${P('المركب', 'Boat')}</th>
+        <th class="c">${P('أفراد', 'Adults')}</th>
+        <th class="c">${P('أطفال', 'Children')}</th>
+        <th class="c">${P('رضّع', 'Infants')}</th>
+        <th class="num">${P('عليه فلوس', 'Balance')}</th>
+        <th class="c">${P('وصل', 'Arrived')}</th>
+      </tr></thead>`;
+  const BLANKS = '<td></td>'.repeat(10);
 
-  // The money total for a boat: the man counting the drawer should not add nine
-  // lines in his head on a moving boat. It is the whole boat, divers and
-  // snorkelers together, and it sits once, at the end of the boat's tables.
-  const moneyTotal = (all) => {
-    const paid = new Map();
-    const due = new Map();
-    for (const r of all) {
-      const c = r.currency || currency;
-      paid.set(c, Math.round(((paid.get(c) || 0) + Number(r.amountPaid || 0)) * 100) / 100);
-      const rest = r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100);
-      due.set(c, Math.round(((due.get(c) || 0) + rest) * 100) / 100);
+  // What the table is still owed, added up the way the tickets are written:
+  // each booking in its own currency, never one currency pretending to be
+  // another.
+  const owedTotal = (list) => {
+    const m = new Map();
+    for (const x of list) {
+      const c = x.r.currency || currency;
+      m.set(c, Math.round(((m.get(c) || 0) + balanceOf(x.r)) * 100) / 100);
     }
-    const figs = (m) => [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
-    return `<div class="ds-money-total" style="display:flex;justify-content:flex-end;font-size:8.5pt;padding:1.2mm 2mm;border-top:.35mm solid #000;font-weight:700"><b style="margin-inline-end:8mm">${P('الإجمالي', 'Total')}</b> <span style="margin-inline-end:8mm">${P('المدفوع', 'Paid')} ${esc(figs(paid))}</span> <span>${P('الباقي', 'Remaining')} ${esc(figs(due))}</span></div>`;
+    return [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
   };
 
-  // Every table on the paper, in reading order: the divers of a boat, then its
-  // snorkelers, each cut into pages of twelve. A boat of only one kind gets one
-  // table, and a snorkel ticket never reaches the table that carries the
-  // equipment column.
-  const units = [];
-  live.forEach((g, i) => {
-    const rows = g.rows || [];
-    const kinds = [
-      { kind: 'divers', rows: rows.filter((r) => !isSnorkelBooking(r)) },
-      { kind: 'snorkelers', rows: rows.filter((r) => isSnorkelBooking(r)) },
-    ].filter((k) => k.rows.length);
-    kinds.forEach((k, ki) => {
-      const parts = Math.max(1, Math.ceil(k.rows.length / PER_TABLE));
-      for (let p = 0; p < parts; p++) {
-        units.push({
-          g,
-          i,
-          kind: k.kind,
-          all: k.rows,
-          part: p,
-          parts,
-          slice: k.rows.slice(p * PER_TABLE, p * PER_TABLE + PER_TABLE),
-          last: ki === kinds.length - 1 && p === parts - 1,
-        });
-      }
-    });
-  });
-  if (!units.length) return '';
-
-  // A table is drawn on its own: the boat line above it when it starts a page or
-  // follows another boat, its own kind and its own count always, then its rows.
-  const drawUnit = (u, showHead) => {
-    const slot = String(u.g.slot || '').toUpperCase();
-    const am = slot === 'AM' ? ticked : tick;
-    const pm = slot === 'PM' ? ticked : tick;
-    // AM then PM, always that way round on paper. The pair is its own
-    // left-to-right run so the tick cannot swap ends.
-    const slots = `<span class="ds-slot" dir="ltr"><span class="ds-box"><b>${am}</b> AM</span><span class="ds-box"><b>${pm}</b> PM</span></span>`;
-    const head = showHead
-      ? `<div class="ds-boat-head">
-        <span class="ds-num${u.part ? ' ds-cont' : ''}">${u.part ? 'cont.' : arD(u.i + 1)}</span>
-        <span class="ds-k">${P('المركب', 'Boat')}</span> ${boatField(u.g.boatName)}
-        <span class="ds-k">${P('الرحلة', 'Trip')}</span> <b>${esc(u.g.tripName || '')}</b>
-        ${u.g.time ? `<span class="ds-k">${P('التحرك', 'Departs')}</span> <b class="nw" dir="ltr">${esc(timeText(u.g.time, u.g.slot))}</b>` : ''}
-        ${slots}
-      </div>`
-      : '';
-    const paxTotal = u.all.reduce((n, r) => n + headsOf(r), 0);
-    const label = u.kind === 'divers' ? P('غطس', 'Divers') : P('سنوركل', 'Snorkelers');
-    const kindLine = `<div class="ds-kind"><b>${label}</b> <span class="ds-total">${enPlural(u.all.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(paxTotal, 'guest', 'guests')}</span>${
-      u.parts > 1 ? ` <span class="ds-k">— rows ${arD(u.part * PER_TABLE + 1)}–${arD(Math.min((u.part + 1) * PER_TABLE, u.all.length))} of ${arD(u.all.length)}</span>` : ''
-    }</div>`;
-    // A short table keeps a short shape: padding every table to twelve rows is
-    // what pushed the footer onto a page of its own.
-    const filled = u.slice.map((r, n) => rowHtml(r, u.part * PER_TABLE + n + 1, u.kind === 'divers'));
-    const pad = Math.min(PER_TABLE, Math.max(u.slice.length, MIN_ROWS)) + (u.fill || 0);
-    const blanks = u.kind === 'divers' ? 12 : 11;
-    while (filled.length < pad) filled.push(`<tr>${'<td></td>'.repeat(blanks)}</tr>`);
-    return `<section class="ds-boat">${head}${kindLine}${openTable(u.kind === 'divers')}${filled.join('')}</tbody></table>${u.last ? moneyTotal(u.g.rows || []) : ''}</section>`;
+  // The row numbers run on across the pages: a busy day's second page carries
+  // rows six to ten, not one to five again. The count and the money under a
+  // table belong to the rows printed above them, so on a day of more than one
+  // page both say so rather than reading as the whole day's figure.
+  const block = (kind, list, blanks, offset, multi) => {
+    const label = kind === 'snorkel' ? P('سنوركل', 'Snorkelers') : P('غطس', 'Divers');
+    const guests = list.reduce((n, x) => n + headsOf(x.r), 0);
+    const shown = list.map((x, i) => rowHtml(x, offset + i + 1));
+    while (shown.length < list.length + blanks) shown.push(`<tr>${BLANKS}</tr>`);
+    return `<section class="ds-block">
+        <div class="ds-kind"><b>${label}</b> <span class="ds-total">${enPlural(list.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}${multi ? ` &nbsp;·&nbsp; ${P('الصفحة دي', 'this page')}` : ''}</span></div>
+        <table class="ds-table">${colgroup}${thead}<tbody>${shown.join('')}</tbody></table>
+        <div class="ds-money-total"><b>${multi ? P('إجمالي الباقي (الصفحة دي)', 'Total remaining (this page)') : P('إجمالي الباقي', 'Total remaining')}</b> <span>${owedTotal(list)}</span></div>
+      </section>`;
   };
 
-  // Pages are filled by what fits, not a fixed count per sheet: a block head,
-  // the kind line, the column heads and a row each, with a margin kept back so
-  // the footer never lands alone.
-  const BUDGET = 232; // mm of blocks a page holds, after the frame and footer
-  const heightOf = (u) => {
-    const shown = Math.max(u.slice.length, MIN_ROWS);
-    return 8 + 4 + 5 + shown * 4 + (u.last ? 6 : 0);
-  };
+  // A page holds this many rows at the sheet's one row height. A day that needs
+  // more carries on over the page with both lists' heads repeated.
+  const PAGE_ROWS = 21;
   const pages = [];
-  let page = [];
-  let used = 0;
-  for (const u of units) {
-    const h = heightOf(u);
-    if (page.length && used + h > BUDGET) {
-      pages.push(page);
-      page = [];
-      used = 0;
+  let left = rows.slice();
+  while (left.length || !pages.length) {
+    const take = left.slice(0, PAGE_ROWS);
+    left = left.slice(PAGE_ROWS);
+    pages.push(take);
+    if (!left.length) break;
+  }
+  const lastPage = pages.length - 1;
+
+  const pageHtml = (pageRows, pageIdx) => {
+    // On the last page the blank rows fill the paper to the foot: two under the
+    // snorkel list so it is a table even when nobody is snorkelling, the rest
+    // under the divers.
+    const snorkelHere = pageRows.filter((x) => x.kind === 'snorkel');
+    const diveHere = pageRows.filter((x) => x.kind === 'dive');
+    let snorkelBlanks = 0;
+    let diveBlanks = 0;
+    if (pageIdx === lastPage) {
+      const used = pageRows.length;
+      const spare = Math.max(0, PAGE_ROWS - used);
+      const snorkelRoom = Math.max(0, Math.max(snorkelHere.length, 2) - snorkelHere.length);
+      snorkelBlanks = Math.min(snorkelRoom, spare);
+      diveBlanks = spare - snorkelBlanks;
     }
-    page.push(u);
-    used += h;
-  }
-  if (page.length) pages.push(page);
-
-  // A day with one boat on it left most of the sheet blank, and a grid that
-  // stops halfway down the page reads as a sheet somebody forgot to finish.
-  // On a single page the last table takes the blank rows that fill the paper,
-  // so the grid runs down to the foot and the money line sits at the bottom
-  // where the man counting the drawer puts his hand.
-  if (pages.length === 1) {
-    const pageMm = 250; // A4 portrait less the 12mm margins and the reserve the frame needs
-    const fixedMm = 44; // head, rule, the note strip, the foot
-    const blockMm = 29; // a boat line, its kind line, the column heads, the money line
-    const rowsFit = Math.floor((pageMm - fixedMm - blockMm * pages[0].length) / 8);
-    const shown = pages[0].reduce((n, u) => n + Math.max(u.slice.length, MIN_ROWS), 0);
-    // Shared out between the boats rather than piled on the last one: a boat
-    // with three guests should not print four rows while the boat under it
-    // prints fourteen.
-    const extra = Math.max(0, rowsFit - shown);
-    const each = Math.floor(extra / pages[0].length);
-    pages[0].forEach((u, i) => {
-      u.fill = each + (i === pages[0].length - 1 ? extra % pages[0].length : 0);
-    });
-  }
-
-  const pageHtml = (pageUnits) => {
-    let prev = null;
-    const blocks = pageUnits.map((u) => {
-      // The boat line prints when the page starts, when the boat changes, and
-      // on every continuation table: a table that carries on from the top of a
-      // page still names its boat. The snorkelers under the divers do not
-      // repeat it, because they are the same boat.
-      const showHead = !prev || prev.g !== u.g || u.part > 0;
-      const html = drawUnit(u, showHead);
-      prev = u;
-      return html;
-    });
+    const multi = pages.length > 1;
+    // Where this page's rows start in the day's own order, so the numbers carry
+    // on down the day instead of restarting.
+    const firstIdx = rows.indexOf(pageRows[0]);
+    const snorkelOffset = snorkelHere.length ? firstIdx : 0;
+    const diveOffset = diveHere.length ? rows.indexOf(diveHere[0]) : 0;
+    const parts = [];
+    if (snorkelHere.length || snorkelBlanks || !diveHere.length)
+      parts.push(block('snorkel', snorkelHere, snorkelBlanks, snorkelOffset, multi));
+    if (diveHere.length || diveBlanks) parts.push(block('dive', diveHere, diveBlanks, diveOffset, multi));
     return `<div class="ds-page">
       ${sheetFrame({
         centre,
@@ -735,15 +670,17 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         form: 'SW-DS-01',
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
         pages: pages.length,
+        pageNo: pageIdx + 1,
         body: `<table class="ds-meta"><tr>
-          <td class="ds-meta-note">${P('أفراد = كبار &nbsp;|&nbsp; رضّع = رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: مدفوع وباقي كل تكت لوحده، مش كاش اليوم.</b>', "Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b>")}</td>
+          <td class="ds-meta-note">${P('أفراد = كبار &nbsp;|&nbsp; أطفال = أطفال &nbsp;|&nbsp; رضّع = رضّع &nbsp;|&nbsp; عليه فلوس = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.</b>', 'Adults &nbsp;|&nbsp; Children &nbsp;|&nbsp; Infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket\'s own balance, not the day\'s cash.</b>')}</td>
         </tr></table>
-        ${blocks.join('')}`,
+        ${parts.join('')}`,
       })}
     </div>`;
   };
   return pages.map(pageHtml).join('');
 }
+
 
 export function printDailyBoatSheet(opts) {
   printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: P('rtl', 'ltr') });

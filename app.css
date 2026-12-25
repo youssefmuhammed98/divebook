@@ -2357,5 +2357,12 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-ds .ds-boat { margin-bottom: 4mm; }
   #print-area.page-ds .ds-boat-head { padding: 1.3mm 1.6mm; }
   #print-area.page-ds .ds-kind { padding: 1.1mm 1.6mm; }
-  #print-area.page-ds .ds-money-total { margin-top: 2.4mm; }
+  /* The two lists, and the money under each of them. */
+  #print-area.page-ds .ds-block { margin-bottom: 4.5mm; }
+  #print-area.page-ds .ds-block:last-child { margin-bottom: 0; }
+  #print-area.page-ds .ds-money-total {
+    display: flex; justify-content: flex-end; align-items: baseline; gap: 5mm;
+    margin-top: 1.8mm; padding: 0 2mm; font-size: 9pt; font-weight: 700;
+  }
+  #print-area.page-ds .ds-table th { font-size: 8pt; }
 }

@@ -553,7 +553,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
 /* Measured at the width it will print at, in the orientation that sheet
    prints in: A4 portrait is 210mm less 8mm a side (194mm), landscape 297mm
    less the same (281mm). */
-#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 194mm; max-width: 194mm; visibility: hidden; }
+#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 194mm; max-width: 194mm; padding: 0; visibility: hidden; }
 #print-area.probe.landscape { width: 281mm; max-width: 281mm; }
 
 @media print {
@@ -589,9 +589,21 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      A4 minus 12mm a side. A printer with wider margins hands over a narrower
      box, and a fixed 186mm then hangs off the left edge in RTL: the first
      column, its header and the sheet's own border go missing. */
-  #print-area { display: block; color: #000; font-size: 11pt; width: 186mm; max-width: 100%; }
-  /* A4 landscape less the same 8mm a side: the boat list and the report get
-     281mm of table. */
+  /* The side margins are the centring of a fixed 186mm sheet in the 210mm page,
+     not a 12mm margin in the page rule. His phone added its own side margin on
+     top of the one in the rule, so the page box it gave the sheet was narrower
+     than the 186mm the sheet asked for, and the sheet hung off the right edge:
+     the date printed as «12/2026» and the table's right border went with it.
+     A page rule with no side margin and a centred sheet cannot do that — an
+     engine that adds margins of its own only pushes the sheet further in, and
+     the sheet is never wider than the paper. Top and bottom stay in the page
+     rule (margin: 12mm 0) because a section that runs over more than one page
+     has to get its margin on every page, not only the first. */
+  #print-area {
+    display: block; color: #000; font-size: 11pt;
+    width: 186mm; max-width: 100%; margin: 0 auto;
+  }
+  /* A4 landscape less the same 12mm a side: 273mm, centred in 297mm. */
   #print-area.landscape { width: 273mm; }
   /* 186mm is A4 minus the 12mm margins above. max-width:100% is the safety net
      for a printer that cannot honour them: the sheet then fits the printable

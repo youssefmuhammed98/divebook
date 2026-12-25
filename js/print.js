@@ -622,20 +622,28 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       </section>`;
   };
 
-  // A page holds this many rows at the sheet's one row height. A day that needs
-  // more carries on over the page with both lists' heads repeated.
-  const PAGE_ROWS = 21;
+  // A page holds this many rows at the sheet's one row height. A page that
+  // carries both lists gives up the rows the snorkel table's own band, head and
+  // total take; a page of divers only has that room back, so a busy day does
+  // not leave a hand's width of white above the foot. A day that needs more
+  // carries on over the page with the lists' heads repeated.
+  const CAP_BOTH = 22;
+  const CAP_DIVE_ONLY = 24;
+  // Both lists print when the day has snorkellers, and also on a quiet day,
+  // where the empty snorkel table is the room a walk-up snorkeller is written
+  // into. A day that fills its page with divers drops it and takes the rows.
+  const bothLists = rows.some((x) => x.kind === 'snorkel') || rows.length <= CAP_BOTH - 5;
+  const cap = bothLists ? CAP_BOTH : CAP_DIVE_ONLY;
   const pages = [];
   let left = rows.slice();
-  while (left.length || !pages.length) {
-    const take = left.slice(0, PAGE_ROWS);
-    left = left.slice(PAGE_ROWS);
-    pages.push(take);
-    if (!left.length) break;
+  while (left.length) {
+    pages.push({ rows: left.slice(0, cap), cap });
+    left = left.slice(cap);
   }
   const lastPage = pages.length - 1;
 
-  const pageHtml = (pageRows, pageIdx) => {
+  const pageHtml = (page, pageIdx) => {
+    const pageRows = page.rows;
     // On the last page the blank rows fill the paper to the foot: two under the
     // snorkel list so it is a table even when nobody is snorkelling, the rest
     // under the divers.
@@ -645,7 +653,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     let diveBlanks = 0;
     if (pageIdx === lastPage) {
       const used = pageRows.length;
-      const spare = Math.max(0, PAGE_ROWS - used);
+      const spare = Math.max(0, page.cap - used);
       const snorkelRoom = Math.max(0, Math.max(snorkelHere.length, 2) - snorkelHere.length);
       snorkelBlanks = Math.min(snorkelRoom, spare);
       diveBlanks = spare - snorkelBlanks;
@@ -657,7 +665,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const snorkelOffset = snorkelHere.length ? firstIdx : 0;
     const diveOffset = diveHere.length ? rows.indexOf(diveHere[0]) : 0;
     const parts = [];
-    if (snorkelHere.length || snorkelBlanks || !diveHere.length)
+    if (bothLists && (snorkelHere.length || snorkelBlanks || !diveHere.length))
       parts.push(block('snorkel', snorkelHere, snorkelBlanks, snorkelOffset, multi));
     if (diveHere.length || diveBlanks) parts.push(block('dive', diveHere, diveBlanks, diveOffset, multi));
     return `<div class="ds-page">
@@ -678,7 +686,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       })}
     </div>`;
   };
-  return pages.map(pageHtml).join('');
+  return pages.map((p, i) => pageHtml(p, i)).join('');
 }
 
 

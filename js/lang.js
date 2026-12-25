@@ -1430,6 +1430,7 @@ export const DICT = {
   "الاشتراك خلص": "The subscription has run out",
   "الاشتراك قرب يخلص": "The subscription is nearly up",
   "الاشتراك هينتهي قريب": "The subscription ends soon",
+  "مش مدفوع": "Unpaid",
   "الاشتراك وقف — كلمنا عشان نجدده": "The subscription has stopped — talk to us to renew it",
   "كلم المدير عشان يتجدد": "Ask the manager to renew it",
   "النسخة": "Build",

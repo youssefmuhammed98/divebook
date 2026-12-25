@@ -1380,6 +1380,11 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .row.st-paid { box-shadow: inset 4px 0 0 0 #35c28a; }
 .row.st-due { box-shadow: inset 4px 0 0 0 #ffc247; }
 .row.st-cancelled { box-shadow: inset 4px 0 0 0 #7a8798; opacity: .62; }
+/* Written off: the centre let the balance go. Its own edge, because the row is
+   neither paid nor owed and a bare card read as one of the two. */
+.row.st-written { box-shadow: inset 4px 0 0 0 #a98bd6; }
+/* Never turned up: out of the day without money changing hands. */
+.row.st-noshow { box-shadow: inset 4px 0 0 0 #6f7f93; opacity: .8; }
 .chip.st-chip.ok { background: rgba(53,194,138,.18); color: #7de3b8; border-color: rgba(53,194,138,.45); }
 .chip.st-chip.warn { background: rgba(255,194,71,.18); color: #ffd48a; border-color: rgba(255,194,71,.45); }
 .chip.st-chip.off { background: rgba(122,135,152,.22); color: #b9c3cf; border-color: rgba(122,135,152,.5); }

@@ -1332,9 +1332,12 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // The subscription strip is a fact about the centre, not about the screen he
   // is on: it says its piece on the home screen and stays off the papers and
   // the forms, where it is in the way.
+  // The home screen names itself in the nav under the thumb and carries the
+  // brand in its own header: a screen-name line and a footer brand under the
+  // last card were leftovers that read as a broken ending.
   $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence, { manager: isManager() }) : ''}${inner}${
-    screenName() ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
-  }<div class="app-foot">Octode</div></div>${nav ? bottomNav(active) : ''}`;
+    screenName() && active !== 'home' ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
+  }${active === 'home' ? '' : '<div class="app-foot">Octode</div>'}</div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
   // read after the paint so it can never show a stale answer.
   paintHealth();
@@ -3011,25 +3014,25 @@ function renderHome() {
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>` : ''}
     <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
-    ${job.length ? `<h2 class="section">شغلك النهارده</h2>
-    <div class="quick-row job-row">${job.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>` : ''}
-    ${quick.length ? `<h2 class="section">كل حاجة</h2>
-    <div class="quick-row">${quick.map(([go, label]) => `<button class="quick" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>` : ''}
+    ${(() => {
+      // One row, one heading. Two headings over one list of buttons made the
+      // screen read as two jobs, and he asked for everything under the heading
+      // that is already there. The order is the counter first — a new ticket,
+      // what is still owed, the day close, today's trips — then the manager's
+      // reports and setup. The heading keeps its own wording.
+      const newTicket = quick.filter(([go]) => go === '#/new');
+      const rest = quick.filter(([go]) => go !== '#/new');
+      const all = [...newTicket, ...job, ...rest];
+      if (!all.length) return '';
+      return `<h2 class="section">شغلك النهارده</h2>
+    <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
+    })()}
     ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
-    <div class="btn-row"><button class="ghost" id="home-out">تسجيل الخروج من ${esc(state.account.name)}</button></div>`,
+    `,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
   paintSync();
-
-  const outBtn = $('#home-out');
-  if (outBtn)
-    outBtn.onclick = async () => {
-      await meta.set('session', null);
-      state.account = null;
-      setSession(null);
-      location.hash = '#/login';
-    };
   const again = $('#push-again');
   if (again)
     again.onclick = async () => {
@@ -3060,27 +3063,30 @@ function bookingRow(b, { withSeller = false } = {}) {
   // the write-off while the owed screen and the day close both said nothing was
   // owed, and two screens disagreeing about the same €40 is what he spots first.
   const dueNow = b.writtenOff ? 0 : Number(b.price || 0) - Number(b.amountPaid || 0);
+  // A guest who never turned up owes nothing to a row: the row already says
+  // «مجاش» in its own chip, and a second chip for the same fact read as two
+  // problems. One state, one chip.
   const owes =
-    !b.cancelled && dueNow > 0
+    !b.noShow && !b.cancelled && dueNow > 0
       ? `<span class="chip warn">${esc(t('عليه باقي'))} ${esc(money(dueNow, b.currency))}</span>`
-      : b.noShow
-        ? `<span class="chip">${esc(t('مجاش'))}</span>`
-        : '';
+      : '';
   // Three states he reads at a glance: paid, still owes, cancelled. Colour and
   // a word together, because colour alone says nothing to a colour-blind eye
   // and nothing at all in a black-and-white print.
   // A written-off balance is its own state: the guest never paid the rest and
   // the centre decided not to collect it, so «Paid» on his row is a lie the desk
   // reads every time it opens the list.
-  const st = b.cancelled ? 'cancelled' : b.writtenOff ? 'written' : dueNow > 0 ? 'due' : 'paid';
+  const st = b.cancelled ? 'cancelled' : b.noShow ? 'noshow' : b.writtenOff ? 'written' : dueNow > 0 ? 'due' : 'paid';
   const stChip =
     st === 'cancelled'
       ? `<span class="chip st-chip off">${esc(t('ملغي'))}</span>`
-      : st === 'written'
-        ? `<span class="chip st-chip">${esc(t('مشطوب'))}</span>`
-        : st === 'due'
-          ? `<span class="chip st-chip warn">${esc(t2('ناقص', 'Unpaid'))}</span>`
-          : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
+      : st === 'noshow'
+        ? `<span class="chip st-chip off">${esc(t('مجاش'))}</span>`
+        : st === 'written'
+          ? `<span class="chip st-chip">${esc(t('مشطوب'))}</span>`
+          : st === 'due'
+            ? ''
+            : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
   return `<a class="row stack st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">
       <span class="row-title">${esc(partyLabel(b))} ${stChip}</span>
@@ -6553,8 +6559,12 @@ function ticketPanel(bk) {
       // the centre never wrote its address, or the app's own sending address is
       // not cleared with the mail service. The second is not the centre's to
       // fix, and telling a seller to edit his own email would send him nowhere.
+      // A missing centre address is not a reason to stop the guest's ticket: the
+      // press always does the WhatsApp half, and the line says what the email
+      // half will do. He pressed a dead button at the counter and had no way to
+      // send the guest anything at all.
       const whyOff = !centreMail
-        ? t('مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.')
+        ? t('مفيش إيميل للسنتر — التكت هيروح واتساب بس. ضيف الإيميل في «بيانات السنتر» لو عايزه يتبعت كمان.')
         : mailBroken()
           ? t('إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق.')
           : '';
@@ -6562,7 +6572,7 @@ function ticketPanel(bk) {
       // own height as a floor: the last control on the ticket must be reachable
       // without a scroll, and the line must be readable when it speaks.
       return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite">${esc(busy ? t('التكت بيتبعت دلوقتي — استنى ثانية') : whyOff)}</div>
-        <button class="cyan" id="send-ticket"${centreMail && !busy ? '' : ' disabled'}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
+        <button class="cyan" id="send-ticket"${busy ? ' disabled' : ''}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
     })()}
     ${
       bk.writtenOff

@@ -1288,6 +1288,10 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // Every screen carries the dot when the phone is out of step; the state is
   // read after the paint so it can never show a stale answer.
   paintHealth();
+  // A date field that was written straight into the markup gets the app's own
+  // shell here, so it is the same control on every screen instead of the
+  // browser's white box with its little calendar in the corner.
+  upgradeDates($('#app'));
   // Every date field on the screen gets its dd/mm/yyyy echo wired here. The
   // native input keeps the value and draws nothing of its own (its text is
   // transparent), so without this a date he picks never appears.
@@ -3550,6 +3554,22 @@ function dateField(name, label, value, opts = {}) {
     </span>
     ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
   </label>`;
+}
+
+// A bare date field becomes the app's own: the shell carries the look and the
+// echo shows dd/mm/yyyy, so no screen falls back to the browser's white box.
+function upgradeDates(root = document) {
+  for (const el of root.querySelectorAll('input[type="date"]')) {
+    if (el.closest('.date-shell')) continue;
+    const shell = document.createElement('span');
+    shell.className = 'date-shell';
+    const echo = document.createElement('span');
+    echo.className = 'date-echo';
+    echo.setAttribute('dir', 'ltr');
+    el.parentNode.insertBefore(shell, el);
+    shell.appendChild(el);
+    shell.appendChild(echo);
+  }
 }
 
 function bindDates(root = document) {
@@ -7315,7 +7335,7 @@ function renderBooking(id) {
         // sheet, the guest's and the office's. A snorkel booking keeps the
         // sheet it always had.
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: langForCountry(bk.nationality || bk.country) });
           logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
@@ -12476,9 +12496,80 @@ async function renderBackup() {
 
 // The date a paper prints for, already holding today: nine times out of ten
 // that is the day the desk wants, and the field is there for the tenth.
+// The app's own date control, not the browser's: the native field is invisible
+// inside a .date-shell and the echo under it shows the day the way every other
+// screen shows a date. A raw <input type="date"> in the middle of a navy card
+// reads as a piece of another app.
 function paperDateField(id) {
   return `<label><span class="lbl-row">${esc(t('اليوم'))}</span>
-      <span class="input-wrap"><input id="${id}" type="date" value="${todayISO()}"></span></label>`;
+      <span class="date-shell">
+        <input id="${id}" type="date" value="${todayISO()}">
+        <span class="date-echo" dir="ltr">${esc(fmtDate(todayISO()))}</span>
+      </span></label>`;
+}
+
+// One picker for the papers screen: the field looks like the rest of the app and
+// opens the same full-screen search sheet the booking form uses, so a boat, a
+// trip or a seller is never chosen from a raw browser list.
+const PAPER_PICK = new Map();
+function paperPickField(id, label, items) {
+  if (!items.length) return `<p class="hint">${esc(t('مفيش حاجة تختارها هنا.'))}</p>`;
+  PAPER_PICK.set(id, items);
+  return `<div class="field-block">
+    <span class="lbl-row">${esc(label)}</span>
+    <button type="button" class="pick-field${items[0].value ? '' : ' pick-unset'}" id="${id}" aria-haspopup="dialog"><span class="pk-text">${esc(items[0].label)}</span><span class="pick-caret">\u25be</span></button>
+    <input type="hidden" id="${id}-value" value="${esc(items[0].value)}">
+  </div>`;
+}
+
+function bindPaperPick(id, onChange) {
+  const btn = document.getElementById(id);
+  const val = document.getElementById(id + '-value');
+  const items = PAPER_PICK.get(id) || [];
+  if (!btn || !val || !items.length) return;
+  const paint = () => {
+    const hit = items.find((x) => x.value === val.value) || items[0];
+    const span = btn.querySelector('.pk-text');
+    if (span) span.textContent = hit ? hit.label : '';
+    btn.classList.toggle('pick-unset', !val.value);
+  };
+  paint();
+  btn.onclick = () => {
+    const s = sheet(
+      `<div class="sheet-head"><b>${esc(t('اختار'))}</b>
+        <button class="round-btn" data-close aria-label="${esc(t('قفل'))}">\u2715</button></div>
+      <div class="pick-search-wrap"><input id="pp-search" class="pick-search" placeholder="${esc(t('دوّر'))}" autocomplete="off" autocapitalize="words"></div>
+      <div class="hotel-list" id="pp-rows"></div>`,
+      { full: true },
+    );
+    const search = s.el.querySelector('#pp-search');
+    const rows = s.el.querySelector('#pp-rows');
+    const paintRows = () => {
+      const q = normSearch(search.value.trim());
+      const list = q ? items.filter((x) => normSearch(x.label).includes(q)) : items;
+      rows.innerHTML = list.length
+        ? list
+            .map(
+              (x) =>
+                `<button class="hotel-row${x.value === val.value ? ' on' : ''}" type="button" data-pick="${esc(x.value)}"><b dir="auto">${esc(x.label)}</b>${
+                  x.value === val.value ? '<span class="hr-tick">\u2713</span>' : ''
+                }</button>`,
+            )
+            .join('')
+        : `<div class="empty">${esc(t('مفيش حاجة بالاسم ده'))}</div>`;
+      rows.querySelectorAll('[data-pick]').forEach((r) => {
+        r.onclick = () => {
+          val.value = r.dataset.pick;
+          paint();
+          if (onChange) onChange(val.value);
+          s.close();
+        };
+      });
+    };
+    search.oninput = paintRows;
+    paintRows();
+    search.focus();
+  };
 }
 
 // The boats of one day as the tickets have them: boat — trip. A day with no
@@ -12496,20 +12587,15 @@ function paperBoatPicker(date) {
 
 function paperBoatSelectHtml(id, opts) {
   if (!opts.length) return `<p class="hint">${esc(t('مفيش مراكب في اليوم ده.'))}</p>`;
-  return `<label><span class="lbl-row">${esc(t('المركب والرحلة'))}</span>
-      <span class="input-wrap"><select id="${id}">${opts
-        .map((o) => `<option value="${esc(o.k)}">${esc(`${o.boatName} — ${o.tripName}`)}</option>`)
-        .join('')}</select></span></label>`;
+  return paperPickField(id, t('المركب والرحلة'), opts.map((o) => ({ value: o.k, label: `${o.boatName} — ${o.tripName}` })));
 }
 
 // The seller a money paper is closed for: one name, or everybody, which is what
 // the manager prints when he closes the drawer for the day.
 function paperSellerSelectHtml(id) {
   if (!isManager()) return '';
-  return `<label><span class="lbl-row">${esc(t('البائع'))}</span>
-      <span class="input-wrap"><select id="${id}"><option value="">${esc(t('كل البائعين'))}</option>${sellerChoices()
-        .map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`)
-        .join('')}</select></span></label>`;
+  const items = [{ value: '', label: t('كل البائعين') }, ...sellerChoices().map((a) => ({ value: a.id, label: a.name }))];
+  return paperPickField(id, t('البائع'), items);
 }
 
 // A blank form needs two things at most: how many copies, and the language the
@@ -12582,6 +12668,7 @@ const PAPERS = [
       const wrap = body.querySelector('#pw-bl-boats');
       const paint = () => {
         wrap.innerHTML = paperBoatSelectHtml('pw-bl-pick', paperBoatPicker(dateEl.value || todayISO()));
+        bindPaperPick('pw-bl-pick');
       };
       paint();
       dateEl.onchange = paint;
@@ -12610,6 +12697,7 @@ const PAPERS = [
       const wrap = body.querySelector('#pw-dl-boats');
       const paint = () => {
         wrap.innerHTML = paperBoatSelectHtml('pw-dl-pick', paperBoatPicker(dateEl.value || todayISO()));
+        bindPaperPick('pw-dl-pick');
       };
       paint();
       dateEl.onchange = paint;
@@ -12669,7 +12757,31 @@ const PAPERS = [
     build(body) {
       body.innerHTML = `<label><span class="lbl-row">${esc(t('رقم التكت'))}</span>
         <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG251225 07"></span></label>
+        <div class="field-block"><span class="lbl-row">${esc(t('لغة التكت'))}</span>
+          <div class="seg s3" id="pw-dt-lang">
+            <button type="button" class="seg-item on" data-lang="en">English</button>
+            <button type="button" class="seg-item" data-lang="de">Deutsch</button>
+            <button type="button" class="seg-item" data-lang="ru">Русский</button>
+          </div>
+          <div class="hint" id="pw-dt-lang-hint"></div>
+        </div>
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التكت'))}</button></div>`;
+      // The desk should not have to think about it: the ticket follows the
+      // guest's passport until someone taps a language, and a tap wins from
+      // then on for this card.
+      let chosenLang = '';
+      const langBtns = [...body.querySelectorAll('#pw-dt-lang [data-lang]')];
+      const markLang = (code) => langBtns.forEach((x) => x.classList.toggle('on', x.dataset.lang === code));
+      langBtns.forEach((b) => { b.onclick = () => { chosenLang = b.dataset.lang; markLang(chosenLang); }; });
+      const autoLangFor = (bk) => langForCountry(bk && (bk.nationality || bk.country));
+      const serEl = body.querySelector('#pw-dt-ser');
+      serEl.oninput = () => {
+        if (chosenLang) return;
+        const bk = findBookingBySerial(String(serEl.value || '').trim());
+        markLang(autoLangFor(bk));
+        const hint = body.querySelector('#pw-dt-lang-hint');
+        if (hint) hint.textContent = bk ? t('لغة جواز الضيف') : '';
+      };
       body.querySelector('#pw-go').onclick = () => {
         const raw = String(body.querySelector('#pw-dt-ser').value || '').trim();
         if (!raw) return toast(t('اكتب رقم التكت'), 'err');
@@ -12680,7 +12792,7 @@ const PAPERS = [
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: chosenLang || autoLangFor(bk) });
           logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
@@ -12849,6 +12961,11 @@ function renderPapers() {
       body.hidden = false;
       body.innerHTML = '';
       paper.build(body);
+      // Whatever the card built, it uses the app's own controls: the date echo
+      // follows the native field, and every picker opens the app's own sheet.
+      upgradeDates(body);
+      bindDates(body);
+      for (const pid of ['pw-bl-pick', 'pw-dl-pick', 'pw-dc-seller', 'pw-sr-seller']) bindPaperPick(pid);
     };
   }
 }

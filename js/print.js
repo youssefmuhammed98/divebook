@@ -1409,6 +1409,35 @@ function checkInHtml({ centre = {} }) {
 // The station's own log. One line per fill, twenty to a landscape sheet, and
 // the diver's own two readings side by side: what the blender wrote and what he
 // read himself. A blank form carries none of it.
+// The nitrox log is signed by the diver, so it prints in the language he reads:
+// English, German or Russian, chosen at the desk.
+const NX_LANGS = {
+  en: {
+    title: 'NITROX FILL LOG', sub: 'Every cylinder analysed and signed before it leaves the station',
+    date: 'Date', boat: 'Boat', trip: 'Trip', guide: 'Guide',
+    analyser: 'Analyser', blender: 'Blender', onBoard: 'Nitrox on board', oxygen: 'Oxygen kit',
+    rule: 'I analysed this cylinder myself, it holds the mix written beside my name, and I will not go deeper than the MOD shown. A reading more than 1 % away from the fill: do not dive it, re-analyse or refill, and write what was done.',
+    note: 'One line per fill, signed by the diver who analyses the cylinder. Nitrox is filled only against an enriched-air card seen at the desk.',
+    cols: ['#', 'Tank no.', 'Mix', 'Bar', "Blender's %", "Diver's %", 'MOD m', 'Diver name', 'Cert no.', 'Diver signature', 'Filled by'],
+  },
+  de: {
+    title: 'NITROX-FÜLLPROTOKOLL', sub: 'Jede Flasche wird analysiert und unterschrieben, bevor sie die Station verlässt',
+    date: 'Datum', boat: 'Boot', trip: 'Fahrt', guide: 'Guide',
+    analyser: 'Analysator', blender: 'Mischer', onBoard: 'Nitrox an Bord', oxygen: 'Sauerstoffkoffer',
+    rule: 'Ich habe diese Flasche selbst analysiert, sie enthält das neben meinem Namen eingetragene Gemisch, und ich tauche nicht tiefer als die angegebene MOD. Bei einer Abweichung von mehr als 1 % gegenüber der Füllung: nicht tauchen, erneut analysieren oder nachfüllen und das Vorgehen eintragen.',
+    note: 'Eine Zeile pro Füllung, unterschrieben von dem Taucher, der die Flasche analysiert. Nitrox wird nur gegen eine an der Rezeption vorgelegte Nitrox-Karte gefüllt.',
+    cols: ['#', 'Flasche Nr.', 'Gemisch', 'Bar', 'Anteil Mischer', 'Anteil Taucher', 'MOD m', 'Name des Tauchers', 'Zert.-Nr.', 'Unterschrift Taucher', 'Gefüllt von'],
+  },
+  ru: {
+    title: 'ЖУРНАЛ ЗАПРАВКИ НАЙТРОКСОМ', sub: 'Каждый баллон анализируется и подписывается перед выдачей со станции',
+    date: 'Дата', boat: 'Катер', trip: 'Выезд', guide: 'Гид',
+    analyser: 'Анализатор', blender: 'Оператор смеси', onBoard: 'Найтрокс на борту', oxygen: 'Кислородный набор',
+    rule: 'Я сам проанализировал этот баллон, в нём смесь, указанная рядом с моим именем, и я не буду погружаться глубже указанного MOD. Если показание отличается от заправки более чем на 1 %: не погружаться, повторно проанализировать или перезаправить и записать, что было сделано.',
+    note: 'Одна строка на одну заправку, подписывает дайвер, который анализирует баллон. Найтрокс заправляется только по карте найтрокса, предъявленной на ресепшене.',
+    cols: ['#', 'Баллон №', 'Смесь', 'Бар', '% оператора', '% дайвера', 'MOD, м', 'Имя дайвера', '№ сертификата', 'Подпись дайвера', 'Заправил'],
+  },
+};
+
 const NX_COLS = [
   ['#', 'c', '3%'],
   ['Tank no.', 'c', '7%'],
@@ -1423,23 +1452,24 @@ const NX_COLS = [
   ['Filled by', '', '13%'],
 ];
 
-function nitroxLogHtml({ centre = {} }) {
+function nitroxLogHtml({ centre = {}, lang = 'en' }) {
+  const L = NX_LANGS[lang] || NX_LANGS.en;
   const rows = Array.from({ length: 20 }, (_, i) => `<tr>
       <td class="c">${i + 1}</td>
       <td></td><td></td><td></td><td></td><td></td><td></td>
       <td></td><td></td><td></td><td></td>
     </tr>`).join('');
   return `<div class="bl bl-sheet nx-sheet">
-    ${paperHead(centre, 'NITROX FILL LOG', 'Every cylinder analysed and signed before it leaves the station', [
-      [['Date'], ['Boat'], ['Trip'], ['Guide']],
-      [['Analyser'], ['Blender'], ['Nitrox on board'], ['Oxygen kit']],
+    ${paperHead(centre, L.title, L.sub, [
+      [[L.date], [L.boat], [L.trip], [L.guide]],
+      [[L.analyser], [L.blender], [L.onBoard], [L.oxygen]],
     ])}
-    <div class="form-note nx-rule">I analysed this cylinder myself, it holds the mix written beside my name, and I will not go deeper than the MOD shown. A reading more than 1 % away from the fill: do not dive it, re-analyse or refill, and write what was done.</div>
+    <div class="form-note nx-rule">${esc(L.rule)}</div>
     <table class="grid bl-grid nx-grid">
-      <thead><tr>${NX_COLS.map(([label, cls, w]) => `<th class="${cls}" style="width:${w}">${label}</th>`).join('')}</tr></thead>
+      <thead><tr>${NX_COLS.map(([label, cls, w], i) => `<th class="${cls}" style="width:${w}">${esc(L.cols[i] || label)}</th>`).join('')}</tr></thead>
       <tbody>${rows}</tbody>
     </table>
-    <div class="form-note">One line per fill, signed by the diver who analyses the cylinder. Nitrox is filled only against an enriched-air card seen at the desk.</div>
+    <div class="form-note">${esc(L.note)}</div>
     <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-NX-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
   </div>`;
 }
@@ -1492,9 +1522,55 @@ const KIT_LABEL = {
   torch: 'torch',
 };
 
-function gasLabel(b) {
-  if (b && b.gas && GAS_LABEL[b.gas]) return GAS_LABEL[b.gas];
-  return 'Air';
+// The booking ticket is the guest's paper and it is not signed: it prints in the
+// language the desk picked, English by default, and German or Russian for the
+// two nationalities that fill the boats. Field labels only — the legal weight is
+// in the medical and the release, not here.
+const TICKET_LANGS = {
+  en: {
+    kind: 'DIVING', guestCopy: 'GUEST COPY', officeCopy: 'OFFICE COPY', cut: 'CUT',
+    guest: 'Guest', trip: 'Trip', date: 'Date', boat: 'Boat', time: 'Time',
+    hotelRoom: 'Hotel / Room', pax: 'Pax', adult: 'adult', child: 'child', infant: 'infant',
+    seller: 'Seller', level: 'Level', certifiedBy: 'Certified by', divesSoFar: 'Dives so far',
+    lastDive: 'Last dive', gas: 'Gas', boxNo: 'Box no.', price: 'Price', paid: 'Paid', balance: 'Balance',
+    note: 'Show this ticket at the desk and on the boat. Each dive and depth goes on the diving list. Not a medical or a release.',
+    air: 'Air', nx32: 'Nitrox 32', nx36: 'Nitrox 36',
+  },
+  de: {
+    kind: 'TAUCHEN', guestCopy: 'GASTKOPIE', officeCopy: 'BÜROKOPIE', cut: 'SCHNITT',
+    guest: 'Gast', trip: 'Fahrt', date: 'Datum', boat: 'Boot', time: 'Uhrzeit',
+    hotelRoom: 'Hotel / Zimmer', pax: 'Personen', adult: 'Erwachsener', child: 'Kind', infant: 'Kleinkind',
+    seller: 'Verkäufer', level: 'Stufe', certifiedBy: 'Zertifiziert von', divesSoFar: 'Bisherige Tauchgänge',
+    lastDive: 'Letzter Tauchgang', gas: 'Gas', boxNo: 'Box-Nr.', price: 'Preis', paid: 'Bezahlt', balance: 'Restbetrag',
+    note: 'Zeigen Sie diesen Beleg an der Rezeption und auf dem Boot. Jeder Tauchgang und jede Tiefe werden in die Tauchliste eingetragen. Dies ist kein ärztliches Zeugnis und keine Erklärung.',
+    air: 'Luft', nx32: 'Nitrox 32', nx36: 'Nitrox 36',
+  },
+  ru: {
+    kind: 'ДАЙВИНГ', guestCopy: 'ЭКЗЕМПЛЯР ГОСТЯ', officeCopy: 'ЭКЗЕМПЛЯР ОФИСА', cut: 'РАЗРЕЗ',
+    guest: 'Гость', trip: 'Выезд', date: 'Дата', boat: 'Катер', time: 'Время',
+    hotelRoom: 'Отель / номер', pax: 'Человек', adult: 'взрослый', child: 'ребёнок', infant: 'младенец',
+    seller: 'Продавец', level: 'Уровень', certifiedBy: 'Сертификат выдан', divesSoFar: 'Всего погружений',
+    lastDive: 'Последнее погружение', gas: 'Газ', boxNo: 'Номер бокса', price: 'Цена', paid: 'Оплачено', balance: 'Остаток',
+    note: 'Покажите этот бланк на ресепшене и на катере. Каждое погружение и его глубина записываются в список погружений. Это не медицинская справка и не согласие.',
+    air: 'Воздух', nx32: 'Найтрокс 32', nx36: 'Найтрокс 36',
+  },
+};
+
+// The language the desk prints a signed form in, from the guest's passport:
+// a German passport gets German, a Russian one Russian, everything else English.
+export function langForCountry(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (c === 'DE' || c === 'DEU' || c === 'GERMANY' || c === 'DEUTSCHLAND') return 'de';
+  if (c === 'RU' || c === 'RUS' || c === 'RUSSIA' || c === 'РОССИЯ') return 'ru';
+  return 'en';
+}
+
+function gasLabel(b, lang = 'en') {
+  const L = TICKET_LANGS[lang] || TICKET_LANGS.en;
+  const k = b && b.gas;
+  if (k === 'nx32') return L.nx32;
+  if (k === 'nx36') return L.nx36;
+  return L.air;
 }
 
 function kitLabel(b) {
@@ -1503,7 +1579,8 @@ function kitLabel(b) {
   return words.length ? words.join(' \u00b7 ') : 'none';
 }
 
-function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
+function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR', lang = 'en' }) {
+  const L = TICKET_LANGS[lang] || TICKET_LANGS.en;
   const paid = Number(b.amountPaid || 0);
   const price = Number(b.price || 0);
   const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
@@ -1518,45 +1595,45 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
         }</div>
         <div class="dt-contact">${esc([centre.phone, centre.website || centre.location, centre.email].filter(Boolean).join(' \u00b7 '))}</div>
       </div>
-      <div class="dt-kind"><b>DIVING</b><span>${copy === 'office' ? 'OFFICE COPY' : 'GUEST COPY'}</span></div>
+      <div class="dt-kind"><b>${esc(L.kind)}</b><span>${esc(copy === 'office' ? L.officeCopy : L.guestCopy)}</span></div>
     </div>
     <div class="dt-fields">
-      ${cell('Guest', stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}
-      ${cell('Trip', b.tripName)}
-      ${cell('Date', paperDate(b.tripDate))}
-      ${cell('Boat', b.boatName)}
-      ${cell('Time', b.tripTime ? `${b.tripTime}` : '')}
-      ${cell('Hotel / Room', [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
-      ${cell('Pax', `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? 'child' : 'adult'}${Number(b.infants || 0) ? ` + ${b.infants} infant` : ''}`)}
-      ${cell('Seller', b.sellerName)}
+      ${cell(L.guest, stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}
+      ${cell(L.trip, b.tripName)}
+      ${cell(L.date, paperDate(b.tripDate))}
+      ${cell(L.boat, b.boatName)}
+      ${cell(L.time, b.tripTime ? `${b.tripTime}` : '')}
+      ${cell(L.hotelRoom, [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
+      ${cell(L.pax, `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? L.child : L.adult}${Number(b.infants || 0) ? ` + ${b.infants} ${L.infant}` : ''}`)}
+      ${cell(L.seller, b.sellerName)}
     </div>
     <div class="dt-dive">
-      ${cell('Level', b.certLevel)}
-      ${cell('Certified by', b.certOrg)}
-      ${cell('Dives so far', b.loggedDives == null ? '' : String(b.loggedDives))}
-      ${cell('Last dive', b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
-      ${cell('Gas', gasLabel(b), 'dt-wide')}
-      ${cell('Box no.', b.boxNo)}
+      ${cell(L.level, b.certLevel)}
+      ${cell(L.certifiedBy, b.certOrg)}
+      ${cell(L.divesSoFar, b.loggedDives == null ? '' : String(b.loggedDives))}
+      ${cell(L.lastDive, b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
+      ${cell(L.gas, gasLabel(b, lang), 'dt-wide')}
+      ${cell(L.boxNo, b.boxNo)}
     </div>
     <div class="dt-money">
       <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>
       <div class="dt-figs">
-        <div class="dt-line"><span>Price</span><b>${esc(moneyEn(price, b.currency || currency))}</b></div>
-        <div class="dt-line"><span>Paid</span><b>${esc(moneyEn(paid, b.currency || currency))}</b></div>
-        <div class="dt-line dt-balance"><span>Balance</span><b>${esc(moneyEn(balance, b.currency || currency))}</b></div>
+        <div class="dt-line"><span>${esc(L.price)}</span><b>${esc(moneyEn(price, b.currency || currency))}</b></div>
+        <div class="dt-line"><span>${esc(L.paid)}</span><b>${esc(moneyEn(paid, b.currency || currency))}</b></div>
+        <div class="dt-line dt-balance"><span>${esc(L.balance)}</span><b>${esc(moneyEn(balance, b.currency || currency))}</b></div>
         <div class="dt-serial" dir="ltr">${esc(b.serial || '')}</div>
       </div>
     </div>
-    <div class="dt-note">Show this ticket at the desk and on the boat. Each dive and depth goes on the diving list. Not a medical or a release.</div>
+    <div class="dt-note">${esc(L.note)}</div>
     <div class="dt-foot">Form SW-DT-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
   </div>`;
 }
 
-export function printDiveTicket({ centre = {}, b = {}, currency = 'EUR' }) {
+export function printDiveTicket({ centre = {}, b = {}, currency = 'EUR', lang = 'en' }) {
   const html = `<div class="dt-sheet">
-    ${ticketCopy({ centre, b, copy: 'guest', currency })}
-    <div class="dt-cut"><i></i><span>CUT</span><i></i></div>
-    ${ticketCopy({ centre, b, copy: 'office', currency })}
+    ${ticketCopy({ centre, b, copy: 'guest', currency, lang })}
+    <div class="dt-cut"><i></i><span>${(TICKET_LANGS[lang] || TICKET_LANGS.en).cut}</span><i></i></div>
+    ${ticketCopy({ centre, b, copy: 'office', currency, lang })}
   </div>`;
   printDoc(html, { page: 'page-dt', landscape: false, paper: 'portrait' });
 }

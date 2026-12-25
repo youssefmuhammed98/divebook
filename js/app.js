@@ -3194,6 +3194,11 @@ function renderNew() {
     if (go)
       go.onclick = () => {
         state.draft = d.passport || { noPassport: true, namesVerified: false };
+        // The one door the draft is allowed through, and it carries the values
+        // with it: the session is seeded from the stored draft, so the screen
+        // fills from what he left behind rather than from an empty form.
+        state.continueDraft = true;
+        state.tripDraft = (d && d.v) || null;
         location.hash = '#/trip';
       };
     const bin = $('#draft-bin');
@@ -3209,6 +3214,8 @@ function renderNew() {
   $('#nid-btn').onclick = nationalIdSheet;
   $('#no-pp-btn').onclick = () => {
     state.scan = null;
+    state.continueDraft = false;
+    state.tripDraft = null;
     state.draft = { noPassport: true, namesVerified: false };
     location.hash = '#/trip';
   };
@@ -3602,6 +3609,8 @@ function renderReview() {
         return;
       }
     }
+    state.continueDraft = false;
+    state.tripDraft = null;
     state.draft = { ...v };
     location.hash = '#/trip';
   });
@@ -5021,15 +5030,21 @@ function renderTrip() {
   // only fills the form when he presses «كمّل المسودة» (state.draft) or when it
   // is this session's own typing (state.tripDraft).
   const touched = new Set();
+  // What a fresh ticket may inherit from the one before it: the boat and the
+  // trip, because a desk does the same boat guest after guest. Never the guest:
+  // a name, a date of birth, a passport, a room or a price from an abandoned
+  // booking is the previous guest's, and handing it to the next one is the worst
+  // thing this screen can do quietly.
+  const SESSION_KEEP = new Set(['tripName', 'boatName']);
   const fillDraft = async () => {
-    const continuing = !!(state.draft || state.tripDraft);
-    if (!continuing) return;
+    const continuing = !!state.continueDraft;
     const stored = state.tripDraft || (await readDraft());
     const v = stored && (stored.v || stored);
     if (!v) return;
     for (const [k, val] of Object.entries(v)) {
       if (k.startsWith('__')) continue;
       if (touched.has(k)) continue;
+      if (!continuing && !SESSION_KEEP.has(k)) continue;
       for (const el of form.querySelectorAll(`[name="${k}"]`)) {
         if (el.type === 'checkbox') el.checked = val === 'on' || val === 'true' || val === true;
         else el.value = val == null ? '' : String(val);
@@ -5059,6 +5074,18 @@ function renderTrip() {
   let keepT = null;
   const keep = (now) => {
     state.tripDraft = draftNow();
+    // A fresh ticket does not overwrite the draft he abandoned until he has
+    // actually filled something of his own into it. Without this, opening a new
+    // booking erased the old draft the moment a picker changed, and «كمّل
+    // المسودة» had nothing left to continue. The trip and the boat are the
+    // session's own and do not count as filling anything in.
+    // What counts as "he has filled something in": a value he typed, not a
+    // field that always carries a default (the currency, the payment method,
+    // the party type). Otherwise a form he never touched looks filled and
+    // overwrites the draft he left behind.
+    const MEANINGFUL = ['price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber', 'priceAskPrice', 'priceAskReason'];
+    const filled = MEANINGFUL.some((k) => String(state.tripDraft[k] == null ? '' : state.tripDraft[k]).trim() !== '');
+    if (!state.continueDraft && !filled) return;
     clearTimeout(keepT);
     // A picker choice is a finished decision, so it is written at once. Typing
     // stays debounced, because every keystroke is not a decision.
@@ -5343,6 +5370,7 @@ function renderTrip() {
       state.scan = null;
       state.draft = null;
       state.tripDraft = null;
+      state.continueDraft = false;
       await dropDraft();
       // The ticket goes to the guest's WhatsApp as soon as it exists. A phone
       // browser blocks a window opened after an await, so the open is attempted

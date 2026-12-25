@@ -4843,25 +4843,13 @@ function renderTrip() {
       </div>
       </details>
 
-      <h2 class="section">الورق</h2>
-      <div class="card">
-        <div class="field-grid">
-          <div class="field-block"><span class="lbl-row">الإقرار الطبي</span>
-            <div class="seg s2" id="med-seg">
-              <button type="button" class="seg-item on" data-med="no">لسه</button>
-              <button type="button" class="seg-item" data-med="yes">اتسلّم</button>
-            </div>
-            <input type="hidden" name="medicalDone" id="med-input" value="no">
-          </div>
-          <div class="field-block"><span class="lbl-row">إخلاء المسؤولية</span>
-            <div class="seg s2" id="rel-seg">
-              <button type="button" class="seg-item on" data-rel="no">لسه</button>
-              <button type="button" class="seg-item" data-rel="yes">اتسلّم</button>
-            </div>
-            <input type="hidden" name="releaseDone" id="rel-input" value="no">
-          </div>
-        </div>
-      </div>
+      <!-- The «الورق» card (الإقرار الطبي / إخلاء المسؤولية, لسه or اتسلّم) is gone
+           from the ticket screen at his request. The two flags stay in the form
+           as hidden fields, so every booking keeps carrying them and nothing
+           already saved changes shape: they simply post their default and no
+           screen asks the question any more. No printed paper reads them. -->
+      <input type="hidden" name="medicalDone" id="med-input" value="no">
+      <input type="hidden" name="releaseDone" id="rel-input" value="no">
 
       <h2 class="section">ملاحظات الضيف</h2>
       <div class="card">

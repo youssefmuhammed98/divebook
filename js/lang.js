@@ -51,7 +51,7 @@ export const DICT = {
   'كل ورقة التطبيق في مكان واحد. اضغط على الورقة، واملا اللي ناقصها، واطبع.': 'Every paper the app prints, in one place. Tap a paper, fill in what it needs, and print.',
   'كل تكتات النهاردة على ورقة واحدة — كل مركب واسمه، والملاحظات، والفلوس اللي على كل ضيف.': 'Every ticket of the day on one sheet — each boat and its name, the notes, and the money on each guest.',
   'محتاجة اليوم بس، وبيتيجي على النهاردة لوحدها.': 'It needs the day only, and it opens on today by itself.',
-  'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا — من غير فلوس.': 'Who is on the boat: names, passports, sites, the guide and the camera man — no money.',
+  'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا.': 'Who is on the boat: names, passports, sites, the guide and the camera man.',
   'محتاجة اليوم والمركب والرحلة.': 'It needs the day, the boat and the trip.',
   'أسماء الغطاسين وشهاداتهم، والجاز والنسبة والبوكس. الأوقات والأعماق بتتكتب بالقلم على المركب.': 'Divers and their certifications, gas, mix and box. Times and depths are written in pen on the boat.',
   'محتاجة اليوم والمركب والرحلة. الجاز والبوكس اللي اتكتبوا قبل كده بيطلعوا معاهم.': 'It needs the day, the boat and the trip. Gas and box numbers typed before print with them.',

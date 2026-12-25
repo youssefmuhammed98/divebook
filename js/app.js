@@ -1152,8 +1152,10 @@ function onSyncStatus(r) {
   }
 }
 
-// A filter belongs to the visit, not to the app: it survives the redraw a sync
-// tick causes, and it is gone when he leaves the screen and comes back.
+// A filter belongs to the visit, not to the redraw: it survives a sync tick and
+// it survives leaving the screen and coming back. It used to be wiped on the way
+// out, which from the counter looked like the list closing itself: he filtered
+// for a day, went to another screen, came back and the list was on today again.
 let listRouteWas = false;
 function resetListFilter() {
   listFilter.date = '';
@@ -1166,7 +1168,6 @@ function resetListFilter() {
 function route(hash) {
   const here = String(hash || '').split('?')[0];
   const onList = here === '#/list';
-  if (listRouteWas && !onList) resetListFilter();
   listRouteWas = onList;
   const [rawPath, ...rest] = hash.replace(/^#\/?/, '').split('/');
   const [path, query] = rawPath.split('?');
@@ -2570,6 +2571,7 @@ async function saveAccount(id, fields) {
   return store.put('account', fields, id);
 }
 
+let managerPushTried = false;
 async function checkManagerOnServer() {
   if (!isManager()) return;
   const centreKey = await meta.get('centreKey');
@@ -2578,6 +2580,16 @@ async function checkManagerOnServer() {
   const r = await fetchAccounts(centreKey).catch(() => null);
   if (!r || r.error) return; // say nothing when the answer is unknown
   state.managerOnServer = (r.accounts || []).some((a) => a.id === me.id);
+  // A first push that failed used to leave the manager off the server for good:
+  // nothing tried again, so no other phone could ever find him by name. One
+  // attempt per boot, before the warning is drawn, is what makes the centre
+  // repair itself the next time he opens the app.
+  if (!state.managerOnServer && !managerPushTried) {
+    managerPushTried = true;
+    await pushAccountSafe(me).catch(() => {});
+    const again = await fetchAccounts(centreKey).catch(() => null);
+    if (again && !again.error) state.managerOnServer = (again.accounts || []).some((a) => a.id === me.id);
+  }
   if (state.managerOnServer && !me.verifierPushed) {
     await saveAccount(me.id, { verifierPushed: true });
     await reload();
@@ -13123,7 +13135,7 @@ const PAPERS = [
     code: 'SW-BL-01',
     group: 'day',
     name: 'البوت لست',
-    line: 'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا — من غير فلوس.',
+    line: 'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا.',
     needs: 'محتاجة اليوم والمركب والرحلة.',
     build(body) {
       body.innerHTML = `${paperDateField('pw-bl-date')}<div id="pw-bl-boats"></div>

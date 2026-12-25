@@ -12288,7 +12288,13 @@ async function renderCentreInfo() {
           : t('إرسال الإيميل شغال — التكت بيروح على إيميل الضيف، وواتساب بيفتح معاه.'),
       )}</div>
       <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
-        <input type="file" id="ci-logo" accept="image/*">
+        <span class="file-shell">
+          <input type="file" id="ci-logo" class="file-native" accept="image/*">
+          <span class="file-face">
+            <span class="file-btn">${esc(t('اختار صورة'))}</span>
+            <span class="file-name" id="ci-logo-name">${esc(state.centre.logo ? 'الصورة محفوظة' : 'مفيش صورة مختارة')}</span>
+          </span>
+        </span>
       </label>
       ${
         state.centre.logo
@@ -12342,6 +12348,15 @@ async function renderCentreInfo() {
     const el = $('#s-storage');
     if (el) el.textContent = `مستخدم ${(est.usage / 1048576).toFixed(1)} ميجا من ${(est.quota / 1048576).toFixed(0)} ميجا`;
   });
+  // The file field wears the app's own face: the browser's «Choose File» button
+  // is the one control on this screen that still looked like a browser.
+  const logoEl = $('#ci-logo');
+  if (logoEl)
+    logoEl.onchange = () => {
+      const f = logoEl.files && logoEl.files[0];
+      const nm = $('#ci-logo-name');
+      if (nm) nm.textContent = f ? f.name : 'مفيش صورة مختارة';
+    };
   const save = $('#ci-save');
   if (save)
     save.onclick = async () => {
@@ -12536,12 +12551,18 @@ function bindPaperPick(id, onChange) {
   paint();
   btn.onclick = () => {
     const s = sheet(
-      `<div class="sheet-head"><b>${esc(t('اختار'))}</b>
-        <button class="round-btn" data-close aria-label="${esc(t('قفل'))}">\u2715</button></div>
-      <div class="pick-search-wrap"><input id="pp-search" class="pick-search" placeholder="${esc(t('دوّر'))}" autocomplete="off" autocapitalize="words"></div>
-      <div class="hotel-list" id="pp-rows"></div>`,
+      `<div class="pick-full" dir="${getComputedStyle(document.body).direction}">
+        <div class="pick-head"><b>${esc(t('اختار'))}</b>
+          <button class="round-btn" data-close aria-label="${esc(t('قفل'))}">\u2715</button></div>
+        <div class="pick-search-wrap"><input id="pp-search" class="pick-search" placeholder="${esc(t('دوّر'))}" autocomplete="off" autocapitalize="words"></div>
+        <div class="hotel-list" id="pp-rows"></div>
+      </div>`,
       { full: true },
     );
+    // The direction the sheet actually renders in, not the attribute someone
+    // remembered to set: the app's Arabic is carried by the document element,
+    // by the body or by the screen, and all three end up here.
+    const rtl = getComputedStyle(document.body).direction === 'rtl';
     const search = s.el.querySelector('#pp-search');
     const rows = s.el.querySelector('#pp-rows');
     const paintRows = () => {
@@ -12549,12 +12570,16 @@ function bindPaperPick(id, onChange) {
       const list = q ? items.filter((x) => normSearch(x.label).includes(q)) : items;
       rows.innerHTML = list.length
         ? list
-            .map(
-              (x) =>
-                `<button class="hotel-row${x.value === val.value ? ' on' : ''}" type="button" data-pick="${esc(x.value)}"><b dir="auto">${esc(x.label)}</b>${
-                  x.value === val.value ? '<span class="hr-tick">\u2713</span>' : ''
-                }</button>`,
-            )
+            .map((x) => {
+              const on = x.value === val.value;
+              const tick = on ? '<span class="hr-tick">\u2713</span>' : '';
+              // The tick sits at the row's trailing edge: the right in English,
+              // the left in Arabic, which is the same row mirrored.
+              // dir="auto" would let a Latin boat name pull the row back to the
+              // left in an Arabic sheet, so in Arabic the name inherits the
+              // sheet's direction and starts where the tick is.
+              return `<button class="hotel-row${on ? ' on' : ''}" type="button" data-pick="${esc(x.value)}"><b${rtl ? '' : ' dir="auto"'}>${esc(x.label)}</b>${tick}</button>`;
+            })
             .join('')
         : `<div class="empty">${esc(t('مفيش حاجة بالاسم ده'))}</div>`;
       rows.querySelectorAll('[data-pick]').forEach((r) => {
@@ -12893,7 +12918,8 @@ const PAPERS = [
     group: 'blank',
     name: 'سجل النيتروكس',
     line: 'كل أسطوانة بتتحلل وتتوقّع قبل ما تسيب المحطة.',
-    needs: 'محتاج عدد النسخ.',
+    needs: 'محتاج اللغة وعدد النسخ.',
+    langs: true,
   },
 ].map((p) => ({ ...p, build: p.build || blankPaperBuild(p) }));
 

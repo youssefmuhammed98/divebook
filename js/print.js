@@ -1057,7 +1057,7 @@ const MD_LANGS = {
       'Ich wurde in den letzten 12 Monaten operiert oder habe anhaltende Probleme nach einer Operation.',
       'Ich habe das Bewusstsein verloren, hatte Migr\u00e4neattacken, Kr\u00e4mpfe, einen Schlaganfall, eine schwere Kopfverletzung oder eine anhaltende neurologische Erkrankung.',
       'Ich bin in Behandlung oder war in den letzten f\u00fcnf Jahren in Behandlung wegen psychischer Probleme, Panikattacken oder Sucht, oder ich habe eine Lern- oder Entwicklungsbeeintr\u00e4chtigung.',
-      'Ich hatte R\u00fcckenprobleme, einen Bruch, Geschw\u00fcre oder Diabetes.',
+      'Ich hatte R\u00fcckenprobleme, eine Hernie, Geschw\u00fcre oder Diabetes.',
       'Ich hatte Magen- oder Darmprobleme, auch k\u00fcrzlich Durchfall.',
       'Ich nehme verschreibungspflichtige Medikamente (au\u00dfer Verh\u00fctungsmitteln oder Malariaprophylaxe, ausgenommen Mefloquin).',
     ],
@@ -1090,7 +1090,7 @@ const MD_LANGS = {
 
 function medicalFormHtml({ centre = {}, lang = 'en' }) {
   const L = MD_LANGS[lang] || MD_LANGS.en;
-  return `<div class="md-sheet" dir="${lang === 'ru' ? 'ltr' : 'ltr'}">
+  return `<div class="md-sheet" dir="ltr">
     ${centreHead(centre)}
     <div class="form-title md-title">
       <div class="ft-en">${esc(L.title)}</div>
@@ -1210,7 +1210,7 @@ const RL_LANGS = {
     closing: 'Ich habe diesen Haftungsverzicht gelesen, er wurde mir in einer Sprache vorgelegt, die ich verstehe, und ich unterschreibe ihn f\u00fcr diese Fahrt.',
     note: 'Einer pro Fahrt. Die Kammer bewahrt Haftungsverzicht, Gesundheitserkl\u00e4rung und Anmeldeformular in der G\u00e4stemappe auf. Der Wortlaut ist ein Ausgangspunkt: er geht durch die Anw\u00e4ltin oder den Anwalt des Zentrums, bevor ein Gast ihn sieht.',
     decls: [
-      'Ich bin zertifizierter Taucher auf dem Niveau meines Check-in-Bogens, oder ich tauche als Schnuppertaucher unter Anleitung eines Instructors, und ich tauche nicht \u00fcber dieses Niveau hinaus.',
+      'Ich bin zertifizierter Taucher auf dem Niveau meines Check-in-Bogens, oder ich tauche als Schnuppertaucher unter Anleitung eines Tauchlehrers, und ich tauche nicht \u00fcber dieses Niveau hinaus.',
       'Mir ist bekannt, dass Tauchen und Schnorcheln das Risiko schwerer Verletzungen oder des Todes mit sich bringen, einschlie\u00dflich Dekompressionskrankheit, Barotrauma, Ertrinken, Materialversagen und Seegangsbedingungen, und ich nehme auf eigenes Risiko teil.',
       'Ich habe die Gesundheitserkl\u00e4rung f\u00fcr diese Fahrt ausgef\u00fcllt und bin tauchtauglich. Ich sage dem Guide vor dem Tauchgang Bescheid, wenn sich etwas \u00e4ndert.',
       'Ich befolge das Briefing des Guides: Tauchplatz, geplante Tiefe und Zeit, Buddy-System und die Regeln des Bootes.',
@@ -1542,7 +1542,7 @@ const TICKET_LANGS = {
     hotelRoom: 'Hotel / Zimmer', pax: 'Personen', adult: 'Erwachsener', child: 'Kind', infant: 'Kleinkind',
     seller: 'Verkäufer', level: 'Stufe', certifiedBy: 'Zertifiziert von', divesSoFar: 'Bisherige Tauchgänge',
     lastDive: 'Letzter Tauchgang', gas: 'Gas', boxNo: 'Box-Nr.', price: 'Preis', paid: 'Bezahlt', balance: 'Restbetrag',
-    note: 'Zeigen Sie diesen Beleg an der Rezeption und auf dem Boot. Jeder Tauchgang und jede Tiefe werden in die Tauchliste eingetragen. Dies ist kein ärztliches Zeugnis und keine Erklärung.',
+    note: 'Zeigen Sie diesen Beleg an der Rezeption und auf dem Boot. Jeder Tauchgang und jede Tiefe werden in die Tauchliste eingetragen. Dies ist weder ein medizinisches Formular noch ein Haftungsverzicht.',
     air: 'Luft', nx32: 'Nitrox 32', nx36: 'Nitrox 36',
   },
   ru: {
@@ -1551,7 +1551,7 @@ const TICKET_LANGS = {
     hotelRoom: 'Отель / номер', pax: 'Человек', adult: 'взрослый', child: 'ребёнок', infant: 'младенец',
     seller: 'Продавец', level: 'Уровень', certifiedBy: 'Сертификат выдан', divesSoFar: 'Всего погружений',
     lastDive: 'Последнее погружение', gas: 'Газ', boxNo: 'Номер бокса', price: 'Цена', paid: 'Оплачено', balance: 'Остаток',
-    note: 'Покажите этот бланк на ресепшене и на катере. Каждое погружение и его глубина записываются в список погружений. Это не медицинская справка и не согласие.',
+    note: 'Покажите этот бланк на ресепшене и на катере. Каждое погружение и его глубина записываются в список погружений. Это не медицинская справка и не отказ от ответственности.',
     air: 'Воздух', nx32: 'Найтрокс 32', nx36: 'Найтрокс 36',
   },
 };

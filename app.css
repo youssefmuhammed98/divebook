@@ -41,7 +41,7 @@ html, body {
   line-height: 1.45;
 }
 
-body { padding-bottom: max(calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 24px), calc(var(--nav-clear, 0px) + 40px)); }
+body { padding-bottom: max(calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 48px), calc(var(--nav-clear, 0px) + 56px)); }
 body.no-nav { padding-bottom: 24px; }
 /* The bar floats above the bottom edge, so the strip of page behind that gap is
    covered by a backdrop in the page colour. Without it the ticket shows through
@@ -376,7 +376,7 @@ table.mini tr:last-child td { border-bottom: none; }
 .pick-field {
   display: block; width: 100%; min-width: 0; overflow: hidden;
   background: var(--field); border: 1px solid var(--line); border-radius: 14px;
-  padding-block: 0; padding-inline: 40px 14px;
+  padding-block: 0; padding-left: 14px; padding-right: 40px;
   color: var(--text); font: inherit; font-size: 14.5px; line-height: 46px;
   /* start, not right: in English the label begins at the left and the caret
      sits beside it on the left, instead of the label running off the card. */
@@ -385,7 +385,9 @@ table.mini tr:last-child td { border-bottom: none; }
 }
 .pick-field.pick-unset { color: var(--muted-2); }
 .pick-field .pick-caret {
-  position: absolute; inset-inline-start: 12px; top: 50%; transform: translateY(-50%);
+  /* The caret sits at the right in both languages: that is the trailing side in
+     English and the leading side in Arabic, which is where the eye starts. */
+  position: absolute; inset-inline-start: auto; right: 12px; top: 50%; transform: translateY(-50%);
   font-size: 11px; line-height: 1;
 }
 .pick-value.empty { color: var(--muted-2); }
@@ -1472,6 +1474,10 @@ html[dir='rtl'] .account .chev::before { transform: rotate(-135deg); }
 }
 .pick-full .hotel-row.on { border-color: var(--amber); }
 .pick-full .hotel-row b { flex: 1; min-width: 0; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name starts where the sheet starts reading. «start» alone was not enough
+   once a Latin name carried dir="auto", so the right-hand case is explicit. */
+[dir="rtl"] .pick-full .hotel-row b { text-align: right; }
+[dir="ltr"] .pick-full .hotel-row b { text-align: left; }
 .pick-full .hr-tick { color: var(--amber); font-weight: 800; font-size: 16px; }
 .pick-full .hotel-row.add { background: transparent; border-style: dashed; color: var(--cyan); justify-content: center; font-weight: 700; }
 .pick-foot { padding: 10px 16px 16px; border-top: 1px solid var(--line); }
@@ -2008,3 +2014,20 @@ input[type="file"]::file-selector-button {
   border: 1px solid var(--line); background: var(--field); color: var(--text);
   font: inherit; font-size: 13px; cursor: pointer;
 }
+
+/* A file field the app owns. The browser's own «Choose File» button was the last
+   control on the centre screen that looked like a browser and not like the app:
+   the input stays for the picker, and the face is the app's. */
+.file-shell { position: relative; display: block; margin-top: 8px; }
+.file-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.file-face {
+  display: flex; align-items: center; gap: 10px; min-height: 48px; box-sizing: border-box;
+  padding: 0 14px; background: var(--field); border: 1px solid var(--line); border-radius: 14px;
+}
+.file-btn {
+  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
+  height: 34px; padding: 0 14px; border-radius: 10px;
+  background: rgba(34, 211, 238, 0.12); color: var(--cyan); font-weight: 700; font-size: 13.5px;
+}
+.file-name { flex: 1; min-width: 0; color: var(--muted-2); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+[dir="rtl"] .file-name { text-align: right; }

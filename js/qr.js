@@ -7,9 +7,29 @@
 
 import qrcode from '../vendor/qrcode.js';
 
+// The switch for the guest link. Off until he says go: with it off every ticket
+// keeps the two-line text QR it has always had, so nothing changes in his hand.
+export const QR_LINKS = false;
+
+// A random per-ticket key: 32 bytes, base64url, not the serial and not the id.
+// The serial counts up and the id is a uuid the app also knows, so neither can
+// be the key to somebody else's ticket.
+export function newQrToken() {
+  const b = new Uint8Array(32);
+  crypto.getRandomValues(b);
+  return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function ticketLink(token) {
+  const t = String(token || '');
+  return /^[A-Za-z0-9_-]{20,64}$/.test(t) ? `https://divebook.youssef-muhammed.workers.dev/t/${t}` : '';
+}
+
 export function ticketPayload(b) {
   const serial = (b && b.serial) || '';
   const id = (b && b.id) || '';
+  const link = QR_LINKS ? ticketLink(b && b.qrToken) : '';
+  if (link) return link;
   return id ? `${serial}\n${id}` : serial;
 }
 

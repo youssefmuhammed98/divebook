@@ -23,6 +23,10 @@ var cloudflare_worker_default = {
         return await serialRoute(request, env);
       if (url.pathname === "/v1/mail" && request.method === "POST")
         return await mailRoute(request, env);
+      if (url.pathname === "/v1/guest-ticket" && request.method === "POST")
+        return await guestTicketRoute(request, env);
+      if (url.pathname.startsWith("/t/") && request.method === "GET")
+        return await guestPageRoute(request, env);
       return cors(new Response("not found", { status: 404 }));
     } catch (e) {
       console.error("worker error", e && e.stack || e);
@@ -688,6 +692,156 @@ function json(obj) {
 }
 __name(json, "json");
 __name2(json, "json");
+// A guest's own ticket, behind a random link. The QR on the paper carries this
+// address, so a tourist points his own camera at it and reads his ticket with no
+// app and no login. The token is the only key: it is 32 random bytes, it is not
+// the serial and not the booking id, and nothing lists it.
+async function guestTable(env) {
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS guest_tickets (token TEXT PRIMARY KEY, centre TEXT NOT NULL, snapshot TEXT NOT NULL, updated_at TEXT NOT NULL)"
+  ).run();
+}
+function cleanText(v, max) {
+  return String(v == null ? "" : v).replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, max || 80);
+}
+function cleanLogo(v) {
+  const s2 = String(v == null ? "" : v).trim();
+  return /^https:\/\/[^\s"'<>]{1,400}$/.test(s2) ? s2 : "";
+}
+async function guestTicketRoute(request, env) {
+  const body = await readJson(request);
+  if (!body) return cors(new Response("bad json", { status: 400 }));
+  const centre = body.centre;
+  const auth = body.auth;
+  if (!isHex64(centre) || !isHex64(auth)) return cors(new Response("unauthorized", { status: 401 }));
+  const row = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (!row || row.auth_hash !== (await sha256Hex(auth))) return cors(new Response("unauthorized", { status: 401 }));
+  const token = String(body.token || "");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return cors(new Response("bad token", { status: 400 }));
+  const t = body.ticket || {};
+  const snap = {
+    centreName: cleanText(t.centreName, 80),
+    logo: cleanLogo(t.logo),
+    guest: cleanText(t.guest, 80),
+    trip: cleanText(t.trip, 80),
+    boat: cleanText(t.boat, 80),
+    date: cleanText(t.date, 40),
+    time: cleanText(t.time, 20),
+    room: cleanText(t.room, 20),
+    hotel: cleanText(t.hotel, 80),
+    serial: cleanText(t.serial, 40),
+    price: cleanText(t.price, 24),
+    paid: cleanText(t.paid, 24),
+    balance: cleanText(t.balance, 24)
+  };
+  await guestTable(env);
+  await env.DB.prepare(
+    "INSERT INTO guest_tickets (token, centre, snapshot, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(token) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at"
+  ).bind(token, centre, JSON.stringify(snap), new Date().toISOString()).run();
+  return cors(json({ ok: true, url: "https://divebook.youssef-muhammed.workers.dev/t/" + token }));
+}
+__name(guestTicketRoute, "guestTicketRoute");
+__name2(guestTicketRoute, "guestTicketRoute");
+
+// The money on the guest's page, in one place: his answer switches it.
+var GUEST_SHOW_MONEY = false;
+
+function escHtml(v) {
+  return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+__name(escHtml, "escHtml");
+function guestPageHtml(snap) {
+  const money = GUEST_SHOW_MONEY
+    ? `<div class="money">
+      <div class="mrow"><span>Price</span><b>${escHtml(snap.price || "—")}</b></div>
+      <div class="mrow"><span>Paid</span><b>${escHtml(snap.paid || "—")}</b></div>
+      <div class="mrow due"><span>Balance</span><b>${escHtml(snap.balance || "—")}</b></div>
+    </div>`
+    : "";
+  return `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>${escHtml(snap.serial || "Ticket")} — ${escHtml(snap.centreName || "Ticket")}</title>
+<meta name="theme-color" content="#0b1a2b">
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #0b1a2b; color: #e8f1f8;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 460px; margin: 0 auto; }
+  .top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .top img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; background: #10233b; }
+  .top b { display: block; font-size: 17px; }
+  .top span { display: block; font-size: 12.5px; color: #8fa8bd; }
+  .card { background: #10233b; border-radius: 18px; padding: 16px; margin-bottom: 12px; }
+  .serial { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8fa8bd; letter-spacing: .5px; }
+  .guest { font-size: 22px; font-weight: 800; margin: 2px 0 14px; }
+  .row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid #1d3a58; }
+  .row:last-child { border-bottom: 0; }
+  .row span { color: #8fa8bd; font-size: 14px; }
+  .row b { text-align: right; font-weight: 700; }
+  .money { margin-top: 4px; }
+  .mrow { display: flex; justify-content: space-between; padding: 7px 0; font-variant-numeric: tabular-nums; }
+  .mrow span { color: #8fa8bd; font-size: 14px; }
+  .mrow.due b { color: #e9b94a; }
+  .foot { text-align: center; color: #5d7f97; font-size: 11.5px; margin-top: 18px; }
+</style></head>
+<body><div class="wrap">
+  <div class="top">
+    ${snap.logo ? `<img src="${escHtml(snap.logo)}" alt="">` : ""}
+    <div><b>${escHtml(snap.centreName || "Your ticket")}</b><span>Sea trip ticket</span></div>
+  </div>
+  <div class="card">
+    <div class="serial">${escHtml(snap.serial || "")}</div>
+    <div class="guest">${escHtml(snap.guest || "")}</div>
+    <div class="row"><span>Trip</span><b>${escHtml(snap.trip || "—")}</b></div>
+    <div class="row"><span>Boat</span><b>${escHtml(snap.boat || "—")}</b></div>
+    <div class="row"><span>Date</span><b>${escHtml(snap.date || "—")}</b></div>
+    <div class="row"><span>Time</span><b>${escHtml(snap.time || "—")}</b></div>
+    <div class="row"><span>Hotel</span><b>${escHtml(snap.hotel || "—")}</b></div>
+    <div class="row"><span>Room</span><b>${escHtml(snap.room || "—")}</b></div>
+    ${money}
+  </div>
+  <div class="foot">Octode</div>
+</div></body></html>`;
+}
+__name(guestPageHtml, "guestPageHtml");
+__name2(guestPageHtml, "guestPageHtml");
+
+async function guestPageRoute(request, env) {
+  const url = new URL(request.url);
+  const token = url.pathname.slice(3);
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token))
+    return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+  let row = null;
+  try {
+    await guestTable(env);
+    row = await env.DB.prepare("SELECT snapshot FROM guest_tickets WHERE token = ?").bind(token).first();
+  } catch (e) {
+    row = null;
+  }
+  if (!row)
+    return new Response("<!doctype html><meta charset=utf-8><title>Ticket</title><p style=\"font:16px system-ui;padding:24px;color:#8fa8bd;background:#0b1a2b;min-height:100vh;margin:0\">This ticket link is not active. Ask the dive centre for your ticket.</p>", {
+      status: 404,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }
+    });
+  let snap = {};
+  try {
+    snap = JSON.parse(row.snapshot) || {};
+  } catch (e) {
+    snap = {};
+  }
+  return new Response(guestPageHtml(snap), {
+    status: 200,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" }
+  });
+}
+__name(guestPageRoute, "guestPageRoute");
+__name2(guestPageRoute, "guestPageRoute");
+
 function cors(res) {
   res.headers.set("access-control-allow-origin", "*");
   res.headers.set("access-control-allow-headers", "content-type");

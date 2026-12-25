@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
@@ -43,7 +43,7 @@ import {
   isMinor,
   paperDay,
 } from './print.js';
-import { qrSvg, ticketPayload } from './qr.js';
+import { qrSvg, ticketPayload, QR_LINKS, newQrToken } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
 import { BOATS, boatPair, boatEn, registerBoats } from './seed-boats.js';
 import { buildXlsx } from './xlsx.js';
@@ -6433,6 +6433,31 @@ async function saveBooking(v, opts = {}) {
   });
   if (!okToSave) return null;
   await store.put('booking', record, id);
+  // The guest's own link, once per ticket, when the switch is on. The token is
+  // kept on the booking so the same paper keeps working, and the page is
+  // published with no money on it.
+  if (QR_LINKS) {
+    try {
+      if (!record.qrToken) {
+        record.qrToken = newQrToken();
+        await store.put('booking', record, id);
+      }
+      publishGuestTicket(record.qrToken, {
+        centreName: (state.centre && state.centre.name) || '',
+        logo: (state.centre && state.centre.logo) || '',
+        guest: `${record.firstName || ''} ${record.lastName || ''}`.trim(),
+        trip: record.tripName || '',
+        boat: record.boatName || '',
+        date: fmtDate(record.tripDate),
+        time: timeText(record.tripTime, record.slot) || '',
+        hotel: record.hotel || '',
+        room: record.room || '',
+        serial: record.serial || '',
+      }).catch(() => null);
+    } catch (e) {
+      /* a ticket is never held up by its link */
+    }
+  }
   await logEvent(`عمل حجز ${logWho(record)} — ${record.tripName || '—'} · ${record.boatName || '—'} · ${logMoney(record)}`, {
     kind: 'booking',
     targetId: id,
@@ -11159,6 +11184,13 @@ function renderNotify() {
 // The payload is the serial and the booking id. The lookup is local: every
 // booking this device holds is checked, so a scan works with no signal.
 function findByPayload(text) {
+  // A ticket that carries the guest's link is the same ticket: the token is the
+  // key, and it is on the booking, so this works with no signal.
+  const asLink = String(text || '').match(/\/t\/([A-Za-z0-9_-]{20,64})/);
+  if (asLink) {
+    const hit = state.bookings.find((x) => x.qrToken === asLink[1]);
+    if (hit) return { b: hit, serial: hit.serial || '' };
+  }
   const lines = String(text || '').trim().split(/\s*\n\s*/).filter(Boolean);
   const id = lines.find((l) => /^[0-9a-f-]{20,}$/i.test(l)) || '';
   const serial = lines.find((l) => l !== id) || '';

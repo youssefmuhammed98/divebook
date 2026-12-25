@@ -29,6 +29,30 @@ async function sha256Hex(input) {
 
 // The centre id and the sync secret are both derived from the centre key, so
 // they are the same on every device without anything to register.
+// The guest's page for one ticket, published to the sync worker under its own
+// random token. Fire and forget: a ticket is never held up by this, and the QR
+// falls back to the text payload when the publish did not happen.
+export async function publishGuestTicket(token, snapshot) {
+  const url = await meta.get('syncUrl', '');
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey || !token) return { skipped: true };
+  try {
+    const r = await fetch(String(url).replace(/\/$/, '') + '/v1/guest-ticket', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        centre: await centreIdFor(centreKey),
+        auth: await authFor(centreKey),
+        token,
+        ticket: snapshot,
+      }),
+    });
+    return r.ok ? await r.json() : { error: r.status };
+  } catch (e) {
+    return { error: 'offline' };
+  }
+}
+
 export async function centreIdFor(centreKeyB64) {
   const raw = atob(centreKeyB64);
   return sha256Hex(raw + '|divebook-centre');

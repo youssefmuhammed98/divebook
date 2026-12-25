@@ -8994,7 +8994,10 @@ async function diveListSheet({ date, groups }) {
       const v = (n) => String((el.querySelector(`[name="${n}"]`) || {}).value || '').trim();
       const rec = { gas: v('gas'), nx: v('nx'), box: v('box') };
       memo[el.dataset.key] = rec;
-      rows.push({ first: guest ? guest.firstName : '', last: guest ? guest.lastName : '', cert: diveCertOf(guest), ...rec });
+      // The room is what the boat's crew uses to match a diver to the hotel
+      // list, and the sheet never carried it. It comes from the guest, the same
+      // value the ticket prints.
+      rows.push({ first: guest ? guest.firstName : '', last: guest ? guest.lastName : '', room: (guest && guest.room) || '', cert: diveCertOf(guest), ...rec });
     }
     const setup = { guide: val('guide'), site1: val('site1'), site2: val('site2'), departure: val('departure'), returnTime: val('returnTime') };
     try {

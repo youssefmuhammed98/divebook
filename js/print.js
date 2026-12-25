@@ -926,6 +926,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td class="c">${number}</td>
       <td dir="auto"><span class="bl-first">${r ? cell(nameParts(r).first) : ''}</span></td>
       <td dir="auto">${r ? cell(nameParts(r).last) : ''}</td>
+      <td class="c">${r ? cell(r.room) : ''}</td>
       <td dir="auto">${r ? cell(r.cert) : ''}</td>
       <td class="c">${r ? cell(r.gas) : ''}</td>
       <td class="c">${r ? cell(r.nx) : ''}</td>
@@ -988,6 +989,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
             <th rowspan="2" class="c" style="width:3.2%">#</th>
             <th rowspan="2" style="width:10.2%">${P('الاسم', 'First name')}</th>
             <th rowspan="2" style="width:10.8%">${P('اسم العائلة', 'Last name')}</th>
+            <th rowspan="2" class="c" style="width:5.6%">${P('الأوضة', 'Room')}</th>
             <th rowspan="2" style="width:8.4%">${P('الشهادة / الغطسات', 'Cert / dives')}</th>
             <th rowspan="2" class="c" style="width:4.8%">${P('الغاز', 'Gas')}</th>
             <th rowspan="2" class="c" style="width:3.6%">${P('نايتروكس %', 'Nx %')}</th>
@@ -995,8 +997,8 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
             <th colspan="3" class="c dl-grp">${P('غطسة ١', 'DIVE 1')}</th>
             <th colspan="3" class="c dl-grp">${P('غطسة ٢', 'DIVE 2')}</th>
             <th colspan="3" class="c dl-grp">${P('غطسة ٣', 'DIVE 3')}</th>
-            <th rowspan="2" class="c" style="width:12.4%">${P('توقيع الغطاس', 'Diver sign')}</th>
-            <th rowspan="2" class="c" style="width:7%">${P('ملاحظات', 'Notes')}</th>
+            <th rowspan="2" class="c" style="width:11%">${P('توقيع الغطاس', 'Diver sign')}</th>
+            <th rowspan="2" class="c" style="width:6%">${P('ملاحظات', 'Notes')}</th>
           </tr>
           <tr>
             <th class="c" style="width:4%">${P('دخول', 'In')}</th><th class="c" style="width:4%">${P('خروج', 'Out')}</th><th class="c" style="width:3.6%">${P('م', 'm')}</th>

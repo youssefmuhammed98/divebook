@@ -1723,13 +1723,18 @@ async function renderInvite(token) {
   }
   await meta.set('inviteToken', token);
   await meta.set('invite', { name: info.name || '', phone: info.phone || '', paidUntil: info.paidUntil || '' });
+  const enInv = getLang() === 'en';
   bare(`${brandMark()}${brandCentre()}
     <div class="card">
-      <b>اتفتحلك سنتر «${esc(info.name || '')}»</b>
-      ${info.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(info.paidUntil))}</div>` : ''}
-      <p class="muted">الخطوة الجاية: اسم السنتر والتليفون موجودين، وانت تكتب اسمك والرقم السري. وبعدها هتلاقي كود السنتر وكود الاسترجاع.</p>
+      <b>${enInv ? `Centre «${esc(info.name || '')}» is open on this phone` : `اتفتحلك سنتر «${esc(info.name || '')}»`}</b>
+      ${info.paidUntil ? `<div class="muted">${enInv ? 'Subscription until' : 'الاشتراك لحد'} ${esc(fmtDate(info.paidUntil))}</div>` : ''}
+      <p class="muted">${
+        enInv
+          ? 'Next: the centre name and phone are already here, and you type your own name and PIN. After that you will find the centre code and the recovery code.'
+          : 'الخطوة الجاية: اسم السنتر والتليفون موجودين، وانت تكتب اسمك والرقم السري. وبعدها هتلاقي كود السنتر وكود الاسترجاع.'
+      }</p>
     </div>
-    <button class="primary" data-go="#/setup">يلا نبدأ</button>`);
+    <button class="primary" data-go="#/setup">${enInv ? 'Start' : 'يلا نبدأ'}</button>`);
 }
 
 async function renderSetup() {
@@ -10256,17 +10261,22 @@ function joinQrSheet(account) {
   (async () => {
     const centreKey = await meta.get('centreKey');
     const payload = joinPayloadFor(account, centreKey);
+    const en = getLang() === 'en';
     const s = sheet(`<div class="pad form">
-      <h3>${esc(account.name)} — دخول بكود</h3>
+      <h3>${esc(account.name)} — ${esc(en ? 'sign-in code' : 'دخول بكود')}</h3>
       ${
         payload
           ? `<div class="qr-box" style="margin:10px auto">${qrSvg(payload, { size: 190 })}</div>
-             <p class="hint">صوّر الكود ده من تليفونه: بيفتح السنتر على حسابه هو، والرقم السري بتاعه هيتطلب بعدها.
-             الكود بيموت أول ما يتستخدم — لو محتاجه تاني اعمل واحد جديد.</p>`
-          : `<p class="warn">مفيش كود على الحساب ده — اعمل واحد جديد.</p>`
+             <p class="hint">${
+               en
+                 ? 'Photograph this code on his phone: it opens the centre on his own account, and his PIN is asked after that. The code keeps working until you make a new one, so treat a photo of it the way you treat his PIN.'
+                 : `صوّر الكود ده من تليفونه: بيفتح السنتر على حسابه هو، والرقم السري بتاعه هيتطلب بعدها.
+             الكود بيفضل شغال لحد ما تعمل واحد جديد — فالتعامل مع صورته زي التعامل مع الرقم السري بتاعه.`
+             }</p>`
+          : `<p class="warn">${esc(en ? 'No code on this account — make a new one.' : 'مفيش كود على الحساب ده — اعمل واحد جديد.')}</p>`
       }
-      <button class="ghost" id="jq-new">كود جديد</button>
-      <button class="ghost" data-close>رجوع</button>
+      <button class="ghost" id="jq-new">${esc(en ? 'New code' : 'كود جديد')}</button>
+      <button class="ghost" data-close>${esc(en ? 'Back' : 'رجوع')}</button>
     </div>`);
     const nu = s.el.querySelector('#jq-new');
     if (nu)

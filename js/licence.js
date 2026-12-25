@@ -165,7 +165,9 @@ export function licenceBanner(st) {
       : ' · ' + t('خلص من {} يوم').replace('{}', days);
   if (st.mode === 'warn') {
     if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')}${left} — ${t('التطبيق شغال عادي')}</div>`;
-    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('السيرفر مش عارف السنتر ده — التطبيق شغال عادي')}</div>`;
+    // The same state as an unregistered centre, said the same way in both
+    // languages: the server does not know it, and the app keeps working.
+    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')}${left} — ${t('التطبيق شغال عادي')}</div>`;
     return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك قرب يخلص')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
   }
   const why = st.reason === 'device-limit'

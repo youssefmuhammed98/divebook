@@ -45,7 +45,11 @@ html, body {
   line-height: 1.45;
 }
 
-body { padding-bottom: max(calc(var(--nav-h) + var(--safe-b) + 48px), calc(var(--nav-clear, 0px) + 56px)); }
+/* One clearance for the floating bar, and only one: the body used to reserve the
+   bar's height as well as the screen, which stacked two paddings under the last
+   line of every page and left a third of a screen empty on the short ones. The
+   screen keeps the bar's measured height plus a small gap; the body keeps none. */
+body { padding-bottom: 0; }
 body.no-nav { padding-bottom: 24px; }
 /* The bar floats above the bottom edge, so the strip of page behind that gap is
    covered by a backdrop in the page colour. Without it the ticket shows through
@@ -1220,7 +1224,10 @@ input[type="time"] { direction: ltr; text-align: right; }
 }
 /* Nothing sits under the bar: every screen keeps the nav height plus its gap at
    the bottom, even when the content is shorter than the viewport. */
-.screen { padding-bottom: max(calc(var(--nav-h) + 96px), calc(var(--nav-clear, 0px) + 40px)); }
+/* The bar's measured footprint, less the page's own bottom margin, plus the
+   phone's safe area: the last line ends a short gap above the bar instead of a
+   third of a screen under it. */
+.screen { padding-bottom: calc(max(var(--nav-clear, 0px) - 26px, 60px) + var(--safe-b)); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 /* Inside a card the screen already keeps clear of the nav, so the empty line
    does not need the nav padding again: it just made a big hollow box. */

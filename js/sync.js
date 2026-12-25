@@ -105,7 +105,12 @@ export async function verifierFor(accountKey) {
 export async function pushAllAccounts(accounts) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
-  if (!url || !centreKey || !session) return { skipped: true };
+  // A phone at the front door has no session, and that is exactly the phone that
+  // has to push: a centre whose accounts never reached the server cannot list a
+  // name to sign in with, so waiting for a sign-in first is waiting forever. The
+  // centre key is the credential for this one call, which is the window the
+  // server opens until the centre has its first account.
+  if (!url || !centreKey) return { skipped: true };
   const list = (accounts || [])
     .filter((a) => a && a.id && a.verifier)
     .map((a) => ({ id: a.id, name: a.name, role: a.role, verifier: a.verifier, active: a.active !== false }));
@@ -114,8 +119,7 @@ export async function pushAllAccounts(accounts) {
     centre: await centreIdFor(centreKey),
     auth: await authFor(centreKey),
     recovery: (await meta.get('recoverySecret')) || undefined,
-    token: session.accountKey,
-    accountId: session.accountId,
+    ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
     accounts: list,
   };
   const post = async (body) => {

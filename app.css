@@ -549,8 +549,8 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
 /* Measured at the width it will print at, in the orientation that sheet
    prints in: A4 portrait is 210mm less 8mm a side (194mm), landscape 297mm
    less the same (281mm). */
-#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 194mm; max-width: 194mm; visibility: hidden; }
-#print-area.probe.landscape { width: 281mm; max-width: 281mm; }
+#print-area.probe { display: block; position: absolute; left: -10000px; top: 0; width: 170mm; max-width: 170mm; visibility: hidden; }
+#print-area.probe.landscape { width: 257mm; max-width: 257mm; }
 
 @media print {
   /* Every page of a long CDWS notice is its own sheet: the next one starts at
@@ -585,10 +585,10 @@ body.no-nav .toast { bottom: calc(env(safe-area-inset-bottom, 0px) + 18px); }
      A4 minus 12mm a side. A printer with wider margins hands over a narrower
      box, and a fixed 186mm then hangs off the left edge in RTL: the first
      column, its header and the sheet's own border go missing. */
-  #print-area { display: block; color: #000; font-size: 11pt; width: 186mm; max-width: 100%; }
+  #print-area { display: block; color: #000; font-size: 10.5pt; width: 170mm; max-width: 100%; }
   /* A4 landscape less the same 8mm a side: the boat list and the report get
      281mm of table. */
-  #print-area.landscape { width: 273mm; }
+  #print-area.landscape { width: 257mm; }
   /* 186mm is A4 minus the 12mm margins above. max-width:100% is the safety net
      for a printer that cannot honour them: the sheet then fits the printable
      box it is actually given instead of hanging off one edge. In RTL the
@@ -1543,7 +1543,7 @@ p.money-line .ml-fig { white-space: nowrap; }
    (dcPaginate), so these rules live outside @media print and measure the same
    way in the probe as they do on paper. Everything is sized in pt for that
    reason: a size in px would be measured at one width and printed at another. */
-.a4.page-dc, #print-area.page-dc { width: 194mm; max-width: 100%; color: #12222e; }
+.a4.page-dc, #print-area.page-dc { width: 170mm; max-width: 100%; color: #12222e; }
 .dc-foot-row td { background: #fff; border: 0; padding: 1.6mm 0 0; }
 .dc-foot-in { display: flex; justify-content: space-between; font-size: 7pt; color: #55636e; }
 /* The browser paginates this sheet: the column heads repeat, a ticket never
@@ -2330,4 +2330,69 @@ body.no-nav .topstrip { display: none; }
   #print-area:not(.page-bl) .sf-table { font-size: 9pt; }
   #print-area:not(.page-bl) .sf-table td { padding: 1.4mm 1.1mm; font-size: 9pt; }
   #print-area:not(.page-bl) .sf-table thead th { font-size: 8.5pt; padding: 1.2mm .9mm; }
+}
+
+/* --- The official-document standard -----------------------------------
+   The sheets are papers a coast-guard clerk, a hotel receptionist and an
+   inspector read on a desk, so they follow the sizes official documents use
+   rather than sizes picked one sheet at a time: a 17pt title, 11pt section
+   headings, 10.5pt body, 9.5pt in the table cells and 8pt in the reference
+   line and the foot. The page keeps the conventional margins — 20mm at the
+   sides and the top, 15mm at the foot — which is what leaves a sheet looking
+   like a document instead of a page with everything pushed to the edges. */
+@media print {
+  #print-area { font-size: 10.5pt; }
+  #print-area .sf-title { font-size: 17pt; }
+  #print-area .sf-sub { font-size: 9pt; letter-spacing: .35px; text-transform: uppercase; margin-top: 1mm; }
+  #print-area .sf-centre { font-size: 12pt; }
+  #print-area .sf-head { align-items: end; padding-bottom: 2.5mm; }
+  #print-area .sf-meta { min-width: 0; }
+  #print-area .sf-rule { height: 2mm; margin-bottom: 1.6mm; }
+  /* The reference line: form, revision, date, printed, page. One line, small,
+     under the rule, the way an official paper carries its own identity. */
+  #print-area .sf-ref {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 1.2mm 3mm;
+    font-size: 8pt; color: #3c4a55; margin: 0 0 3.5mm;
+  }
+  #print-area .sf-ref b { color: #12222e; font-weight: 700; }
+  #print-area .sf-refdot { font-style: normal; color: #9fb0bd; }
+  #print-area .sf-foot { font-size: 8pt; padding-top: 1.6mm; margin-top: 3mm; }
+  /* Section headings: the boat, the trip, the kind of passenger. */
+  #print-area .ds-boat-head, #print-area .rs-boat .rs-head { font-size: 11pt; }
+  #print-area .ds-kind, #print-area .rs-meta { font-size: 11pt; }
+  #print-area .ds-meta td { font-size: 10.5pt; }
+  #print-area .ds-meta td.ds-meta-note { font-size: 9pt; font-weight: 400; }
+  #print-area .ds-meta td.ds-meta-note b { font-weight: 600; }
+  /* Field grids: the label above its value, on one baseline across the row. */
+  #print-area .sf-info td { padding: 1.6mm 1.8mm; }
+  #print-area .sf-info span { font-size: 8pt; letter-spacing: .2px; }
+  #print-area .sf-info b { font-size: 10.5pt; min-height: 6mm; }
+  #print-area .sf-count b { font-size: 14pt; }
+  #print-area .sf-count span { font-size: 8pt; }
+  /* Table cells at the document's cell size, headings a touch smaller. */
+  #print-area .sf-table { font-size: 9.5pt; }
+  #print-area .sf-table thead th { font-size: 9pt; }
+  /* A signature area: a rule to sign on and the words that say who signs. */
+  #print-area .sf-sign { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8mm; margin: 8mm 0 6mm; }
+  #print-area .sf-sign-box { border-bottom: .6pt solid #12222e; height: 13mm; position: relative; }
+  #print-area .sf-sign-box span { position: absolute; inset-inline-start: 0; bottom: -5mm; font-size: 8pt; color: #3c4a55; }
+}
+
+/* The landscape sheets pay for the official margins: twenty millimetres off
+   each side and thirty-five off the height leave 257mm by 175mm, which is
+   seven millimetres of height less than they had. A full boat of twenty is
+   still one sheet because the savings come out of the head — a slightly
+   smaller mark, a tighter title and a tighter note — and out of three tenths
+   of a millimetre a row, not out of the rows a guide writes in. */
+@media print {
+  #print-area.page-bl .doc-brand-head { margin-bottom: .6mm; }
+  #print-area.page-bl .doc-brand-head .doc-logo { height: 50px; }
+  #print-area.page-bl .form-title { margin-bottom: 1mm; }
+  #print-area.page-bl .form-title .ft-en { font-size: 16pt; }
+  #print-area.page-bl .form-title .ft-sub { margin-top: .3mm; }
+  #print-area.page-bl .hdr { margin-bottom: 1.1mm; }
+  #print-area.page-bl .hdr td { padding: .25mm 1.2mm; }
+  #print-area.page-bl .form-note { font-size: 7pt; line-height: 1.15; margin-top: .8mm; }
+  #print-area.page-bl .grid td { height: 4.35mm; }
+  #print-area.page-bl .dl-strip, #print-area.page-bl .dl-count { margin-top: .6mm; }
 }

@@ -20,14 +20,14 @@
        read it, so the rule that applies is always one that was already here.
        Portrait is the one left switched on: if the script never runs, the
        ticket still comes out A4 and upright. -->
-  <style id="pg-portrait">@page { size: A4 portrait; margin: 12mm; }</style>
-  <style id="pg-landscape" media="not all">@page { size: A4 landscape; margin: 12mm; }</style>
+  <style id="pg-portrait">@page { size: A4 portrait; margin: 20mm 20mm 15mm; }</style>
+  <style id="pg-landscape" media="not all">@page { size: A4 landscape; margin: 20mm 20mm 15mm; }</style>
   <!-- The morning pack is one document carrying two papers: the day sheet and
        the CDWS notice are portrait, the boat list is landscape. Named pages let
        each section say which paper it belongs to, and the print service switches
        between them inside one job — one tap, one dialog. Live only while the
        pack is being printed. -->
-  <style id="pg-mixed" media="not all">@page { size: A4 landscape; margin: 12mm; } @page pkp { size: A4 portrait; margin: 12mm; } @page pkl { size: A4 landscape; margin: 12mm; }</style>
+  <style id="pg-mixed" media="not all">@page { size: A4 landscape; margin: 20mm 20mm 15mm; } @page pkp { size: A4 portrait; margin: 20mm 20mm 15mm; } @page pkl { size: A4 landscape; margin: 20mm 20mm 15mm; }</style>
   <!-- The disabled attribute on a <style> is not honoured by the browser: the
        landscape rule would be live from the first paint and, being second, it
        would win. It is switched off here, at the top of the page, so a print

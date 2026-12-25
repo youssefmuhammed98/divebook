@@ -476,6 +476,18 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
   // a paper is never half Arabic and half English.
   const arFrame = frameLang === 'ar';
   const centreName = String(centre.name || '');
+  // The head is the official shape: the mark and the centre's name on the
+  // left, the sheet's own name in the middle, and under the rule one reference
+  // line carrying the form number, its revision, the date, when it was printed
+  // and which page of how many. The date used to sit in the head beside the
+  // title; on an official sheet the reference line is where a clerk looks for
+  // it, and the page count belongs with it rather than in the foot.
+  const ref = [];
+  if (form) ref.push(`${arFrame ? 'نموذج' : 'Form'} <b>${esc(form)}</b>`);
+  if (rev) ref.push(`${arFrame ? 'مراجعة' : 'Rev.'} <b>${esc(rev)}</b>`);
+  if (dateLabel) ref.push(`${arFrame ? 'التاريخ' : 'Date'} <b>${esc(dateLabel)}</b>`);
+  if (printTime) ref.push(`${arFrame ? 'وقت الطباعة' : 'Printed'} <b dir="ltr">${esc(printTime)}</b>`);
+  if (pages) ref.push(arFrame ? `صفحة <b>${arD(pageNo)}</b> من <b>${arD(pages)}</b>` : `Page <b>${arD(pageNo)}</b> of <b>${arD(pages)}</b>`);
   return `<div class="sf${extraClass ? ' ' + extraClass : ''}">
     <div class="sf-head">
       <div class="sf-brand">
@@ -486,20 +498,26 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
         <div class="sf-title">${esc(title)}</div>
         ${sub ? `<div class="sf-sub">${esc(sub)}</div>` : ''}
       </div>
-      <div class="sf-meta">
-        ${dateLabel ? `<div><span>${arFrame ? 'التاريخ' : 'Date'}</span><b>${esc(dateLabel)}</b></div>` : ''}
-        ${printTime ? `<div><span>${arFrame ? 'وقت الطباعة' : 'Printed'}</span><b dir="ltr">${esc(printTime)}</b></div>` : ''}
-      </div>
+      <div class="sf-meta"></div>
     </div>
     <div class="sf-rule"></div>
+    ${ref.length ? `<div class="sf-ref">${ref.join('<i class="sf-refdot">·</i>')}</div>` : ''}
     ${body}
     <div class="sf-foot">
-      <span>${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
+      <span>${esc(centreName)}</span>
       ${contactLine(centre)}
       <span class="sf-od">Octode</span>
-      ${pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
     </div>
   </div>`;
+}
+
+// A signature area: a rule to sign on and the words that say who signs. A
+// paper that carries a head count, a cash total or a coast-guard notice is not
+// finished until somebody puts their name to it.
+function signRow(items) {
+  return `<div class="sf-sign">${items
+    .map((t) => `<div class="sf-sign-box"><span>${esc(t)}</span></div>`)
+    .join('')}</div>`;
 }
 
 // One row per ROOM, not per booking. Reception hands out keys and towels by
@@ -718,7 +736,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
           <td class="ds-meta-date"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</td>
           <td class="ds-meta-note">${P('أفراد = كبار &nbsp;|&nbsp; رضّع = رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: مدفوع وباقي كل تكت لوحده، مش كاش اليوم.</b>', "Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b>")}</td>
         </tr></table>
-        ${blocks.join('')}`,
+        ${blocks.join('')}
+        ${signRow([P('المدير', 'Manager'), P('الكاشير', 'Cashier'), P('الجايد', 'Guide')])}`,
       })}
     </div>`;
   };
@@ -2233,7 +2252,8 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
       body: `${info}
       <table class="sf-table cdws-table">${head}
         <tbody>${list.map((r, i) => rowHtml(r, p * PER_PAGE + i)).join('')}</tbody>
-      </table>`,
+      </table>
+      ${signRow(['Master / Captain', 'Dive guide', 'Coast guard officer'])}`,
     })}</div>`);
   }
   return out.join('');
@@ -2411,7 +2431,8 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
               .map((b, i) => rowHtml(b, i, bl.t.kind === 'divers'))
               .join('')}</tbody></table></section>`,
           )
-          .join('')}`,
+          .join('')}
+        ${signRow([P('الريسبشن', 'Receptionist'), P('المدير المسؤول', 'Duty manager')])}`,
       })}</div>`,
     )
     .join('');

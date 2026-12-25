@@ -271,7 +271,7 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .party-more input[type="date"] { font-size: 14px; padding-inline: 8px; }
 .lead-note { margin: 0 0 10px; }
 .private-card { display: flex; flex-direction: column; gap: 2px; }
-.private-card .check { margin: 0 0 4px; align-items: center; }
+.private-card .check { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
 .private-card .hint { margin: 0; }
 .pay-line .pay-due { font-weight: 800; }
 .pay-line .pay-due.owed { color: var(--amber, #f0b429); }

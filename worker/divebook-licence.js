@@ -207,6 +207,11 @@ async function ensureSchema(env) {
   }
 }
 
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 async function logAction(env, centre, action, before, after) {
   try {
     await env.DB.prepare('INSERT INTO activity (at, centre, action, before, after) VALUES (?, ?, ?, ?, ?)')
@@ -480,6 +485,54 @@ export default {
           .run();
         await logAction(env, centre, 'subscription saved', '', `${plan} · ${paidUntil} · ${state}`);
         return json(await licenceFor(env, centre));
+      }
+
+      // A subscription written the way he sells one: he types the manager's
+      // name, the price, the plan and how long it is paid for, and the centre
+      // exists from that moment — with a code he can hold in his hand and send,
+      // before the manager has installed anything. The identity is the code's
+      // own text, hashed the same way the phone hashes it, so the manager's
+      // phone lands on this exact centre when he types it.
+      if (path === '/v1/admin/new-centre' && req.method === 'POST') {
+        const b = await readJson(req);
+        const name = String((b && b.name) || '').trim().slice(0, 80);
+        if (!name) return json({ error: 'the manager\'s name is required' }, 400);
+        const plan = String((b && b.plan) || 'yearly').slice(0, 40);
+        const paidUntil = isDate(b && b.paidUntil) ? b.paidUntil : '';
+        if (!paidUntil) return json({ error: 'paidUntil must be YYYY-MM-DD' }, 400);
+        const note = String((b && b.note) || '').slice(0, 200);
+        const price = Math.round(Number((b && b.price) || 0) * 100) / 100;
+        if (!Number.isFinite(price) || price < 0 || price > 10000000) return json({ error: 'price must be a number' }, 400);
+        const cap = Math.max(1, Math.min(50, Number((b && b.cap) || 0) || DEFAULT_DEVICE_CAP));
+        // The code the manager will type: 32 characters of the app's own
+        // alphabet (no 0, 1, O or I), which is what makes it readable out loud
+        // and what the phone turns back into a key.
+        const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        const bytes = crypto.getRandomValues(new Uint8Array(20));
+        let bits = '';
+        for (const x of bytes) bits += x.toString(2).padStart(8, '0');
+        let body = '';
+        for (let i = 0; i + 5 <= bits.length; i += 5) body += ALPHA[parseInt(bits.slice(i, i + 5), 2)];
+        const code = 'OCTODE-' + body.match(/.{1,4}/g).join('-');
+        const centre = await sha256Hex(body);
+        const now = new Date().toISOString();
+        await env.DB.prepare(
+          `INSERT INTO licences (centre, plan, started_at, paid_until, state, note, updated_at, device_cap, code, name)
+           VALUES (?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
+           ON CONFLICT(centre) DO UPDATE SET
+             plan = excluded.plan, paid_until = excluded.paid_until, state = excluded.state,
+             note = excluded.note, updated_at = excluded.updated_at, device_cap = excluded.device_cap,
+             code = excluded.code, name = excluded.name`,
+        )
+          .bind(centre, plan, now.slice(0, 10), paidUntil, note, now, cap, code, name)
+          .run();
+        if (price > 0) {
+          await env.DB.prepare('INSERT INTO payments (centre, amount, paid_at, note, created_at) VALUES (?, ?, ?, ?, ?)')
+            .bind(centre, price, now.slice(0, 10), note || 'subscription', now)
+            .run();
+        }
+        await logAction(env, centre, 'centre created', '', `${name} · ${plan} · ${paidUntil} · ${price}`);
+        return json({ ok: true, centre, code, name, plan, paidUntil, price, cap });
       }
 
       if (path === '/v1/admin/state' && req.method === 'POST') {

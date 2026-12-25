@@ -2213,7 +2213,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
   // can write in, and the notice paginates itself when a boat carries more.
   const PER_PAGE = 12;
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
-  const head = `<colgroup><col style="width:4%"><col style="width:15%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:7%"><col style="width:9%"></colgroup>
+  const head = `<colgroup><col style="width:4%"><col style="width:15%"><col style="width:12%"><col style="width:10%"><col style="width:10%"><col style="width:7%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:7%"><col style="width:9%"></colgroup>
         <thead><tr>
           <th class="c">#</th><th>Name</th><th class="c">Nationality</th><th class="c">Passport</th><th>Hotel</th><th class="c">Room</th>
           <th class="c">Dive / Snorkel</th><th class="c">Cert. level</th><th class="c">Cert. org.</th><th class="c">Dives</th><th class="c">Last dive</th>

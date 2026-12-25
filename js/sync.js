@@ -33,7 +33,7 @@ async function sha256Hex(input) {
 // random token. Fire and forget: a ticket is never held up by this, and the QR
 // falls back to the text payload when the publish did not happen.
 export async function publishGuestTicket(token, snapshot) {
-  const url = await meta.get('syncUrl', '');
+  const url = (await meta.get('syncUrl', '')) || DEFAULT_SYNC_URL;
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey || !token) return { skipped: true };
   try {

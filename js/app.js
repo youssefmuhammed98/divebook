@@ -7490,8 +7490,49 @@ let docTabFor = '';
 let sheetsDate = '';
 let sheetsBoat = '';
 
+// The snapshot the guest page shows. One shape, used both when a ticket is
+// saved and when an older one is opened for the first time since the link went
+// live. No money: his answer, «كل البيانات ماعدا السعر والباقي».
+function guestSnapshotOf(b) {
+  return {
+    centreName: (state.centre && state.centre.name) || '',
+    logo: (state.centre && state.centre.logo) || '',
+    guest: `${b.firstName || ''} ${b.lastName || ''}`.trim(),
+    trip: b.tripName || '',
+    boat: b.boatName || '',
+    date: fmtDate(b.tripDate),
+    time: timeText(b.tripTime, b.slot) || '',
+    hotel: b.hotel || '',
+    room: b.room || '',
+    serial: b.serial || '',
+  };
+}
+
 function renderBooking(id) {
   const bk = state.bookings.find((x) => x.id === id);
+  // A ticket printed before the link existed has no page yet: give it its token
+  // and publish it the first time it is opened, so the paper in his hand starts
+  // working without a re-save. Fire and forget; the screen never waits for it.
+  if (QR_LINKS && bk && !bk.cancelled && !bk.qrPublished) {
+    (async () => {
+      try {
+        let rec = bk;
+        if (!rec.qrToken) {
+          rec = { ...bk, qrToken: newQrToken() };
+          await store.put('booking', rec, rec.id);
+        }
+        const out = await publishGuestTicket(rec.qrToken, guestSnapshotOf(rec));
+        if (out && !out.error) {
+          const done = { ...rec, qrPublished: true };
+          await store.put('booking', done, done.id);
+          const i = state.bookings.findIndex((x) => x.id === done.id);
+          if (i >= 0) state.bookings[i] = done;
+        }
+      } catch (e) {
+        /* the page can wait for the next open */
+      }
+    })();
+  }
   if (!bk) {
     return page('<div class="empty">الحجز مش موجود</div>', { active: 'list', back: '#/list' });
   }

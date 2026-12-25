@@ -336,10 +336,9 @@ function contactLine(centre = {}) {
   // no path stripped. An old record that still holds the postal address under
   // `location` keeps printing it rather than losing the line silently.
   const site = String(centre.website || centre.location || '').trim();
-  // The centre's email is its own address on its own paper: a guest or a coast
-  // guard with a sheet in hand can write to it as easily as ring it.
-  const email = String(centre.email || '').trim();
-  const parts = [phone, site, email].filter(Boolean);
+  // No email on paper: the address a centre stores there can be the owner's own,
+  // and his personal address does not go on a guest's sheet or on the ticket.
+  const parts = [phone, site].filter(Boolean);
   if (!parts.length) return '';
   return `<span class="doc-contact">${parts
     .map((p) => `<span dir="ltr">${esc(p)}</span>`)

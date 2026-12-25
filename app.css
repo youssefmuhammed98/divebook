@@ -2694,8 +2694,12 @@ body.no-nav .topstrip { display: none; }
   /* The day sheet fills its page: twenty lines, each tall enough to write
      beside, and the foot still at the bottom of the same sheet. */
   .ds-table td { height: 10.6mm; }
-  /* The release's own name is long: two lines at this size, not three. */
+  /* The release's own name is long: two lines at this size, not three. The
+     head's third column held the date, and this paper prints its date in the
+     form's own DATE box, so the title takes that room. */
   .a4.page-rl .sf-title { font-size: 13.5pt; }
+  #print-area.page-rl .sf-head { grid-template-columns: minmax(0, auto) minmax(0, 1fr); }
+  #print-area.page-rl .sf-meta { display: none; }
 }
 @media print {
   /* Each page of the day close is a sheet of its own, with its own foot. */

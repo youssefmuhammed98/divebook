@@ -733,7 +733,6 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
         pages: pages.length,
         body: `<table class="ds-meta"><tr>
-          <td class="ds-meta-date"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</td>
           <td class="ds-meta-note">${P('أفراد = كبار &nbsp;|&nbsp; رضّع = رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: مدفوع وباقي كل تكت لوحده، مش كاش اليوم.</b>', "Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b>")}</td>
         </tr></table>
         ${blocks.join('')}
@@ -981,7 +980,13 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
           <td dir="auto"><span>${P('الرجوع', 'Return')}</span><b dir="ltr">${esc(setup.returnTime || '')}</b></td>
         </tr>
         <tr><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td></tr>
-      </table>`;
+      </table>
+      <div class="sf-ref dl-ref">
+        <span>${P('نموذج', 'Form')} <b>SW-DL-01</b></span><i class="sf-refdot">·</i>
+        <span>${P('مراجعة', 'Rev.')} <b>01</b></span><i class="sf-refdot">·</i>
+        <span>${P('وقت الطباعة', 'Printed')} <b dir="ltr">${esc(clockNow())}</b></span><i class="sf-refdot">·</i>
+        <span>${P('صفحة', 'Page')} <b>${pageNo}</b> ${P('من', 'of')} <b>${total}</b></span>
+      </div>`;
   const tailHtml = (pageNo) => `<div class="dl-strip">
         <span>${P('فاصل السطح', 'Surface interval')} ${DL_FILL('12mm')} ${P('دقيقة', 'min')}</span>
         <span>${P('رجوع المركب', 'Boat back')} ${DL_FILL('14mm')}</span>
@@ -996,7 +1001,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <span>${P('غطسة ٣', 'Dive 3')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
       </div>
       <div class="form-note">${P('الجايد شايلها على المركب وبيكتبها وهو ماشي: وقت الدخول، ووقت الخروج، وأعمق نقطة في كل غطسة، لكل غطاس. الأوقات ٢٤ ساعة، والأعماق بالمتر. الغطسة التالتة نفس التلات خانات؛ والرابعة محتاجة ورقة تانية. السنوركل اللي راكب معانا ليه سطر كمان: اكتب SN في خانة الغاز، وسيب نايتروكس % والبوكس فاضيين، واملا الدخول والخروج بس. كل غطاس بيوقّع في سطره مرة واحدة، في آخر اليوم.', 'The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.')}</div>
-      <div class="form-foot"><span>${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-DL-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01 &nbsp;|&nbsp; Octode</span> &nbsp;·&nbsp; <span>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}</span></div>`;
+      <div class="form-foot"><span>${esc((centre && centre.name) || '')}${contactLine(centre) ? ' &nbsp;|&nbsp; ' + contactLine(centre) : ''} &nbsp;|&nbsp; Octode</span></div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
@@ -2424,7 +2429,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         pages: pages.length,
         pageNo: pageIdx + 1,
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
-        body: `<div class="rs-meta"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))} &nbsp;·&nbsp; ${esc(P(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']), enPlural(bookings, 'booking', 'bookings')))}</div>
+        body: `<div class="rs-meta"><b>${esc(P(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']), enPlural(bookings, 'booking', 'bookings')))}</b></div>
         ${pg.blocks
           .map(
             (bl) => `<section class="rs-boat">${blockHead(bl.t.g)}${kindLine(bl.t.kind, bl.t.rows.length, bl.part, bl.parts)}${openTable(bl.t.kind === 'divers')}${bl.slice
@@ -2446,7 +2451,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     form: 'SW-RS-01',
     pages: 1,
     frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
-    body: `<div class="rs-meta"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</div><div class="empty">${P('مفيش حجوزات في اليوم ده', 'No bookings on this day')}</div>`,
+    body: `<div class="empty">${P('مفيش حجوزات في اليوم ده', 'No bookings on this day')}</div>`,
   })}</div>`;
 }
 

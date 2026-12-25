@@ -2396,3 +2396,17 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-bl .grid td { height: 4.35mm; }
   #print-area.page-bl .dl-strip, #print-area.page-bl .dl-count { margin-top: .6mm; }
 }
+
+/* The diving list's reference line: the same line as the other sheets, sitting
+   under its header rule. Its date is the DATE field of the form below, so the
+   line carries the form number, the revision, when it printed and the page —
+   the date is printed once on this sheet, the way it is on the others. */
+@media print {
+  #print-area.page-bl .dl-ref { margin: .8mm 0 1.2mm; }
+  #print-area.page-bl .form-title { margin-bottom: .6mm; }
+  #print-area.page-bl .hdr { margin-bottom: .8mm; }
+  #print-area.page-bl .grid td { height: 4.2mm; }
+  #print-area.page-bl .form-note { font-size: 6.9pt; line-height: 1.12; margin-top: .6mm; }
+  #print-area.page-bl .dl-strip, #print-area.page-bl .dl-count { margin-top: .4mm; }
+  #print-area.page-bl .form-foot { margin-top: 1.2mm; }
+}

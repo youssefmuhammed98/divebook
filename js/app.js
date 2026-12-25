@@ -1291,9 +1291,7 @@ function bare(html, { label = true } = {}) {
   // A welcome is not a screen of the app: no screen name under it, because
   // «تسجيل الدخول» under a first-run page points at something that is not there.
   const name = label ? screenName() : '';
-  app(`<div class="screen center">${licenceBanner(state.licence, { manager: isManager() })}${html}${
-    name ? `<div class="screen-name">${esc(t(name))}</div>` : ''
-  }</div>`);
+  app(`<div class="screen center">${licenceBanner(state.licence, { manager: isManager() })}${html}</div>`);
 }
 
 // A normal screen: top bar, content, bottom nav.
@@ -1335,9 +1333,11 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // The home screen names itself in the nav under the thumb and carries the
   // brand in its own header: a screen-name line and a footer brand under the
   // last card were leftovers that read as a broken ending.
-  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence, { manager: isManager() }) : ''}${inner}${
-    screenName() && active !== 'home' ? `<div class="screen-name">${esc(t(screenName()))}</div>` : ''
-  }${active === 'home' ? '' : '<div class="app-foot">Octode</div>'}</div>${nav ? bottomNav(active) : ''}`;
+  // No screen-name line and no brand footer at the end of a screen: the nav
+  // under the thumb already says which screen this is, and a label plus a
+  // floating «Octode» under the last card read as a broken ending. Removed from
+  // the shell, so it is gone on every screen at once.
+  $('#app').innerHTML = `<div class="screen">${topbar({ back, action })}${active === 'home' ? licenceBanner(state.licence, { manager: isManager() }) : ''}${inner}</div>${nav ? bottomNav(active) : ''}`;
   // Every screen carries the dot when the phone is out of step; the state is
   // read after the paint so it can never show a stale answer.
   paintHealth();

@@ -2314,4 +2314,19 @@ body.no-nav .topstrip { display: none; }
   #print-area:not(.page-bl) .hdr b { min-height: 4.6mm; font-size: 10pt; }
   #print-area:not(.page-bl) .hdr span { font-size: 8.2pt; }
   #print-area:not(.page-bl) .sf-count, #print-area:not(.page-bl) .cdws-count { padding: 2.4mm 2mm; }
+  /* A row on a portrait sheet is a box a person writes in, not a ruled line:
+     nine millimetres is the height of a handwritten entry. The notice's rows
+     per page are cut to match, so a full boat still paginates itself. */
+  #print-area:not(.page-bl) .grid td,
+  #print-area:not(.page-bl) .cdws-table td,
+  #print-area:not(.page-bl) .ds-table td,
+  #print-area:not(.page-bl) .rs-table td,
+  #print-area:not(.page-bl) .sr-table td { height: 9mm; }
+  #print-area:not(.page-bl) .ds-table th, #print-area:not(.page-bl) .ds-table td { font-size: 9pt; padding: 1.6mm 1.1mm; }
+  #print-area:not(.page-bl) .ds-table td.ds-note { font-size: 8pt; }
+  #print-area:not(.page-bl) .ds-meta td { padding: 1.8mm 2mm; }
+  #print-area:not(.page-bl) .ds-table th, #print-area:not(.page-bl) .sf-table th { white-space: nowrap; overflow: hidden; }
+  #print-area:not(.page-bl) .sf-table { font-size: 9pt; }
+  #print-area:not(.page-bl) .sf-table td { padding: 1.4mm 1.1mm; font-size: 9pt; }
+  #print-area:not(.page-bl) .sf-table thead th { font-size: 8.5pt; padding: 1.2mm .9mm; }
 }

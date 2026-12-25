@@ -579,17 +579,17 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const openTable = (withKit) => `<table class="ds-table">
         <thead><tr>
           <th class="c" style="width:6mm">#</th>
-          <th style="width:31mm">${P('رقم التكت', 'Ticket No.')}</th>
-          <th style="width:28mm">${P('الاسم', 'Name')}</th>
+          <th style="width:22mm">${P('رقم التكت', 'Ticket No.')}</th>
+          <th style="width:24mm">${P('الاسم', 'Name')}</th>
           <th class="c" style="width:12mm">${P('الأوضة', 'Room')}</th>
           <th>${P('الفندق', 'Hotel')}</th>
           <th class="c" style="width:8mm">${P('أفراد', 'Pax')}</th>
           <th class="c" style="width:7mm">${P('رضّع', 'Inf')}</th>
-          ${withKit ? `<th style="width:22mm">${P('العدة', 'Equipment')}</th>` : ''}
-          <th class="num" style="width:17mm">${P('الباقي', 'Balance')}</th>
-          <th class="num" style="width:15mm">${P('المدفوع', 'Paid')}</th>
-          <th class="c" style="width:11mm">${P('وصل', 'Arrived')}</th>
-          <th style="width:12mm">${P('ملاحظات', 'Notes')}</th>
+          ${withKit ? `<th style="width:14mm">${P('العدة', 'Kit')}</th>` : ''}
+          <th class="num" style="width:15mm">${P('الباقي', 'Balance')}</th>
+          <th class="num" style="width:13mm">${P('المدفوع', 'Paid')}</th>
+          <th class="c" style="width:15mm">${P('وصل', 'Arrived')}</th>
+          <th style="width:14mm">${P('ملاحظات', 'Notes')}</th>
         </tr></thead><tbody>`;
 
   // The money total for a boat: the man counting the drawer should not add nine
@@ -2209,9 +2209,11 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
   // desk could not be placed. The notice paginates itself: every page says
   // which page it is, repeats the boat, the trip and the date, and carries the
   // same head count.
-  const PER_PAGE = 22;
+  // Twelve rows to a page: nine millimetres a row is a box a coast-guard clerk
+  // can write in, and the notice paginates itself when a boat carries more.
+  const PER_PAGE = 12;
   const pages = Math.max(1, Math.ceil(rows.length / PER_PAGE));
-  const head = `<colgroup><col style="width:4%"><col style="width:16%"><col style="width:8%"><col style="width:11%"><col style="width:13%"><col style="width:6%"><col style="width:8%"><col style="width:10%"><col style="width:9%"><col style="width:8%"><col style="width:7%"></colgroup>
+  const head = `<colgroup><col style="width:4%"><col style="width:15%"><col style="width:10%"><col style="width:10%"><col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:9%"><col style="width:8%"><col style="width:7%"><col style="width:9%"></colgroup>
         <thead><tr>
           <th class="c">#</th><th>Name</th><th class="c">Nationality</th><th class="c">Passport</th><th>Hotel</th><th class="c">Room</th>
           <th class="c">Dive / Snorkel</th><th class="c">Cert. level</th><th class="c">Cert. org.</th><th class="c">Dives</th><th class="c">Last dive</th>

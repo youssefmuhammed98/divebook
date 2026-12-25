@@ -5342,6 +5342,31 @@ function serialNumber(serial) {
   return 0;
 }
 
+// The number printed on the paper is the number he types back. A ticket sold
+// with a real block carries HRG251225 07; one sold offline carries the
+// provisional number this phone minted, HRG-251225-7-4Z1, tag and all. Matching
+// only the digits inside the typed text found nothing for the provisional ones —
+// their digits are a date and a counter, not the ticket — so a paper printed on
+// a phone that had no block could not be found by the number on it.
+function findBookingBySerial(input) {
+  const typed = String(input == null ? '' : input).trim().toUpperCase().replace(/\s+/g, '');
+  if (!typed) return null;
+  const all = state.bookings || [];
+  const flat = (v) => String(v == null ? '' : v).trim().toUpperCase().replace(/[\s-]/g, '');
+  const want = flat(typed);
+  const exact = all.find((b) => flat(b.serial) === want);
+  if (exact) return exact;
+  // A bare number still finds a real ticket, and the newest of two tickets that
+  // share a number is the one he means.
+  if (/^\d{1,4}$/.test(typed)) {
+    const n = Number(typed);
+    const same = all.filter((b) => serialNumber(b.serial) === n);
+    if (same.length) return same.slice().sort((a, b) => String(b.serial).localeCompare(String(a.serial)))[0];
+  }
+  // The paper pads an old number back to three digits; the store may hold 14.
+  return all.find((b) => flat(padSerial(b.serial)) === want) || null;
+}
+
 // The highest number the centre has already printed, on any day.
 function centreFloor() {
   return (state.bookings || []).reduce((m, x) => Math.max(m, serialNumber(x.serial)), 0);
@@ -12643,12 +12668,12 @@ const PAPERS = [
     needs: 'محتاج رقم التكت (السيريال).',
     build(body) {
       body.innerHTML = `<label><span class="lbl-row">${esc(t('رقم التكت'))}</span>
-        <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" inputmode="numeric" autocomplete="off" placeholder="1001"></span></label>
+        <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG251225 07"></span></label>
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التكت'))}</button></div>`;
       body.querySelector('#pw-go').onclick = () => {
-        const raw = String(body.querySelector('#pw-dt-ser').value || '').replace(/[^\d]/g, '');
+        const raw = String(body.querySelector('#pw-dt-ser').value || '').trim();
         if (!raw) return toast(t('اكتب رقم التكت'), 'err');
-        const bk = (state.bookings || []).find((b) => serialNumber(b.serial) === Number(raw));
+        const bk = findBookingBySerial(raw);
         if (!bk) return toast(t('مفيش تكت بالرقم ده'), 'err');
         if (bk.cancelled) return toast(t('التكت ده ملغي'), 'err');
         const c = bk.check || null;

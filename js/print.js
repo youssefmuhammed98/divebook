@@ -20,6 +20,12 @@ import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
 import { getLang } from './lang.js';
 
+// A paper that follows the app's language asks this: the Arabic and the English
+// side by side, chosen when the sheet is built. One switch governs every paper
+// the centre's own staff read; the guest's ticket and the reception sheet are
+// the two that do not follow it, and they say so where they are built.
+const P = (ar, en) => (getLang() === 'ar' ? ar : en);
+
 // A printed count agrees with itself: one booking, two bookings. The paper is
 // read by people who will notice «1 bookings», so every English count on every
 // sheet goes through this.
@@ -297,7 +303,10 @@ const printLogoReady = Promise.resolve();
 // An empty framed box, the size the logo prints at, for a centre that has not
 // uploaded one. The sheet is obviously waiting for its own mark.
 function emptyLogoBox(w, h) {
-  return `<span class="doc-logo doc-logo-empty" style="width:${Number(w) || 120}px;height:${Number(h) || 40}px"><i>LOGO</i></span>`;
+  // No logo is no logo: the space stays so the head keeps its shape, and nothing
+  // is printed in it. The word «LOGO» used to be printed there, and a paper that
+  // goes to a guest or to the coast guard must not carry a placeholder.
+  return `<span class="doc-logo doc-logo-empty" style="width:${Number(w) || 120}px;height:${Number(h) || 40}px;border:0"></span>`;
 }
 
 // The company identity on the papers that leave the office: the logo and the
@@ -540,7 +549,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(Math.max(1, headsOf(r) - infantsOf(r)))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
         ${withKit ? `<td class="eq">${esc(kitWordsEn(r))}</td>` : ''}
-        <td class="num">${r.writtenOff ? '<span class="cxl-tag">WRITTEN OFF</span>' : esc(money(rest, r.currency || currency))}</td>
+        <td class="num">${r.writtenOff ? `<span class="cxl-tag">${P('مشطوب', 'WRITTEN OFF')}</span>` : esc(money(rest, r.currency || currency))}</td>
         <td class="num">${esc(money(paid, r.currency || currency))}</td>
         <td class="c">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
         <td class="ds-note">${esc(String(r.notes || '').trim().slice(0, 26))}</td>
@@ -550,17 +559,17 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const openTable = (withKit) => `<table class="ds-table">
         <thead><tr>
           <th class="c" style="width:6mm">#</th>
-          <th style="width:31mm">Ticket No.</th>
-          <th style="width:28mm">Name</th>
-          <th class="c" style="width:12mm">Room</th>
-          <th>Hotel</th>
-          <th class="c" style="width:8mm">Pax</th>
-          <th class="c" style="width:7mm">Inf</th>
-          ${withKit ? '<th style="width:22mm">Equipment</th>' : ''}
-          <th class="num" style="width:17mm">Balance</th>
-          <th class="num" style="width:15mm">Paid</th>
-          <th class="c" style="width:11mm">Arrived</th>
-          <th style="width:12mm">Notes</th>
+          <th style="width:31mm">${P('رقم التكت', 'Ticket No.')}</th>
+          <th style="width:28mm">${P('الاسم', 'Name')}</th>
+          <th class="c" style="width:12mm">${P('الأوضة', 'Room')}</th>
+          <th>${P('الفندق', 'Hotel')}</th>
+          <th class="c" style="width:8mm">${P('أفراد', 'Pax')}</th>
+          <th class="c" style="width:7mm">${P('رضّع', 'Inf')}</th>
+          ${withKit ? `<th style="width:22mm">${P('العدة', 'Equipment')}</th>` : ''}
+          <th class="num" style="width:17mm">${P('الباقي', 'Balance')}</th>
+          <th class="num" style="width:15mm">${P('المدفوع', 'Paid')}</th>
+          <th class="c" style="width:11mm">${P('وصل', 'Arrived')}</th>
+          <th style="width:12mm">${P('ملاحظات', 'Notes')}</th>
         </tr></thead><tbody>`;
 
   // The money total for a boat: the man counting the drawer should not add nine
@@ -576,7 +585,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       due.set(c, Math.round(((due.get(c) || 0) + rest) * 100) / 100);
     }
     const figs = (m) => [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
-    return `<div class="ds-money-total" style="display:flex;justify-content:flex-end;font-size:8.5pt;padding:1.2mm 2mm;border-top:.35mm solid #000;font-weight:700"><b style="margin-inline-end:8mm">Total</b> <span style="margin-inline-end:8mm">Paid ${esc(figs(paid))}</span> <span>Remaining ${esc(figs(due))}</span></div>`;
+    return `<div class="ds-money-total" style="display:flex;justify-content:flex-end;font-size:8.5pt;padding:1.2mm 2mm;border-top:.35mm solid #000;font-weight:700"><b style="margin-inline-end:8mm">${P('الإجمالي', 'Total')}</b> <span style="margin-inline-end:8mm">${P('المدفوع', 'Paid')} ${esc(figs(paid))}</span> <span>${P('الباقي', 'Remaining')} ${esc(figs(due))}</span></div>`;
   };
 
   // Every table on the paper, in reading order: the divers of a boat, then its
@@ -620,14 +629,14 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const head = showHead
       ? `<div class="ds-boat-head">
         <span class="ds-num${u.part ? ' ds-cont' : ''}">${u.part ? 'cont.' : arD(u.i + 1)}</span>
-        <span class="ds-k">Boat</span> ${boatField(u.g.boatName)}
-        <span class="ds-k">Trip</span> <b>${esc(u.g.tripName || '')}</b>
-        ${u.g.time ? `<span class="ds-k">Departs</span> <b class="nw" dir="ltr">${esc(timeText(u.g.time, u.g.slot))}</b>` : ''}
+        <span class="ds-k">${P('المركب', 'Boat')}</span> ${boatField(u.g.boatName)}
+        <span class="ds-k">${P('الرحلة', 'Trip')}</span> <b>${esc(u.g.tripName || '')}</b>
+        ${u.g.time ? `<span class="ds-k">${P('التحرك', 'Departs')}</span> <b class="nw" dir="ltr">${esc(timeText(u.g.time, u.g.slot))}</b>` : ''}
         ${slots}
       </div>`
       : '';
     const paxTotal = u.all.reduce((n, r) => n + headsOf(r), 0);
-    const label = u.kind === 'divers' ? 'Divers' : 'Snorkelers';
+    const label = u.kind === 'divers' ? P('غطس', 'Divers') : P('سنوركل', 'Snorkelers');
     const kindLine = `<div class="ds-kind"><b>${label}</b> <span class="ds-total">${enPlural(u.all.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(paxTotal, 'guest', 'guests')}</span>${
       u.parts > 1 ? ` <span class="ds-k">— rows ${arD(u.part * PER_TABLE + 1)}–${arD(Math.min((u.part + 1) * PER_TABLE, u.all.length))} of ${arD(u.all.length)}</span>` : ''
     }</div>`;
@@ -678,15 +687,16 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<div class="ds-page">
       ${sheetFrame({
         centre,
-        title: 'Day Sheet',
-        sub: 'Boarding / Boats / Money',
+        title: P('ورقة اليوم', 'Day Sheet'),
+        sub: P('الصعود / المراكب / الفلوس', 'Boarding / Boats / Money'),
         dateLabel: fmtDate(date),
         printTime: clockNow(),
         form: 'SW-DS-01',
+        frameLang: getLang() === 'ar' ? 'ar' : 'en',
         pages: pages.length,
         body: `<table class="ds-meta"><tr>
-          <td class="ds-meta-date"><b>Date</b> ${esc(fmtDate(date))}</td>
-          <td class="ds-meta-note">Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b></td>
+          <td class="ds-meta-date"><b>${P('التاريخ', 'Date')}</b> ${esc(fmtDate(date))}</td>
+          <td class="ds-meta-note">${P('أفراد = كبار &nbsp;|&nbsp; رضّع = رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: مدفوع وباقي كل تكت لوحده، مش كاش اليوم.</b>', "Pax = adults &nbsp;|&nbsp; Inf = infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows and guests: the trip date above. Money: each ticket's own paid and balance, not the day's cash.</b>")}</td>
         </tr></table>
         ${blocks.join('')}`,
       })}
@@ -696,11 +706,27 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
 }
 
 export function printDailyBoatSheet(opts) {
-  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: 'ltr' });
+  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: P('rtl', 'ltr') });
 }
 
 // --- SW-BL-01 Boat List / Bootsliste ----------------------------------
 
+// The heads in the app's language. The English is the form's own words; the
+// Arabic is the same column for a centre reading the app in Arabic.
+const BL_AR = {
+  '# Nr.': 'م',
+  'First Name': 'الاسم',
+  'Last Name': 'اسم العائلة',
+  'Birth Date': 'تاريخ الميلاد',
+  'Country': 'البلد',
+  'Sex': 'النوع',
+  'Passport No.': 'رقم الباسبور',
+  'Hotel Name': 'الفندق',
+  'Room': 'الأوضة',
+  'S1': 'م١',
+  'S2': 'م٢',
+  'S3': 'م٣',
+};
 const BL_COLS = [
   // A4 portrait inside a 12mm margin is 186mm of table. Every column has its
   // width here and the widths add up to exactly that, so nothing has to be
@@ -788,32 +814,32 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   const headHtml = (pageNo) => `
       ${brandHead(centre)}
       <div class="form-title">
-        <div class="ft-en">BOAT LIST</div>
-        <div class="ft-sub">${snorkel ? 'Snorkeling Trip' : 'Diving Trip'}${
-          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total}${pageNo < total ? ' — continued' : ''}</b>` : ''
+        <div class="ft-en">${P('قايمة المركب', 'BOAT LIST')}</div>
+        <div class="ft-sub">${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${
+          total > 1 ? ` &nbsp;·&nbsp; <b>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}${pageNo < total ? P(' — تكمله', ' — continued') : ''}</b>` : ''
         }</div>
       </div>
       <table class="hdr">
         <tr>
-          <td dir="auto"><span>Date</span><b>${esc(fmtDate(date))}</b></td>
-          <td dir="auto"><span>Boat Name</span>${boatField(boatName)}</td>
-          <td dir="auto"><span>Trip Name</span><b>${esc(tripName || '')}</b></td>
-          <td dir="auto"><span>Camera Man</span><b>${esc(setup.cameraMan || '')}</b></td>
+          <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(fmtDate(date))}</b></td>
+          <td dir="auto"><span>${P('المركب', 'Boat Name')}</span>${boatField(boatName)}</td>
+          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>${P('الكاميرا مان', 'Camera Man')}</span><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
-          <td dir="auto"><span>Guide 1</span><b>${esc(setup.guide1 || '')}</b></td>
-          <td dir="auto"><span>Guide 2</span><b>${esc(setup.guide2 || '')}</b></td>
-          <td dir="auto"><span>Guide 3</span><b>${esc(setup.guide3 || '')}</b></td>
-          <td dir="auto"><span>Site 1</span><b>${esc(setup.site1 || '')}</b></td>
+          <td dir="auto"><span>${P('جايد ١', 'Guide 1')}</span><b>${esc(setup.guide1 || '')}</b></td>
+          <td dir="auto"><span>${P('جايد ٢', 'Guide 2')}</span><b>${esc(setup.guide2 || '')}</b></td>
+          <td dir="auto"><span>${P('جايد ٣', 'Guide 3')}</span><b>${esc(setup.guide3 || '')}</b></td>
+          <td dir="auto"><span>${P('الموقع ١', 'Site 1')}</span><b>${esc(setup.site1 || '')}</b></td>
         </tr>
         <tr>
-          <td dir="auto"><span>Site 2</span><b>${esc(setup.site2 || '')}</b></td>
-          <td dir="auto"><span>Site 3</span><b>${esc(setup.site3 || '')}</b></td>
+          <td dir="auto"><span>${P('الموقع ٢', 'Site 2')}</span><b>${esc(setup.site2 || '')}</b></td>
+          <td dir="auto"><span>${P('الموقع ٣', 'Site 3')}</span><b>${esc(setup.site3 || '')}</b></td>
           <td dir="auto" colspan="2"></td>
         </tr>
       </table>`;
-  const tailHtml = `<div class="form-note">S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3.</div>
-      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-BL-01 &nbsp;|&nbsp; Rev. 01${contactLine(centre) ? ' &nbsp;|&nbsp; ' + contactLine(centre) : ''} &nbsp;|&nbsp; Octode</div>`;
+  const tailHtml = `<div class="form-note">${P('م١ / م٢ / م٣: علّم ✓ لو الضيف نزل الماية في الموقع ١ / ٢ / ٣.', 'S1 / S2 / S3: tick ✓ if the guest entered the water at Site 1 / 2 / 3.')}</div>
+      <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-BL-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01${contactLine(centre) ? ' &nbsp;|&nbsp; ' + contactLine(centre) : ''} &nbsp;|&nbsp; Octode</div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
@@ -823,7 +849,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
     sheets.push(`<div class="bl bl-sheet">
       ${headHtml(p + 1)}
       <table class="grid bl-grid">
-        <thead><tr>${BL_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${label}</th>`).join('')}</tr></thead>
+        <thead><tr>${BL_COLS.map(([label, cls, w]) => `<th class="${cls}" ${w ? `style="width:${w}"` : ''}>${P(BL_AR[label] || label, label)}</th>`).join('')}</tr></thead>
         <tbody>${body.join('')}</tbody>
       </table>
       ${tailHtml}
@@ -833,7 +859,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
 }
 
 export function printBoatList(opts) {
-  printDoc(boatListHtml(opts), { page: 'page-bl', landscape: true, paper: 'landscape' });
+  printDoc(boatListHtml(opts), { page: 'page-bl', landscape: true, paper: 'landscape', dir: P('rtl', 'ltr') });
 }
 
 // One document, one list per boat: what «قائمة المركب» prints when no boat has
@@ -895,42 +921,42 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   const headHtml = (pageNo) => `
       ${centreHead(centre)}
       <div class="form-title">
-        <div class="ft-en">DIVING LIST</div>
-        <div class="ft-sub">Boat manifest &nbsp;·&nbsp; one per boat per trip &nbsp;·&nbsp; the guide writes it as the day goes${
-          total > 1 ? ` &nbsp;·&nbsp; <b>Page ${pageNo} of ${total}${pageNo < total ? ' — continued' : ''}</b>` : ''
+        <div class="ft-en">${P('قايمة الغطس', 'DIVING LIST')}</div>
+        <div class="ft-sub">${P('مانيفست المركب &nbsp;·&nbsp; ورقة لكل مركب في الرحلة &nbsp;·&nbsp; الجايد بيكتبها وهو ماشي', 'Boat manifest &nbsp;·&nbsp; one per boat per trip &nbsp;·&nbsp; the guide writes it as the day goes')}${
+          total > 1 ? ` &nbsp;·&nbsp; <b>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}${pageNo < total ? P(' — تكمله', ' — continued') : ''}</b>` : ''
         }</div>
       </div>
       <table class="hdr dl-hdr">
         <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
         <tr>
-          <td dir="auto"><span>Date</span><b>${esc(paperDate(date))}</b></td>
-          <td dir="auto"><span>Boat</span>${boatField(boatName)}</td>
-          <td dir="auto"><span>Trip</span><b>${esc(tripName || '')}</b></td>
-          <td dir="auto"><span>Guide</span><b>${esc(setup.guide || '')}</b></td>
+          <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
+          <td dir="auto"><span>${P('المركب', 'Boat')}</span>${boatField(boatName)}</td>
+          <td dir="auto"><span>${P('الرحلة', 'Trip')}</span><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>${P('الجايد', 'Guide')}</span><b>${esc(setup.guide || '')}</b></td>
         </tr>
         <tr>
-          <td dir="auto"><span>Site 1</span><b>${esc(setup.site1 || '')}</b></td>
-          <td dir="auto"><span>Site 2</span><b>${esc(setup.site2 || '')}</b></td>
-          <td dir="auto"><span>Departure</span><b dir="ltr">${esc(setup.departure || '')}</b></td>
-          <td dir="auto"><span>Return</span><b dir="ltr">${esc(setup.returnTime || '')}</b></td>
+          <td dir="auto"><span>${P('الموقع ١', 'Site 1')}</span><b>${esc(setup.site1 || '')}</b></td>
+          <td dir="auto"><span>${P('الموقع ٢', 'Site 2')}</span><b>${esc(setup.site2 || '')}</b></td>
+          <td dir="auto"><span>${P('التحرك', 'Departure')}</span><b dir="ltr">${esc(setup.departure || '')}</b></td>
+          <td dir="auto"><span>${P('الرجوع', 'Return')}</span><b dir="ltr">${esc(setup.returnTime || '')}</b></td>
         </tr>
         <tr><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td></tr>
       </table>`;
   const tailHtml = (pageNo) => `<div class="dl-strip">
-        <span>Surface interval ${DL_FILL('12mm')} min</span>
-        <span>Boat back ${DL_FILL('14mm')}</span>
-        <span>Tanks: air ${DL_FILL('8mm')} nx ${DL_FILL('8mm')}</span>
-        <span>O2 kit ${tick}</span>
-        <span>Medical box ${tick}</span>
-        <span>Guide signature ${DL_FILL('26mm')}</span>
+        <span>${P('فاصل السطح', 'Surface interval')} ${DL_FILL('12mm')} ${P('دقيقة', 'min')}</span>
+        <span>${P('رجوع المركب', 'Boat back')} ${DL_FILL('14mm')}</span>
+        <span>${P('أسطوانات: هواء', 'Tanks: air')} ${DL_FILL('8mm')} ${P('نايتروكس', 'nx')} ${DL_FILL('8mm')}</span>
+        <span>${P('شنطة أكسجين', 'O2 kit')} ${tick}</span>
+        <span>${P('شنطة إسعافات', 'Medical box')} ${tick}</span>
+        <span>${P('توقيع الجايد', 'Guide signature')} ${DL_FILL('26mm')}</span>
       </div>
-      <div class="dl-count"><span class="dl-count-lead">Head count, everybody back on board:</span>
-        <span>Dive 1 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
-        <span>Dive 2 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
-        <span>Dive 3 in ${DL_FILL('7mm')} out ${DL_FILL('7mm')}</span>
+      <div class="dl-count"><span class="dl-count-lead">${P('عدّ الرؤوس، الكل رجع المركب:', 'Head count, everybody back on board:')}</span>
+        <span>${P('غطسة ١', 'Dive 1')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
+        <span>${P('غطسة ٢', 'Dive 2')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
+        <span>${P('غطسة ٣', 'Dive 3')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
       </div>
-      <div class="form-note">The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.</div>
-      <div class="form-foot"><span>${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-DL-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</span> &nbsp;·&nbsp; <span>Page ${pageNo} of ${total}</span></div>`;
+      <div class="form-note">${P('الجايد شايلها على المركب وبيكتبها وهو ماشي: وقت الدخول، ووقت الخروج، وأعمق نقطة في كل غطسة، لكل غطاس. الأوقات ٢٤ ساعة، والأعماق بالمتر. الغطسة التالتة نفس التلات خانات؛ والرابعة محتاجة ورقة تانية. السنوركل اللي راكب معانا ليه سطر كمان: اكتب SN في خانة الغاز، وسيب نايتروكس % والبوكس فاضيين، واملا الدخول والخروج بس. كل غطاس بيوقّع في سطره مرة واحدة، في آخر اليوم.', 'The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.')}</div>
+      <div class="form-foot"><span>${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-DL-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01 &nbsp;|&nbsp; Octode</span> &nbsp;·&nbsp; <span>${P('صفحة', 'Page')} ${pageNo} ${P('من', 'of')} ${total}</span></div>`;
   const sheets = [];
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
@@ -942,22 +968,22 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <thead>
           <tr>
             <th rowspan="2" class="c" style="width:3.2%">#</th>
-            <th rowspan="2" style="width:10.2%">First name</th>
-            <th rowspan="2" style="width:10.8%">Last name</th>
-            <th rowspan="2" style="width:8.4%">Cert / dives</th>
-            <th rowspan="2" class="c" style="width:4.8%">Gas</th>
-            <th rowspan="2" class="c" style="width:3.6%">Nx %</th>
-            <th rowspan="2" class="c" style="width:4.8%">Box</th>
-            <th colspan="3" class="c dl-grp">DIVE 1</th>
-            <th colspan="3" class="c dl-grp">DIVE 2</th>
-            <th colspan="3" class="c dl-grp">DIVE 3</th>
-            <th rowspan="2" class="c" style="width:12.4%">Diver sign</th>
-            <th rowspan="2" class="c" style="width:7%">Notes</th>
+            <th rowspan="2" style="width:10.2%">${P('الاسم', 'First name')}</th>
+            <th rowspan="2" style="width:10.8%">${P('اسم العائلة', 'Last name')}</th>
+            <th rowspan="2" style="width:8.4%">${P('الشهادة / الغطسات', 'Cert / dives')}</th>
+            <th rowspan="2" class="c" style="width:4.8%">${P('الغاز', 'Gas')}</th>
+            <th rowspan="2" class="c" style="width:3.6%">${P('نايتروكس %', 'Nx %')}</th>
+            <th rowspan="2" class="c" style="width:4.8%">${P('بوكس', 'Box')}</th>
+            <th colspan="3" class="c dl-grp">${P('غطسة ١', 'DIVE 1')}</th>
+            <th colspan="3" class="c dl-grp">${P('غطسة ٢', 'DIVE 2')}</th>
+            <th colspan="3" class="c dl-grp">${P('غطسة ٣', 'DIVE 3')}</th>
+            <th rowspan="2" class="c" style="width:12.4%">${P('توقيع الغطاس', 'Diver sign')}</th>
+            <th rowspan="2" class="c" style="width:7%">${P('ملاحظات', 'Notes')}</th>
           </tr>
           <tr>
-            <th class="c" style="width:4%">In</th><th class="c" style="width:4%">Out</th><th class="c" style="width:3.6%">m</th>
-            <th class="c" style="width:4%">In</th><th class="c" style="width:4%">Out</th><th class="c" style="width:3.6%">m</th>
-            <th class="c" style="width:4%">In</th><th class="c" style="width:4%">Out</th><th class="c" style="width:3.6%">m</th>
+            <th class="c" style="width:4%">${P('دخول', 'In')}</th><th class="c" style="width:4%">${P('خروج', 'Out')}</th><th class="c" style="width:3.6%">${P('م', 'm')}</th>
+            <th class="c" style="width:4%">${P('دخول', 'In')}</th><th class="c" style="width:4%">${P('خروج', 'Out')}</th><th class="c" style="width:3.6%">${P('م', 'm')}</th>
+            <th class="c" style="width:4%">${P('دخول', 'In')}</th><th class="c" style="width:4%">${P('خروج', 'Out')}</th><th class="c" style="width:3.6%">${P('م', 'm')}</th>
           </tr>
         </thead>
         <tbody>${body.join('')}</tbody>
@@ -969,7 +995,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
 }
 
 export function printDiveList(opts) {
-  printDoc(diveListHtml(opts), { page: 'page-bl page-dl', landscape: true, paper: 'landscape' });
+  printDoc(diveListHtml(opts), { page: 'page-bl page-dl', landscape: true, paper: 'landscape', dir: P('rtl', 'ltr') });
 }
 
 // --- الإقرار الطبي SW-MD-01 --------------------------------------------
@@ -1321,6 +1347,22 @@ function paperHead(centre, title, sub, rows) {
 // One guest block: the six facts the Chamber wants, the guest's signature, and
 // the office's four ticks. Two to a sheet, cut down the dashed line, so a family
 // of four is two sheets and not four.
+// The same twelve boxes in the app's language: the hotel desk reads Arabic, and
+// the form is the centre's own paper, not a prescribed official one.
+const DR_AR = {
+  'FIRST NAME': 'الاسم',
+  'FAMILY NAME': 'اسم العائلة',
+  'NATIONALITY': 'الجنسية',
+  'DATE OF BIRTH': 'تاريخ الميلاد',
+  'PASSPORT / ID NO.': 'الباسبور / الرقم القومي',
+  'HOTEL': 'الفندق',
+  'ROOM': 'الأوضة',
+  'ARRIVAL \u2014 DEPARTURE': 'الوصول \u2014 المغادرة',
+  'CERTIFICATION LEVEL': 'مستوى الشهادة',
+  'ISSUED BY': 'صادرة من',
+  'DIVES LOGGED': 'عدد الغطسات',
+  'DATE OF LAST DIVE': 'تاريخ آخر غطسة',
+};
 const DR_CELLS = [
   ['FIRST NAME', 'FAMILY NAME', 'NATIONALITY', 'DATE OF BIRTH'],
   ['PASSPORT / ID NO.', 'HOTEL', 'ROOM', 'ARRIVAL \u2014 DEPARTURE'],
@@ -1329,31 +1371,31 @@ const DR_CELLS = [
 
 function checkInGuest(n) {
   return `<div class="dr-guest">
-    <div class="dr-guest-head"><b>GUEST ${n}</b><span>list no. <i class="dl-fill" style="width:26mm"></i></span></div>
+    <div class="dr-guest-head"><b>${P('الضيف', 'GUEST')} ${n}</b><span>${P('رقم القايمة', 'list no.')} <i class="dl-fill" style="width:26mm"></i></span></div>
     <table class="grid dr-grid">
       <colgroup><col style="width:25%"><col style="width:25%"><col style="width:25%"><col style="width:25%"></colgroup>
-      ${DR_CELLS.map((row) => `<tr>${row.map((label) => `<td><span>${esc(label)}</span></td>`).join('')}</tr>`).join('')}
+      ${DR_CELLS.map((row) => `<tr>${row.map((label) => `<td><span>${esc(P(DR_AR[label] || label, label))}</span></td>`).join('')}</tr>`).join('')}
     </table>
     <table class="md-sign dr-sign">
       <colgroup><col style="width:14%"><col style="width:36%"><col style="width:8%"><col style="width:42%"></colgroup>
       <tr>
-        <td class="md-lab">SIGNATURE</td><td class="md-line"></td>
-        <td class="md-lab">DATE</td><td class="md-line"></td>
+        <td class="md-lab">${P('التوقيع', 'SIGNATURE')}</td><td class="md-line"></td>
+        <td class="md-lab">${P('التاريخ', 'DATE')}</td><td class="md-line"></td>
       </tr>
     </table>
-    <div class="dr-office"><b>OFFICE</b><span>${tick} card sighted</span><span>${tick} passport copied</span><span>${tick} release</span><span>${tick} nitrox certified</span></div>
+    <div class="dr-office"><b>${P('المكتب', 'OFFICE')}</b><span>${tick} ${P('الكارنيه اتشاف', 'card sighted')}</span><span>${tick} ${P('الباسبور اتصور', 'passport copied')}</span><span>${tick} ${P('إخلاء المسؤولية', 'release')}</span><span>${tick} ${P('نايتروكس', 'nitrox certified')}</span></div>
   </div>`;
 }
 
 function checkInHtml({ centre = {} }) {
-  return `<div class="dr-sheet" dir="ltr">
-    ${paperHead(centre, 'GUEST CHECK-IN', 'Diving \u00b7 one per guest \u00b7 cut and file with the ticket')}
+  return `<div class="dr-sheet" dir="${P('rtl', 'ltr')}">
+    ${paperHead(centre, P('تشيك إن الضيف', 'GUEST CHECK-IN'), P('غوص \u00b7 ورقة لكل ضيف \u00b7 تتقطع وتتحفظ مع التكت', 'Diving \u00b7 one per guest \u00b7 cut and file with the ticket'))}
     ${checkInGuest(1)}
-    <div class="dr-cut"><i></i><span>CUT</span><i></i></div>
+    <div class="dr-cut"><i></i><span>${P('قطع', 'CUT')}</span><i></i></div>
     ${checkInGuest(2)}
-    <div class="dr-checked"><span>CHECKED AT THE DESK</span><span>by <i class="dl-fill" style="width:34mm"></i></span><span>time <i class="dl-fill" style="width:20mm"></i></span></div>
-    <div class="form-note">What the Chamber asks a check-in form to carry: name, arrival and departure, hotel and room, certification level and organisation, number of dives, date of last dive, nationality. Nothing else is on it.</div>
-    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; Form SW-DR-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+    <div class="dr-checked"><span>${P('اتشاف على الريسبشن', 'CHECKED AT THE DESK')}</span><span>${P('بواسطة', 'by')} <i class="dl-fill" style="width:34mm"></i></span><span>${P('الساعة', 'time')} <i class="dl-fill" style="width:20mm"></i></span></div>
+    <div class="form-note">${P('اللي الغرفة بتطلبه ورقة التشيك إن: الاسم، والوصول والمغادرة، والفندق والأوضة، ومستوى الشهادة والجهة اللي صادرتها، وعدد الغطسات، وتاريخ آخر غطسة، والجنسية. ومفيش غير كده على الورقة.', 'What the Chamber asks a check-in form to carry: name, arrival and departure, hotel and room, certification level and organisation, number of dives, date of last dive, nationality. Nothing else is on it.')}</div>
+    <div class="form-foot">${esc((centre && centre.name) || '')} &nbsp;|&nbsp; ${P('نموذج', 'Form')} SW-DR-01 &nbsp;|&nbsp; ${P('مراجعة', 'Rev.')} 01 &nbsp;|&nbsp; Octode</div>
   </div>`;
 }
 
@@ -1462,7 +1504,7 @@ function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR' }) {
     `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(value || '\u2014')}</b></div>`;
   return `<div class="dt-copy">
     <div class="dt-head">
-      <div class="dt-logo">${logoFor(centre, 120, 40) || '<span>LOGO</span>'}</div>
+      <div class="dt-logo">${logoFor(centre, 120, 40)}</div>
       <div class="dt-id">
         <div class="dt-centre">${
           centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'

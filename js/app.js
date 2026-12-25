@@ -161,6 +161,9 @@ async function reload() {
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
+  // Whether the app's own sending address is cleared with the mail service: a
+  // fact about the app, kept on the device so the ticket can say it up front.
+  state.mailBroken = await meta.get('mailBroken', null).catch(() => null);
   // The centre's own name reaches the phone's home screen here as well as at
   // boot: on a phone that joined by code the name arrives with the sync, not
   // with the first paint.
@@ -3854,6 +3857,7 @@ async function bioRegister() {
     if (cred && cred.rawId) {
       await meta.set('deviceBio', btoa(String.fromCharCode(...new Uint8Array(cred.rawId))));
       await meta.set('deviceBioWorked', true);
+      await meta.set('deviceBioCapable', true);
       return true;
     }
   } catch (e) {
@@ -3913,25 +3917,29 @@ function lockScreen() {
   };
   paint();
   const bio = wrap.querySelector('#lock-bio');
-  bioAvailable().then(async (ok) => {
-    // Three things, not one: the device can do a platform check, a credential
-    // was registered here, and it has opened this device at least once. A button
-    // that has never worked is a promise with nothing behind it.
-    if (!ok || !(await meta.get('deviceBio', null)) || !(await meta.get('deviceBioWorked', false))) return;
+  // The button follows one fact: a device lock was registered on this phone. It
+  // used to need a live «can this device do it» answer and a record that the
+  // button had already worked once, and both were wrong in the same direction:
+  // a phone whose screen had not been unlocked since it started answered no, so
+  // the button that would have worked was never drawn. A credential cannot exist
+  // on a phone with no lock at all, so its presence is the whole test.
+  (async () => {
+    if (!(await meta.get('deviceBio', null))) return;
+    await meta.set('deviceBioCapable', true);
     bio.hidden = false;
     bio.onclick = async () => {
       if (await bioUnlock()) {
         await meta.set('deviceBioWorked', true);
         unlockScreen();
       } else {
-        // It did not open, so it is not offered again until a new credential is
-        // registered. The PIN is the way in, and it always was.
-        await meta.set('deviceBioWorked', false);
+        // This attempt did not open — a finger that slid, a prompt he closed.
+        // The credential stays, so the button is back on the next lock, and the
+        // PIN is the way in now.
         bio.hidden = true;
-        err.textContent = 'قفل الجهاز مفتحش — استخدم الرقم';
+        err.textContent = t('قفل الجهاز مفتحش — استخدم الرقم');
       }
     };
-  });
+  })();
   // The way out. A forgotten PIN, a device lock that will not open and a PIN
   // he cannot remember all end here: the session closes, the device PIN goes,
   // and he signs in again with his account's own password. The draft is not
@@ -4052,7 +4060,13 @@ function askDevicePin() {
     if (a !== b2) return (err.textContent = 'الرقمين مش زي بعض');
     const salt = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('');
     await meta.set('devicePin', { salt, hash: await hashPin(a, salt) });
-    if (await bioAvailable()) await bioRegister();
+    // The device lock is registered here, on the one screen where he is standing
+    // in front of the phone with the app open. It used to be tried only when the
+    // device said it could do it first, and a phone that had not been unlocked
+    // since it started said no — so no credential was ever made and the button
+    // that would have worked was never drawn. The attempt is the test: a phone
+    // with no lock refuses it and nothing is stored.
+    await bioRegister();
     wrap.remove();
     locked = false;
     armIdle();
@@ -6139,6 +6153,31 @@ function pastVisitsCard(bk) {
   </div>`;
 }
 
+// A ticket that is already on its way is not sent a second time. The mark is
+// held here, on the module, and not on the saved state: it belongs to the taps
+// in front of it, and a reload must never find it still set. The minute is its
+// own ceiling, so a request that never answers cannot leave the button dead.
+const sendingNow = new Set();
+const SENDING_MAX_MS = 60000;
+
+// The letter leaves as Octode and the guest answers the centre, so the mail
+// service is the app's side and not the centre's. When the provider refuses the
+// sending address every centre is stuck at once, and a seller should learn that
+// before he taps, not from a line under the button afterwards. The first letter
+// that does go clears it.
+function mailBroken() {
+  return !!(state.mailBroken && state.mailBroken.at);
+}
+function setMailBroken(why) {
+  state.mailBroken = { at: new Date().toISOString(), why: why || 'unknown' };
+  meta.set('mailBroken', state.mailBroken).catch(() => null);
+}
+function clearMailBroken() {
+  if (!state.mailBroken) return;
+  state.mailBroken = null;
+  meta.set('mailBroken', null).catch(() => null);
+}
+
 function ticketPanel(bk) {
   const partyNames = guestList(bk).map(guestName).filter(Boolean);
   const nameLabel = partyNames.length > 1 ? `الضيوف (${partyNames.length})` : 'الاسم';
@@ -6221,12 +6260,21 @@ function ticketPanel(bk) {
       // there is no address to fall back to — not another centre's, not a
       // personal one.
       const centreMail = String((state.centre && state.centre.email) || '').trim();
-      const whyOff = centreMail ? '' : t('مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.');
+      const busy = sendingNow.has(bk.id);
+      // Two different reasons the letter cannot go, and the line says which:
+      // the centre never wrote its address, or the app's own sending address is
+      // not cleared with the mail service. The second is not the centre's to
+      // fix, and telling a seller to edit his own email would send him nowhere.
+      const whyOff = !centreMail
+        ? t('مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.')
+        : mailBroken()
+          ? t('إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. السبب في «بيانات السنتر».')
+          : '';
       // The line and the button travel together, and the block carries the bar's
       // own height as a floor: the last control on the ticket must be reachable
       // without a scroll, and the line must be readable when it speaks.
-      return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite">${esc(whyOff)}</div>
-        <button class="cyan" id="send-ticket"${centreMail ? '' : ' disabled'}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
+      return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite">${esc(busy ? t('التكت بيتبعت دلوقتي — استنى ثانية') : whyOff)}</div>
+        <button class="cyan" id="send-ticket"${centreMail && !busy ? '' : ' disabled'}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
     })()}
     ${
       bk.writtenOff
@@ -7047,9 +7095,36 @@ function renderBooking(id) {
     };
     if (send)
       send.onclick = async () => {
+        // One tap, one letter. The button is disabled in the same breath as the
+        // first tap, but the panel redraws while the letter is in flight and the
+        // second tap of a double tap lands on a fresh button that never saw the
+        // first. So the check is on the way in, and the mark outlives the button.
+        if (sendingNow.has(bk.id)) {
+          say(t('التكت بيتبعت دلوقتي — استنى ثانية'), 'warn');
+          return;
+        }
+        sendingNow.add(bk.id);
         const caption = ticketCaption(bk);
         const digits = waDigits(bk.guestPhone);
         send.disabled = true;
+        // The send is two halves — the letter and the share sheet — and the mark
+        // comes off when both are done, not when the first one is.
+        let halves = 2;
+        let released = false;
+        const release = () => {
+          if (released) return;
+          released = true;
+          clearTimeout(belt);
+          sendingNow.delete(bk.id);
+          const b = document.querySelector('#send-ticket');
+          if (b) b.disabled = false;
+        };
+        const finished = () => {
+          if (released) return;
+          if (--halves > 0) return;
+          release();
+        };
+        const belt = setTimeout(release, SENDING_MAX_MS);
         // The letter is started first and never waited for: the share sheet
         // needs the tap that is happening now, and a second of waiting for the
         // mail server would spend it. Its answer arrives on the line under the
@@ -7078,8 +7153,12 @@ function renderBooking(id) {
                   : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.';
               if (why === 'sender not verified')
                 return en
-                  ? 'The email did not go — the centre address is not verified with the mail service yet. WhatsApp is open.'
-                  : 'الإيميل ما اتبعتش — إيميل السنتر لسه متأكدش عند خدمة الإيميل. واتساب مفتوح.';
+                  ? "The email did not go — the app's sending address is not cleared with the mail service yet. That is the app's side, not the centre's email, and the app owner clears it. WhatsApp is open."
+                  : 'الإيميل ما اتبعتش — عنوان الإرسال بتاع التطبيق لسه ما اتظبطش عند خدمة الإيميل. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق. واتساب مفتوح.';
+              if (why === 'mail not configured')
+                return en
+                  ? "The email did not go — the mail service is not set up for the app at all, which the app owner fixes. WhatsApp is open."
+                  : 'الإيميل ما اتبعتش — خدمة الإيميل مش متظبطة على التطبيق خالص، وده بيتظبط من عند صاحب التطبيق. واتساب مفتوح.';
               if (why === 'no-image')
                 return en
                   ? 'The email did not go — the ticket picture could not be made. WhatsApp is open.'
@@ -7121,11 +7200,20 @@ function renderBooking(id) {
         })();
         letter
           .then((res) => {
-            if (res && res.ok) say(t('الإيميل اتبعت على العميل — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'ok');
-            else if (res && res.skipped) say(t('مفيش إيميل على التكت، فواتساب بس. التكت لسه ما اتبعتش من واتساب.'), 'warn');
-            else say(mailFailLine(res), 'err');
+            if (res && res.ok) {
+              clearMailBroken();
+              say(t('الإيميل اتبعت على العميل — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'ok');
+            } else if (res && res.skipped) say(t('مفيش إيميل على التكت، فواتساب بس. التكت لسه ما اتبعتش من واتساب.'), 'warn');
+            else {
+              // The two answers that are the app's own side are remembered, so
+              // the next ticket says it before the tap instead of after it.
+              const why = res && res.error;
+              if (why === 'sender not verified' || why === 'mail not configured') setMailBroken(why);
+              say(mailFailLine(res), 'err');
+            }
           })
-          .catch(() => say(mailFailLine(null), 'err'));
+          .catch(() => say(mailFailLine(null), 'err'))
+          .finally(finished);
         try {
           const pic = await ticketFile(bk, state.centre);
           // One tap, picture and all: the phone's own share sheet carries the
@@ -7158,7 +7246,7 @@ function renderBooking(id) {
         } catch (e) {
           toast('مقدرتش أجهز صورة التكت', 'err');
         } finally {
-          send.disabled = false;
+          finished();
         }
       };
     const ppOk = $('#pp-ok');
@@ -11319,16 +11407,59 @@ const LOG_ANY = [
   // one Arabic word in the middle of an English sentence.
   ['الباقي', 'balance'],
 ];
+// Words that sit inside a log line as a value rather than as its head: the noun a
+// list item is, whether a guest is a child, and the two halves of the day-close
+// sentence. They are swapped before the line is looked up, so the pattern that
+// follows sees English and the value keeps its place.
+const LOG_WORDS = [
+  ['قفل يوم كل البائعين', 'Closed the day for every seller'],
+  ['قفل يومه', 'Closed his own day'],
+  ['مركب', 'boat'],
+  ['رحلة', 'trip'],
+  ['فندق', 'hotel'],
+  ['طفل', 'child'],
+  ['كبير', 'adult'],
+];
+const logWord = (s) =>
+  LOG_WORDS.reduce(
+    (out, [ar, en]) => out.replace(new RegExp('(^|[\\s·(])' + ar + '(?=[\\s·)—]|$)', 'g'), (m, pre) => pre + en),
+    s,
+  );
+
+// Words that survive the sentence patterns because the app wrote them as a value:
+// the plural a count carries and the role in brackets. Longest first, so «تكتات»
+// is not eaten by «تكت».
+const LOG_TAIL = [
+  ['تكتات', 'tickets'],
+  ['تكت', 'ticket'],
+];
+
 function logText(raw) {
   const s = String(raw || '');
   if (getLang() !== 'en') return s;
-  let out = s;
-  for (const [ar, en] of LOG_HEAD) {
-    if (out.startsWith(ar)) {
-      out = en + out.slice(ar.length);
-      break;
+  // The table first: a line the app wrote from one of its patterns comes back
+  // whole, with the guest's name and the amount where they were. The two
+  // hand-written tables after it are the fallback, so a line written before the
+  // pattern existed still reads in English.
+  const swapped = logWord(s);
+  let out = t(swapped);
+  if (out === swapped) {
+    for (const [ar, en] of LOG_HEAD) {
+      if (out.startsWith(ar)) {
+        out = en + out.slice(ar.length);
+        break;
+      }
     }
   }
+  // What is still Arabic is a value the app itself wrote: the reason a seller
+  // picked, the noun of a list item. Each piece of the sentence is asked for on
+  // its own, so a reason comes back in English and a name the man typed stays
+  // exactly as he typed it.
+  out = out
+    .split(' — ')
+    .map((piece) => t(piece))
+    .join(' — ');
+  for (const [ar, en] of LOG_TAIL) out = out.split(ar).join(en);
   for (const [ar, en] of LOG_ANY) out = out.split(ar).join(en);
   return out.replace(/ج\.م/g, 'EGP');
 }
@@ -12078,6 +12209,11 @@ async function renderCentreInfo() {
       <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
+      <div class="hint" id="ci-mail-state">${esc(
+        mailBroken()
+          ? t('إرسال الإيميل من التطبيق مش شغال دلوقتي — السبب عند خدمة الإيميل، وبيتظبط من عند صاحب التطبيق. التكت بيروح واتساب لحد ما يتظبط.')
+          : t('إرسال الإيميل شغال — التكت بيروح على إيميل الضيف، وواتساب بيفتح معاه.'),
+      )}</div>
       <label>لوجو السنتر (صورة — بتظهر على التكت والورق)
         <input type="file" id="ci-logo" accept="image/*">
       </label>
@@ -12733,7 +12869,53 @@ function dataSheet() {
   })();
 }
 
+// The device lock, offered where the phone can do it, and the sheet says plainly
+// which of the two states it is in. Registration is the test: a phone with no
+// lock refuses to make a credential, and the sheet says so rather than promising
+// a button that will not be there. A phone that refused one when the PIN was set
+// — because its screen had not been unlocked since it started — can be put right
+// from here, by him, on the phone in his hand.
+async function deviceLockSheet() {
+  const cred = await meta.get('deviceBio', null);
+  const s = sheet(`<h2 class="section">${esc(t('فتح التطبيق بقفل الجهاز'))}</h2>
+    <div class="card">
+      <p class="hint">${esc(t('قفل الجهاز نفسه يفتح التطبيق — بصمة أو وش أو رقم. الرقم السري بتاع التطبيق بيفضل شغال، وهو اللي يفتح لو القفل ما فتحش.'))}</p>
+      <div class="muted" id="dl-state">${esc(cred ? t('مفعّل على الجهاز ده') : t('مش مفعّل على الجهاز ده'))}</div>
+      ${
+        cred
+          ? `<button class="ghost" id="dl-off" type="button">${esc(t('شيله من الجهاز'))}</button>`
+          : `<button class="primary" id="dl-on" type="button">${esc(t('فعّله على الجهاز ده'))}</button>`
+      }
+      <button class="ghost" data-close type="button">${esc(t('تمام'))}</button>
+    </div>`);
+  const on = $('#dl-on');
+  if (on)
+    on.onclick = async () => {
+      on.disabled = true;
+      const ok = await bioRegister();
+      on.disabled = false;
+      if (ok) {
+        toast(t('مفعّل — القفل هيفتح التطبيق من المرة الجاية'));
+        s.close();
+      } else {
+        toast(t('الجهاز ما رضيش يعمله — اتأكد إن على الجهاز بصمة أو رقم قفل'), 'err');
+      }
+    };
+  const off = $('#dl-off');
+  if (off)
+    off.onclick = async () => {
+      await meta.set('deviceBio', null);
+      await meta.set('deviceBioWorked', false);
+      await meta.set('deviceBioCapable', false);
+      toast(t('اتشال — الرقم السري هو اللي هيفتح'));
+      s.close();
+    };
+}
+
 async function renderSettings() {
+  // The device lock's state, read once so the row can say it without a second
+  // trip into the store while the screen is being drawn.
+  const bioCred = await meta.get('deviceBio', null).catch(() => null);
   // The centre's own record — its name, phone, serial prefix, logo — and the
   // address the data syncs to belong to the manager. A seller sees his own
   // account and nothing he could point at another server.
@@ -12758,6 +12940,13 @@ async function renderSettings() {
     <div class="card set-line">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
     </div>
+    <button class="card set-row" id="dl-open" type="button">
+      <span class="set-main">
+        <b>${esc(t('فتح التطبيق بقفل الجهاز'))}</b>
+        <span class="set-sub">${esc(bioCred ? t('مفعّل') : t('مش مفعّل'))}</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>
     <button class="card set-row" id="lang-open" type="button">
       <span class="set-main">
         <b>لغة التطبيق</b>
@@ -12802,6 +12991,8 @@ async function renderSettings() {
 
   const langOpen = $('#lang-open');
   if (langOpen) langOpen.onclick = () => langPickerSheet();
+  const dlOpen = $('#dl-open');
+  if (dlOpen) dlOpen.onclick = () => deviceLockSheet();
   const papersOpen = $('#papers-open');
   if (papersOpen) papersOpen.onclick = () => (location.hash = '#/papers');
   const dataOpen = $('#data-open');

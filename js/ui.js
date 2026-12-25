@@ -1,5 +1,7 @@
 // Small DOM and formatting helpers shared by the screens.
 
+import { t as tr } from './lang.js';
+
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
@@ -112,7 +114,10 @@ export function toast(msg, kind = 'ok', ms = 3200) {
     box.id = 'toast';
     document.body.appendChild(box);
   }
-  box.textContent = msg;
+  // A tap's answer is written in Arabic like everything else, and the words a
+  // seller reads back are the ones he cannot learn to ignore: they are put
+  // through the table here, so a toast in English mode is English.
+  box.textContent = tr(msg);
   box.className = 'toast show ' + kind;
   clearTimeout(box._t);
   // Out of the document when its time is up, not just faded: a transparent

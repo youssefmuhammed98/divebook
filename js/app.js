@@ -40,6 +40,7 @@ import {
   saveTicketFile,
   ticketCanvas,
   isMinor,
+  paperDay,
 } from './print.js';
 import { qrSvg, ticketPayload } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
@@ -9328,8 +9329,9 @@ function renderClose() {
     if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
     printDayClose({
       centre: state.centre,
-      dateLabel: englishDateLong(date),
-      // The paper is English, so the «all sellers» label goes out in English.
+      // The paper follows the app's language: Arabic for an Arabic manager,
+      // English for an English one. paperDay() picks the same day either way.
+      dateLabel: paperDay(date),
       sellerName: picked === 'all' ? 'All sellers' : pickedName,
       printTime: fmtTime(new Date().toISOString()),
       live: d.liveRows,
@@ -12683,7 +12685,7 @@ const PAPERS = [
         const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'All sellers';
         printDayClose({
           centre: state.centre,
-          dateLabel: englishDateLong(d),
+          dateLabel: paperDay(d),
           sellerName: who,
           printTime: fmtTime(new Date().toISOString()),
           live: data.liveRows,

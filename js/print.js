@@ -1869,6 +1869,9 @@ function kitWordsAr(b) {
 // «Friday 25 December 2026».
 const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export function paperDay(iso) {
+  return getLang() === 'ar' ? arabicDay(iso) : englishDay(iso);
+}
 function englishDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
@@ -2081,7 +2084,42 @@ function ppCell(r) {
 }
 
 export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, cash = [], currency = 'EUR' }) {
-  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, moneyEn(0, currency))}</td>`;
+  // The day close is the centre's own paper: a seller and a manager sign it
+  // against the cash, so it is Arabic for an Arabic manager and English all the
+  // way through for an English one — the same rule as the sales report, and the
+  // one switch governs both.
+  const ar = getLang() === 'ar';
+  const W = (a, e) => (ar ? a : e);
+  const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
+  const DC_COUNT_AR = {
+    booking: ['حجز', 'حجزان', 'حجوزات', 'حجزاً'],
+    trip: ['رحلة', 'رحلتان', 'رحلات', 'رحلة'],
+    guest: ['ضيف', 'ضيفان', 'ضيوف', 'ضيفاً'],
+    cancel: ['ملغي', 'ملغيان', 'ملغيين', 'ملغياً'],
+  };
+  const countWord = (n, kind) => {
+    if (!ar) {
+      const f = DC_COUNT[kind] || DC_COUNT.booking;
+      return `${Math.abs(Number(n) || 0)} ${Number(n) === 1 ? f[0] : f[1]}`;
+    }
+    return `${Math.abs(Number(n) || 0)} ${arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking)}`;
+  };
+  const dcBox = (n, kind) => {
+    const v = Math.abs(Number(n) || 0);
+    const word = ar ? arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking) : (v === 1 ? (DC_COUNT[kind] || DC_COUNT.booking)[0] : (DC_COUNT[kind] || DC_COUNT.booking)[1]);
+    return `<div class="dc-box"><b>${v}</b><span>${esc(word)}</span></div>`;
+  };
+  const DC_METHOD_AR = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
+  const dcMethod = (v) => (ar ? DC_METHOD_AR[v] || '' : DC_METHOD[v] || '');
+  const dcFigs = (list, empty = '') => {
+    if (!list || !list.length) return `<div class="dc-fig dc-fig-zero">${esc(empty || money1(0, 'EUR'))}</div>`;
+    return list.map((r) => `<div class="dc-fig">${esc(money1(r.total, r.cur))}</div>`).join('');
+  };
+  // «All sellers» is the caller's English for the whole shop; an Arabic sheet
+  // says «كل البائعين», and a real seller's name is never touched.
+  const whoName = sellerName === 'All sellers' ? W('كل البائعين', 'All sellers') : sellerName;
+
+  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money1(0, currency))}</td>`;
   const body = live
     .map(
       (r) => `<tr>
@@ -2091,10 +2129,10 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-boat">${esc(softBreak(r.boat) || '—')}</td>
         <td>${esc(r.place || '—')}</td>
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
-        <td class="dc-money" dir="ltr">${esc(moneyEn(r.total, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${esc(moneyEn(r.paid, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${r.wo ? '<span class="cxl-tag">written off</span>' : esc(moneyEn(r.due, r.cur))}</td>
-        <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
+        <td class="dc-money" dir="ltr">${esc(money1(r.total, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(money1(r.paid, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${r.wo ? `<span class="cxl-tag">${W('مشطوب', 'written off')}</span>` : esc(money1(r.due, r.cur))}</td>
+        <td class="dc-method">${esc(dcMethod(r.method) || W('مش مسجل', 'not recorded'))}</td>
       </tr>`,
     )
     .join('');
@@ -2104,26 +2142,26 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
           (r) => `<tr>
         <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
-        <td class="dc-money" dir="ltr">${esc(moneyEn(r.amount, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="5" class="dc-empty">No cancellations on this day</td></tr>';
+    : `<tr><td colspan="5" class="dc-empty">${W('مفيش إلغاءات في اليوم ده', 'No cancellations on this day')}</td></tr>`;
   const backBody = refunds.length
     ? refunds
         .map(
           (r) => `<tr>
         <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
-        <td class="dc-money" dir="ltr">${esc(moneyEn(r.amount, r.cur))}</td>
-        <td class="dc-method">${esc(dcMethod(r.method) || 'not recorded')}</td>
+        <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
+        <td class="dc-method">${esc(dcMethod(r.method) || W('مش مسجل', 'not recorded'))}</td>
         <td>${esc(r.reason || '—')}</td>
       </tr>`,
         )
         .join('')
-    : '<tr><td colspan="5" class="dc-empty">No refunds on this day</td></tr>';
+    : `<tr><td colspan="5" class="dc-empty">${W('مفيش مرتجعات في اليوم ده', 'No refunds on this day')}</td></tr>`;
 
   // Money taken above the ticket's price: two phones collecting the same balance
   // offline is the one way this app can produce it. It is not a balance and it
@@ -2139,30 +2177,30 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     return acc;
   }, []);
   const surplusBox = surplus.length
-    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, moneyEn(0, currency))}</b><span>overpaid</span></div>`
+    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money1(0, currency))}</b><span>${W('زيادة', 'overpaid')}</span></div>`
     : '';
   // What came in today on any ticket, and how much of it belongs to another
   // day's ticket. The band above counts today's trips; this is the drawer, and
   // the sheet is signed against the cash he hands over, so it has to be here.
-  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(moneyEn(r.total, r.cur))}</b>`).join(' · ');
+  const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money1(r.total, r.cur))}</b>`).join(' · ');
   const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">Cash received on this date, on any ticket</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
-        cashOlder.length ? `<span class="dc-cash-old">of which <span dir="ltr">${cashFigs(cashOlder)}</span> is on tickets from other days</span>` : ''
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش اتاخد في اليوم ده، على أي تكت', 'Cash received on this date, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
+        cashOlder.length ? `<span class="dc-cash-old">${W('منها', 'of which')} <span dir="ltr">${cashFigs(cashOlder)}</span> ${W('على تكتات من أيام تانية', 'is on tickets from other days')}</span>` : ''
       }</div>`
     : '';
   const centreName = String(centre.name || '');
-  const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`Day Close — ${sellerName} — ${dateLabel}`)}">
+  const inner = `<div class="dc-flow" data-centre="${esc(centreName)}" data-mark="${esc(`${W('تقفيل اليوم', 'Day Close')} — ${whoName} — ${dateLabel}`)}">
     <div class="dc-head">
       ${logoFor(centre, 150, 50)}
       <div class="dc-titles">
-        <div class="dc-title">Day Close</div>
+        <div class="dc-title">${W('تقفيل اليوم', 'Day Close')}</div>
         <div class="dc-centre">${esc(centreName)}</div>
       </div>
       <div class="dc-meta">
-        <div><span>Seller</span><b>${esc(sellerName || '—')}</b></div>
-        <div><span>Date</span><b>${esc(dateLabel || '—')}</b></div>
-        <div><span>Printed</span><b dir="ltr">${esc(printTime || '')}</b></div>
+        <div><span>${W('البائع', 'Seller')}</span><b>${esc(whoName || '—')}</b></div>
+        <div><span>${W('التاريخ', 'Date')}</span><b>${esc(dateLabel || '—')}</b></div>
+        <div><span>${W('وقت الطباعة', 'Printed')}</span><b dir="ltr">${esc(printTime || '')}</b></div>
       </div>
     </div>
     <div class="dc-rule"></div>
@@ -2171,11 +2209,11 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, moneyEn(0, currency))}</b><span>collected</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, moneyEn(0, currency))}</b><span>refunded</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, moneyEn(0, currency))}</b><span>still unpaid</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money1(0, currency))}</b><span>${W('المحصّل', 'collected')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, currency))}</b><span>${W('المرتجع', 'refunded')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('الباقي', 'still unpaid')}</span></div>
     </div>
-    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">Written off: <b dir="ltr">${dcFigs(sums.wo, moneyEn(0, currency))}</b> — not part of what is still unpaid.</div>` : ''}
+    ${(sums.wo && sums.wo.length) ? `<div class="sr-note">${W('مشطوب', 'Written off')}: <b dir="ltr">${dcFigs(sums.wo, money1(0, currency))}</b> — ${W('مش جزء من الباقي', 'not part of what is still unpaid')}.</div>` : ''}
     ${(() => {
       // Only when it explains something: a cancelled ticket that had money on it
       // is in Paid and not in the totals, and a man adding the column up would
@@ -2187,8 +2225,8 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         const cur = (r.cancelled && r.cancelled.moneyCurrency) || r.currency || currency;
         by.set(cur, Math.round(((by.get(cur) || 0) + Number(r.cancelled.moneyAmount || 0)) * 100) / 100);
       }
-      const figs = [...by.entries()].map(([cur, v]) => `<b dir="ltr">${esc(moneyEn(v, cur))}</b>`).join(' + ');
-      return `<div class="sr-note">Cancelled tickets: ${figs} was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals.</div>`;
+      const figs = [...by.entries()].map(([cur, v]) => `<b dir="ltr">${esc(money1(v, cur))}</b>`).join(' + ');
+      return `<div class="sr-note">${W('تكتات ملغية', 'Cancelled tickets')}: ${figs} ${W('اتاخد منها وهي في المدفوع. التكت الملغي مش بيع، فمش في الإجماليات', 'was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals')}.</div>`;
     })()}
     ${cashLine}
     <table class="dc-table">
@@ -2197,13 +2235,13 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <col style="width:4.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:9%">
       </colgroup>
       <thead><tr>
-        <th>Ticket No.</th><th>Guest</th><th>Trip</th><th>Boat</th><th>Hotel / Room</th>
-        <th class="dc-num">Pax</th><th class="dc-money">Total</th><th class="dc-money">Paid</th><th class="dc-money">Balance</th><th class="dc-method">Paid by</th>
+        <th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th>${W('الرحلة', 'Trip')}</th><th>${W('المركب', 'Boat')}</th><th>${W('الفندق / الأوضة', 'Hotel / Room')}</th>
+        <th class="dc-num">${W('أفراد', 'Pax')}</th><th class="dc-money">${W('السعر', 'Total')}</th><th class="dc-money">${W('المدفوع', 'Paid')}</th><th class="dc-money">${W('الباقي', 'Balance')}</th><th class="dc-method">${W('دفع بـ', 'Paid by')}</th>
       </tr></thead>
-      <tbody>${body || '<tr><td colspan="10" class="dc-empty">No tickets under this name on this day</td></tr>'}</tbody>
+      <tbody>${body || `<tr><td colspan="10" class="dc-empty">${W('مفيش تكتات بالاسم ده في اليوم ده', 'No tickets under this name on this day')}</td></tr>`}</tbody>
       <tfoot>
       <tr>
-        <td colspan="5">Total — ${enPlural(live.length, 'ticket', 'tickets')}</td>
+        <td colspan="5">${W('الإجمالي', 'Total')} — ${ar ? arCount(live.length, ['تكت', 'تكتان', 'تكتات', 'تكتاً']) : enPlural(live.length, 'ticket', 'tickets')}</td>
         <td class="dc-num" dir="ltr">${esc(live.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
         ${moneyCells(sums.total)}
         ${moneyCells(sums.paid)}
@@ -2211,31 +2249,31 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td></td>
       </tr>
       <tr class="dc-foot-row">
-        <td colspan="10"><div class="dc-foot-in"><span>${esc(centreName)} — Day Close${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</span><span>${esc(sellerName || '—')} · ${esc(dateLabel || '—')} · Octode</span></div></td>
+        <td colspan="10"><div class="dc-foot-in"><span>${esc(centreName)} — ${W('تقفيل اليوم', 'Day Close')}${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</span><span>${esc(whoName || '—')} · ${esc(dateLabel || '—')} · Octode</span></div></td>
       </tr>
       </tfoot>
     </table>
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
-      <thead><tr><th colspan="5" class="dc-mini-head">Cancelled — ${esc(cancelled.length)}</th></tr></thead>
-      <thead><tr><th>Ticket No.</th><th>Guest</th><th class="dc-money">Amount</th><th>Cancelled by</th><th>Reason</th></tr></thead>
+      <thead><tr><th colspan="5" class="dc-mini-head">${W('ملغي', 'Cancelled')} — ${esc(cancelled.length)}</th></tr></thead>
+      <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('ألغاه', 'Cancelled by')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
       <tbody>${cxlBody}</tbody>
     </table>
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
-      <thead><tr><th colspan="5" class="dc-mini-head">Refunds — ${esc(refunds.length)}</th></tr></thead>
-      <thead><tr><th>Ticket No.</th><th>Guest</th><th class="dc-money">Amount</th><th>Method</th><th>Reason</th></tr></thead>
+      <thead><tr><th colspan="5" class="dc-mini-head">${W('مرتجع', 'Refunds')} — ${esc(refunds.length)}</th></tr></thead>
+      <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('الطريقة', 'Method')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
       <tbody>${backBody}</tbody>
     </table>
     <div class="dc-notes dc-block">
-      <div class="dc-notes-head">Notes</div>
+      <div class="dc-notes-head">${W('ملاحظات', 'Notes')}</div>
       <div class="dc-notes-line"></div>
       <div class="dc-notes-line"></div>
     </div>
     <div class="dc-sign dc-block">
-      <div class="dc-sign-box"><span>Seller signature</span><i></i></div>
-      <div class="dc-sign-box"><span>Manager signature</span><i></i></div>
-      <div class="dc-sign-box dc-cash"><span>Cash difference</span><i></i></div>
+      <div class="dc-sign-box"><span>${W('توقيع البائع', 'Seller signature')}</span><i></i></div>
+      <div class="dc-sign-box"><span>${W('توقيع المدير', 'Manager signature')}</span><i></i></div>
+      <div class="dc-sign-box dc-cash"><span>${W('فرق الكاش', 'Cash difference')}</span><i></i></div>
     </div>
   </div>`;
   // The browser paginates this sheet. A JS height model cut page 1 after nine
@@ -2243,7 +2281,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   // a page of their own. The table head repeats, a row never splits, and the
   // notes-with-signatures block stays in one piece after the last line of
   // content — CSS does the cutting, and it cuts where the paper actually ends.
-  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: 'ltr' });
+  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: ar ? 'rtl' : 'ltr' });
 }
 
 // --- the ticket as an A4 sheet ----------------------------------------

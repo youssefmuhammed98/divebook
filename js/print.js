@@ -336,9 +336,13 @@ function contactLine(centre = {}) {
   // no path stripped. An old record that still holds the postal address under
   // `location` keeps printing it rather than losing the line silently.
   const site = String(centre.website || centre.location || '').trim();
-  // No email on paper: the address a centre stores there can be the owner's own,
-  // and his personal address does not go on a guest's sheet or on the ticket.
-  const parts = [phone, site].filter(Boolean);
+  // The email on paper is the centre's own, set by its manager, and nothing
+  // else: the address a centre stores there can be the owner's own, and his
+  // personal address does not go on a guest's sheet. A centre that has set no
+  // address of its own carries ours instead, so the line is never empty of a way
+  // to write.
+  const email = String(centre.email || '').trim();
+  const parts = [phone, site, email || 'octode.net'].filter(Boolean);
   if (!parts.length) return '';
   return `<span class="doc-contact">${parts
     .map((p) => `<span dir="ltr">${esc(p)}</span>`)

@@ -5022,7 +5022,6 @@ function renderTrip() {
           </div>
           <input type="hidden" data-f="paxType" value="${kind}">
           <button type="button" class="dive-mark${diver ? ' on' : ''}" data-diver="${i}" aria-pressed="${diver ? 'true' : 'false'}">غوص</button>
-          <button type="button" class="chip-btn" data-drop="${i}">امسح</button>
         </div>
         <details class="party-more"${open ? ' open' : ''}>
           <summary><span class="when-closed">باقي البيانات</span><span class="when-open">إخفاء البيانات</span><button type="button" class="link pp-link" data-pp="${i}">صور الباسبور</button></summary>
@@ -5035,6 +5034,9 @@ function renderTrip() {
             <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
           </div>
         </details>
+        <div class="party-line party-foot">
+          <button type="button" class="chip-btn quiet-drop" data-drop="${i}">شيل الضيف</button>
+        </div>
       </div>`;
           })
           .join('')
@@ -6234,12 +6236,25 @@ async function saveBooking(v, opts = {}) {
       // A guest with no passport number on the ticket is a guest who was not
       // checked, and the paper has to say so, exactly as it does for guest 1.
       noPassport: g.noPassport === true || !String(g.passportNumber || '').trim(),
+      // The guest's own dive data. Without these four the boat list and the
+      // coast-guard notice printed a blank certification for a second diver,
+      // which is the one thing the paper exists to show.
+      diver: g.diver === true,
+      certLevel: String(g.certLevel || '').trim(),
+      certOrg: String(g.certOrg || '').trim(),
+      certNo: String(g.certNo || '').trim(),
+      loggedDives: g.loggedDives === '' || g.loggedDives == null ? null : Number(g.loggedDives),
+      lastDiveDate: g.lastDiveDate || '',
+      gas: ['air', 'nx32', 'nx36'].includes(g.gas) ? g.gas : 'air',
       notes: String(g.notes || '').trim(),
       boardedAt: g.boardedAt || null,
     })),
     // Infants are people on the boat list with their own row and their own data;
     // the count stays on the record because the money and the day sheet read it.
     infantGuests: infantRows.map((g) => ({
+      // The row's kind travels with it: the booking screen and the boat list
+      // both show what each person is, and an infant was reading as an adult.
+      paxType: 'infant',
       firstName: String(g.firstName || '').trim(),
       lastName: String(g.lastName || '').trim(),
       dob: g.dob || '',
@@ -6442,11 +6457,14 @@ function guestOfBooking(b) {
     check: x.check || null,
     certLevel: x.certLevel || '',
     certOrg: x.certOrg || '',
+    certNo: x.certNo || '',
     loggedDives: x.loggedDives == null ? null : x.loggedDives,
     lastDiveDate: x.lastDiveDate || '',
+    gas: x.gas || '',
+    diver: !!x.diver,
     notes: x.notes || '',
     boardedAt: x.boardedAt || null,
-    paxType: x.paxType === 'child' ? 'child' : x.paxType === 'adult' ? 'adult' : '',
+    paxType: x.paxType === 'child' ? 'child' : x.paxType === 'infant' ? 'infant' : x.paxType === 'adult' ? 'adult' : '',
   };
 }
 
@@ -6790,7 +6808,7 @@ function guestBlock(g, i, extra = '') {
       <span class="bg-n">${i + 1}</span>
       <span class="bg-who" dir="auto">${esc(guestName(g) || '—')}</span>
       ${isMinor(g) ? '<span class="bg-tag">تحت 18</span>' : ''}
-      ${g.paxType ? `<span class="bg-tag pax-${esc(g.paxType)}">${esc(g.paxType === 'child' ? t('طفل') : t('كبير'))}</span>` : ''}
+      ${g.paxType ? `<span class="bg-tag pax-${esc(g.paxType)}">${esc(g.paxType === 'child' ? t('طفل') : g.paxType === 'infant' ? t('رضيع') : t('كبير'))}</span>` : ''}
       ${g.noPassport ? '<span class="bg-tag">بدون باسبور</span>' : ''}
       ${extra}
     </div>

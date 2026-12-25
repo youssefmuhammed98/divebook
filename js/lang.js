@@ -227,6 +227,7 @@ export const DICT = {
   'مدفوع': 'Paid',
   'ناقص': 'Part paid',
   'كبير': 'Adult',
+  'رضيع': 'Infant',
   'كبير ولا طفل': 'Adult or child',
   'دوس على الاسم لو هو طفل أو كبير.': 'Tap a name to mark that guest as a child or an adult.',
   'الترتيب': 'Ranking',

@@ -275,6 +275,20 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .dive-mark.on { background: var(--cyan); border-color: var(--cyan); color: var(--cyan-ink); font-weight: 800; }
 .pp-link { flex: none; font-size: 12.5px; padding: 4px 2px; margin-inline-start: auto; background: none; border: none; }
 .party-line .chip-btn { flex: none; }
+/* «شيل الضيف» is the row's secondary action: the same tap target, quieter
+   than the guest-type choice it sits beside, so a mis-tap is less likely and
+   the choice stays the loudest thing on the line. The whole line is measured
+   to fit 390 with the three type boxes, the dive mark and this button. */
+.quiet-drop {
+  background: transparent; border: 1px solid transparent; color: #8fb0c6;
+  font-weight: 600; font-size: 12px; min-height: 36px; padding: 7px 7px;
+  white-space: nowrap;
+}
+.party-line { gap: 6px; }
+.party-foot { justify-content: flex-end; margin-top: 6px; }
+.seg.s3.mini .seg-item { padding: 6px 7px; font-size: 12px; }
+.dive-mark { padding: 7px 9px; font-size: 12px; }
+.quiet-drop:active { background: rgba(183, 210, 228, 0.1); }
 .pay-review { display: block; }
 .pay-review .pay-line { margin: 0; }
 .party-more[open] > summary { margin-bottom: 4px; }

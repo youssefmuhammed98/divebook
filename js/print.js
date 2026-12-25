@@ -2419,12 +2419,17 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
   // the desk cannot hand to anyone.
   const pages = [];
   let current = { blocks: [], used: 0 };
-  const ROOM = 200; // mm of table a page holds under the frame and the footer
+  const ROOM = 240; // mm of table a page holds under the frame and the footer
+  // A line of this table is 44px (11.6mm) on the paper: at 4.4mm the counter
+  // told itself twenty-six bookings fitted on one sheet, Chrome split the sheet
+  // in two, and the first of the two printed with no foot at all — no form
+  // number, no page number, nothing to say which sheet it was.
+  const ROW_MM = 11.7;
   for (const t of tables) {
     const parts = Math.max(1, Math.ceil(t.rows.length / PER_PAGE));
     for (let part = 0; part < parts; part++) {
       const slice = t.rows.slice(part * PER_PAGE, part * PER_PAGE + PER_PAGE);
-      const h = 14 + slice.length * 4.4;
+      const h = 14 + slice.length * ROW_MM;
       if (current.used + h > ROOM && current.blocks.length) {
         pages.push(current);
         current = { blocks: [], used: 0 };

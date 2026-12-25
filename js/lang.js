@@ -555,6 +555,8 @@ export const DICT = {
   'البيانات دي بتتطبع في هيدر SW-BL-01. بتتحفظ للتاريخ والمركب والرحلة دول.': 'These go in the header of SW-BL-01, saved for this date, boat and trip.',
   'البيك أب': 'Pick-up',
   'ملاحظات': 'Notes',
+  'سعر الرضيع': 'Infant price',
+  'فاضي = ببلاش': 'Empty = free',
   'واتساب السائح': 'Guest WhatsApp',
   'وقت الرحلة': 'Trip time',
   'بيانات الغوص (ملف الضيف — CDWS)': 'Dive details (guest file — CDWS)',

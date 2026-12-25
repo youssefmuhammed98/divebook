@@ -2999,6 +2999,7 @@ function tripPricesSheet(item, done) {
     <h3>أسعار ${esc(item.name)}</h3>
     <label>${esc(t('سعر الكبير'))}<input id="tp-price" type="number" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
     <label>${esc(t('سعر الطفل'))}<input id="tp-child" type="number" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
+    <label>${esc(t('سعر الرضيع'))}<input id="tp-infant" type="number" step="0.01" value="${item.priceInfant == null ? '' : esc(String(item.priceInfant))}" placeholder="فاضي = ببلاش"></label>
     <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
       .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
       .join('')}</select></label>
@@ -3008,11 +3009,16 @@ function tripPricesSheet(item, done) {
   $('#tp-save', s.el).onclick = async () => {
     const price = String($('#tp-price', s.el).value || '').trim();
     const child = String($('#tp-child', s.el).value || '').trim();
+    const infant = String($('#tp-infant', s.el).value || '').trim();
     const c = $('#tp-cur', s.el).value;
     const fixed = !!($('#tp-fixed', s.el) && $('#tp-fixed', s.el).checked);
     const patch = {
       price: price === '' ? null : Number(price),
       priceChild: child === '' ? null : Number(child),
+      // An infant takes a place on the boat, so it can carry a price of its own.
+      // Empty is what the app did before there was a field at all: the infant is
+      // free, and no trip that already exists changes when this ships.
+      priceInfant: infant === '' ? null : Number(infant),
       currency: c,
       // A fixed price is the manager's number: from now on the ticket takes it
       // and a seller who needs another one asks for it.
@@ -3022,7 +3028,7 @@ function tripPricesSheet(item, done) {
     await logEvent(
       `غيّر أسعار ${item.name}: كبير ${price === '' ? 'بدون' : money(Number(price), c)}${
         child === '' ? '' : ` · طفل ${money(Number(child), c)}`
-      }${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
+      }${infant === '' ? '' : ` · رضيع ${money(Number(infant), c)}`}${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
       { kind: 'list', targetId: item.id },
     );
     await reload();
@@ -4782,7 +4788,12 @@ function renderTrip() {
       heads += 1;
       if (row.querySelector('[data-f="paxType"]') && row.querySelector('[data-f="paxType"]').value === 'child') children += 1;
     }
-    return { heads, children: Math.min(heads, children) };
+    // The infants are counted by their own counter, one row each, and they are
+    // not heads: a ticket of two adults and one infant is two heads and one
+    // infant, which is how the boat list counts them too.
+    const infEl = form.querySelector('#inf-input');
+    const infants = Math.max(0, Number(infEl && infEl.value) || 0);
+    return { heads, children: Math.min(heads, children), infants };
   };
   const payLine = $('#pay-line');
   // A price the app works out for him: adults at the trip's adult price,
@@ -4802,12 +4813,18 @@ function renderTrip() {
     const childNum = Number(trip.priceChild);
     const hasChild = trip.priceChild != null && String(trip.priceChild).trim() !== '' && Number.isFinite(childNum) && childNum > 0;
     const child = hasChild ? childNum : adult;
-    const { heads, children } = namedParty();
+    // An infant holds a place on the boat, so it can hold a price. A trip with
+    // no infant price charges nothing for one, which is exactly what the app did
+    // before the field existed.
+    const infantNum = Number(trip.priceInfant);
+    const hasInfant = trip.priceInfant != null && String(trip.priceInfant).trim() !== '' && Number.isFinite(infantNum) && infantNum > 0;
+    const infant = hasInfant ? infantNum : 0;
+    const { heads, children, infants } = namedParty();
     // A ticket is never sold to nobody: before the name is typed the party is
     // still one person, so a fixed trip price shows its own number from the
     // moment the trip is picked instead of a zero in a locked box.
     const adults = Math.max(1, heads - children);
-    const total = Math.round((adults * adult + children * child) * 100) / 100;
+    const total = Math.round((adults * adult + children * child + infants * infant) * 100) / 100;
     const cur = (form.querySelector('[name="currency"]') || {}).value || 'EUR';
     const typed = String(priceEl.value || '').trim();
     if (typed === '' || typed === autoLast) {
@@ -4816,6 +4833,7 @@ function renderTrip() {
     }
     const bits = [`${adults} × ${money(adult, cur)}`];
     if (children) bits.push(`${children} × ${money(child, cur)}`);
+    if (infants && hasInfant) bits.push(`${infants} × ${money(infant, cur)}`);
     autoNote = `${bits.join(' + ')}${children && !hasChild ? ' — ' + 'مفيش سعر طفل، حسبناه بسعر الكبير' : ''}`;
   };
   const paintPay = () => {
@@ -11130,6 +11148,7 @@ function renderLists() {
             ${textField(`l-name-${type}`, 'اسم الرحلة', '', { span2: true })}
             ${textField(`l-price-${type}`, t('سعر الكبير'), '', { type: 'number', step: '0.01' })}
             ${textField(`l-price-child-${type}`, t('سعر الطفل'), '', { type: 'number', step: '0.01', hint: t('فاضي = زي الكبير') })}
+            ${textField(`l-price-infant-${type}`, t('سعر الرضيع'), '', { type: 'number', step: '0.01', hint: t('فاضي = ببلاش') })}
             ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
             ${textField(`l-s1-${type}`, 'موقع 1', '')}
             ${textField(`l-s2-${type}`, 'موقع 2', '')}
@@ -11153,6 +11172,8 @@ function renderLists() {
                   ? `<button class="link" data-trip-prices="${esc(i.id)}">${esc(
                       `${i.price != null && i.price !== '' ? `كبير ${money(i.price, i.currency || currency())}` : 'بدون سعر'}${
                         i.priceChild != null && i.priceChild !== '' ? ` · طفل ${money(i.priceChild, i.currency || currency())}` : ''
+                      }${
+                        i.priceInfant != null && i.priceInfant !== '' ? ` · رضيع ${money(i.priceInfant, i.currency || currency())}` : ''
                       } · ${(i.sites || []).filter(Boolean).join(' · ') || 'بدون مواقع'}`,
                     )}</button>`
                   : ''
@@ -11307,6 +11328,8 @@ function renderLists() {
         rec.price = price === '' ? null : Number(price);
         const child = String(document.querySelector(`[name="l-price-child-${type}"]`).value || '').trim();
         rec.priceChild = child === '' ? null : Number(child);
+        const infant = String(document.querySelector(`[name="l-price-infant-${type}"]`).value || '').trim();
+        rec.priceInfant = infant === '' ? null : Number(infant);
         rec.currency = document.querySelector(`[name="l-cur-${type}"]`).value;
         rec.slots = ['AM', 'PM'];
         rec.sites = ['1', '2', '3'].map((n) => String(document.querySelector(`[name="l-s${n}-${type}"]`).value || '').trim());
@@ -11419,6 +11442,7 @@ const LOG_WORDS = [
   ['فندق', 'hotel'],
   ['طفل', 'child'],
   ['كبير', 'adult'],
+  ['رضيع', 'infant'],
 ];
 const logWord = (s) =>
   LOG_WORDS.reduce(

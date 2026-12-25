@@ -2263,3 +2263,44 @@ body.no-nav .topstrip { display: none; }
      section heading instead of a size below it. */
   .close-mini-head{ font-size: 14px; }
 }
+
+/* --- one rhythm and one type floor for every printed sheet -------------
+   He asked for it three ways — margins, then clipping, then «nothing touching
+   anything and the words legible» — and each time it was another part of the
+   same fault: the sheets had a margin at the paper's edge and nothing else.
+   These rules set the gaps between a sheet's blocks once, and the smallest type
+   that may appear on paper, so a sheet cannot be built tight by accident. */
+@media print {
+  #print-area .sf-head { margin: 0 0 3.5mm; }
+  #print-area .sf-rule { margin: 0 0 3.5mm; }
+  #print-area .form-title { margin: 0 0 3.5mm; }
+  #print-area .hdr { margin: 0 0 3.5mm; }
+  #print-area .sf-meta div { gap: 3mm; }
+  #print-area table.grid, #print-area table.sf-table, #print-area table.cdws-table { margin-top: 0; }
+  #print-area .form-note { margin-top: 3.5mm; font-size: 8pt; line-height: 1.35; }
+  #print-area .form-foot { margin-top: 3.5mm; padding-top: 1.6mm; font-size: 8pt; }
+
+  /* Nothing a person reads on paper goes below 8pt, and a value is bigger than
+     its label. */
+  #print-area .hdr span { font-size: 8pt; letter-spacing: .1px; }
+  #print-area .hdr b { font-size: 9.5pt; }
+  #print-area .grid th { font-size: 8pt; line-height: 1.25; padding: 1.1mm .8mm; }
+  #print-area .grid td { font-size: 9pt; line-height: 1.3; padding: 1.1mm .8mm; }
+  /* The landscape sheets carry twenty rows on one page, so the row keeps the
+     height the page can afford and the padding comes out of it. */
+  #print-area.page-bl .grid td { font-size: 8.5pt; line-height: 1.0; padding: .2mm .7mm; height: 4.5mm; }
+  #print-area.page-bl .form-title { margin-bottom: 1.8mm; }
+  #print-area.page-bl .form-title .ft-en { font-size: 17pt; }
+  #print-area.page-bl .sf-head { margin-bottom: 1.8mm; }
+  #print-area.page-bl .hdr { margin-bottom: 1.8mm; }
+  #print-area.page-bl .hdr td { padding: .5mm 1.2mm; }
+  #print-area.page-bl .hdr b { min-height: 3mm; font-size: 9pt; }
+  #print-area.page-bl .form-note { margin-top: 1.2mm; font-size: 7.4pt; line-height: 1.25; }
+  #print-area.page-bl .form-foot { margin-top: 1.8mm; }
+  #print-area.page-bl .grid th { font-size: 8pt; line-height: 1.15; padding: .45mm .7mm; }
+  #print-area.page-bl .hdr td { padding: .8mm 1.4mm; }
+  #print-area.page-bl .hdr span { font-size: 8pt; }
+  #print-area.page-bl .form-note { font-size: 8pt; }
+  #print-area.page-bl .form-foot { font-size: 8pt; }
+  #print-area .sf-title { line-height: 1.08; }
+}

@@ -865,6 +865,8 @@ export const DICT = {
   "جلاس بوت / Glass Boat": "Glass Boat",
   "سبيد بوت / Speed Boat": "Speed Boat",
   "فندق": "Hotel",
+  "دوّر": "Search",
+  "دوّر بالاسم — عربي أو إنجليزي": "Search by name — Arabic or English",
   "المدير لسه مضيفش القايمة": "The manager has not added this list yet",
   "القايمة دي المدير اللي بيضيفها من شاشة القوائم.": "The manager adds this list from the Lists screen.",
   "أسماء الفنادق بقت لاتيني: {} اتغير اسمه، {} اتدمج، {} اتشال، {} حجز اتحدّث": "Hotel names are now in Latin script: {} renamed, {} merged, {} removed, {} bookings updated",

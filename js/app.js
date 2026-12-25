@@ -2213,24 +2213,24 @@ function renderLogin() {
 // seller holding it is holding something he cannot use. The screen asks which
 // one he is, and the seller is told where his PIN actually comes from.
 function forgotPinSheet() {
-  sheet(`<h2 class="section">نسيت الرقم السري؟</h2>
+  sheet(`<h2 class="section">${esc(getLang() === 'en' ? 'Forgotten the PIN?' : 'نسيت الرقم السري؟')}</h2>
     <div class="card">
-      <button class="primary" id="forgot-mgr">أنا المدير — معايا كود الاسترجاع</button>
-      <div class="hint">لو انت بائع: الرقم السري بيتغيّر من المدير. كلّمه وهو يفتح «الحسابات» ويعملّك رقم سري جديد — من غير ما يتمسح أي تكت من شغلك.</div>
-      <button class="ghost" data-close>تمام</button>
+      <button class="primary" id="forgot-mgr">${esc(getLang() === 'en' ? 'I am the manager — I have the recovery code' : 'أنا المدير — معايا كود الاسترجاع')}</button>
+      <div class="hint">${esc(getLang() === 'en' ? 'If you are a seller: the PIN is changed by the manager. Ask him to open «Accounts» and give you a new PIN. No ticket of yours is deleted.' : 'لو انت بائع: الرقم السري بيتغيّر من المدير. كلّمه وهو يفتح «الحسابات» ويعملّك رقم سري جديد، من غير ما يتمسح أي تكت من شغلك.')}</div>
+      <button class="ghost" data-close>${esc(getLang() === 'en' ? 'OK' : 'تمام')}</button>
     </div>`);
   const b = $('#forgot-mgr');
   if (b) b.onclick = managerRecoverySheet;
 }
 
 function managerRecoverySheet() {
-  sheet(`<h2 class="section">استرجاع حساب المدير</h2>
+  sheet(`<h2 class="section">${esc(getLang() === 'en' ? 'Recover the manager account' : 'استرجاع حساب المدير')}</h2>
     <div class="card form">
-      <label>كود استرجاع المدير<input id="rec-code" dir="ltr" autocomplete="off"></label>
-      <label>رقم سري جديد (4 أرقام)<input id="rec-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
-      <button class="primary" id="rec-go">استرجع الحساب</button>
+      <label>${esc(getLang() === 'en' ? 'Manager recovery code' : 'كود استرجاع المدير')}<input id="rec-code" dir="ltr" autocomplete="off"></label>
+      <label>${esc(getLang() === 'en' ? 'New PIN (4 digits)' : 'رقم سري جديد (4 أرقام)')}<input id="rec-pin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field></label>
+      <button class="primary" id="rec-go">${esc(getLang() === 'en' ? 'Recover the account' : 'استرجع الحساب')}</button>
       <div class="err" id="rec-err"></div>
-      <p class="hint">الكود ده ظهر مرة واحدة وقت إنشاء السنتر، ومحدش غير المدير معاه.</p>
+      <p class="hint">${esc(getLang() === 'en' ? 'This code was shown once when the centre was created, and only the manager has it.' : 'الكود ده ظهر مرة واحدة وقت إنشاء السنتر، ومحدش غير المدير معاه.')}</p>
     </div>`);
   $('#rec-go').onclick = async () => {
     const code = $('#rec-code').value.trim();

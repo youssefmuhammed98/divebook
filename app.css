@@ -3266,3 +3266,23 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 @media print {
   .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody tr { height: 5mm !important; }
 }
+
+/* His serial on the day sheet: the whole ticket serial, beside the room number,
+   at the same type as the row so it reads at print size. The hotel and the boat
+   give up the width it takes. */
+@media print {
+  #print-area .ds-fullserial { font-size: 6.9pt !important; letter-spacing: 0 !important; white-space: nowrap; }
+}
+@media print {
+  #print-area .ds-fullserial { font-size: 6.2pt !important; }
+}
+@media print {
+  #print-area .ds-fullserial { color: #000 !important; }
+}
+@media print { #print-area .ds-fullserial { font-size: 6.8pt !important; } }
+
+/* Every head on the day sheet keeps its own cell: the head sits inside its
+   column with room either side, so «Room» can never run into «Hotel». */
+@media print {
+  #print-area .ds-page thead th { padding-inline: .8mm !important; }
+}

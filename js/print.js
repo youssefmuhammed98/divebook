@@ -664,9 +664,9 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // The widths come from his sheet, measured column by column, with his two
   // changes on top: the ticket number wider, the balance narrower.
   const colgroup = `<colgroup>
-      <col style="width:3.9%"><col style="width:7.0%"><col style="width:6.6%"><col style="width:27.9%">
-      <col style="width:11.7%"><col style="width:6.0%"><col style="width:5.2%"><col style="width:5.2%">
-      <col style="width:5.2%"><col style="width:12.5%"><col style="width:8.8%">
+      <col style="width:3.9%"><col style="width:18.4%"><col style="width:9.0%">
+      <col style="width:25.5%"><col style="width:11.7%"><col style="width:6.0%"><col style="width:5.2%">
+      <col style="width:5.2%"><col style="width:5.2%"><col style="width:12.5%"><col style="width:8.8%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
@@ -687,7 +687,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const bal = balanceOf(r);
     return `<tr>
         <td class="c">${arD(n)}</td>
-        <td class="c ltr ds-serial">${esc(noOf(r))}</td>
+        <td class="c ltr ds-fullserial">${esc(r.serial || '')}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>
@@ -726,8 +726,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         pageNo: pageIdx + 1,
         body: `${pageIdx === 0
           ? `<div class="ds-legend">${P(
-            `تكت = ${esc(serialPrefix)} + رقم &nbsp;|&nbsp; غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
-            `Ticket = ${esc(serialPrefix)} + No. &nbsp;|&nbsp; DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
+            `غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
+            `DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
           )}</div>
           <div class="ds-note">${P('الصفوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.', 'Rows: the trip date above. Money: each ticket’s own balance, not the day’s cash.')}</div>`
           : ''}

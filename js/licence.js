@@ -96,13 +96,20 @@ export async function licenceState() {
 // four on a phone that had been open since the morning. The question goes to
 // the server, at most once a minute, and a failed question keeps the last
 // answer — being offline is not a reason to stop a dive centre's day.
-let freshAt = 0;
-const FRESH_MS = 60 * 1000;
+let inFlight = null;
 export async function licenceReadonly({ fresh = false } = {}) {
-  if (fresh && Date.now() - freshAt > FRESH_MS) {
-    freshAt = Date.now();
+  if (fresh) {
+    // Every write asks. A booking save already waits on the network, and the
+    // question is one small request with a short cap: a centre switched off on
+    // the server must be refused on the very next ticket, not at the next
+    // start. Two writes in the same breath share the one answer.
+    if (!inFlight) {
+      inFlight = refreshLicence().catch(() => null).finally(() => {
+        inFlight = null;
+      });
+    }
     try {
-      await refreshLicence();
+      await inFlight;
     } catch (e) {
       /* no answer, keep the last one */
     }
@@ -162,9 +169,16 @@ export async function refreshLicence() {
   const keep = () => ({ ...prev, centre, lastTryAt: new Date().toISOString() });
   try {
     const device = await deviceId();
+    // A question that hangs must not hold up a ticket: the server answers in
+    // milliseconds, and three and a half seconds is already a bad network.
+    const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = abort ? setTimeout(() => abort.abort(), 3500) : null;
     const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}`, {
       cache: 'no-store',
       headers: { accept: 'application/json' },
+      signal: abort ? abort.signal : undefined,
+    }).finally(() => {
+      if (timer) clearTimeout(timer);
     });
     const now = new Date().toISOString();
     if (res.ok) {

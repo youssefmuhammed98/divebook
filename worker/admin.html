@@ -145,6 +145,9 @@ button.link{background:none;border:0;color:var(--muted);font-weight:600;width:au
 .pin-dots i{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--line2);display:block;transition:.15s}
 .pin-dots i.on{background:var(--gold);border-color:var(--gold);transform:scale(1.1)}
 .pin-dots.bad i{border-color:var(--off);background:var(--off)}
+/* A field the panel refused is marked, not just described: he reads the sheet,
+   not the line under it. */
+input.bad,select.bad{border-color:var(--off)!important;box-shadow:0 0 0 2px rgba(220,80,60,.18)}
 .shake{animation:shake .4s}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
 .pad{display:grid;grid-template-columns:repeat(3,1fr);direction:ltr;gap:10px;margin-top:16px;direction:ltr}
@@ -1112,12 +1115,35 @@ function openRenew(l) {
     };
     const err = $('f-err');
     if (!/^[0-9a-f]{64}$/.test(body.centre)) { err.textContent = 'الكود لازم ٦٤ حرف hex'; return; }
-    if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
+    // The date is the field that goes wrong, and the answer used to come back in
+    // English from the server with nothing marked on the sheet: the field is
+    // marked now, and every refusal is said in the panel's own language.
+    const badDate = (m) => {
+      if (!m) return false;
+      const why = String(m).toLowerCase();
+      return why.includes('yyyymmdd') || why.includes('yyyy-mm-dd') || why.includes('paiduntil') || why.includes('date');
+    };
+    if (!body.paidUntil) {
+      err.textContent = 'اختار التاريخ — يوم/شهر/سنة';
+      paid.classList.add('bad');
+      paid.focus();
+      return;
+    }
+    paid.classList.remove('bad');
     let out;
     try {
       const r = await api('/v1/admin/licence', { method: 'POST', body: JSON.stringify(body) });
       out = await r.json();
-      if (!r.ok) { err.textContent = 'مش اتحفظ: ' + (out.error || r.status); return; }
+      if (!r.ok) {
+        if (badDate(out && out.error)) {
+          err.textContent = 'التاريخ مش مقروء — اكتبه يوم/شهر/سنة (مثال 31/12/2027)';
+          paid.classList.add('bad');
+          paid.focus();
+        } else {
+          err.textContent = 'مش اتحفظ: ' + (out.error || r.status);
+        }
+        return;
+      }
     } catch (e) { return; }
     // The price he collected for the term, once, as a payment row: the same
     // money the centre page records, written from the sheet he renewed in, so a

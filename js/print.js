@@ -1548,7 +1548,10 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         lab ? `<td class="md-lab" style="width:${w}">${esc(lab)}</td>` : `<td class="md-line" style="width:${w}"></td>`,
       )
       .join('')}</tr>`;
-  return `<div class="rl-sheet" dir="ltr">
+  // The release is two sheets of its own, cut where the paper says it is cut,
+  // and each carries the head and the foot. One block that Chrome split left
+  // the first sheet with no foot at all and the second with no head.
+  const headAndHdr = () => `<div class="rl-sheet" dir="ltr">
     ${paperHead(centre, L.title, L.sub, [
       [[L.date], [L.boat], [L.sites], [L.guide]],
       [[L.medicalBox], [L.o2], [L.timeIn], [L.timeOut]],
@@ -1562,7 +1565,8 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         <td><span>${esc(L.nat)}</span><b></b></td>
         <td><span>${esc(L.idNo)}</span><b></b></td>
       </tr>
-    </table>
+    </table>`;
+  return `${headAndHdr()}
     <div class="rl-sec"><b>${esc(L.statementHead)}</b><p>${esc(L.statement)}</p></div>
     <div class="rl-sec"><b>${esc(L.warningHead)}</b><p>${esc(L.warning)}</p></div>
     <div class="rl-sec">
@@ -1586,6 +1590,9 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
           .join('')}</tbody>
       </table>
     </div>
+    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2 })}
+    <div class="rl-cut"></div>
+    ${headAndHdr()}
     <div class="rl-sec">
       <b>${esc(X.ackHead)}</b>
       <table class="grid rl-aff">
@@ -1602,7 +1609,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
       ${sign([[L.guideSign, '24%'], ['', '34%'], [L.time, '8%'], ['', '34%']])}
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-RL-01', { rev: '02' })}
+    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 2, pages: 2 })}
   </div>`;
 }
 
@@ -1716,7 +1723,7 @@ function checkInHtml({ centre = {} }) {
     ${checkInGuest(2)}
     <div class="dr-checked"><span>${P('اتشاف على الريسبشن', 'CHECKED AT THE DESK')}</span><span>${P('بواسطة', 'by')} <i class="dl-fill" style="width:34mm"></i></span><span>${P('الساعة', 'time')} <i class="dl-fill" style="width:20mm"></i></span></div>
     <div class="form-note">${P('اللي الغرفة بتطلبه ورقة التشيك إن: الاسم، والوصول والمغادرة، والفندق والأوضة، ومستوى الشهادة والجهة اللي صادرتها، وعدد الغطسات، وتاريخ آخر غطسة، والجنسية. ومفيش غير كده على الورقة.', 'What the Chamber asks a check-in form to carry: name, arrival and departure, hotel and room, certification level and organisation, number of dives, date of last dive, nationality. Nothing else is on it.')}</div>
-    ${familyFoot(centre, 'SW-DR-01', { rev: '01' })}
+    ${familyFoot(centre, 'SW-DR-01', { rev: '01', pageNo: 1, pages: 1 })}
   </div>`;
 }
 
@@ -1784,7 +1791,7 @@ function nitroxLogHtml({ centre = {}, lang = 'en' }) {
       <tbody>${rows}</tbody>
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-NX-01', { rev: '01' })}
+    ${familyFoot(centre, 'SW-NX-01', { rev: '01', pageNo: 1, pages: 1 })}
   </div>`;
 }
 

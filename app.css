@@ -1955,6 +1955,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sf-meta span { color: #55636e; }
 .sf-meta b { color: #0d2b47; font-weight: 700; }
 .sf-rule { height: 1.6mm; border-top: 1.4pt solid #0d2b47; border-bottom: .7pt solid #b08a2e; margin-bottom: 2.5mm; }
+/* The release's first sheet ends where the paper ends, not where Chrome runs
+   out of page: the cut is a real break, and the next sheet opens with the head. */
+.rl-cut { break-after: page; page-break-after: always; height: 0; }
 .sf-foot { display: flex; justify-content: space-between; align-items: center; gap: 3mm; font-size: 8pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
 /* The company's name in the printed foot, quiet, between the centre's own name
    and the page number. It never replaces them. */

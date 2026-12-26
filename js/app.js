@@ -14138,7 +14138,26 @@ async function renderBackup() {
     btn.onclick = async () => {
       const text = await local.get('autobk:' + btn.dataset.bkDl);
       if (!text) return toast('النسخة دي مش موجودة على الجهاز', 'err');
-      const blob = new Blob([text], { type: 'application/json' });
+      let payload = null;
+      try {
+        payload = JSON.parse(text);
+      } catch (e) {
+        return toast('النسخة دي مش مقروءة', 'err');
+      }
+      // A file that leaves this phone is sealed, whichever door it went through.
+      // The copy on the phone carries the centre key so the app can restore it
+      // itself; a file in a chat, on a laptop or on a lost phone must not.
+      const sealed = payload && payload.sealed ? payload : await (async () => {
+        const passphrase = await askPassphrase({
+          confirm: true,
+          title: 'نزّل النسخة برقم سري',
+          body: 'الملف ده فيه كل حاجة: الحجوزات وجوازات السفر وكود السنتر. بيتقفل برقم سري انت بتختاره — من غيره محدش يقدر يفتحه. اكتبه في مكان تعرفه: من غيره النسخة مش هتترجع.',
+        });
+        if (!passphrase) return null;
+        return sealPayload(payload, passphrase);
+      })();
+      if (!sealed) return;
+      const blob = new Blob([JSON.stringify(sealed, null, 1)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `divebook-backup-${btn.dataset.bkDl}.json`;

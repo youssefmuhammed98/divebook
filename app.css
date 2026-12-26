@@ -3200,3 +3200,15 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .3mm .2mm !important; }
   .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid .rl-box { width: 7px; height: 7px; }
 }
+
+/* 5.4pt closed the sheet with a third of the paper still empty. The type goes
+   back up to where the last box ends a little above the foot, so the page is
+   filled the way his is. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-q { font-size: 6.7pt !important; line-height: 1.14 !important; padding: .45mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-bhead { font-size: 7.4pt !important; padding: .5mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-yesno-h { font-size: 6.8pt !important; padding: .5mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .45mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid .rl-box { width: 8px; height: 8px; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 1.1mm !important; }
+}

@@ -14065,6 +14065,15 @@ async function renderBackup() {
       }
       pushAll.disabled = false;
     };
+  // The file door, on this screen as well as in البيانات: a manager whose phone
+  // is gone is looking at this screen for a way back in, and the daily copies
+  // below are on the phone that is gone.
+  const restoreFileBtn = $('#bk-restore-file');
+  if (restoreFileBtn)
+    restoreFileBtn.onclick = () => {
+      const input = $('#s-restore-file');
+      if (input) input.click();
+    };
   const now = $('#bk-now');
   if (now)
     now.onclick = async () => {
@@ -15348,6 +15357,7 @@ async function restoreBackup(file) {
   // the manager believes his data is back. So every live row in the file is put
   // back once more, its tombstone forgotten, and pushed again.
   let putBack = 0;
+  let unreadable = 0;
   try {
     const wantIds = records.filter((r) => r && !r.deleted).map((r) => r.id);
     await forgetDeleted(wantIds);
@@ -15359,6 +15369,9 @@ async function restoreBackup(file) {
       putBack = missing.length;
       await syncNowFresh({ force: true }).catch(() => null);
     }
+    const wantLive = records.filter((r) => r && !r.deleted).length;
+    const rowsNow = await snapshotRecords();
+    unreadable = Math.max(0, wantLive - rowsNow.filter((r) => r && !r.deleted).length);
   } catch (e) {
     /* the rows are on the device; the next sync carries them */
   }
@@ -15374,7 +15387,9 @@ async function restoreBackup(file) {
   try {
     sessionStorage.setItem(
       'restore-done',
-      `رجعت النسخة: ${live} سجل من ${when}${putBack ? ` — واتصلّح ${putBack} سجل كان ناقص` : ''}. ادخل بالرقم السري.`,
+      `رجعت النسخة: ${live} سجل من ${when}${putBack ? ` — واتصلّح ${putBack} سجل كان ناقص` : ''}${
+        unreadable ? ` — و${unreadable} سجل مش مقروء، غالبًا من سنتر تاني` : ''
+      }. ادخل بالرقم السري.`,
     );
   } catch (e) {}
   toast('رجعت — ادخل بالرقم السري');

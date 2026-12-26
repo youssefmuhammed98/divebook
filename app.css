@@ -2391,6 +2391,11 @@ body.no-nav .topstrip { display: none; }
 /* Seven boxes of follow-up questions fit one sheet in two columns; one column
    pushed boxes F and G onto a third page. */
 .a4.page-md .md-bcols { column-count: 2; column-gap: 6mm; }
+/* A table wider than its column ran past the right margin and the printer
+   clipped the last heading; a fixed layout keeps every table inside its
+   column and lets the long words wrap instead of pushing the edge out. */
+.a4.page-md .md-bgrid, .a4.page-md .md-grid { table-layout: fixed; width: 100%; }
+.a4.page-md .md-bgrid th, .a4.page-md .md-bgrid td, .a4.page-md .md-grid th, .a4.page-md .md-grid td { overflow-wrap: break-word; }
 /* The last row of the boxes was sitting on the foot of the sheet: the block
    keeps clear air under it, the way the day close and the reception sheet do. */
 .a4.page-md .md-page2 .md-bcols { margin-bottom: 4mm; }

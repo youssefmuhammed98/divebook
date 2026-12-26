@@ -1590,9 +1590,6 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
           .join('')}</tbody>
       </table>
     </div>
-    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2 })}
-    <div class="rl-cut"></div>
-    ${headAndHdr()}
     <div class="rl-sec">
       <b>${esc(X.ackHead)}</b>
       <table class="grid rl-aff">
@@ -1600,8 +1597,11 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         <thead><tr><th></th><th class="c">${esc(L.yes)}</th><th class="c">${esc(L.no)}</th></tr></thead>
         <tbody><tr><td>${esc(X.medQ)}</td><td class="c">${tick}</td><td class="c">${tick}</td></tr></tbody>
       </table>
-      <p>${esc(X.ack)}</p>
     </div>
+    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2 })}
+    <div class="rl-cut"></div>
+    ${headAndHdr()}
+    <div class="rl-sec"><p>${esc(X.ack)}</p></div>
     <table class="grid rl-sign">
       <colgroup><col style="width:24%"><col style="width:34%"><col style="width:8%"><col style="width:34%"></colgroup>
       ${sign([[L.signature, '24%'], ['', '34%'], [L.date, '8%'], ['', '34%']])}

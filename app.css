@@ -2447,6 +2447,15 @@ input[type="file"]::file-selector-button {
 .rl-sec > p { margin: 0 0 4px; font-size: 9.2pt; line-height: 1.38; }
 .rl-aff { margin-top: 6px; }
 .rl-aff td, .rl-aff th { font-size: 8.8pt; padding: 2px 6px; line-height: 1.28; }
+/* The German and Russian release run longer than the English in the same
+   space, and the first half spilled onto a second sheet while its own footer
+   still said «Seite 1 von 2». The type comes down a little for those two
+   languages so each half keeps its own sheet, and the numbering stays true. */
+#print-area.page-md .md-lang-de .rl-sec > b, #print-area.page-md .md-lang-ru .rl-sec > b { font-size: 9.4pt; margin-bottom: 2px; }
+#print-area.page-md .md-lang-de .rl-sec > p, #print-area.page-md .md-lang-ru .rl-sec > p { font-size: 8.2pt; line-height: 1.28; margin-bottom: 3px; }
+#print-area.page-md .md-lang-de .rl-aff td, #print-area.page-md .md-lang-de .rl-aff th,
+#print-area.page-md .md-lang-ru .rl-aff td, #print-area.page-md .md-lang-ru .rl-aff th { font-size: 7.9pt; padding: 1.4px 5px; line-height: 1.2; }
+#print-area.page-md .md-lang-de .rl-sec, #print-area.page-md .md-lang-ru .rl-sec { margin-top: 6px; }
 .rl-box { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; }
 .rl-guest { margin-top: 8px; }
 /* The signature lines are the part the guest fills by hand: room for a pen,

@@ -2630,6 +2630,28 @@ body.no-nav .topstrip { display: none; }
   .a4.page-dt .dt-dive .dt-cell span { color: #55636e; }
   .a4.page-dt .dt-balance { border-top: 1.2pt solid #b8912f; }
   .a4.page-dt .dt-balance b { color: #0d2b47; }
+  /* Two copies on one A4, both whole. A ticket with a family, a long hotel and
+     a note on it grew to 172mm a copy, so the office copy's money block and
+     serial fell onto a second sheet and reached the desk cut in half. Every
+     block is tightened here — measured, not hoped for: the pair comes to 273mm
+     inside the 273mm the page box gives. */
+  .a4.page-dt .dt-sheet { padding: 0; }
+  .a4.page-dt .dt-copy { padding: 1mm 1.8mm .6mm; }
+  .a4.page-dt .dt-head { padding-bottom: .8mm; }
+  .a4.page-dt .dt-centre { font-size: 10pt; }
+  .a4.page-dt .dt-contact { font-size: 7pt; }
+  .a4.page-dt .dt-lead { padding: .6mm 0 .3mm; }
+  .a4.page-dt .dt-lead .dt-cell b { font-size: 11pt; }
+  .a4.page-dt .dt-fields { gap: .3mm 4mm; padding: .4mm 0; }
+  .a4.page-dt .dt-cell span { font-size: 6pt; }
+  .a4.page-dt .dt-cell b { font-size: 7.6pt; }
+  .a4.page-dt .dt-dive { padding: .6mm 1.6mm; gap: .2mm 4mm; }
+  .a4.page-dt .dt-dive .dt-cell b { font-size: 7.6pt; }
+  .a4.page-dt .dt-qr { width: 15mm; }
+  .a4.page-dt .dt-qr svg { width: 11mm !important; height: 11mm !important; }
+  .a4.page-dt .dt-note { font-size: 5.8pt; margin-top: .5mm; }
+  .a4.page-dt .dt-foot { font-size: 5.6pt; margin-top: .4mm; }
+  .a4.page-dt .dt-cut { margin: .6mm 0; font-size: 6pt; }
 }
 @media print {
   .a4.page-dt .dt-mono {

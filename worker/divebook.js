@@ -156,7 +156,10 @@ async function licenceGate(env, centre) {
       const res = env.LICENCE ? await env.LICENCE.fetch(target) : await fetch(base.replace(/\/$/, "") + "/v1/licence-by-sync?k=" + encodeURIComponent(key) + "&sync=" + centre);
       if (res.ok) {
         const row = await res.json();
-        state = String((row && row.state) || "");
+        // A centre the owner deleted answers «suspended» with a flag: the
+        // refusal says «deleted», because that is what happened and it is what
+        // a log line and a support call have to be able to tell apart.
+        state = row && row.deleted ? "deleted" : String((row && row.state) || "");
         paidUntil = String((row && row.paidUntil) || "");
       } else if (res.status === 404) {
         // The licence server has never heard of this centre. A centre that was
@@ -183,6 +186,8 @@ async function licenceGate(env, centre) {
 __name(licenceGate, "licenceGate");
 
 function gateVerdict(state, paidUntil) {
+  if (String(state) === "deleted")
+    return { stop: true, why: "deleted" };
   if (String(state) === "suspended")
     return { stop: true, why: "suspended" };
   const paid = Date.parse(String(paidUntil || ""));
@@ -191,6 +196,18 @@ function gateVerdict(state, paidUntil) {
   return { stop: false };
 }
 __name(gateVerdict, "gateVerdict");
+
+// The same refusal for every endpoint that writes on a centre's behalf. Sync
+// was the only one that asked, so a suspended centre could still publish a
+// guest page, send a letter and take a serial number.
+async function licenceRefusal(env, centre) {
+  const gate = await licenceGate(env, centre);
+  if (gate && gate.stop) {
+    return cors(new Response(JSON.stringify({ error: "licence stopped", why: gate.why }), { status: 403, headers: { "content-type": "application/json" } }));
+  }
+  return null;
+}
+__name(licenceRefusal, "licenceRefusal");
 
 async function syncRoute(request, env) {
   await ensureSchema(env);
@@ -343,6 +360,10 @@ async function serialRoute(request, env) {
   const who = await identify(env, centre, body);
   if (who.error)
     return authError(who);
+  // A number that will be printed on a ticket belongs to a centre that may
+  // still sell: a suspended or deleted one is refused here.
+  const stoppedSerial = await licenceRefusal(env, centre);
+  if (stoppedSerial) return stoppedSerial;
   const alloc = /* @__PURE__ */ __name(() => env.DB.prepare(
     `INSERT INTO centre_serial (centre_id, day, seq) VALUES (?, ?, ?)
      ON CONFLICT (centre_id, day) DO UPDATE SET seq = MAX(centre_serial.seq, ?) + ?
@@ -520,6 +541,9 @@ async function mailRoute(request, env) {
   // values: mail from his verified domain, on his quota, to anybody.
   if (who.bootstrap || !who.accountId)
     return cors(new Response(JSON.stringify({ error: "a signed-in account is required" }), { status: 403, headers: { "content-type": "application/json" } }));
+  // A stopped centre does not send letters on his domain either.
+  const stoppedMail = await licenceRefusal(env, centre);
+  if (stoppedMail) return stoppedMail;
   // The guard: a centre whose letters bounce or get marked as spam stops
   // sending by itself, before it can damage the address every other centre
   // sends from. Three complaints, or a bounce rate over five percent in the
@@ -1005,6 +1029,9 @@ async function guestTicketRoute(request, env) {
   const who = await identify(env, centre, { token: body.accountKey, accountId: body.accountId });
   if (who.error || who.bootstrap || !who.accountId)
     return cors(new Response(JSON.stringify({ error: "a signed-in account is required" }), { status: 403, headers: { "content-type": "application/json" } }));
+  // A guest page is a write: a stopped or deleted centre publishes nothing new.
+  const stoppedPage = await licenceRefusal(env, centre);
+  if (stoppedPage) return stoppedPage;
   const token = String(body.token || "");
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return cors(new Response("bad token", { status: 400 }));
   const t = body.ticket || {};

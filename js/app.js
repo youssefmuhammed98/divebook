@@ -79,6 +79,23 @@ const state = {
   formTouched: false,
 };
 
+// The centre's own name, kept in plain text on this phone so the first paint of
+// a cold start has it. The record itself is encrypted and cannot be read until
+// the key is derived, which is a second or two of the header reading «اسم
+// السنتر» on a phone that has a name. The name is not a secret; the records are.
+try {
+  const cachedName = localStorage.getItem('centreName');
+  if (cachedName) state.centre = { ...state.centre, name: cachedName };
+} catch (e) {
+  /* no storage: the header waits for the record, as before */
+}
+function rememberCentreName(name) {
+  try {
+    if (name) localStorage.setItem('centreName', String(name));
+    else localStorage.removeItem('centreName');
+  } catch (e) {}
+}
+
 const scanner = new MrzScanner({ base: './' });
 
 // The QR reader is 257 KB of script that only the gangway scan needs. It used
@@ -172,6 +189,7 @@ async function reload() {
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
+  if (state.centre && state.centre.name) rememberCentreName(state.centre.name);
   if (!centreRec || !String(state.centre.name || '').trim()) {
     // A phone that has just switched centre holds the name from the code it
     // typed before the other centre's record has ever reached it. Without this
@@ -2302,6 +2320,7 @@ async function switchCentreTo(newKey) {
   // the first sync must still say which centre it is, and the centre record
   // itself may only exist on the other phone's disk until it syncs.
   if (arrivingName) await meta.set('centreName', arrivingName).catch(() => null);
+  if (arrivingName) rememberCentreName(arrivingName);
   state.centre = arrivingName ? { name: arrivingName } : {};
   state.accounts = [];
   state.bookings = [];

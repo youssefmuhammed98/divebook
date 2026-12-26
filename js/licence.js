@@ -58,6 +58,35 @@ async function cached() {
 }
 
 // What this phone believes right now, without touching the network.
+// The answer the server gave last time, kept in plain text on the phone so a
+// cold start does not open on «بنأكد الاشتراك مع السرفر…» for the second or two
+// before the first read. It is replaced by the real answer the moment that
+// arrives, and a stop that came from the server is never softened by it: only a
+// good answer is remembered here.
+export function lastKnownLicence() {
+  try {
+    const raw = localStorage.getItem('licenceLast');
+    if (!raw) return null;
+    const v = JSON.parse(raw);
+    return v && typeof v === 'object' ? v : null;
+  } catch (e) {
+    return null;
+  }
+}
+function rememberLicence(st) {
+  try {
+    if (!st) return;
+    if (st.mode === 'ok' || st.mode === 'warn') {
+      localStorage.setItem(
+        'licenceLast',
+        JSON.stringify({ mode: st.mode, reason: st.reason, paidUntil: st.paidUntil || '', daysLeft: st.daysLeft == null ? null : st.daysLeft }),
+      );
+    } else {
+      localStorage.removeItem('licenceLast');
+    }
+  } catch (e) {}
+}
+
 export async function licenceState() {
   const c = await cached();
   // A phone the cap turned away, and that has no licence of its own to fall
@@ -70,6 +99,7 @@ export async function licenceState() {
     lastCheckAt: (c && c.lastCheckAt) || '',
     configured: licenceConfigured(),
   });
+  rememberLicence(st);
   if (!licenceConfigured() || !c) return st;
   // The server does not know this centre. A phone that is selling keeps
   // selling: an unknown id is a warning, never a stop. A phone that never had
@@ -254,7 +284,14 @@ export function licenceBanner(st, opts = {}) {
     // A phone that has not yet had one answer from the server is not a centre
     // with no licence: it is a centre whose question is still in the air, and
     // the line says exactly that instead of asking for a network that is fine.
-    if (st.reason === 'first-check') return `<div class="lic-strip warn">${t('بنأكد الاشتراك مع السرفر…')}</div>`;
+    if (st.reason === 'first-check') {
+    // A cold start is not a centre with no licence. The last answer the server
+    // gave is on the phone, so the line is quiet until this check answers.
+    const last = lastKnownLicence();
+    if (last && last.mode === 'ok') return '';
+    if (last && last.mode === 'warn' && last.reason === 'expiring') return '';
+    return `<div class="lic-strip warn">${t('بنأكد الاشتراك مع السرفر…')}</div>`;
+  }
     if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
     // The same state as an unregistered centre, said the same way in both
     // languages: the server does not know it, and the app keeps working.

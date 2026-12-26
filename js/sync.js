@@ -44,6 +44,9 @@ export async function publishGuestTicket(token, snapshot) {
         centre: await centreIdFor(centreKey),
         auth: await authFor(centreKey),
         token,
+        // Who is publishing. The server refuses a page from a centre secret
+        // alone, so the account that is signed in travels with it.
+        ...(session ? { accountKey: session.accountKey, accountId: session.accountId } : {}),
         ticket: snapshot,
       }),
     });

@@ -3250,6 +3250,9 @@ function bindCancelQueue(root = $('#app')) {
         cancelAsk: null,
       });
       await logEvent(`${t('لغى حجز')} ${logWho(bk)}${reasonText(ask) ? ` — ${reasonText(ask)}` : ''}`, { kind: 'booking', targetId: bk.id, reasonCode: ask.reasonCode || '' });
+      // The guest's page keeps its link and loses the guest: a cancelled ticket
+      // must not stay readable on a paper that may end up in a bin.
+      if (QR_LINKS && bk.qrToken) publishGuestTicket(bk.qrToken, { cancelled: true, centreName: (state.centre && state.centre.name) || '', serial: bk.serial || '' }).catch(() => null);
       await reload();
       syncNow();
       toast('اتلغى');
@@ -8367,6 +8370,8 @@ function renderBooking(id) {
         },
         cancelAsk: null,
       });
+      // The guest's page keeps its link and loses the guest.
+      if (QR_LINKS && bk.qrToken) publishGuestTicket(bk.qrToken, { cancelled: true, centreName: (state.centre && state.centre.name) || '', serial: bk.serial || '' }).catch(() => null);
       if (moneyKind === 'refunded' && paid > 0) {
         // A refund is money going out, and the ledger is append-only: a negative
         // payment row is the honest record of it. Nothing is edited away.

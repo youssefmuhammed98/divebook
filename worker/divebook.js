@@ -397,6 +397,12 @@ async function mailRoute(request, env) {
   const who = await identify(env, centre, body);
   if (who.error)
     return authError(who);
+  // A letter is sent by a person, not by a centre secret: a centre that this
+  // very request created, or a caller with no account of its own, is refused.
+  // Without this the endpoint is an open relay for anyone with two random
+  // values: mail from his verified domain, on his quota, to anybody.
+  if (who.bootstrap || !who.accountId)
+    return cors(new Response(JSON.stringify({ error: "a signed-in account is required" }), { status: 403, headers: { "content-type": "application/json" } }));
   const to = typeof body.to === "string" ? body.to.trim() : "";
   const replyTo = typeof body.replyTo === "string" ? body.replyTo.trim().toLowerCase() : "";
   const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : "";
@@ -490,7 +496,7 @@ async function accountsRoute(request, env) {
     return cors(new Response("unauthorized", { status: 401 }));
   if (accounts != null && !Array.isArray(accounts))
     return cors(new Response("accounts must be an array", { status: 400 }));
-  const who = await repairCheck(env, centre, body) || await identify(env, centre, body);
+  const who = await repairCheck(env, centre, body) || await identify(env, centre, body, { create: true });
   if (who.error)
     return authError(who);
   const bootstrap = who.role === "centre" && who.bootstrap;
@@ -582,13 +588,14 @@ function authError(who) {
 }
 __name(authError, "authError");
 
-async function identify(env, centre, body) {
+async function identify(env, centre, body, opts = {}) {
   // The throttle reads a table, and this is the first thing on this path that
   // touches the database: without the schema the first wrong PIN is a 500
   // instead of a 401, and a 500 is not a refusal.
   await ensureSchema(env);
   const token = body && body.token;
-  const fresh = await bootstrapCheck(env, centre, body);
+  const allowCreate = opts && opts.create === true;
+  const fresh = await bootstrapCheck(env, centre, body, allowCreate);
   if (fresh)
     return fresh;
   if (isHex64(token)) {
@@ -634,6 +641,8 @@ async function identify(env, centre, body) {
   const authHash = await sha256Hex(auth);
   const existing = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
   if (!existing) {
+    if (!opts || opts.create !== true)
+      return { error: "unauthorized", status: 401 };
     await env.DB.prepare("INSERT INTO centres (id, auth_hash, created_at) VALUES (?, ?, ?)").bind(centre, authHash, (/* @__PURE__ */ new Date()).toISOString()).run();
   } else if (existing.auth_hash !== authHash) {
     return { error: "unauthorized", status: 401 };
@@ -671,7 +680,7 @@ async function repairCheck(env, centre, body) {
 }
 __name(repairCheck, "repairCheck");
 __name2(repairCheck, "repairCheck");
-async function bootstrapCheck(env, centre, body) {
+async function bootstrapCheck(env, centre, body, allowCreate = false) {
   const auth = body && body.auth;
   if (!isHex64(auth))
     return null;
@@ -679,6 +688,13 @@ async function bootstrapCheck(env, centre, body) {
   const existing = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
   if (existing && existing.auth_hash !== authHash)
     return { error: "unauthorized", status: 401 };
+  // A centre row is created by the accounts endpoint only: that is the one call
+  // a brand-new centre's own phone has to make before anything else exists.
+  // Everywhere else a centre that does not exist is simply not authorised, which
+  // is what stops a stranger's two made-up values from becoming a centre, a
+  // mailbox and a public page.
+  if (!existing && !allowCreate)
+    return null;
   const anyAccount = await env.DB.prepare("SELECT id FROM accounts WHERE centre_id = ? LIMIT 1").bind(centre).first();
   if (anyAccount)
     return null;
@@ -726,9 +742,28 @@ async function guestTicketRoute(request, env) {
   if (!isHex64(centre) || !isHex64(auth)) return cors(new Response("unauthorized", { status: 401 }));
   const row = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
   if (!row || row.auth_hash !== (await sha256Hex(auth))) return cors(new Response("unauthorized", { status: 401 }));
+  // Same rule as the letter: a page is published by a person who has signed in.
+  // The account key travels with the request and is checked against the centre's
+  // own accounts, so a centre secret on its own no longer puts a page on his
+  // domain.
+  const who = await identify(env, centre, { token: body.accountKey, accountId: body.accountId });
+  if (who.error || who.bootstrap || !who.accountId)
+    return cors(new Response(JSON.stringify({ error: "a signed-in account is required" }), { status: 403, headers: { "content-type": "application/json" } }));
   const token = String(body.token || "");
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return cors(new Response("bad token", { status: 400 }));
   const t = body.ticket || {};
+  if (t.cancelled === true) {
+    const gone = {
+      cancelled: true,
+      centreName: cleanText(t.centreName, 80),
+      serial: cleanText(t.serial, 40)
+    };
+    await guestTable(env);
+    await env.DB.prepare(
+      "INSERT INTO guest_tickets (token, centre, snapshot, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(token) DO UPDATE SET snapshot = excluded.snapshot, updated_at = excluded.updated_at"
+    ).bind(token, centre, JSON.stringify(gone), new Date().toISOString()).run();
+    return cors(json({ ok: true, cancelled: true }));
+  }
   const snap = {
     centreName: cleanText(t.centreName, 80),
     logo: cleanLogo(t.logo),
@@ -740,6 +775,10 @@ async function guestTicketRoute(request, env) {
     room: cleanText(t.room, 20),
     hotel: cleanText(t.hotel, 80),
     serial: cleanText(t.serial, 40),
+    // Who is on the ticket and what they are doing on the water. Two values,
+    // both from the booking: a count and a flag, never free text.
+    pax: Math.max(0, Math.min(99, Number(t.pax) || 0)),
+    snorkel: t.snorkel === true ? true : t.snorkel === false ? false : null,
     price: cleanText(t.price, 24),
     paid: cleanText(t.paid, 24),
     balance: cleanText(t.balance, 24)
@@ -774,6 +813,49 @@ export function guestPageHtml(snap) {
   const mark = snap.logo
     ? `<img src="${escHtml(snap.logo)}" alt="">`
     : `<span class="mono" aria-hidden="true">${escHtml(letter)}</span>`;
+  // A cancelled ticket keeps its link but nothing else: the guest's name, hotel
+  // and room are gone from the page the moment it is cancelled, and what is left
+  // says plainly that the ticket is not valid.
+  if (snap.cancelled === true) {
+    return `<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Cancelled — ${escHtml(snap.serial || "Ticket")}</title>
+<meta name="theme-color" content="#0b1a2b">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0b1a2b; color: #e8f1f8; min-height: 100vh;
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding: 18px 16px calc(190px + env(safe-area-inset-bottom)); display: flex; align-items: center; }
+  .wrap { max-width: 460px; margin: 0 auto; width: 100%; position: relative; z-index: 2; }
+  .top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+  .top b { font-size: 18px; font-weight: 800; }
+  .card { background: #10233b; border-radius: 18px; padding: 20px 16px; text-align: center; }
+  .card b { display: block; font-size: 19px; margin-bottom: 6px; }
+  .card span { display: block; color: #8fa8bd; font-size: 14px; }
+  .sea { position: fixed; left: 0; right: 0; bottom: 0; height: 150px; pointer-events: none; z-index: 1; }
+  .sea svg { display: block; width: 100%; height: 100%; }
+  .sea .w1 { fill: #10314f; } .sea .w2 { fill: #0e2b45; }
+  .sea .hull { fill: #e9b94a; } .sea .mast { fill: #8fa8bd; } .sea .sail { fill: #e8f1f8; }
+  .sea .fish { fill: #19c3d2; } .sea .tail { fill: #19c3d2; opacity: .85; } .sea .eye { fill: #0b1a2b; }
+</style></head>
+<body><div class="wrap">
+  <div class="top"><div><b>${escHtml(snap.centreName || "Your centre")}</b></div></div>
+  <div class="card">
+    <b>This ticket is cancelled</b>
+    <span>${escHtml(snap.serial || "")} — it is not valid for travel. Please speak to the centre if you think this is a mistake.</span>
+  </div>
+</div>
+<div class="sea" aria-hidden="true"><svg viewBox="0 0 480 150" preserveAspectRatio="none">
+  <path class="w1" d="M0,58 C60,38 120,78 180,58 C240,38 300,78 360,58 C420,38 460,62 480,54 L480,150 L0,150 Z"/>
+  <path class="w2" d="M0,84 C70,64 140,104 210,84 C280,64 350,104 420,84 C450,75 468,82 480,78 L480,150 L0,150 Z"/>
+  <g transform="translate(322,30)"><path class="hull" d="M0,26 L64,26 L54,42 L10,42 Z"/><rect class="mast" x="30" y="2" width="3" height="24"/><path class="sail" d="M33,2 L33,24 L56,24 Z"/></g>
+  <g transform="translate(120,88)"><path class="tail" d="M0,10 L-12,2 L-12,18 Z"/><ellipse class="fish" cx="16" cy="10" rx="16" ry="9"/><circle class="eye" cx="26" cy="7" r="2"/></g>
+</svg></div>
+</body></html>`;
+  }
   // Who is on the ticket, and what they are doing on the water. Older tickets
   // were published before this was written, so both fall back to nothing rather
   // than to a guess.

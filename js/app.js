@@ -1039,7 +1039,10 @@ function showBuildBar(served) {
   el.className = 'sw-bar';
   el.setAttribute('role', 'button');
   el.tabIndex = 0;
-  el.textContent = 'فيه نسخة جديدة من التطبيق — اضغط للتحديث';
+  // The bar follows the language the phone is in: an English centre's seller
+  // read Arabic there.
+  el.textContent =
+    getLang() === 'en' ? 'A new version of the app is ready — tap to update' : 'فيه نسخة جديدة من التطبيق — اضغط للتحديث';
   // One tap, one reload: the page's own updater applies a waiting worker and
   // reloads as soon as it takes over. updateToNewest stays as the fallback for a
   // page opened without that script.
@@ -1791,7 +1794,9 @@ async function renderInvite(token) {
   const enInv = getLang() === 'en';
   bare(`${brandMark()}${brandCentre()}
     <div class="card">
-      <b>${enInv ? `Centre «${esc(info.name || '')}» is open on this phone` : `اتفتحلك سنتر «${esc(info.name || '')}»`}</b>
+      <b>${enInv
+        ? (info.name ? `Centre «${esc(info.name)}» is open on this phone` : 'Your centre is open on this phone')
+        : (info.name ? `اتفتحلك سنتر «${esc(info.name)}»` : 'اتفتحلك سنترك')}</b>
       ${info.paidUntil ? `<div class="muted">${enInv ? 'Subscription until' : 'الاشتراك لحد'} ${esc(fmtDate(info.paidUntil))}</div>` : ''}
       <p class="muted">${
         enInv

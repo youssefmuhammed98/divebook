@@ -675,7 +675,7 @@ export const DICT = {
   'تعذر المزامنة': 'Sync failed',
   'تم': 'Done',
   "اتحدّث التطبيق — اضغط لإعادة التحميل": "App updated — tap to reload",
-  "لغة التطبيق": "App language",
+  "لغة التطبيق": "Language",
   "رقم واتساب المدير": "Manager's WhatsApp",
   "رحلة": "Trip",
   "امسح": "Remove",

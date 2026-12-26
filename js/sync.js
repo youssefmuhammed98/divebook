@@ -96,7 +96,7 @@ async function sha256HexLocal(text) {
 
 // Tell the server about a staff account (create, PIN change, deactivate). Only
 // the manager's session may do this; the server enforces it.
-export async function pushAccount({ accountId, name, role, verifier, active }) {
+export async function pushAccount({ accountId, name, role, verifier, pinv, active }) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey || !session) return { skipped: true };
@@ -104,7 +104,7 @@ export async function pushAccount({ accountId, name, role, verifier, active }) {
     centre: await centreIdFor(centreKey),
     auth: await authFor(centreKey), // only used to set up the first accounts
     ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
-    accounts: [{ id: accountId, name, role, verifier, active: active !== false }],
+    accounts: [{ id: accountId, name, role, verifier, ...(pinv ? { pinv } : {}), active: active !== false }],
   };
   try {
     const res = await fetchT(url + '/v1/accounts', {
@@ -140,7 +140,7 @@ export async function pushAllAccounts(accounts) {
   if (!url || !centreKey) return { skipped: true };
   const list = (accounts || [])
     .filter((a) => a && a.id && a.verifier)
-    .map((a) => ({ id: a.id, name: a.name, role: a.role, verifier: a.verifier, active: a.active !== false }));
+    .map((a) => ({ id: a.id, name: a.name, role: a.role, verifier: a.verifier, ...(a.pinv ? { pinv: a.pinv } : {}), active: a.active !== false }));
   if (!list.length) return { skipped: true };
   const base = {
     centre: await centreIdFor(centreKey),
@@ -246,7 +246,7 @@ export async function fetchAccounts(centreKeyB64) {
 // Ask the server whether this PIN is still the one it holds for the account.
 // Only the verifier travels, never the PIN. The manager can change a seller's
 // PIN from the manager's phone, and this is how that seller's phone finds out.
-export async function pinCheck(centreKeyB64, accountId, verifier) {
+export async function pinCheck(centreKeyB64, accountId, pinv) {
   const url = await syncConfig();
   if (!url || !centreKeyB64) return { error: 'no-url' };
   try {
@@ -257,7 +257,7 @@ export async function pinCheck(centreKeyB64, accountId, verifier) {
         centre: await centreIdFor(centreKeyB64),
         auth: await authFor(centreKeyB64),
         accountId,
-        verifier,
+        pinv,
       }),
     });
     const text = await res.text().catch(() => '');

@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
@@ -1930,7 +1930,8 @@ async function renderSetup() {
     // sellers use to join. It is the only way back if he forgets his PIN.
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));
     const pin = await newPinRecord(String(f.get('mpin')));
-    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), ...pin });
+    const mgrId = uid();
+    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin }, mgrId);
     await seedLists();
     await reload();
     renderRecovery(centreKey, await meta.get('recoverySecret'));
@@ -2405,7 +2406,7 @@ function managerRecoverySheet() {
       return;
     }
     const rec = await newPinRecord(pin);
-    await saveAccount(mgr.id, { ...rec, verifier, verifierPushed: true });
+    await saveAccount(mgr.id, { ...rec, verifier, pinv: await pinVerifier(mgr.id, String(pin)), verifierPushed: true });
     await reload();
     toast('اتسترجع — ادخل بالرقم الجديد', 'ok');
     location.hash = '#/login';
@@ -2448,7 +2449,7 @@ async function pinChangedOnServer(account, pin) {
     if (!navigator.onLine) return 'offline';
     const centreKey = await meta.get('centreKey');
     if (!centreKey) return 'skip';
-    const mine = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
+    const mine = await pinVerifier(account.id, String(pin));
     const r = await pinCheck(centreKey, account.id, mine).catch(() => null);
     if (!r || r.error) return 'skip';
     // The server has no verifier for this account yet (a phone that has never
@@ -2456,7 +2457,7 @@ async function pinChangedOnServer(account, pin) {
     if (r.known === false) return 'skip';
     if (r.match) {
       // The phone's copy was behind: keep it in step with the server.
-      if (account.verifier !== mine) await saveAccount(account.id, { verifier: mine });
+      if (account.pinv !== mine) await saveAccount(account.id, { pinv: mine });
       return 'same';
     }
     return 'changed';
@@ -2550,7 +2551,7 @@ function pinSheet(account) {
           if (r && !r.error && !r.skipped) {
             ok = true;
             const rec = await newPinRecord(String(pin));
-            await saveAccount(fresh.id, { ...rec });
+            await saveAccount(fresh.id, { ...rec, pinv: await pinVerifier(fresh.id, String(pin)) });
           } else {
             setSession(null);
           }
@@ -10983,10 +10984,11 @@ async function renderSellers() {
     // code. It is random, it lives on the account, and it is cleared the first
     // time it is used.
     const joinToken = uid();
-    await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, joinToken }, id);
+    const pinv = await pinVerifier(id, String(pin));
+    await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, pinv, joinToken }, id);
     await logEvent(`ضاف حساب ${name} (${staffLabel(role)})`, { kind: 'account', targetId: id });
-    const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, active: true });
-    if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, verifierPushed: true, joinToken }, id);
+    const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, pinv, active: true });
+    if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, pinv, verifierPushed: true, joinToken }, id);
     await reload();
     // If the server did not know this manager's token yet, the bulk push is what
     // makes the new account reachable from another phone.
@@ -11165,8 +11167,9 @@ function resetPinSheet(account) {
     const rec = await newPinRecord(String(pin));
     const centreKey = await meta.get('centreKey');
     const verifier = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
-    await saveAccount(account.id, { ...rec, verifier });
-    const pushed = await pushAccountSafe({ accountId: account.id, name: account.name, role: account.role, verifier, active: account.active !== false });
+    const pinv = await pinVerifier(account.id, String(pin));
+    await saveAccount(account.id, { ...rec, verifier, pinv });
+    const pushed = await pushAccountSafe({ accountId: account.id, name: account.name, role: account.role, verifier, pinv, active: account.active !== false });
     if (!pushed || pushed.error) flushVerifiers().catch(() => {});
     await reload();
     syncNow();

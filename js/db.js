@@ -215,6 +215,21 @@ export async function deriveAccountKey(centreKeyB64, accountId, pin) {
   return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
+// What the server keeps to answer "is this still his PIN?" without ever
+// holding the PIN. It is derived from the PIN and the account id alone, so the
+// seller's phone can compute the same value from what he types, and the server
+// compares two hashes. Nothing here can be turned back into a PIN.
+export async function pinVerifier(accountId, pin) {
+  const salt = new TextEncoder().encode('divebook-pin|' + String(accountId));
+  const base = await crypto.subtle.importKey('raw', textEnc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    base,
+    256,
+  );
+  return [...new Uint8Array(bits)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 export async function verifyPin(account, pin) {
   if (!account || !account.pinHash) return false;
   const h = await hashPin(pin, account.pinSalt, account.iterations || PBKDF2_ITERATIONS);

@@ -96,6 +96,12 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS mail_once (key TEXT PRIMARY KEY, at TEXT NOT NULL)").run();
   } catch (e) {
   }
+  // The one value that lets a phone ask "is this still his PIN?" without the
+  // PIN ever leaving the phone: PBKDF2 of the PIN and the account id.
+  try {
+    await env.DB.prepare("ALTER TABLE accounts ADD COLUMN pinv TEXT").run();
+  } catch (e) {
+  }
   schemaReady = true;
 }
 __name(ensureSchema, "ensureSchema");
@@ -506,8 +512,8 @@ async function pinCheckRoute(request, env) {
   if (!isHex64(auth))
     return cors(new Response("unauthorized", { status: 401 }));
   const accountId = typeof body.accountId === "string" ? body.accountId.slice(0, 80) : "";
-  const verifier = typeof body.verifier === "string" ? body.verifier.toLowerCase() : "";
-  if (!accountId || !/^[0-9a-f]{64}$/.test(verifier))
+  const pinv = typeof body.pinv === "string" ? body.pinv.toLowerCase() : "";
+  if (!accountId || !/^[0-9a-f]{64}$/.test(pinv))
     return cors(new Response("bad request", { status: 400 }));
   const tkey = "pincheck:" + centre + ":" + accountId;
   const held = await throttleHeld(env, tkey);
@@ -519,10 +525,10 @@ async function pinCheckRoute(request, env) {
     await throttleFail(env, tkey);
     return cors(new Response("unauthorized", { status: 401 }));
   }
-  const row = await env.DB.prepare("SELECT verifier FROM accounts WHERE centre_id = ? AND id = ?").bind(centre, accountId).first();
-  if (!row || !row.verifier)
+  const row = await env.DB.prepare("SELECT pinv FROM accounts WHERE centre_id = ? AND id = ?").bind(centre, accountId).first();
+  if (!row || !row.pinv)
     return cors(json({ match: false, known: false }));
-  const match = String(row.verifier).toLowerCase() === verifier;
+  const match = String(row.pinv).toLowerCase() === pinv;
   if (match)
     await throttleClear(env, tkey);
   else
@@ -555,11 +561,12 @@ async function accountsRoute(request, env) {
       continue;
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO accounts (centre_id, id, name, role, verifier, active, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)
+        `INSERT INTO accounts (centre_id, id, name, role, verifier, pinv, active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT (centre_id, id) DO UPDATE SET name=excluded.name, role=excluded.role,
-           verifier=excluded.verifier, active=excluded.active`
-      ).bind(centre, a.id, String(a.name || ""), a.role, String(a.verifier), a.active === false ? 0 : 1, now)
+           verifier=excluded.verifier, pinv=COALESCE(excluded.pinv, accounts.pinv),
+           active=excluded.active`
+      ).bind(centre, a.id, String(a.name || ""), a.role, String(a.verifier), typeof a.pinv === "string" && /^[0-9a-f]{64}$/.test(a.pinv) ? a.pinv : null, a.active === false ? 0 : 1, now)
     );
   }
   if (stmts.length)

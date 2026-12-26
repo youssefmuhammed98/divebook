@@ -362,7 +362,11 @@ function contactLine(centre = {}) {
   // address of its own carries ours instead, so the line is never empty of a way
   // to write.
   const email = String(centre.email || '').trim();
-  const parts = [phone, site, email || 'octode.net'].filter(Boolean);
+  // The same thing twice on one line reads as a fault: a centre whose website
+  // is our own domain, or whose email is its website, prints each once.
+  const parts = [phone, site, email || 'octode.net']
+    .filter(Boolean)
+    .filter((v, i, all) => all.findIndex((x) => String(x).trim().toLowerCase() === String(v).trim().toLowerCase()) === i);
   if (!parts.length) return '';
   // Each part is its own left-to-right run, with the direction stated on the
   // element as well as in the stylesheet: a phone number printed beside an

@@ -703,8 +703,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // two columns now: stacked in one cell they printed as «Boat FourDive Four»,
   // and a real name is longer than that.
   const colgroup = `<colgroup>
-      <col style="width:2.4%"><col style="width:11.6%"><col style="width:13.4%"><col style="width:6.2%">
-      <col style="width:10.0%"><col style="width:11.2%"><col style="width:8.6%"><col style="width:4.8%">
+      <col style="width:2.4%"><col style="width:11.2%"><col style="width:14.8%"><col style="width:6.2%">
+      <col style="width:9.6%"><col style="width:10.4%"><col style="width:7.8%"><col style="width:5.8%">
       <col style="width:5.0%"><col style="width:5.0%"><col style="width:5.0%"><col style="width:8.4%"><col style="width:8.4%">
     </colgroup>`;
   const thead = `<thead><tr>
@@ -729,7 +729,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<tr>
         <td class="c">${arD(n)}</td>
         <td class="c ltr ds-fullserial">${esc(r.serial || '')}</td>
-        <td dir="auto">${esc(nameOf(r))}</td>
+        <td dir="auto" class="ds-name">${esc(nameOf(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>

@@ -2654,6 +2654,11 @@ body.no-nav .topstrip { display: none; }
   .a4.page-dt .dt-note { font-size: 5.8pt; margin-top: .5mm; }
   .a4.page-dt .dt-foot { font-size: 5.6pt; margin-top: .4mm; }
   .a4.page-dt .dt-cut { margin: .5mm 0; font-size: 5.8pt; }
+  /* A copy is never torn. Two copies fit one A4 on an ordinary ticket — the pair
+     measures 262mm inside the 273mm the page box gives. On a heavy one (a
+     family, a long hotel, a note) the office copy moves whole to the next sheet
+     with its money block and its serial, instead of arriving cut in half. */
+  .a4.page-dt .dt-copy { break-inside: avoid; page-break-inside: avoid; }
 }
 @media print {
   .a4.page-dt .dt-mono {

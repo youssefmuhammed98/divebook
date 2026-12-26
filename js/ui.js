@@ -85,8 +85,12 @@ export function todayISO() {
 export function formatSerial(n, issueISO) {
   const num = Math.max(1, Math.floor(Number(n) || 0));
   const [y, m, d] = String(issueISO || '').slice(0, 10).split('-');
-  const stamp = d && m && y ? `${d}${m}${y}` : '';
-  return `HRG${stamp}${String(num).padStart(2, '0')}`;
+  // His shape: HRG-261226-01. HRG, the date as YYMMDD, the ticket number, the
+  // parts separated by hyphens so a person reading it aloud, or a guest typing
+  // it back, cannot run the date into the number.
+  const stamp = d && m && y ? `${y.slice(2)}${m}${d}` : '';
+  const tail = String(num).padStart(2, '0');
+  return stamp ? `HRG-${stamp}-${tail}` : `HRG-${tail}`;
 }
 
 // What a serial looks like wherever it is shown. A number issued in this shape
@@ -97,6 +101,9 @@ export function padSerial(v) {
   const s = String(v == null ? '' : v).trim();
   if (!s) return '';
   if (/^HRG\d{10,}$/.test(s)) return s;
+  // The current shape, and the provisional one with its device tag: both are
+  // already whole and print exactly as stored.
+  if (/^HRG-\d{6}-\d{1,4}(-[A-Za-z0-9]{2,4})?$/.test(s)) return s;
   if (/^\d+$/.test(s)) return s.padStart(3, '0');
   return s;
 }

@@ -91,9 +91,38 @@ export async function licenceState() {
   return st;
 }
 
-export async function licenceReadonly() {
+// Asked before a write, the licence must not be the answer the app woke up
+// with: a centre suspended at nine in the morning was still taking tickets at
+// four on a phone that had been open since the morning. The question goes to
+// the server, at most once a minute, and a failed question keeps the last
+// answer — being offline is not a reason to stop a dive centre's day.
+let freshAt = 0;
+const FRESH_MS = 60 * 1000;
+export async function licenceReadonly({ fresh = false } = {}) {
+  if (fresh && Date.now() - freshAt > FRESH_MS) {
+    freshAt = Date.now();
+    try {
+      await refreshLicence();
+    } catch (e) {
+      /* no answer, keep the last one */
+    }
+  }
   const st = await licenceState();
   return st.mode === 'readonly';
+}
+
+// The phone's own check while the app sits open: the strip on the home screen
+// follows the server without anyone having to close and open the app.
+export async function licenceTick() {
+  const before = (await licenceState()).mode;
+  let after = before;
+  try {
+    const st = await refreshLicence();
+    after = (st && st.mode) || before;
+  } catch (e) {
+    /* offline: nothing changes */
+  }
+  return { before, after };
 }
 
 // The licence a centre has, by the id its code hashes to. Asked when the sync

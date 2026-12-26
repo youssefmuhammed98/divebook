@@ -15,7 +15,7 @@ import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, s
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
-import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
+import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
@@ -1093,14 +1093,29 @@ async function checkForNewBuild() {
     /* no network, no notice: a seller offline is not behind, just offline */
   }
 }
+// What the phone does about the licence while it is open: ask, and if the
+// answer changed, redraw the screen the manager is on so the strip and the
+// blocked buttons match the server.
+async function licenceTickNow() {
+  if (!state.account) return;
+  const r = await licenceTick().catch(() => null);
+  if (!r || r.before === r.after) return;
+  try {
+    state.licence = await licenceState();
+  } catch (e) {
+    return;
+  }
+  route(location.hash || '#/home');
+}
 if (typeof document !== 'undefined') {
+  setInterval(licenceTickNow, 5 * 60 * 1000);
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) {
       checkForNewBuild();
       // A phone taken out of a pocket asks the licence server where it stands:
       // a centre that was switched off while the app sat in the background
       // used to keep selling until the app was closed and opened again.
-      licenceTick();
+      licenceTickNow();
     }
   });
   setInterval(checkForNewBuild, 10 * 60 * 1000);

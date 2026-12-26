@@ -1903,6 +1903,7 @@ const TICKET_LANGS = {
     kind: 'DIVING', guestCopy: 'GUEST COPY', officeCopy: 'OFFICE COPY', cut: 'CUT',
     guest: 'Guest', trip: 'Trip', date: 'Date', boat: 'Boat', time: 'Time',
     hotelRoom: 'Hotel / Room', pax: 'Pax', adult: 'adult', child: 'child', infant: 'infant',
+    dob: 'Date of birth', passport: 'Passport / ID',
     seller: 'Seller', level: 'Level', certifiedBy: 'Certified by', divesSoFar: 'Dives so far',
     lastDive: 'Last dive', gas: 'Gas', boxNo: 'Box no.', price: 'Price', paid: 'Paid', balance: 'Balance',
     note: 'Show this ticket at the desk and on the boat. Each dive and depth goes on the diving list. Not a medical or a release.',
@@ -1912,6 +1913,7 @@ const TICKET_LANGS = {
     kind: 'TAUCHEN', guestCopy: 'GASTKOPIE', officeCopy: 'BÜROKOPIE', cut: 'SCHNITT',
     guest: 'Gast', trip: 'Fahrt', date: 'Datum', boat: 'Boot', time: 'Uhrzeit',
     hotelRoom: 'Hotel / Zimmer', pax: 'Personen', adult: 'Erwachsener', child: 'Kind', infant: 'Kleinkind',
+    dob: 'Geburtsdatum', passport: 'Reisepass / Ausweis',
     seller: 'Verkäufer', level: 'Stufe', certifiedBy: 'Zertifiziert von', divesSoFar: 'Bisherige Tauchgänge',
     lastDive: 'Letzter Tauchgang', gas: 'Gas', boxNo: 'Box-Nr.', price: 'Preis', paid: 'Bezahlt', balance: 'Restbetrag',
     note: 'Zeigen Sie diesen Beleg an der Rezeption und auf dem Boot. Jeder Tauchgang und jede Tiefe werden in die Tauchliste eingetragen. Dies ist weder ein medizinisches Formular noch ein Haftungsverzicht.',
@@ -1921,6 +1923,7 @@ const TICKET_LANGS = {
     kind: 'ДАЙВИНГ', guestCopy: 'ЭКЗЕМПЛЯР ГОСТЯ', officeCopy: 'ЭКЗЕМПЛЯР ОФИСА', cut: 'РАЗРЕЗ',
     guest: 'Гость', trip: 'Выезд', date: 'Дата', boat: 'Катер', time: 'Время',
     hotelRoom: 'Отель / номер', pax: 'Человек', adult: 'взрослый', child: 'ребёнок', infant: 'младенец',
+    dob: 'Дата рождения', passport: 'Паспорт / ID',
     seller: 'Продавец', level: 'Уровень', certifiedBy: 'Сертификат выдан', divesSoFar: 'Всего погружений',
     lastDive: 'Последнее погружение', gas: 'Газ', boxNo: 'Номер бокса', price: 'Цена', paid: 'Оплачено', balance: 'Остаток',
     note: 'Покажите этот бланк на ресепшене и на катере. Каждое погружение и его глубина записываются в список погружений. Это не медицинская справка и не отказ от ответственности.',
@@ -1988,6 +1991,8 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
           ? ` \u00b7 ${(b.guests || []).filter((g) => g && (g.firstName || g.lastName)).map((g) => `${g.firstName || ''} ${g.lastName || ''}`.trim()).join(', ')}`
           : ''
       }`)}
+      ${cell(L.dob, b.dob ? paperDate(b.dob) : '')}
+      ${cell(L.passport, b.passportNumber ? String(b.passportNumber).toUpperCase() : '')}
       ${cell(L.seller, b.sellerName)}
     </div>
     <div class="dt-dive">

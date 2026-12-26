@@ -7151,7 +7151,7 @@ function welcomeDate(iso, lang) {
 const WELCOME_TEXTS = {
   en: {
     greet: (guest) => `Dear ${guest},`,
-    thanks: (centre) => `Thank you for choosing ${centre}. We are delighted to welcome you aboard.`,
+    thanks: () => 'Thank you for choosing us. We are delighted to welcome you aboard.',
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
     ticket: 'Your ticket is in the picture above. Please show it at reception and again on the boat.',
     phone: (phone) => `If you need anything at all, message the centre on WhatsApp any time and we will get back to you as soon as we can \u2014 ${phone}`,
@@ -7159,7 +7159,7 @@ const WELCOME_TEXTS = {
   },
   de: {
     greet: (guest) => `Guten Tag ${guest},`,
-    thanks: (centre) => `vielen Dank, dass Sie sich f\u00fcr ${centre} entschieden haben. Wir freuen uns, Sie an Bord begr\u00fc\u00dfen zu d\u00fcrfen.`,
+    thanks: () => 'Vielen Dank, dass Sie sich f\u00fcr uns entschieden haben. Wir freuen uns, Sie an Bord begr\u00fc\u00dfen zu d\u00fcrfen.',
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
     ticket: 'Ihre Buchung finden Sie im Bild oben. Bitte zeigen Sie sie am Empfang und erneut auf dem Boot vor.',
     phone: (phone) => `Wenn Sie etwas brauchen, schreiben Sie dem Zentrum jederzeit \u00fcber WhatsApp und wir melden uns so schnell wie m\u00f6glich bei Ihnen \u2014 ${phone}`,
@@ -7167,7 +7167,7 @@ const WELCOME_TEXTS = {
   },
   ar: {
     greet: (guest) => `\u0623\u0647\u0644\u0627\u064b \u0648\u0633\u0647\u0644\u0627\u064b ${guest}\u060c`,
-    thanks: (centre) => `\u0634\u0643\u0631\u0627 \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 ${centre}. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628.`,
+    thanks: () => '\u0634\u0643\u0631\u0627 \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 \u0644\u0646\u0627. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628.',
     // Each piece is wrapped in its own isolate, so the date, the trip and the
     // boat keep the order the ticket shows instead of being flipped by the
     // right-to-left line around them.
@@ -7186,7 +7186,7 @@ const WELCOME_TEXTS = {
   },
   ru: {
     greet: (guest) => `\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, ${guest}!`,
-    thanks: (centre) => `\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u044b\u0431\u043e\u0440 ${centre}. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443.`,
+    thanks: () => '\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443.',
     trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
     ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u2014 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
     phone: (phone) => `\u0415\u0441\u043b\u0438 \u0432\u0430\u043c \u0447\u0442\u043e-\u043d\u0438\u0431\u0443\u0434\u044c \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f, \u043d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0446\u0435\u043d\u0442\u0440\u0443 \u0432 WhatsApp \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f, \u0438 \u043c\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043c \u043a\u0430\u043a \u043c\u043e\u0436\u043d\u043e \u0441\u043a\u043e\u0440\u0435\u0435 \u2014 ${phone}`,
@@ -7207,7 +7207,10 @@ function welcomeParts(b, centre = {}) {
   return {
     lang,
     greet: guest ? T.greet(guest) : '',
-    thanks: T.thanks(name || 'the dive centre'),
+    // The centre's name is not inside the sentence any more: it reads in the
+    // subject, the sender line and the footer, and the sentence stays the one
+    // language the guest reads.
+    thanks: T.thanks(),
     trip: T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang)),
     ticket: T.ticket,
     phone: phone ? T.phone(phone) : '',

@@ -1223,7 +1223,7 @@ function physicianPage(centre, lang) {
     </div>`,
       )
       .join('')}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: sheetCount, doc: P.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: pageNo + 2, pages: sheetCount + 2, doc: P.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
   </div>`;
   return groups.map((g, i) => sheet(g, i + 1)).join('');
 }
@@ -1465,7 +1465,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
         <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 3, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
   </div>
   <div class="md-sheet md-lang-${esc(lang)} md-doc-half" dir="ltr">
     ${familyHead(centre, L.title, L.sub, { printTime: clockNow() })}
@@ -1483,7 +1483,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
     </div>
     <div class="md-remarks"><div class="md-remarks-h">${esc(L.remarks || 'REMARKS')}</div>${'<i></i>'.repeat(7)}</div>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 3, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
   </div>
   ${physicianPage(centre, lang)}`;
 }

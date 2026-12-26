@@ -3456,6 +3456,68 @@ async function runRead(reader) {
   }
 }
 
+// The camera is the one part of a ticket a phone can take away by itself: a
+// permission answered once, an icon installed from an older address, a window
+// that never asked. A seller who cannot scan cannot sell, so a failure here
+// opens a door instead of a toast that is gone before he has read it.
+const CAM_WHY = {
+  blocked: 'كروم واخد الكاميرا مرفوضة للموقع ده، ومش هيسألك تاني. دوس على علامة القفل جنب العنوان ← أذونات ← الكاميرا ← السماح، وبعدين افتح التطبيق تاني.',
+  denied: 'المتصفح رفض فتح الكاميرا للتطبيق ده. لو اخترت «مش دلوقتي» قبل كده، مش هيسألك تاني — صلّحها من أذونات الموقع في كروم.',
+  unsupported: 'المتصفح اللي فاتح التطبيق مش بيسمح له يفتح الكاميرا من جواه.',
+  none: 'مفيش كاميرا متاحة على الجهاز ده.',
+  busy: 'الكاميرا مشغولة بتطبيق تاني. اقفله وجرب تاني.',
+  failed: 'حصل خطأ وانت بتحاول تفتح الكاميرا.',
+};
+
+// Chrome stops asking once the site's camera is blocked, and the refusal then
+// looks exactly like a phone with no camera. The permission state is the one
+// thing that tells them apart, and it is what the message has to say.
+async function camBlocked() {
+  try {
+    if (!navigator.permissions || !navigator.permissions.query) return false;
+    const st = await navigator.permissions.query({ name: 'camera' });
+    return st && st.state === 'denied';
+  } catch (e) {
+    return false;
+  }
+}
+
+function camWhy(e) {
+  const n = String((e && e.name) || '');
+  if (n === 'NotAllowedError' || n === 'PermissionDeniedError' || n === 'SecurityError') return 'denied';
+  if (n === 'NotFoundError' || n === 'DevicesNotFoundError' || n === 'OverconstrainedError') return 'none';
+  if (n === 'NotReadableError' || n === 'TrackStartError') return 'busy';
+  return 'failed';
+}
+
+// Every way out of a dead camera, in one place: the phone's own camera app
+// through a capture input (that one needs no permission inside the app), the
+// gallery, and the one sentence that fixes the installed icon.
+function cameraHelp(why) {
+  const s = sheet(`<div class="pad">
+      <h3>الكاميرا مش بتفتح</h3>
+      <p class="muted">${esc(CAM_WHY[why] || CAM_WHY.failed)}</p>
+      <button class="primary" id="cam-native">افتح كاميرا الموبايل</button>
+      <button class="ghost" id="cam-file">صورة من الجهاز</button>
+      ${why === 'blocked' ? '' : '<p class="hint">لو لسه مش بتفتح: افتح octode.net في كروم واسمح بالكاميرا مرة واحدة.</p>'}
+      <button class="ghost" data-close>رجوع</button>
+      <input type="file" accept="image/*" capture="environment" id="cam-cap" hidden>
+    </div>`);
+  const cap = $('#cam-cap', s.el);
+  $('#cam-native', s.el).onclick = () => cap.click();
+  cap.onchange = async (e) => {
+    const f = e.target.files[0];
+    e.target.value = '';
+    s.close();
+    if (f) await runRead((onProgress) => scanner.readImage(f, onProgress));
+  };
+  $('#cam-file', s.el).onclick = () => {
+    s.close();
+    const fi = $('#file-input');
+    if (fi) fi.click();
+  };
+}
+
 async function openCamera() {
   const s = sheet(`<div class="cam-wrap" id="cam-wrap">
       <video id="cam" playsinline autoplay muted></video>
@@ -3467,6 +3529,12 @@ async function openCamera() {
       </div>
     </div>`);
   const video = $('#cam', s.el);
+  // Not every browser hands the page a camera object at all; asking it for one
+  // here would be a TypeError dressed up as a refusal.
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    s.close();
+    return cameraHelp('unsupported');
+  }
   let stream;
   try {
     stream = await navigator.mediaDevices.getUserMedia({
@@ -3475,10 +3543,18 @@ async function openCamera() {
     });
   } catch (e) {
     s.close();
-    return toast('الكاميرا مش متاحة — استخدم صورة من الجهاز', 'err');
+    const why = camWhy(e);
+    const blocked = (why === 'denied' || why === 'failed') && (await camBlocked());
+    return cameraHelp(blocked ? 'blocked' : why);
   }
   video.srcObject = stream;
-  await video.play();
+  try {
+    await video.play();
+  } catch (e) {
+    stream.getTracks().forEach((t) => t.stop());
+    s.close();
+    return cameraHelp('busy');
+  }
   const wrap = $('#cam-wrap', s.el);
   const ratio = video.videoWidth / video.videoHeight;
   wrap.style.aspectRatio = String(ratio);
@@ -10862,7 +10938,10 @@ function scanQrOnce() {
     (async () => {
       try {
         await ensureQrReader();
-        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+          toast('الكاميرا مش متاحة — الصق الكود تحت', 'err');
+          return;
+        }
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
         video.srcObject = stream;
         await video.play();

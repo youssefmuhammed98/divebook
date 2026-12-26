@@ -235,6 +235,7 @@ export const DICT = {
   'الرحلات بعدد الحجوزات': 'Trips by bookings',
   'فنادق': 'Hotels',
   'تحديث': 'Update',
+  'مفيش إيميل للسائح — التكت هيروح واتساب بس': 'No guest email — the ticket goes to WhatsApp only',
   'الحجوزات اللي رحلتها في الشهر ده، والملغي مش محسوب.': 'Bookings whose trip is in this month. Cancelled ones are not counted.',
   'مفيش حجوزات في الشهر ده': 'No bookings this month',
   'قراءة بس — الأرقام من الحجوزات نفسها.': 'Read only. The figures come from the bookings themselves.',

@@ -7900,7 +7900,11 @@ function renderBooking(id) {
             if (res && res.ok) {
               clearMailBroken();
               say(t('الإيميل اتبعت على العميل — وواتساب مفتوح. التكت لسه ما اتبعتش من واتساب.'), 'ok');
-            } else if (res && res.skipped) say(t('مفيش إيميل على التكت، فواتساب بس. التكت لسه ما اتبعتش من واتساب.'), 'warn');
+            // The same shape as the centre's own line, so the two read as a
+            // pair: the missing thing first, then where the ticket goes
+            // instead. A seller who hears nothing walks away believing the
+            // guest has his ticket.
+            } else if (res && res.skipped) say(t('مفيش إيميل للسائح — التكت هيروح واتساب بس'), 'warn');
             else {
               // The two answers that are the app's own side are remembered, so
               // the next ticket says it before the tap instead of after it.

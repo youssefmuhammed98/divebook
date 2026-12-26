@@ -9446,7 +9446,7 @@ async function boatListSheet({ date, groups }) {
     `<div class="sheet-head"><b>${esc(t('البوت لست'))}</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <p class="hint">${esc(t('المركب والرحلة والجايد والمواقع من ورق اليوم. الأسماء والغرف بتتسحب من التكتات، وتقدر تطبع على طول من غير ما تلمس حاجة.'))}</p>
-    <div class="btn-row" id="bl-pick"></div>
+    <div class="btn-row trip-pick" id="bl-pick"></div>
     <div id="bl-body"></div>
     <button class="primary" id="bl-go">${icon('print')} ${esc(t('اطبع البوت لست'))}</button>
     <button class="ghost bl-skip" id="bl-skip">${esc(t('تخطي — اطبع زي ما هو'))}</button>`,
@@ -9570,7 +9570,7 @@ async function diveListSheet({ date, groups }) {
     `<div class="sheet-head"><b>${esc(t('الدايف لست'))}</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <p class="hint">${esc(t('الأسماء والشهادات بتتسحب من تكتات اليوم. الجاز والنسبة والبوكس تكتبهم هنا مرة والتطبيق يفتكرهم. الأوقات والأعماق وتوقيع الغواص بتتكتب بالقلم على المركب.'))}</p>
-    <div class="btn-row" id="dl-pick"></div>
+    <div class="btn-row trip-pick" id="dl-pick"></div>
     <div id="dl-body"></div>
     <button class="primary" id="dl-go">${icon('print')} ${esc(t('اطبع الدايف لست'))}</button>`,
     { full: true },

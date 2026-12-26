@@ -2282,6 +2282,13 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 /* «تخطي» is the second way to the same paper, so it sits under the button that
    does the work rather than beside it, where two labels fought for the width. */
 .bl-skip { width: 100%; margin-top: 8px; }
+/* The trips of the day, as chips above the fields. They wrap onto as many lines
+   as they need and each keeps its own width: stretched to share one line, three
+   long trip names were squeezed until their text spilled over the paragraph
+   above them. */
+.trip-pick { flex-wrap: wrap; gap: 8px; }
+.trip-pick > * { flex: 0 1 auto; }
+.trip-pick .chip-btn { white-space: normal; text-align: center; line-height: 1.3; padding: 8px 12px; max-width: 100%; }
 /* On the narrowest phones the name gets the whole line and the three boxes sit
    under it, so nothing is ever cut off at the edge. */
 @media (max-width: 380px) {

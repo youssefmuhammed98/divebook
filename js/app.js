@@ -167,6 +167,16 @@ async function reload() {
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
+  if (!centreRec || !String(state.centre.name || '').trim()) {
+    // A phone that has just switched centre holds the name from the code it
+    // typed before the other centre's record has ever reached it. Without this
+    // the header read «اسم السنتر» on a phone that knew exactly which centre
+    // it was on.
+    const remembered = await meta.get('centreName').catch(() => null);
+    if (remembered && !String((centreRec && centreRec.name) || '').trim()) {
+      state.centre = { ...state.centre, name: remembered };
+    }
+  }
   // Whether the app's own sending address is cleared with the mail service: a
   // fact about the app, kept on the device so the ticket can say it up front.
   // An old failure is not a verdict. The flag used to survive on the phone and
@@ -2168,6 +2178,10 @@ async function switchCentreTo(newKey) {
   await meta.set('centres', known).catch(() => null);
   // Nothing of the centre that just left is on screen: the header, the people
   // and the lists are redrawn from the new centre only.
+  // The name of the centre this phone is on, kept on the phone: a reload before
+  // the first sync must still say which centre it is, and the centre record
+  // itself may only exist on the other phone's disk until it syncs.
+  if (arrivingName) await meta.set('centreName', arrivingName).catch(() => null);
   state.centre = arrivingName ? { name: arrivingName } : {};
   state.accounts = [];
   state.bookings = [];
@@ -2427,7 +2441,10 @@ async function renderJoin() {
       await switchCentreTo(key);
       if (!state.centre || !state.centre.name) {
         const named = await centreNameFor(key);
-        if (named) state.centre = { ...(state.centre || {}), name: named };
+        if (named) {
+          state.centre = { ...(state.centre || {}), name: named };
+          await meta.set('centreName', named).catch(() => null);
+        }
       }
       for (const a of r.accounts) {
         const id = a.id;

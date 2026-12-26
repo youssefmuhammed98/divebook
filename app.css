@@ -3188,3 +3188,15 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   #print-area.page-sr .report-lines td:nth-child(1) { font-size: 7pt !important; }
   #print-area.page-sr .report-lines .cxl-tag { font-size: .7em !important; letter-spacing: 0 !important; }
 }
+
+/* One column cost height: the boxes stacked down the paper instead of sitting
+   in two columns, so English and German ran a sheet over. The type and the row
+   padding come down until A to G close on one sheet in all three languages. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 .8mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-bhead { font-size: 6.4pt !important; padding: .4mm .8mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-yesno-h { font-size: 6.2pt !important; padding: .4mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-q { font-size: 5.4pt !important; line-height: 1.08 !important; padding: .3mm .8mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .3mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid .rl-box { width: 7px; height: 7px; }
+}

@@ -80,6 +80,27 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 }
 .brand { font-size: 26px; color: var(--text); margin-top: 20px; }
 .brand-logo { height: 34px; width: auto; display: block; }
+/* The centre's mark in the top bar: its logo, or its own initial when it has
+   uploaded none. A logo that will not load shows the initial instead — never
+   the browser's broken-image box. */
+.brand-mark { display: inline-flex; align-items: center; justify-content: center; }
+.brand-mono {
+  display: none; width: 34px; height: 34px; border-radius: 9px;
+  align-items: center; justify-content: center;
+  border: 1px solid var(--line, rgba(255, 255, 255, .18));
+  background: rgba(255, 255, 255, .06);
+  font-size: 19px; font-weight: 800; line-height: 1; color: var(--text);
+}
+.brand-mark.no-logo .brand-mono,
+.brand-mark.logo-failed .brand-mono { display: inline-flex; }
+.brand-mark.logo-failed .brand-logo { display: none; }
+/* The lock screen's logo, when it will not load, gives way to the same initial. */
+.lock-mono {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 74px; height: 74px; margin-bottom: 10px; border-radius: 16px;
+  border: 1px solid var(--line, rgba(255, 255, 255, .18));
+  background: rgba(255, 255, 255, .06); font-size: 38px; font-weight: 800;
+}
 .muted { color: var(--muted); }
 .center { text-align: center; }
 .hint { color: var(--muted-2); font-size: 12.5px; margin-top: 8px; display: block; line-height: 1.5; }

@@ -886,6 +886,9 @@ export async function boot() {
   // app in Arabic the first time.
   setLang((await meta.get('lang')) || 'ar', { apply: false });
   watchLang();
+  // A logo that will not load is replaced by the centre's initial, on screen and
+  // on paper, instead of the browser's broken-image box.
+  watchBrokenLogos();
   // The strip belongs to every screen, including the login and setup ones.
   startStrip();
   // Two things that used to disappear into a console: an error thrown while
@@ -1773,14 +1776,59 @@ function topbar({ back = null, action = null } = {}) {
   </header>`;
 }
 
-// The top bar's mark: the centre's own logo when it has one, and nothing at all
-// when it has not. The app has no mark of its own to fall back to, and a centre
-// must never wear another centre's.
+// The first letter of the centre's own name, in its own script — the mark the
+// papers already use when a centre has uploaded no logo.
+function centreMonogram() {
+  const name = String((state.centre && state.centre.name) || '').trim();
+  const letter = (name.match(/[\p{L}\p{N}]/u) || [''])[0];
+  return letter;
+}
+
+// The top bar's mark: the centre's own logo when it has one, its own initial
+// when it has not, and never another centre's. A logo that will not load falls
+// back to the initial too (see watchBrokenLogos): a broken-image box in the
+// header of a working app reads as a fault, and the name is already beside it,
+// so the image carries no alt text of its own.
 function brandLogo() {
   const own = String((state.centre && state.centre.logo) || '').trim();
-  const name = String((state.centre && state.centre.name) || '').trim();
-  if (!own) return '';
-  return `<img class="brand-logo" src="${esc(own)}" alt="${esc(name)}">`;
+  const letter = centreMonogram();
+  const mono = letter ? `<span class="brand-mono" aria-hidden="true">${esc(letter)}</span>` : '';
+  if (!own) return letter ? `<span class="brand-mark no-logo">${mono}</span>` : '';
+  return `<span class="brand-mark"><img class="brand-logo" src="${esc(own)}" alt="">${mono}</span>`;
+}
+
+// A logo that does not load is not drawn at all. Screen headers and the printed
+// sheets both put their image here, so one listener covers both: the header
+// shows the centre's initial, and a paper swaps the image for the monogram the
+// paper builder already knows how to print.
+function watchBrokenLogos() {
+  document.addEventListener(
+    'error',
+    (e) => {
+      const img = e.target;
+      if (!img || img.tagName !== 'IMG') return;
+      if (img.classList.contains('brand-logo')) {
+        const mark = img.closest('.brand-mark');
+        if (mark) mark.classList.add('logo-failed');
+        return;
+      }
+      if (img.classList.contains('doc-logo') || img.classList.contains('lock-logo')) {
+        const letter = img.getAttribute('data-mono') || '';
+        if (!letter) {
+          img.style.display = 'none';
+          return;
+        }
+        const span = document.createElement('span');
+        span.className = img.classList.contains('doc-logo') ? 'doc-logo doc-mono' : 'lock-logo lock-mono';
+        span.setAttribute('aria-hidden', 'true');
+        const b = document.createElement('b');
+        b.textContent = letter;
+        span.appendChild(b);
+        img.replaceWith(span);
+      }
+    },
+    true
+  );
 }
 
 // The bottom bar keeps its three slots; the middle one is the role's main job.
@@ -4447,7 +4495,7 @@ function lockScreen() {
   wrap.id = 'lock-screen';
   wrap.className = 'lock-screen';
   wrap.innerHTML = `<div class="lock-card">
-      ${state.centre.logo ? `<img class="lock-logo" src="${esc(state.centre.logo)}" alt="">` : ''}
+      ${state.centre.logo ? `<img class="lock-logo" src="${esc(state.centre.logo)}" alt="" data-mono="${esc(centreMonogram())}">` : ''}
       <div class="lock-title">التطبيق مقفول</div>
       <div class="lock-who">${esc((state.account && state.account.name) || '')}</div>
       <div class="lock-dots" id="lock-dots">••••</div>

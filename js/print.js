@@ -319,6 +319,14 @@ function boatField(name) {
 // honest, where another company's mark would not be.
 const printLogoReady = Promise.resolve();
 
+// The first letter of the centre's name, in its own script. It is what a sheet
+// shows when the centre has uploaded no logo, and what it swaps in if the logo
+// it does carry will not decode: a paper handed to a guest must never carry the
+// browser's broken-image box.
+function monoLetter(name) {
+  return (String(name || '').match(/[\p{L}\p{N}]/u) || [''])[0];
+}
+
 // An empty framed box, the size the logo prints at, for a centre that has not
 // uploaded one. The sheet is obviously waiting for its own mark.
 function emptyLogoBox(w, h) {
@@ -374,7 +382,7 @@ function brandHead(centre = {}) {
   // they go. A paper is never given a name or a logo that is not the centre's:
   // a sheet in a guest's hand has to say which centre sold it.
   return `<div class="doc-brand-head">
-    ${own ? `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
+    ${own ? `<img class="doc-logo" src="${esc(own)}" alt="" data-mono="${esc(monoLetter(name))}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
     <div class="doc-brand-text">${
       name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'
     }</div>
@@ -390,8 +398,8 @@ function brandHead(centre = {}) {
 function centreMark(centre = {}, w = 120, h = 40) {
   const name = String(centre.name || '').trim();
   const own = String(centre.logo || '').trim();
-  if (own) return `<div class="dt-logo"><img src="${esc(own)}" alt="${esc(name)}" width="${w}" height="${h}"></div>`;
-  const letter = (name.match(/[\p{L}\p{N}]/u) || ['O'])[0].toUpperCase();
+  if (own) return `<div class="dt-logo"><img src="${esc(own)}" alt="" data-mono="${esc(monoLetter(name) || 'O')}" width="${w}" height="${h}"></div>`;
+  const letter = (monoLetter(name) || 'O').toUpperCase();
   return `<div class="dt-mono" aria-label="${esc(name)}">${esc(letter)}</div>`;
 }
 
@@ -402,8 +410,8 @@ function centreMark(centre = {}, w = 120, h = 40) {
 function logoFor(centre = {}, w = 150, h = 50) {
   const name = String(centre.name || '').trim();
   const own = String(centre.logo || '').trim();
-  if (own) return `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="${w}" height="${h}">`;
-  const letter = name.replace(/^\s+/, '').slice(0, 1);
+  if (own) return `<img class="doc-logo" src="${esc(own)}" alt="" data-mono="${esc(monoLetter(name))}" decoding="sync" width="${w}" height="${h}">`;
+  const letter = monoLetter(name);
   if (!letter) return emptyLogoBox(w, h);
   return `<span class="doc-logo doc-mono" aria-hidden="true"><b>${esc(letter)}</b></span>`;
 }
@@ -1710,7 +1718,7 @@ function centreHead(centre = {}) {
   // waiting for them instead of borrowing somebody else's identity.
   const bits = centreDetails(centre);
   return `<div class="doc-brand-head paper-brand">
-    ${own ? `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
+    ${own ? `<img class="doc-logo" src="${esc(own)}" alt="" data-mono="${esc(monoLetter(name))}" decoding="sync" width="120" height="40">` : emptyLogoBox(120, 40)}
     <div class="doc-brand-text">
       ${name ? `<div class="doc-brand-centre">${esc(name)}</div>` : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'}
       ${bits.length ? `<div class="doc-brand-meta">${bits.join('<i class="psep">\u00b7</i>')}</div>` : ''}

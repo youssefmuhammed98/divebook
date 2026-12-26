@@ -171,7 +171,7 @@ async function syncRoute(request, env) {
     }
   }
   const configList = CONFIG_KINDS.map((k) => `'${k}'`).join(",");
-  const cols = "id, kind, updated_at, deleted, iv, ct, owner_id, seq";
+  const cols = "id, kind, updated_at, deleted, iv, ct, owner_id, seq, centre_id";
   const bySeq = typeof sinceSeq === "number";
   const seller = who.role === "seller";
   const ownFilter = seller ? ` AND (owner_id = ? OR kind IN (${configList}))` : "";
@@ -214,7 +214,8 @@ async function syncRoute(request, env) {
         iv: r.iv,
         ct: r.ct,
         ownerId: r.owner_id,
-        seq: r.seq
+        seq: r.seq,
+        centre_id: r.centre_id
       }))
     })
   );

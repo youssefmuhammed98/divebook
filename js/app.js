@@ -3461,6 +3461,18 @@ async function runRead(reader) {
         image.height = 0;
       }
       state.scan = { ...fields, source: out.source || 'ocr', at: new Date().toISOString() };
+      // A scan is the most expensive thing a seller does on this screen, so it
+      // is written down at once: leaving the app from the review screen, or a
+      // reload for a new version, used to lose the passport he had just read.
+      state.draft = { ...(state.draft || {}), ...out.fields, namesVerified: false };
+      saveDraft({
+        ...(state.tripDraft || {}),
+        firstName: out.fields.firstName || '',
+        lastName: out.fields.lastName || '',
+        dob: out.fields.dob || '',
+        passportNumber: out.fields.passportNumber || '',
+        nationality: out.fields.nationality || '',
+      });
       location.hash = '#/review';
       return out;
     }
@@ -5490,7 +5502,10 @@ function renderTrip() {
     // field that always carries a default (the currency, the payment method,
     // the party type). Otherwise a form he never touched looks filled and
     // overwrites the draft he left behind.
-    const MEANINGFUL = ['price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber', 'priceAskPrice', 'priceAskReason'];
+    // A guest's name counts. It did not, so a seller who typed a name and was
+    // called away came back to an empty form: the draft only saved when a price,
+    // a room or a passport number was filled.
+    const MEANINGFUL = ['firstName', 'lastName', 'price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber', 'priceAskPrice', 'priceAskReason'];
     const filled = MEANINGFUL.some((k) => String(state.tripDraft[k] == null ? '' : state.tripDraft[k]).trim() !== '');
     if (!state.continueDraft && !filled) return;
     clearTimeout(keepT);

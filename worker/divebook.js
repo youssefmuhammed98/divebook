@@ -1091,6 +1091,17 @@ export function guestPageHtml(snap) {
   .sea .w1 { fill: #10314f; } .sea .w2 { fill: #0e2b45; }
   .sea .hull { fill: #e9b94a; } .sea .mast { fill: #8fa8bd; } .sea .sail { fill: #e8f1f8; }
   .sea .fish { fill: #19c3d2; } .sea .tail { fill: #19c3d2; opacity: .85; } .sea .eye { fill: #0b1a2b; }
+  /* Light motion, and only that: the waves drift a few pixels and the boat
+     breathes, both on the compositor (transform only, no layout, no timers),
+     so a weak connection and a cheap phone pay nothing for it. The words never
+     move. A phone that asks for reduced motion gets the still page. */
+  .sea { width: calc(100% + 24px); margin-left: -12px; }
+  .sea .w1 { animation: sea-drift 15s ease-in-out infinite alternate; }
+  .sea .w2 { animation: sea-drift 21s ease-in-out infinite alternate-reverse; }
+  .sea .boat { animation: sea-bob 6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+  @keyframes sea-drift { from { transform: translateX(-10px); } to { transform: translateX(10px); } }
+  @keyframes sea-bob { 0%, 100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(-4px) rotate(1.4deg); } }
+  @media (prefers-reduced-motion: reduce) { .sea * { animation: none !important; } }
 </style></head>
 <body><div class="wrap">
   <div class="top"><div><b>${escHtml(snap.centreName || "Your centre")}</b></div></div>
@@ -1102,7 +1113,7 @@ export function guestPageHtml(snap) {
 <div class="sea" aria-hidden="true"><svg viewBox="0 0 480 150" preserveAspectRatio="none">
   <path class="w1" d="M0,58 C60,38 120,78 180,58 C240,38 300,78 360,58 C420,38 460,62 480,54 L480,150 L0,150 Z"/>
   <path class="w2" d="M0,84 C70,64 140,104 210,84 C280,64 350,104 420,84 C450,75 468,82 480,78 L480,150 L0,150 Z"/>
-  <g transform="translate(322,30)"><path class="hull" d="M0,26 L64,26 L54,42 L10,42 Z"/><rect class="mast" x="30" y="2" width="3" height="24"/><path class="sail" d="M33,2 L33,24 L56,24 Z"/></g>
+  <g transform="translate(322,30)"><g class="boat"><path class="hull" d="M0,26 L64,26 L54,42 L10,42 Z"/><rect class="mast" x="30" y="2" width="3" height="24"/><path class="sail" d="M33,2 L33,24 L56,24 Z"/></g></g>
   <g transform="translate(120,88)"><path class="tail" d="M0,10 L-12,2 L-12,18 Z"/><ellipse class="fish" cx="16" cy="10" rx="16" ry="9"/><circle class="eye" cx="26" cy="7" r="2"/></g>
 </svg></div>
 </body></html>`;
@@ -1165,6 +1176,17 @@ export function guestPageHtml(snap) {
   .sea .fish { fill: #19c3d2; }
   .sea .tail { fill: #19c3d2; opacity: .85; }
   .sea .eye { fill: #0b1a2b; }
+  /* Light motion, and only that: the waves drift a few pixels and the boat
+     breathes, both on the compositor (transform only, no layout, no timers),
+     so a weak connection and a cheap phone pay nothing for it. The words never
+     move. A phone that asks for reduced motion gets the still page. */
+  .sea { width: calc(100% + 24px); margin-left: -12px; }
+  .sea .w1 { animation: sea-drift 15s ease-in-out infinite alternate; }
+  .sea .w2 { animation: sea-drift 21s ease-in-out infinite alternate-reverse; }
+  .sea .boat { animation: sea-bob 6s ease-in-out infinite; transform-box: fill-box; transform-origin: 50% 100%; }
+  @keyframes sea-drift { from { transform: translateX(-10px); } to { transform: translateX(10px); } }
+  @keyframes sea-bob { 0%, 100% { transform: translateY(0) rotate(-1.4deg); } 50% { transform: translateY(-4px) rotate(1.4deg); } }
+  @media (prefers-reduced-motion: reduce) { .sea * { animation: none !important; } }
 </style></head>
 <body><div class="wrap">
   <div class="top">
@@ -1189,11 +1211,11 @@ export function guestPageHtml(snap) {
   <svg viewBox="0 0 480 150" preserveAspectRatio="none">
     <path class="w1" d="M0,58 C60,38 120,78 180,58 C240,38 300,78 360,58 C420,38 460,62 480,54 L480,150 L0,150 Z"/>
     <path class="w2" d="M0,84 C70,64 140,104 210,84 C280,64 350,104 420,84 C450,75 468,82 480,78 L480,150 L0,150 Z"/>
-    <g transform="translate(322,30)">
+    <g transform="translate(322,30)"><g class="boat">
       <path class="hull" d="M0,26 L64,26 L54,42 L10,42 Z"/>
       <rect class="mast" x="30" y="2" width="3" height="24"/>
       <path class="sail" d="M33,2 L33,24 L56,24 Z"/>
-    </g>
+    </g></g>
     <g transform="translate(120,88)">
       <path class="tail" d="M0,10 L-12,2 L-12,18 Z"/>
       <ellipse class="fish" cx="16" cy="10" rx="16" ry="9"/>

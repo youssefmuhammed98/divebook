@@ -44,7 +44,7 @@ import {
   isMinor,
   paperDay,
 } from './print.js';
-import { qrSvg, ticketPayload, QR_LINKS, newQrToken } from './qr.js';
+import { qrSvg, ticketPayload, QR_LINKS, newQrToken, ticketLink } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
 import { BOATS, boatPair, boatEn, registerBoats } from './seed-boats.js';
 import { buildXlsx } from './xlsx.js';
@@ -7233,6 +7233,7 @@ const WELCOME_TEXTS = {
     thanks: 'Thank you for choosing us. We are delighted to welcome you aboard and to have the chance to take you out on the water.',
     trip: (trip, boat, date) => `Your place is booked on ${trip}, aboard ${boat}, on ${date}.`,
     ticket: 'Your ticket is attached to this message. Please keep it with you and show it at reception on arrival, and again on the boat; it carries everything our team needs for the day.',
+    ticketLink: (url) => `Your ticket: ${url}\nPlease keep this link with you and show it at reception on arrival, and again on the boat; the page carries everything our team needs for the day.`,
     phone: (phone) => `If anything comes up before the trip, or if you need anything on the day, please message the centre on WhatsApp at any time and we will reply as soon as we can \u2014 ${phone}.`,
     closing: 'We look forward to welcoming you aboard, and to a wonderful day on the water.',
   },
@@ -7241,6 +7242,7 @@ const WELCOME_TEXTS = {
     thanks: 'Vielen Dank f\u00fcr Ihr Vertrauen. Wir freuen uns sehr, Sie an Bord willkommen zu hei\u00dfen und mit Ihnen hinaus aufs Wasser zu fahren.',
     trip: (trip, boat, date) => `Ihr Platz ist gebucht: ${trip}, an Bord von ${boat}, am ${date}.`,
     ticket: 'Ihre Buchung ist dieser Nachricht beigef\u00fcgt. Bitte f\u00fchren Sie sie mit sich und zeigen Sie sie bei der Ankunft am Empfang und erneut auf dem Boot vor; sie enth\u00e4lt alles, was unser Team f\u00fcr den Tag braucht.',
+    ticketLink: (url) => `Ihr Ticket: ${url}\nBitte behalten Sie diesen Link und zeigen Sie ihn bei der Ankunft am Empfang und erneut auf dem Boot; die Seite enth\u00e4lt alles, was unser Team f\u00fcr den Tag braucht.`,
     phone: (phone) => `Sollte sich vor der Fahrt etwas \u00e4ndern oder brauchen Sie am Tag selbst Hilfe, schreiben Sie dem Zentrum jederzeit \u00fcber WhatsApp \u2013 wir antworten so schnell wie m\u00f6glich: ${phone}.`,
     closing: 'Wir freuen uns darauf, Sie an Bord willkommen zu hei\u00dfen, und auf einen wundersch\u00f6nen Tag auf dem Wasser.',
   },
@@ -7258,6 +7260,7 @@ const WELCOME_TEXTS = {
       return `\u062d\u062c\u0632\u0643 \u0645\u0624\u0643\u062f: ${iso(trip)} \u0639\u0644\u0649 \u0645\u062a\u0646 ${iso(boat)} \u0628\u062a\u0627\u0631\u064a\u062e ${iso(date)}.`;
     },
     ticket: '\u062a\u0643\u062a \u0627\u0644\u062d\u062c\u0632 \u0645\u0631\u0641\u0642 \u0628\u0647\u0630\u0647 \u0627\u0644\u0631\u0633\u0627\u0644\u0629. \u0646\u0631\u062c\u0648 \u0627\u0644\u0627\u062d\u062a\u0641\u0627\u0638 \u0628\u0647 \u0648\u0625\u0638\u0647\u0627\u0631\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0639\u0646\u062f \u0627\u0644\u0648\u0635\u0648\u0644 \u0648\u0645\u0631\u0629 \u0623\u062e\u0631\u0649 \u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628\u061b \u0641\u0647\u0648 \u064a\u062d\u0645\u0644 \u0643\u0644 \u0645\u0627 \u064a\u062d\u062a\u0627\u062c\u0647 \u0641\u0631\u064a\u0642\u0646\u0627 \u0641\u064a \u0627\u0644\u064a\u0648\u0645.',
+    ticketLink: (url) => `\u062a\u0643\u062a \u0627\u0644\u062d\u062c\u0632: ${url}\n\u0627\u062d\u062a\u0641\u0638 \u0628\u0627\u0644\u0644\u064a\u0646\u0643 \u062f\u0647 \u0648\u0627\u0639\u0631\u0636\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0639\u0646\u062f \u0627\u0644\u0648\u0635\u0648\u0644 \u0648\u0645\u0631\u0629 \u062a\u0627\u0646\u064a\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628\u061b \u0627\u0644\u0635\u0641\u062d\u0629 \u0641\u064a\u0647\u0627 \u0643\u0644 \u0627\u0644\u0644\u064a \u0641\u0631\u064a\u0642\u0646\u0627 \u0645\u062d\u062a\u0627\u062c\u0647 \u0641\u064a \u0627\u0644\u064a\u0648\u0645.`,
     phone: (phone) => `\u0625\u0630\u0627 \u062c\u062f\u0651 \u0623\u064a \u062c\u062f\u064a\u062f \u0642\u0628\u0644 \u0627\u0644\u0631\u062d\u0644\u0629 \u0623\u0648 \u0627\u062d\u062a\u062c\u062a \u0623\u064a \u0645\u0633\u0627\u0639\u062f\u0629 \u0641\u064a \u064a\u0648\u0645\u0647\u0627\u060c \u0631\u0627\u0633\u0644 \u0627\u0644\u0633\u0646\u062a\u0631 \u0639\u0644\u0649 \u0648\u0627\u062a\u0633\u0627\u0628 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648\u0633\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0641\u0631\u0635\u0629 \u2014 \u2066${phone}\u2069.`,
     closing: '\u0646\u062a\u0637\u0644\u0639 \u0625\u0644\u0649 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628\u060c \u0648\u0625\u0644\u0649 \u064a\u0648\u0645 \u062c\u0645\u064a\u0644 \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u0621.',
   },
@@ -7266,6 +7269,7 @@ const WELCOME_TEXTS = {
     thanks: '\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443 \u0438 \u043f\u0440\u0438\u0433\u043b\u0430\u0441\u0438\u0442\u044c \u0432\u0430\u0441 \u0432 \u043f\u0443\u0442\u0435\u0448\u0435\u0441\u0442\u0432\u0438\u0435 \u043f\u043e \u043c\u043e\u0440\u044e.',
     trip: (trip, boat, date) => `\u0412\u0430\u0448\u0435 \u0431\u0440\u043e\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e: ${trip}, \u0431\u043e\u0440\u0442 ${boat}, ${date}.`,
     ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d \u043a \u044d\u0442\u043e\u043c\u0443 \u043f\u0438\u0441\u044c\u043c\u0443. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435 \u0435\u0433\u043e \u0438 \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u043f\u043e \u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0438, \u0430 \u0437\u0430\u0442\u0435\u043c \u043d\u0430 \u0431\u043e\u0440\u0442\u0443; \u0432 \u043d\u0451\u043c \u0435\u0441\u0442\u044c \u0432\u0441\u0451, \u0447\u0442\u043e \u043d\u0443\u0436\u043d\u043e \u043d\u0430\u0448\u0435\u0439 \u043a\u043e\u043c\u0430\u043d\u0434\u0435 \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c.',
+    ticketLink: (url) => `\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442: ${url}\n\u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435 \u044d\u0442\u0443 \u0441\u0441\u044b\u043b\u043a\u0443 \u0438 \u043f\u043e\u043a\u0430\u0436\u0438\u0442\u0435 \u0435\u0451 \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u043f\u043e \u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0438, \u0430 \u0437\u0430\u0442\u0435\u043c \u043d\u0430 \u0431\u043e\u0440\u0442\u0443; \u043d\u0430 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0435 \u0435\u0441\u0442\u044c \u0432\u0441\u0451, \u0447\u0442\u043e \u043d\u0443\u0436\u043d\u043e \u043d\u0430\u0448\u0435\u0439 \u043a\u043e\u043c\u0430\u043d\u0434\u0435 \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c.`,
     phone: (phone) => `\u0415\u0441\u043b\u0438 \u0434\u043e \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0447\u0442\u043e-\u0442\u043e \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u0441\u044f \u0438\u043b\u0438 \u0432\u0430\u043c \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f \u043f\u043e\u043c\u043e\u0449\u044c \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c, \u043d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0446\u0435\u043d\u0442\u0440\u0443 \u0432 WhatsApp \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f, \u0438 \u043c\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043c, \u043a\u0430\u043a \u0442\u043e\u043b\u044c\u043a\u043e \u0441\u043c\u043e\u0436\u0435\u043c \u2014 ${phone}.`,
     closing: '\u041c\u044b \u0441 \u043d\u0435\u0442\u0435\u0440\u043f\u0435\u043d\u0438\u0435\u043c \u0436\u0434\u0451\u043c \u0432\u0441\u0442\u0440\u0435\u0447\u0438 \u0441 \u0432\u0430\u043c\u0438 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443 \u0438 \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
   },
@@ -7273,7 +7277,7 @@ const WELCOME_TEXTS = {
 
 // The letter's pieces, kept apart so the same words can be laid out twice: as
 // plain lines for WhatsApp, and as a letter with its own paragraphs for email.
-function welcomeParts(b, centre = {}) {
+function welcomeParts(b, centre = {}, url = '') {
   const lang = welcomeLang(b);
   const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
   const name = String(centre.name || '').trim();
@@ -7289,14 +7293,16 @@ function welcomeParts(b, centre = {}) {
     // language the guest reads.
     thanks: T.thanks,
     trip: T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang)),
-    ticket: T.ticket,
+    // A link is what WhatsApp carries. The picture is what the letter carries.
+    // The same words either way, with only the line about the ticket changing.
+    ticket: url && T.ticketLink ? T.ticketLink(url) : T.ticket,
     phone: phone ? T.phone(phone) : '',
     closing: T.closing,
   };
 }
 
-function welcomeMessage(b, centre = {}) {
-  const p = welcomeParts(b, centre);
+function welcomeMessage(b, centre = {}, url = '') {
+  const p = welcomeParts(b, centre, url);
   return [p.greet, p.thanks, p.trip, p.ticket, p.phone, p.closing].filter(Boolean).join('\n');
 }
 
@@ -7328,6 +7334,31 @@ function blobToBase64(blob) {
     reader.onerror = () => reject(reader.error || new Error('read failed'));
     reader.readAsDataURL(blob);
   });
+}
+
+// The guest's page, published if this is the first time it is asked for. The
+// message carries the link, so the page has to exist before the link is sent:
+// a link to nothing is worse than no link.
+async function guestPageUrl(b) {
+  try {
+    let rec = b;
+    if (!rec.qrToken) {
+      rec = { ...b, qrToken: newQrToken() };
+      await store.put('booking', rec, rec.id);
+      const i = state.bookings.findIndex((x) => x.id === rec.id);
+      if (i >= 0) state.bookings[i] = rec;
+    }
+    const out = await publishGuestTicket(rec.qrToken, guestSnapshotOf(rec));
+    if (out && !out.error) {
+      const done = { ...rec, qrPublished: true, qrSnapV: GUEST_SNAP_V };
+      await store.put('booking', done, done.id);
+      const i = state.bookings.findIndex((x) => x.id === done.id);
+      if (i >= 0) state.bookings[i] = done;
+    }
+    return ticketLink(rec.qrToken);
+  } catch (e) {
+    return ticketLink(b.qrToken || '');
+  }
 }
 
 function ticketCaption(b) {
@@ -8180,12 +8211,23 @@ function renderBooking(id) {
           .catch(() => say(mailFailLine(null), 'err'))
           .finally(finished);
         try {
+          // A guest with a number gets the message in his own chat, not a share
+          // sheet he has to pick a contact from. WhatsApp takes text and a link
+          // and not a picture on that route, so the ticket travels as its page
+          // and the words say so.
+          if (digits) {
+            const url = await guestPageUrl(bk);
+            const text = welcomeMessage(bk, state.centre || {}, url);
+            const link = waComposeLink(digits, text);
+            const win = window.open(link, '_blank');
+            if (!win) location.href = link;
+            await lockSerial(bk, 'sent');
+            toast(url ? t('واتساب فتح على محادثة الضيف — الرسالة فيها لينك التكت') : t('واتساب فتح على محادثة الضيف — من غير لينك'), url ? 'ok' : 'warn');
+            return;
+          }
           const pic = await ticketFile(bk, state.centre);
-          // One tap, picture and all: the phone's own share sheet carries the
-          // image file and the caption, and WhatsApp is one of the apps in it.
-          // This is the only route that sends the picture itself — a wa.me link
-          // carries text and nothing else — so it is tried first whether or not
-          // the booking has a number.
+          // No number on the ticket: the phone's own share sheet is the only
+          // route that can send the picture itself, so it is used here.
           const res = await shareTicket(bk, state.centre, { caption });
           if (res === 'shared') {
             await lockSerial(bk, 'sent');

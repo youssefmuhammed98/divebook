@@ -1224,17 +1224,6 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
    render right to left, as they should. */
 @media print {
   .a4.page-ds, .a4.page-bl { direction: ltr; text-align: left; }
-  /* A sheet ends where its own content ends: the block that follows the table
-     must not be pushed onto a page of its own, which is the sheet that used to
-     print with nothing on it but the footer. */
-  .ds-page { break-inside: avoid; page-break-inside: avoid; }
-  /* The head band gives back the millimetres the standing heads took, so twenty
-     rows and the day's total still land on one sheet. */
-  .a4.page-ds .form-title { margin-bottom: .8mm; }
-  .a4.page-ds .sf-rule { margin-bottom: 1.2mm; }
-  .a4.page-ds .form-note { font-size: 6pt; margin-top: .4mm; }
-  .a4.page-ds .doc-brand-head { margin-bottom: .6mm; }
-  .a4.page-ds .form-note { margin-top: .6mm; }
   .a4.page-ds table, .a4.page-bl table { max-width: 100%; }
 }
 
@@ -2780,13 +2769,7 @@ body.no-nav .topstrip { display: none; }
 @media print {
   /* The column heads are one word each and must print whole: «Childre» is a
      clipped label, not a short one. */
-  /* The heads stand on end, so a column of one word or one digit is as wide as
-     the word is tall instead of as wide as the heading is long. */
-  .ds-table thead th { font-size: 5.6pt; letter-spacing: 0; padding: .5mm .4mm; writing-mode: vertical-rl; text-orientation: mixed; height: 15mm; vertical-align: bottom; }
-  .a4.page-ds .ds-table thead th { writing-mode: vertical-rl; text-orientation: mixed; height: 15mm; }
-  /* One alignment rule for the day sheet's body: every cell centred. It used to
-     mix right, centre and left in the same table, which reads as a mistake. */
-  .ds-table tbody td { text-align: center; }
+  .ds-table thead th { font-size: 6pt; letter-spacing: 0; padding: .5mm .6mm; }
 }
 @media print {
   /* The boat list carries the sheet's own head now, so its rows give back the

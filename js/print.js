@@ -621,10 +621,9 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return as < bs ? -1 : as > bs ? 1 : 0;
   });
 
-  // Eighteen to a page: the standing column heads take the height the twentieth
-  // row used to, and a sheet that spills one row onto a bare page with nothing
-  // but its footer is the thing he pointed at.
-  const CAP = 18;
+  // Twenty to a page: what a hand can read on a boat and what the sheet holds
+  // without a line running into the next.
+  const CAP = 20;
   const pages = [];
   for (let i = 0; i < rows.length; i += CAP) pages.push(rows.slice(i, i + CAP));
   const total = pages.length;
@@ -647,20 +646,20 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // name and the hotel are the two that wrap, and the counters behind them are
   // one digit wide.
   const colgroup = `<colgroup>
-      <col style="width:3.0%"><col style="width:12.5%"><col style="width:25.5%"><col style="width:17.0%">
-      <col style="width:11.0%"><col style="width:5.0%"><col style="width:3.5%"><col style="width:3.5%">
-      <col style="width:3.5%"><col style="width:9.0%"><col style="width:6.0%">
+      <col style="width:3.2%"><col style="width:11.6%"><col style="width:15.6%"><col style="width:13.6%">
+      <col style="width:10.2%"><col style="width:7.4%"><col style="width:7.0%"><col style="width:8.2%">
+      <col style="width:7.2%"><col style="width:9.0%"><col style="width:7.0%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
       <th>${P('رقم التكت', 'Ticket No.')}</th>
-      <th>${P('الاسم', 'Name')}</th>
+      <th class="c">${P('الأوضة', 'Room')}</th>
       <th>${P('الفندق', 'Hotel')}</th>
       <th>${P('المركب', 'Boat')}</th>
-      <th class="c">${P('نوع', 'Type')}</th>
-      <th class="c">${P('كبار', 'Ad.')}</th>
-      <th class="c">${P('صغار', 'Ch.')}</th>
-      <th class="c">${P('رضّع', 'Inf.')}</th>
+      <th class="c">${P('النوع', 'Type')}</th>
+      <th class="c">${P('أفراد', 'Adults')}</th>
+      <th class="c">${P('أطفال', 'Children')}</th>
+      <th class="c">${P('رضّع', 'Infants')}</th>
       <th class="num">${P('الباقي', 'Balance')}</th>
       <th class="c">${P('وصل', 'Arrived')}</th>
     </tr></thead>`;
@@ -671,10 +670,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<tr>
         <td class="c">${arD(n)}</td>
         <td class="ltr ds-serial">${esc(padSerial(r.serial))}</td>
-        <td class="ds-name">${esc(nameOf(r))}</td>
+        <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>
-        <td class="c">${x.kind === 'snorkel' ? P('سنركل', 'Snk.') : P('غطس', 'Dive')}</td>
+        <td class="c">${x.kind === 'snorkel' ? P('سنوركل', 'Snorkel') : P('غطس', 'Dive')}</td>
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>

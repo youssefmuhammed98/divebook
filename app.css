@@ -2773,8 +2773,8 @@ body.no-nav .topstrip { display: none; }
      and «Adults» came out as «Adult» at the column edge, «Arr.» was cut to «Ar.»
      and a heading is never a reason for a column to grow. */
   #print-area:not(.page-bl) .ds-table th {
-    white-space: normal; overflow: hidden; overflow-wrap: anywhere; word-break: break-word;
-    font-size: 6.6pt; line-height: 1.1; padding: 1mm .6mm;
+    white-space: normal; overflow: hidden; overflow-wrap: break-word; word-break: keep-all;
+    font-size: 6.2pt; line-height: 1.1; padding: .8mm .5mm; letter-spacing: 0;
   }
   #print-area:not(.page-bl) .sf-table th { white-space: normal; }
   #print-area:not(.page-bl) .sf-table { font-size: 9pt; }
@@ -2806,9 +2806,11 @@ body.no-nav .topstrip { display: none; }
   }
   /* The ticket number breaks inside its own column rather than printing over the
      guest's name: «HRG-261226-01Diver Four» was one unreadable word. */
+  /* The ticket number is one word on one line: it breaks at a hyphen only if it
+     truly cannot fit, never between «-0» and «4». */
   #print-area.page-ds .ds-table td.ds-serial, #print-area.page-ds .ds-table td.ds-fullserial {
-    white-space: normal; overflow: hidden; overflow-wrap: anywhere; word-break: break-all;
-    font-size: 6.8pt; line-height: 1.05; padding-inline: 1.2mm;
+    white-space: normal; overflow: hidden; word-break: keep-all; overflow-wrap: break-word;
+    font-size: 6.6pt; line-height: 1.05; padding-inline: 1mm; letter-spacing: -.1px;
   }
   /* Every cell keeps a gap from its ruling on both sides, so a long value can
      never print against the next column's first letter. */

@@ -1191,10 +1191,14 @@ function physicianPage(centre, lang) {
   // version and said it looked wrong: a page carrying only E, F and G with half
   // the paper empty under it. The boxes sit in two columns at a smaller type, and
   // the whole A to G fits one A4 in English, German and Russian alike.
+  // Two sheets, and the numbering counts them: A–D on the first, E–G on the
+  // second. One sheet holding all seven overflowed by a line, and the overflow
+  // carried the sheet's own footer onto a page of its own — a fourth sheet with
+  // nothing on it but «Page 3 of 3».
   const PLAN = {
-    en: [['A', 'B', 'C', 'D', 'E', 'F', 'G']],
-    de: [['A', 'B', 'C', 'D', 'E', 'F', 'G']],
-    ru: [['A', 'B', 'C', 'D', 'E', 'F', 'G']],
+    en: [['A', 'B', 'C', 'D'], ['E', 'F', 'G']],
+    de: [['A', 'B', 'C', 'D'], ['E', 'F', 'G']],
+    ru: [['A', 'B', 'C', 'D'], ['E', 'F', 'G']],
   };
   const plan = (PLAN[lang] || PLAN.en)
     .map((keys) => keys.map((k) => boxes.find((b) => String(b.k).toUpperCase() === k)).filter(Boolean))

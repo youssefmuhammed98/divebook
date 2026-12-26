@@ -1022,7 +1022,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      man) plus twenty rows and a tagged guest left the notes and the form number
      with nowhere to go and they printed on a second page. Three tenths of a
      millimetre a row is six millimetres over a full boat. */
-  .a4.page-bl .bl-grid td { height: 5.6mm; font-size: 12px; }
+  .a4.page-bl .bl-grid td { height: 6.2mm; font-size: 12.5px; padding: .9mm .9mm; line-height: 1.15; }
   /* A hotel name is allowed two clean lines inside the row's height rather
      than being squeezed to a smudge on one: the type is a touch smaller and
      the leading is tight, which fits two lines in the same 5.6mm. */
@@ -2735,7 +2735,12 @@ body.no-nav .topstrip { display: none; }
 @media print {
   /* The boat list carries the sheet's own head now, so its rows give back the
      millimetres that head took: twenty guests still print on one sheet. */
-  .a4.page-bl .bl-grid td { height: 5.1mm; font-size: 11px; }
+  /* He read the sheet and said the cells were cramped: a name sat on the rule
+     above and below it. The row grows to 6.2mm and every cell carries .8mm of
+     air above and below its text. Twenty guests still print on one landscape
+     sheet at that height, and the two name columns took five points of width
+     from the number, the date, the country, the sex, the room and the sites. */
+  .a4.page-bl .bl-grid td { height: 6.2mm; font-size: 11px; padding: .8mm .9mm; line-height: 1.18; }
   .a4.page-bl .bl-grid th { font-size: 7pt; padding: .6mm .6mm; }
   .a4.page-bl .hdr td { padding: .7mm 1.2mm; }
   .a4.page-bl .form-note { font-size: 6.6pt; margin-top: .8mm; }

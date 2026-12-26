@@ -751,29 +751,34 @@ const BL_COLS = [
   // are gone: he ticks those on the paper, and the room they took was what
   // squeezed the names. Their width went to the two name columns and to the
   // hotel, which is the one that used to wrap onto a second line.
-  ['# Nr.', 'c', '4.2%'],
+  ['# Nr.', 'c', '3.4%'],
   // He read the sheet and said the names had far more room than they need and
   // the hotel far less. The two name columns give up nineteen points between
   // them — enough left for the longest family name on one line — and the hotel
   // takes almost all of it, because a real hotel name is three or four words
   // long and it is the one thing on this sheet a driver has to read.
-  ['First Name', '', '12.5%'],
-  ['Last Name', '', '15.5%'],
-  ['Birth Date', 'c', '9.6%'],
-  ['Country', 'c', '8.2%'],
-  ['Sex', 'c', '5.4%'],
-  ['Passport No.', 'c', '10.5%'],
+  // He read this sheet too: the names and the rest of the cells were cramped.
+  // The two name columns take five points more between them, paid for by the
+  // number, the date, the country, the sex, the room and the three site boxes —
+  // every one of them holds a word or a digit, while a family name is the thing
+  // a driver reads out loud.
+  ['First Name', '', '15.4%'],
+  ['Last Name', '', '18.4%'],
+  ['Birth Date', 'c', '8.8%'],
+  ['Country', 'c', '7.6%'],
+  ['Sex', 'c', '4.6%'],
+  ['Passport No.', 'c', '10.2%'],
   // He asked for the flag chips off this sheet entirely: they were read as
   // noise at the gangway and the paper is not where a minor is flagged. Their
   // width went to the hotel, which is the longest real text here, and a point
   // to the family name, which was the tightest after the last change.
-  ['Hotel Name', '', '18.3%'],
-  ['Room', 'c', '5.8%'],
+  ['Hotel Name', '', '17.6%'],
+  ['Room', 'c', '5.0%'],
   // S1/S2/S3 keep the width the heading needs to be read whole and the pen
   // needs to tick.
-  ['S1', 'c', '3.4%'],
-  ['S2', 'c', '3.4%'],
-  ['S3', 'c', '3.4%'],
+  ['S1', 'c', '3.0%'],
+  ['S2', 'c', '3.0%'],
+  ['S3', 'c', '3.0%'],
 ];
 
 function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {

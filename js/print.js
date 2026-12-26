@@ -998,7 +998,9 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       centre,
       title: P('قايمة الغطس', 'Diving List'),
       sub: P('مانيفست المركب · ورقة لكل مركب في الرحلة · الجايد بيكتبها وهو ماشي', 'Boat manifest · one per boat per trip · the guide writes it as the day goes'),
-      dateLabel: paperDate(date),
+      // The date is in this paper's own DATE cell in the trip block, so the
+      // head carries the print time only: one date per paper.
+      
       printTime: clockNow(),
       form: 'SW-DL-01',
       pages: total,

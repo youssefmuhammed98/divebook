@@ -312,7 +312,17 @@ export async function reportCentreInfo(centre = {}) {
   const logo = await shrinkLogo(centre.logo);
   // Which build this phone runs: the one thing that tells him a centre is on an
   // old version without asking them.
-  const body = { centre: centreId, name, phone, logo, appVer: BUILD, site: String(centre.website || '') };
+  // The id this centre uses on the sync worker, so the server can judge the
+  // subscription for a centre it knows by that id.
+  const syncId = await (async () => {
+    try {
+      const sync = await import('./sync.js');
+      return await sync.centreIdFor(centreKey);
+    } catch (e) {
+      return '';
+    }
+  })();
+  const body = { centre: centreId, name, phone, logo, appVer: BUILD, site: String(centre.website || ''), ...(syncId ? { syncId } : {}) };
   const stamp = await sha256Hex(JSON.stringify(body));
   const prev = (await meta.get(INFO_KEY, null)) || null;
   if (prev && prev.stamp === stamp && Date.now() - new Date(prev.at || 0).getTime() < INFO_EVERY) {

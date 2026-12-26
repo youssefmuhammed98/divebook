@@ -147,6 +147,14 @@ async function ensureSchema(env) {
   } catch (e) {
     /* the column is already there */
   }
+  // The id the centre uses on the sync worker is a different hash from the one
+  // it uses here. It is reported by the phone so the sync worker can ask about
+  // a centre it knows by that id, and the licence is still judged here, once.
+  try {
+    await env.DB.prepare("ALTER TABLE licences ADD COLUMN sync_id TEXT NOT NULL DEFAULT ''").run();
+  } catch (e) {
+    /* the column is already there */
+  }
   try {
     await env.DB.prepare("ALTER TABLE licences ADD COLUMN name TEXT NOT NULL DEFAULT ''").run();
   } catch (e) {
@@ -318,6 +326,21 @@ export default {
     // Name and logo, so the admin list shows a centre rather than a hex id.
     // Same proof as the licence question: the 64-hex id derived from the key.
     // A logo is a small data URL; anything large is refused rather than stored.
+    // What the sync worker asks before it accepts a batch: the licence for the
+    // centre it knows by its own id. Answered only to a caller holding the
+    // shared key, because it is a server-to-server question, not a public one.
+    if (path === '/v1/licence-by-sync' && req.method === 'GET') {
+      const want = String(url.searchParams.get('k') || '');
+      const key = String(env.LICENCE_LOOKUP_KEY || '');
+      if (!key || want !== key) return json({ error: 'unauthorized' }, 401);
+      const syncId = String(url.searchParams.get('sync') || '').toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(syncId)) return json({ error: 'bad sync id' }, 400);
+      await ensureSchema(env);
+      const row = await env.DB.prepare('SELECT centre, state, paid_until FROM licences WHERE sync_id = ?').bind(syncId).first();
+      if (!row) return json({ error: 'not found' }, 404);
+      return json({ centre: row.centre, state: row.state, paidUntil: row.paid_until });
+    }
+
     if (path === '/v1/centre' && req.method === 'POST') {
       const b = await readJson(req);
       const centre = String((b && b.centre) || '').toLowerCase();
@@ -326,6 +349,9 @@ export default {
       const phone = String((b && b.phone) || '').trim().slice(0, 40);
       const appVer = String((b && b.appVer) || '').trim().slice(0, 24);
       const site = cleanSite(b && (b.site || b.website));
+      // The centre's id on the sync worker, reported by the phone. Kept only if
+      // it looks like one of ours; an empty value never wipes a good one.
+      const syncId = /^[0-9a-f]{64}$/.test(String((b && b.syncId) || '').toLowerCase()) ? String(b.syncId).toLowerCase() : '';
       let logo = String((b && b.logo) || '');
       if (logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) return json({ error: 'logo must be a small image data URL' }, 400);
       if (logo.length > 120000) return json({ error: 'logo too large', limit: 120000 }, 413);
@@ -336,6 +362,9 @@ export default {
         `INSERT INTO centre_info (centre, name, logo, phone, updated_at, app_ver, site) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(centre) DO UPDATE SET name = excluded.name, logo = excluded.logo, phone = excluded.phone, updated_at = excluded.updated_at, app_ver = excluded.app_ver, site = excluded.site`,
       ).bind(centre, name, logo, phone, now, appVer || (prev && prev.app_ver) || '', site || (prev && prev.site) || '').run();
+      if (syncId) {
+        await env.DB.prepare('UPDATE licences SET sync_id = ? WHERE centre = ?').bind(syncId, centre).run().catch(() => null);
+      }
       // Only a real change is worth a line in the log.
       const changed = !prev || prev.name !== name || prev.logo !== logo || prev.phone !== phone || (prev && prev.site) !== (site || (prev && prev.site) || '');
       if (changed) await logAction(env, centre, 'centre details', (prev && prev.name) || '', name || '(بدون اسم)');

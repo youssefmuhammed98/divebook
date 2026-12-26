@@ -115,10 +115,74 @@ async function ensureSchema(env) {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS mail_events (centre TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, message_id TEXT)").run();
   } catch (e) {
   }
+  // What the licence server last said about this centre, so a batch of changes
+  // does not cost a question every time. Ten minutes is short enough that a
+  // suspension bites the same morning.
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS licence_gate (centre TEXT PRIMARY KEY, state TEXT NOT NULL DEFAULT '', paid_until TEXT NOT NULL DEFAULT '', checked_at TEXT NOT NULL DEFAULT '')").run();
+  } catch (e) {
+  }
   schemaReady = true;
 }
 __name(ensureSchema, "ensureSchema");
 __name2(ensureSchema, "ensureSchema");
+// The licence, judged on the server as well as on the phone. A phone can be
+// modified; the gate cannot. It refuses only what his own rule refuses: a
+// centre he suspended, and a centre past twenty days after its paid date. The
+// ten days of grace and the twenty-day window where the seller keeps recording
+// are allowed through, because refusing those would lose a paying centre's work.
+const GATE_CACHE_MINUTES = 10;
+const GATE_STOP_DAYS = 20;
+async function licenceGate(env, centre) {
+  try {
+    const cached = await env.DB.prepare("SELECT state, paid_until, checked_at FROM licence_gate WHERE centre = ?").bind(centre).first();
+    if (cached && cached.checked_at && Date.now() - Date.parse(cached.checked_at) < GATE_CACHE_MINUTES * 60 * 1000) {
+      return gateVerdict(cached.state, cached.paid_until);
+    }
+    const base = String(env.LICENCE_URL || "");
+    const key = String(env.LICENCE_LOOKUP_KEY || "");
+    if (!base || !key)
+      return null; // the gate is not switched on in this deployment
+    let state = "";
+    let paidUntil = "";
+    try {
+      const res = await fetch(base.replace(/\/$/, "") + "/v1/licence-by-sync?k=" + encodeURIComponent(key) + "&sync=" + centre);
+      if (res.ok) {
+        const row = await res.json();
+        state = String((row && row.state) || "");
+        paidUntil = String((row && row.paidUntil) || "");
+      } else if (res.status === 404) {
+        // The licence server has never heard of this centre: a warning, never a
+        // stop, exactly as on the phone.
+        state = "";
+        paidUntil = "";
+      } else {
+        // No answer is not a refusal, but it is written down so a broken
+        // lookup can be seen instead of guessed at.
+        await env.DB.prepare("INSERT INTO licence_gate (centre, state, paid_until, checked_at) VALUES (?, ?, '', ?) ON CONFLICT(centre) DO UPDATE SET state=excluded.state, checked_at=excluded.checked_at").bind(centre, "http:" + res.status, new Date().toISOString()).run().catch(() => null);
+        return null;
+      }
+    } catch (e) {
+      return null;
+    }
+    await env.DB.prepare("INSERT INTO licence_gate (centre, state, paid_until, checked_at) VALUES (?, ?, ?, ?) ON CONFLICT(centre) DO UPDATE SET state=excluded.state, paid_until=excluded.paid_until, checked_at=excluded.checked_at").bind(centre, state, paidUntil, new Date().toISOString()).run().catch(() => null);
+    return gateVerdict(state, paidUntil);
+  } catch (e) {
+    return null;
+  }
+}
+__name(licenceGate, "licenceGate");
+
+function gateVerdict(state, paidUntil) {
+  if (String(state) === "suspended")
+    return { stop: true, why: "suspended" };
+  const paid = Date.parse(String(paidUntil || ""));
+  if (Number.isFinite(paid) && Date.now() > paid + GATE_STOP_DAYS * 24 * 60 * 60 * 1000)
+    return { stop: true, why: "expired" };
+  return { stop: false };
+}
+__name(gateVerdict, "gateVerdict");
+
 async function syncRoute(request, env) {
   await ensureSchema(env);
   const body = await readJson(request);
@@ -136,6 +200,13 @@ async function syncRoute(request, env) {
   const who = await identify(env, centre, body);
   if (who.error)
     return authError(who);
+  // The server's own check of the subscription, before anything is written. A
+  // read is always allowed: a phone that cannot read loses what it already has.
+  if (Array.isArray(changes) && changes.length) {
+    const gate = await licenceGate(env, centre);
+    if (gate && gate.stop)
+      return cors(new Response(JSON.stringify({ error: "licence stopped", why: gate.why }), { status: 403, headers: { "content-type": "application/json" } }));
+  }
   const now = (/* @__PURE__ */ new Date()).toISOString();
   const writes = [];
   for (const c of changes || []) {

@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeleted } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 
@@ -15360,7 +15360,7 @@ async function restoreBackup(file) {
   let unreadable = 0;
   try {
     const wantIds = records.filter((r) => r && !r.deleted).map((r) => r.id);
-    await forgetDeleted(wantIds);
+    await forgetDeletedMany(wantIds);
     const now = await snapshotRecords();
     const have = new Map(now.map((r) => [r.id, r]));
     const missing = records.filter((r) => r && !r.deleted && (!have.has(r.id) || have.get(r.id).deleted));

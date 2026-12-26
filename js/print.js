@@ -703,9 +703,9 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // two columns now: stacked in one cell they printed as «Boat FourDive Four»,
   // and a real name is longer than that.
   const colgroup = `<colgroup>
-      <col style="width:2.5%"><col style="width:12.0%"><col style="width:14.0%"><col style="width:6.4%">
-      <col style="width:10.4%"><col style="width:11.4%"><col style="width:9.0%"><col style="width:5.2%">
-      <col style="width:4.6%"><col style="width:4.6%"><col style="width:4.6%"><col style="width:8.4%"><col style="width:6.9%">
+      <col style="width:2.4%"><col style="width:11.6%"><col style="width:13.4%"><col style="width:6.2%">
+      <col style="width:10.0%"><col style="width:11.2%"><col style="width:8.6%"><col style="width:4.8%">
+      <col style="width:5.0%"><col style="width:5.0%"><col style="width:5.0%"><col style="width:8.4%"><col style="width:8.4%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>

@@ -179,6 +179,13 @@ async function reload() {
   // boot: on a phone that joined by code the name arrives with the sync, not
   // with the first paint.
   applyAppName().catch(() => {});
+  // The licence is re-read here as well as at boot: a phone that signed in
+  // after the boot check kept the answer it had before it knew which centre it
+  // belonged to, and the strip on the home screen was drawn from that stale
+  // answer. The read is local (no network), so it costs nothing.
+  try {
+    state.licence = await licenceState();
+  } catch (e) {}
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
   // Past the grace, the manager's screens stop receiving until the subscription

@@ -10885,7 +10885,7 @@ function renderClose() {
       centre: state.centre,
       // The paper follows the app's language: Arabic for an Arabic manager,
       // English for an English one. paperDay() picks the same day either way.
-      dateLabel: paperDate(date),
+      dateLabel: paperDay(date),
       sellerName: picked === 'all' ? 'All sellers' : pickedName,
       printTime: fmtTime(new Date().toISOString()),
       live: d.liveRows,
@@ -14520,7 +14520,7 @@ const PAPERS = [
         const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'All sellers';
         printDayClose({
           centre: state.centre,
-          dateLabel: paperDate(d),
+          dateLabel: paperDay(d),
           sellerName: who,
           printTime: fmtTime(new Date().toISOString()),
           live: data.liveRows,

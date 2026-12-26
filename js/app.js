@@ -96,6 +96,22 @@ function rememberCentreName(name) {
   } catch (e) {}
 }
 
+// A phone number that a guest can actually ring. It prints on every ticket and
+// every sheet, so a plausible-looking but impossible number is worse than an
+// empty field: the guest copies it and the centre never hears from him. The
+// rule is the one a person can see: digits with an optional + in front, and
+// between seven and fifteen of them.
+function phoneLooksReal(raw) {
+  const v = String(raw || '').trim();
+  if (!v) return false;
+  if (!/^\+?[\d\s()\-]+$/.test(v)) return false;
+  const digits = v.replace(/\D/g, '');
+  if (digits.length < 7 || digits.length > 15) return false;
+  if (/^(\d)\1+$/.test(digits)) return false; // 0000000, 1111111
+  return true;
+}
+const PHONE_HELP = 'رقم التليفون شكله مش صح — اكتبه بالأرقام زي +20 100 123 4567 (من ٧ لـ ١٥ رقم)';
+
 const scanner = new MrzScanner({ base: './' });
 
 // The QR reader is 257 KB of script that only the gangway scan needs. It used
@@ -2122,6 +2138,12 @@ async function renderSetup() {
     }
     // The name goes on every ticket and every sheet. A centre that starts
     // without one prints blank paper, so setup does not go on without it.
+    if (String(f.get('phone') || '').trim() && !phoneLooksReal(f.get('phone'))) {
+      toast(PHONE_HELP, 'err');
+      const el = e.target.querySelector('[name="phone"]');
+      if (el) el.focus();
+      return;
+    }
     if (!String(f.get('centre') || '').trim()) {
       toast('اكتب اسم السنتر — هو اللي بيطبع على التكت', 'err');
       const el = e.target.querySelector('[name="centre"]');
@@ -13954,6 +13976,9 @@ async function renderCentreInfo() {
   const save = $('#ci-save');
   if (save)
     save.onclick = async () => {
+      if (String($('#ci-phone').value || '').trim() && !phoneLooksReal($('#ci-phone').value)) {
+        return toast(PHONE_HELP, 'err');
+      }
       state.centre = {
         ...state.centre,
         name: $('#ci-name').value.trim(),

@@ -1983,6 +1983,10 @@ async function renderSetup() {
     await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin }, mgrId);
     await seedLists();
     await reload();
+    // The centre now knows its own code, so this is the first moment the licence
+    // question can be asked about the right centre. Asked here, the strip never
+    // sits on «بنأكد الاشتراك» for a centre that is paid and online.
+    licenceTickNow().catch(() => null);
     renderRecovery(centreKey, await meta.get('recoverySecret'));
   });
 }
@@ -2703,6 +2707,7 @@ function pinSheet(account) {
       // syncNowFresh, not syncNow: a tick that fired a moment before this
       // sign-in started before there was a session, and its answer is
       // "signed-out" for a person who has just typed the right PIN.
+      licenceTickNow().catch(() => null);
       syncNowFresh({ force: true })
         .then(async (r) => {
           if (r && !r.error && !r.offline && !r.skipped) {

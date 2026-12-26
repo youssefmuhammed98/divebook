@@ -2944,3 +2944,97 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   .a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm !important; }
   .a4.page-md .md-page2 .md-hdr b { min-height: 3mm !important; }
 }
+
+/* --- SW-DS-01, the day sheet he drew himself ------------------------------
+   He printed a sheet, sent it, and said: make it exactly like this one, only
+   the Balance column smaller and the ticket-number column wider. So the grid's
+   geometry is stated here once, last, measured off his own sheet: the widths
+   come from it column by column, the row is 10.6mm with one type size, the
+   heads are plain white with a bold label, the hotel and the boat never wrap,
+   and the legend band is the one tinted line above the table. */
+@media print {
+  #print-area.page-ds .ds-legend {
+    background: #e9eef4;
+    border: .5pt solid #c3cdd4;
+    font-size: 7.6pt;
+    padding: 1mm 1.6mm;
+    margin-bottom: 1.4mm;
+    line-height: 1.3;
+  }
+  /* The line under the legend is a sentence, not a footnote: it is bold on his
+     sheet, and it is the one place the sheet says what the money column means. */
+  #print-area.page-ds .ds-note {
+    font-size: 7.6pt;
+    font-weight: 700;
+    margin: 0 0 1.6mm;
+    line-height: 1.3;
+  }
+  /* The sheet breathes the way his does: air between the rule and the legend,
+     and a row tall enough that twenty of them take the page down to the foot
+     instead of stopping two centimetres short of it. */
+  #print-area.page-ds .sf-rule { margin-bottom: 3.4mm; }
+  #print-area.page-ds .ds-table { table-layout: fixed; border-collapse: collapse; }
+  #print-area.page-ds .ds-table thead th {
+    background: #fff;
+    color: #000;
+    border: .6pt solid #2f2f2f;
+    font-size: 9.4pt;
+    font-weight: 700;
+    padding: 1.7mm 1.2mm;
+    height: auto;
+    letter-spacing: 0;
+    white-space: nowrap;
+    overflow: visible;
+  }
+  #print-area.page-ds .ds-table tbody td {
+    border: .6pt solid #2f2f2f;
+    font-size: 8.6pt;
+    padding: 1.2mm 1.4mm;
+    height: 10.9mm;
+    line-height: 1.2;
+  }
+  /* A ticket number is two digits now, and it reads at the size of the rest of
+     the row: the column is wide enough that it never crowds its neighbours. */
+  #print-area.page-ds .ds-table tbody td.ds-serial { font-size: 8.6pt; padding-inline-end: 1.4mm; }
+  /* Hotel and boat are one line each on his sheet: a wrapped name makes its row
+     taller than the rows around it, and the grid is one height from the first
+     line to the last. */
+  #print-area.page-ds .ds-table tbody td:nth-child(4),
+  #print-area.page-ds .ds-table tbody td:nth-child(5) { white-space: nowrap !important; overflow: visible !important; }
+  #print-area.page-ds .ds-table tbody td.ds-arr { font-size: 9.4pt; }
+  #print-area.page-ds .ds-table tfoot td { border: .6pt solid #2f2f2f; background: #e9eef4; font-size: 8.4pt; }
+}
+
+/* --- SW-SR-01, the seller's report he drew himself ------------------------
+   He sent the sheet he wants and said «عايز زي دي بالظبط». The widths in the
+   colgroup are his, measured column by column; this block adds what a colgroup
+   cannot say: one type size a step smaller than the sheet he was shown, one row
+   height, and not one cell allowed to wrap. A wrapped guest or hotel was what
+   made one line twice the height of its neighbours. */
+@media print {
+  #print-area.page-sr .report-lines { font-size: 7.4pt; }
+  #print-area.page-sr .report-lines th,
+  #print-area.page-sr .report-lines td { padding: .8mm 1mm; }
+  #print-area.page-sr .report-lines thead th { font-size: 7.2pt; }
+  #print-area.page-sr .report-lines tbody td { height: 7.8mm; }
+  /* Every cell on one line: the guest, the hotel with its room, the boat, the
+     serial with its written-off tag beside it. */
+  #print-area.page-sr .report-lines td.cell-main { white-space: nowrap !important; word-break: normal; line-height: 1.15; }
+  #print-area.page-sr .report-lines td:nth-child(4),
+  #print-area.page-sr .report-lines td:nth-child(10) { white-space: nowrap !important; word-break: normal; }
+  /* The written-off marker sits on the serial's own line, beside it, in the
+     cell's own type size: a second line under the serial is a taller row. */
+  #print-area.page-sr .report-lines .cxl-tag {
+    display: inline;
+    margin: 0 0 0 .9mm;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    color: #b3261e;
+    font-size: .92em;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+  }
+  #print-area.page-sr .report-lines .boat-cell { white-space: nowrap; word-break: normal; line-height: 1.15; }
+}

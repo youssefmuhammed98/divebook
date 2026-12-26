@@ -645,23 +645,41 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // The heads stand on end now, so the columns are sized for their contents: the
   // name and the hotel are the two that wrap, and the counters behind them are
   // one digit wide.
+  // The ticket number he reads on his own sheet: the fixed prefix once, in the
+  // legend, and two digits on the row. The prefix is whatever the day's serials
+  // have in common, so a centre whose serials read differently still prints
+  // whole numbers instead of losing a digit to a prefix that is not theirs.
+  const serials = rows.map((x) => padSerial(x.r.serial)).filter(Boolean);
+  const serialPrefix = (() => {
+    if (!serials.length) return '';
+    let p = serials[0].slice(0, -2);
+    for (const ser of serials) while (p && !ser.startsWith(p)) p = p.slice(0, -1);
+    return p;
+  })();
+  const noOf = (r) => {
+    const ser = padSerial(r.serial);
+    if (!ser) return '—';
+    return serialPrefix && ser.startsWith(serialPrefix) ? ser.slice(serialPrefix.length) : ser;
+  };
+  // The widths come from his sheet, measured column by column, with his two
+  // changes on top: the ticket number wider, the balance narrower.
   const colgroup = `<colgroup>
-      <col style="width:3.2%"><col style="width:11.6%"><col style="width:15.6%"><col style="width:13.6%">
-      <col style="width:10.2%"><col style="width:7.4%"><col style="width:7.0%"><col style="width:8.2%">
-      <col style="width:7.2%"><col style="width:9.0%"><col style="width:7.0%">
+      <col style="width:3.9%"><col style="width:7.0%"><col style="width:6.6%"><col style="width:29.4%">
+      <col style="width:11.7%"><col style="width:6.0%"><col style="width:5.2%"><col style="width:5.2%">
+      <col style="width:5.2%"><col style="width:11.0%"><col style="width:8.8%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
-      <th>${P('رقم التكت', 'Ticket No.')}</th>
+      <th class="c">${P('رقم', 'No.')}</th>
       <th class="c">${P('الأوضة', 'Room')}</th>
       <th>${P('الفندق', 'Hotel')}</th>
       <th>${P('المركب', 'Boat')}</th>
       <th class="c">${P('النوع', 'Type')}</th>
-      <th class="c">${P('أفراد', 'Adults')}</th>
-      <th class="c">${P('أطفال', 'Children')}</th>
-      <th class="c">${P('رضّع', 'Infants')}</th>
+      <th class="c">${P('كبار', 'Adl')}</th>
+      <th class="c">${P('صغار', 'Chd')}</th>
+      <th class="c">${P('رضّع', 'Inf')}</th>
       <th class="num">${P('الباقي', 'Balance')}</th>
-      <th class="c">${P('وصل', 'Arrived')}</th>
+      <th class="c">${P('وصل', 'Arr.')}</th>
     </tr></thead>`;
 
   const rowHtml = (x, n) => {
@@ -669,11 +687,11 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const bal = balanceOf(r);
     return `<tr>
         <td class="c">${arD(n)}</td>
-        <td class="ltr ds-serial">${esc(padSerial(r.serial))}</td>
+        <td class="c ltr ds-serial">${esc(noOf(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>
-        <td class="c">${x.kind === 'snorkel' ? P('سنوركل', 'Snorkel') : P('غطس', 'Dive')}</td>
+        <td class="c">${x.kind === 'snorkel' ? P('سنركل', 'SNK') : P('غطس', 'DIV')}</td>
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
@@ -707,7 +725,11 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         pages: total,
         pageNo: pageIdx + 1,
         body: `${pageIdx === 0
-          ? `<div class="ds-legend">${P('أفراد · أطفال · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش &nbsp;|&nbsp; <b>الصفوف والضيوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.</b>', 'Adults · Children · Infants &nbsp;|&nbsp; Balance = still unpaid &nbsp;|&nbsp; <b>Rows: the trip date above. Money: each ticket’s own balance, not the day’s cash.</b>')}</div>`
+          ? `<div class="ds-legend">${P(
+            `تكت = ${esc(serialPrefix)} + رقم &nbsp;|&nbsp; غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
+            `Ticket = ${esc(serialPrefix)} + No. &nbsp;|&nbsp; DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
+          )}</div>
+          <div class="ds-note">${P('الصفوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.', 'Rows: the trip date above. Money: each ticket’s own balance, not the day’s cash.')}</div>`
           : ''}
         <table class="ds-table">${colgroup}${thead}<tbody>${body}</tbody>${foot}</table>`,
       })}
@@ -864,7 +886,10 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       title: P('قايمة المركب', 'Boat List'),
       // The first sheet is the sheet, not a continuation of one: «continued»
       // belongs on the sheets that carry a boat's names on past the first.
-      sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 && p > 0 ? ` · ${P('تكمله', 'continued')}` : ''}`,
+      // No trip line under the title: he read the sheet and asked for the one
+      // under «Boat List» to go. What stays is the marker a second sheet needs,
+      // so a sheet that carries the names on is still named as a continuation.
+      sub: total > 1 && p > 0 ? P('تكمله', 'continued') : '',
       // The date is on this paper twice otherwise: once in the head above
       // «Printed» and again as the first cell of the trip block, which is the
       // paper's own date field. The rule is one date per paper: where the body
@@ -2086,13 +2111,13 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
-        <td dir="auto" class="cell-main">${esc(guestShort(r))}</td>
+        <td dir="auto" class="cell-main nowrap">${esc(guestShort(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
           r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
-        <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
+        <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`,
     )
@@ -2156,13 +2181,13 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
-        <td dir="auto" class="cell-main">${esc(guestShort(r))}</td>
+        <td dir="auto" class="cell-main nowrap">${esc(guestShort(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
           r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
-        <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
+        <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`;
   const thead = `<thead><tr>
@@ -2186,9 +2211,12 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   };
   const figsOf = (list) => (list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : money(0, currency));
   const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
+  // The widths of his own sheet, measured column by column off the PDF he sent:
+  // the guest column gives up seven points of the sheet to the hotel / room
+  // column, which is what lets a hotel and a room sit on one line together.
   const colgroup = `<colgroup>
-        <col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:4%">
-        <col style="width:22%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:11%"><col style="width:4%">
+        <col style="width:11.5%"><col style="width:8.3%"><col style="width:10.3%"><col style="width:7.8%"><col style="width:5.2%">
+        <col style="width:14.6%"><col style="width:6.4%"><col style="width:6.4%"><col style="width:6.4%"><col style="width:18.1%"><col style="width:5.0%">
       </colgroup>`;
   const html = chunks
     .map((chunk, i) => {
@@ -2216,7 +2244,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       })}</div>`;
     })
     .join('');
-  printDoc(html, { landscape: true, paper: 'landscape', dir: ar ? 'rtl' : 'ltr' });
+  printDoc(html, { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' });
 }
 
 // A plain text sheet on A4 portrait — the CDWS notice printed as it reads on

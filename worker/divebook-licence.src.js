@@ -142,6 +142,17 @@ async function ensureSchema(env) {
   } catch (e) {
     /* already there */
   }
+  // A centre the owner deleted. The licence row goes, but the phone still asks
+  // about it, and a missing row used to read as «the server has never heard of
+  // this centre — keep working». The tombstone is what lets the answer be the
+  // truth: this centre is gone, stop taking new work.
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS deleted_centres (centre TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', deleted_at TEXT NOT NULL DEFAULT '')",
+    ).run();
+  } catch (e) {
+    /* already there */
+  }
   try {
     await env.DB.prepare("ALTER TABLE licences ADD COLUMN code TEXT NOT NULL DEFAULT ''").run();
   } catch (e) {
@@ -278,7 +289,15 @@ export default {
       const centre = String(url.searchParams.get('centre') || '').toLowerCase();
       if (!isCentreId(centre)) return json({ error: 'bad centre id' }, 400);
       const lic = await licenceFor(env, centre);
-      if (!lic) return json({ error: 'no licence for this centre', centre }, 404);
+      if (!lic) {
+        // Deleted by the owner: the phone is told plainly, so a centre that was
+        // removed stops recording instead of living on as an unknown id.
+        const gone = await env.DB.prepare('SELECT name, deleted_at FROM deleted_centres WHERE centre = ?').bind(centre).first().catch(() => null);
+        if (gone) {
+          return json({ centre, plan: '', startedAt: '', paidUntil: '', state: 'suspended', deleted: true, deletedAt: gone.deleted_at || '', name: gone.name || '', devices: 0 });
+        }
+        return json({ error: 'no licence for this centre', centre }, 404);
+      }
 
       // A code that has been rotated away still answers for a week, as an active
       // licence, so the centre can type the new code on its phone without the
@@ -475,6 +494,7 @@ export default {
         if (!paidUntil) return json({ error: 'paidUntil must be YYYY-MM-DD' }, 400);
         const state = STATES.has(b && b.state) ? b.state : 'active';
         const note = String((b && b.note) || '').slice(0, 200);
+        await env.DB.prepare('DELETE FROM deleted_centres WHERE centre = ?').bind(centre).run().catch(() => null);
         await env.DB.prepare(
           `INSERT INTO licences (centre, plan, started_at, paid_until, state, note, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -711,6 +731,16 @@ export default {
         if (String((b && b.confirm) || '') !== 'DELETE') return json({ error: 'confirmation required' }, 400);
         const row = await env.DB.prepare('SELECT name, code, plan, paid_until FROM licences WHERE centre = ?').bind(centre).first();
         if (!row) return json({ error: 'no licence for this centre' }, 404);
+        // The phone keeps asking after the row is gone. The tombstone is the
+        // answer it gets, so a deleted centre stops taking bookings on every
+        // phone that holds it.
+        await env.DB.prepare(
+          `INSERT INTO deleted_centres (centre, name, code, deleted_at) VALUES (?, ?, ?, ?)
+           ON CONFLICT(centre) DO UPDATE SET name = excluded.name, code = excluded.code, deleted_at = excluded.deleted_at`,
+        )
+          .bind(centre, row.name || '', row.code || '', new Date().toISOString())
+          .run()
+          .catch(() => null);
         await env.DB.prepare('DELETE FROM licences WHERE centre = ?').bind(centre).run();
         await env.DB.prepare('DELETE FROM devices WHERE centre = ?').bind(centre).run();
         await env.DB.prepare('DELETE FROM centre_info WHERE centre = ?').bind(centre).run();

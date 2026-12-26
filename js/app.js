@@ -808,26 +808,21 @@ async function migrateManagerPhone() {
   return 1;
 }
 
+// A centre starts with nothing in its lists. It used to arrive pre-filled with
+// a Hurghada fleet — the hotels, the boats and the trips of the centre this app
+// was built for — and every new customer opened the app to another centre's
+// names. The lists are the centre's own; the owner adds them, or they come with
+// the centre's own records on the first sync. The flag stays so a centre that
+// was seeded in an older build is never touched again.
 async function migrateLists() {
   if (!state.centre.name) return 0;
   const done = state.centre.listsSeeded === LISTS_SEEDED || (await meta.get('listsSeeded')) === LISTS_SEEDED;
   if (done) return 0;
-  const existing = await store.list('list').catch(() => []);
-  const empty = (type) => !existing.some((l) => l.type === type);
-  let added = 0;
-  if (empty('hotel')) added += await seedHotels();
-  if (empty('trip')) added += await seedTrips();
-  if (empty('boat')) added += await seedBoats();
   await markListsSeeded();
-  return added;
+  return 0;
 }
 
 async function seedLists() {
-  const existing = await store.list('list').catch(() => []);
-  if (existing.length) return;
-  await seedHotels();
-  await seedTrips();
-  await seedBoats();
   await markListsSeeded();
 }
 
@@ -1100,7 +1095,13 @@ async function checkForNewBuild() {
 }
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) checkForNewBuild();
+    if (!document.hidden) {
+      checkForNewBuild();
+      // A phone taken out of a pocket asks the licence server where it stands:
+      // a centre that was switched off while the app sat in the background
+      // used to keep selling until the app was closed and opened again.
+      licenceTick();
+    }
   });
   setInterval(checkForNewBuild, 10 * 60 * 1000);
 }
@@ -1917,7 +1918,11 @@ async function renderSetup() {
       if (el) el.focus();
       return;
     }
-    const centreKey = randomB64(20);
+    // A centre opened with the owner's code already has an identity, and its
+    // licence is written against it: setup uses that key rather than making a
+    // new one, so the phone and the licence row are the same centre.
+    const centreKey = (await meta.get('pendingCentreKey').catch(() => null)) || randomB64(20);
+    await meta.set('pendingCentreKey', null);
     await meta.set('centreKey', centreKey);
     await setCentreKey(centreKey);
     state.centre = { name: f.get('centre'), phone: f.get('phone'), currency: f.get('currency') };
@@ -2172,6 +2177,14 @@ async function renderJoin() {
             row = null;
           }
           if (row && row.state === 'active' && !row.retiredAt) {
+            // The code IS the centre's identity on the licence server: the
+            // licence is written against the hash of this code. Setup used to
+            // invent a fresh key anyway, so the phone became a second centre
+            // that the licence never named — the row could be suspended or
+            // deleted and the phone never heard, because it was asking about
+            // an id nobody had written anything against. The key is kept here
+            // and setup adopts it.
+            await meta.set('pendingCentreKey', key);
             await meta.set('invite', { name: row.name || '', phone: '', paidUntil: row.paidUntil || '' });
             busy(false);
             say(t2('السنتر لسه جديد — بنجهز أول حساب', 'A new centre — setting up the first account'), 'ok');
@@ -7459,7 +7472,13 @@ function licenceStops(go) {
 // no edit, no cancel, no collection and no refund. The gate sits on the write
 // itself, not on the button, so a screen added later cannot miss it.
 async function licenceLock(what) {
-  if (!(await licenceReadonly())) return false;
+  // Asked fresh, not from the answer the app woke up with: a centre suspended
+  // this morning was still taking tickets in the afternoon on a phone that had
+  // been open since the morning. A failed question keeps the last answer.
+  if (!(await licenceReadonly({ fresh: true }))) return false;
+  try {
+    state.licence = await licenceState();
+  } catch (e) {}
   // The refusal is one sentence in the language the app is being read in: the
   // caller names what was refused, and the name goes through the dictionary
   // with everything else. English mode used to read «Subscription suspended —
@@ -9569,7 +9588,7 @@ async function diveListSheet({ date, groups }) {
   const sh = sheet(
     `<div class="sheet-head"><b>${esc(t('الدايف لست'))}</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
-    <p class="hint">${esc(t('الأسماء والشهادات بتتسحب من تكتات اليوم. الجاز والنسبة والبوكس تكتبهم هنا مرة والتطبيق يفتكرهم. الأوقات والأعماق وتوقيع الغواص بتتكتب بالقلم على المركب.'))}</p>
+    <p class="hint">${esc(t('الأسماء والشهادات بتتسحب من تكتات اليوم. الجاز والبوكس والأوقات والأعماق وتوقيع الغواص بتتكتب بالقلم على المركب.'))}</p>
     <div class="btn-row trip-pick" id="dl-pick"></div>
     <div id="dl-body"></div>
     <button class="primary" id="dl-go">${icon('print')} ${esc(t('اطبع الدايف لست'))}</button>`,
@@ -9585,7 +9604,6 @@ async function diveListSheet({ date, groups }) {
   const paint = async () => {
     const g = trips[at];
     const st = await tripSetupFor(date, g.boatName, g.tripName);
-    const memo = await diveMemoFor(date, g.boatName, g.tripName);
     pick.innerHTML =
       trips.length > 1
         ? trips
@@ -9612,21 +9630,13 @@ async function diveListSheet({ date, groups }) {
         </div>
       </div>
       <div class="card dl-rows">
-        <div class="dl-head"><span class="dl-head-who">${esc(t('الاسم والشهادة'))}</span>
-          <span class="dl-head-in"><i>Air / Nx</i><i>Nx %</i><i>Box</i></span></div>
+        <div class="dl-head"><span class="dl-head-who">${esc(t('الاسم والشهادة'))}</span></div>
         ${
           g.guests
             .map((r) => {
-              const m = memo[r.dkey] || {};
-              const gas = m.gas != null && m.gas !== '' ? m.gas : r.snorkelOnly ? 'SN' : '';
               return `<div class="dl-row" data-key="${esc(r.dkey)}">
             <div class="dl-who"><b dir="auto">${esc(`${r.firstName || ''} ${r.lastName || ''}`.trim() || '—')}</b>
               <span>${esc(diveCertOf(r))}</span></div>
-            <div class="dl-in">
-              <input name="gas" value="${esc(gas)}" placeholder="Air" aria-label="Gas" autocomplete="off" dir="ltr">
-              <input name="nx" value="${esc(m.nx || '')}" inputmode="numeric" placeholder="%" aria-label="Nx %" autocomplete="off" dir="ltr">
-              <input name="box" value="${esc(m.box || '')}" inputmode="numeric" placeholder="#" aria-label="Box" autocomplete="off" dir="ltr">
-            </div>
           </div>`;
             })
             .join('') || `<p class="hint">${esc(t('مفيش حد على المركب ده.'))}</p>`
@@ -9637,25 +9647,14 @@ async function diveListSheet({ date, groups }) {
     const g = trips[at];
     const val = (n) => String((body.querySelector(`[name="${n}"]`) || {}).value || '').trim();
     const rows = [];
-    const memo = {};
     for (const el of body.querySelectorAll('.dl-row')) {
       const guest = g.guests.find((x) => x.dkey === el.dataset.key);
-      const v = (n) => String((el.querySelector(`[name="${n}"]`) || {}).value || '').trim();
-      const rec = { gas: v('gas'), nx: v('nx'), box: v('box') };
-      memo[el.dataset.key] = rec;
       // The room is what the boat's crew uses to match a diver to the hotel
       // list, and the sheet never carried it. It comes from the guest, the same
       // value the ticket prints.
-      rows.push({ first: guest ? guest.firstName : '', last: guest ? guest.lastName : '', room: (guest && guest.room) || '', cert: diveCertOf(guest), ...rec });
+      rows.push({ first: guest ? guest.firstName : '', last: guest ? guest.lastName : '', room: (guest && guest.room) || '', cert: diveCertOf(guest) });
     }
     const setup = { guide: val('guide'), site1: val('site1'), site2: val('site2'), departure: val('departure'), returnTime: val('returnTime') };
-    try {
-      await store.put(
-        'trip',
-        { gas: memo, date, boatName: g.boatName, tripName: g.tripName, updatedAt: new Date().toISOString() },
-        diveMemoId(date, g.boatName, g.tripName),
-      );
-    } catch (e) {}
     // The guide and the two sites are the same facts the boat list asks for, so
     // they are written where that sheet reads them; departure and return are
     // this sheet's own. A whole-record write carries the rest of the setup
@@ -12421,8 +12420,10 @@ function renderLists() {
       </div>`;
   };
 
+  const anyList = (state.lists || []).length > 0;
   page(
     `<h2 class="section">القوائم</h2>
+    ${anyList ? '' : `<p class="hint">${esc(t('السنتر بيبدأ فاضي — ضيف مراكبك ورحلاتك وفنادقك من هنا، والبائع هيختار منها.'))}</p>`}
     ${LIST_TYPES.map(section).join('')}
     <p class="hint">البائع بيختار من القوايم دي بس ومش بيضيف فيها. لو وقفت حاجة، بتختفي من الاختيار وكل التكتات القديمة بتفضل زي ما هي.</p>`,
     { active: '', back: '#/home' },

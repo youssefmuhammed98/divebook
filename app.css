@@ -2022,7 +2022,12 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* The mark and the centre's name read as one letterhead line: the name sits
    beside the logo, centred on it, not stacked underneath it. */
 .sf-brand { min-width: 0; max-width: 72mm; display: flex; flex-direction: row; align-items: center; gap: 2.5mm; }
-.sf-head .doc-logo { flex: none; height: 10mm; width: auto; max-width: 34mm; }
+.sf-head .doc-logo { flex: none; height: 16mm; width: auto; max-width: 44mm; object-fit: contain; }
+/* A centre that has not uploaded a logo yet gets its initial, the same height
+   as the logo would print: the letterhead keeps its shape and never shows a
+   hole where the mark belongs. */
+.doc-mono { display: inline-flex; align-items: center; justify-content: center; width: 16mm; height: 16mm; border: .6pt solid #0d2b47; border-radius: 2mm; background: #fff; }
+.doc-mono b { font-size: 30pt; line-height: 1; font-weight: 800; color: #0d2b47; }
 .sf-titles { min-width: 0; text-align: center; }
 .sf-meta { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .sf-meta div { display: flex; gap: 2.5mm; justify-content: flex-end; align-items: baseline; }
@@ -2032,7 +2037,10 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sf-meta div b { white-space: nowrap; font-size: 8pt; }
 .sf-title { font-size: 19pt; font-weight: 800; color: #0d2b47; line-height: 1.1; letter-spacing: .2px; }
 .sf-sub { font-size: 8.4pt; color: #55636e; margin-top: .8mm; }
-.sf-centre { font-size: 11pt; font-weight: 800; color: #12222e; letter-spacing: .2px; line-height: 1.15; text-align: start; overflow-wrap: break-word; }
+/* The centre's name is the letterhead, not a caption under the paper's title:
+   it prints at the title's own size, so the company that issued the sheet is
+   the first thing read on it. */
+.sf-centre { font-size: 17pt; font-weight: 800; color: #12222e; letter-spacing: .2px; line-height: 1.1; text-align: start; overflow-wrap: break-word; }
 .sf-phone { color: #55636e; letter-spacing: 0; margin-inline-start: 2mm; font-size: 7.5pt; unicode-bidi: isolate; }
 .doc-contact { color: #55636e; font-size: 7.5pt; unicode-bidi: isolate; }
 .sf-meta { flex: none; min-width: 46mm; display: grid; gap: .9mm; font-size: 8pt; }
@@ -2241,33 +2249,18 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 }
 
 /* --- the dive list's rows, on the phone --------------------------------
-   One line per guest: who he is and what the ticket says about him on the
-   left, the three things the desk types on the right. The inputs are narrow
-   because they hold a gas, a blend and a tank number, nothing longer. */
+   One line per guest: who he is and what the ticket says about him, nothing
+   else. The gas, the blend and the tank number used to sit here as three boxes;
+   the guide writes those by hand on the paper, so the screen does not ask. */
 .dl-rows { padding: 6px 10px; }
-.dl-row { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px solid var(--line-soft); }
+.dl-row { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line-soft); }
 .dl-row:last-child { border-bottom: none; }
 .dl-who { flex: 1 1 auto; min-width: 0; }
 .dl-who b { display: block; font-size: 13.5px; overflow-wrap: anywhere; }
 .dl-who span { font-size: 11.5px; color: var(--muted); }
-.dl-in { display: flex; gap: 6px; flex: 0 0 auto; align-items: center; }
-/* Three short boxes beside the guest's name, not three full-width fields. The
-   sheet's own field rule (`.sheet input { width: 100% }`) outranked the width
-   here, so each box took the whole row, the name was squeezed to nothing and
-   wrapped one letter per line, and the third box ran off the left edge of the
-   phone. This rule is scoped and specific enough to win. */
-.dl-row .dl-in input {
-  width: 58px; min-width: 58px; max-width: 58px; flex: 0 0 auto;
-  margin-top: 0; padding: 10px 6px; text-align: center; font-size: 14px;
-}
-.dl-row .dl-who { flex: 1 1 auto; min-width: 0; }
-/* The three boxes are named once at the top of the list rather than repeated as
-   a placeholder in every row: three cramped hints in three narrow boxes read as
-   noise, and the guide reads the column once. */
-.dl-head { display: flex; align-items: center; gap: 8px; padding: 2px 0 6px; border-bottom: 1px solid var(--line-soft); }
-.dl-head-who { flex: 1 1 auto; font-size: 11.5px; color: var(--muted); }
-.dl-head-in { display: flex; gap: 6px; flex: 0 0 auto; }
-.dl-head-in i { width: 58px; text-align: center; font-style: normal; font-size: 10.5px; color: var(--muted); letter-spacing: .02em; }
+/* The column is named once at the top of the list. */
+.dl-head { padding: 2px 0 6px; border-bottom: 1px solid var(--line-soft); }
+.dl-head-who { font-size: 11.5px; color: var(--muted); }
 /* The boat list's rows: the same shape as the dive list, read-only. */
 .bl-rows { padding: 6px 12px; }
 .bl-head { display: flex; gap: 10px; padding: 4px 0 6px; border-bottom: 1px solid var(--line-soft); font-size: 11.5px; color: var(--muted); }
@@ -2289,14 +2282,6 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .trip-pick { flex-wrap: wrap; gap: 8px; }
 .trip-pick > * { flex: 0 1 auto; }
 .trip-pick .chip-btn { white-space: normal; text-align: center; line-height: 1.3; padding: 8px 12px; max-width: 100%; }
-/* On the narrowest phones the name gets the whole line and the three boxes sit
-   under it, so nothing is ever cut off at the edge. */
-@media (max-width: 380px) {
-  .dl-row { flex-wrap: wrap; row-gap: 6px; }
-  .dl-row .dl-who { flex: 1 1 100%; }
-  .dl-row .dl-in { flex: 1 1 100%; }
-  .dl-row .dl-in input { flex: 1 1 0; min-width: 0; max-width: none; }
-}
 
 /* --- the papers: a grid of tiles ---------------------------------------
    One tile per paper, two to a row: the form code small at the top, the name,

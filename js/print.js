@@ -395,11 +395,17 @@ function centreMark(centre = {}, w = 120, h = 40) {
   return `<div class="dt-mono" aria-label="${esc(name)}">${esc(letter)}</div>`;
 }
 
+// The centre's mark on the letterhead. Its own logo when it has one; otherwise
+// its initial, drawn as a monogram the same size as the logo would be — a
+// centre that has not uploaded one yet gets a letterhead, not a gap where a
+// mark should be.
 function logoFor(centre = {}, w = 150, h = 50) {
   const name = String(centre.name || '').trim();
   const own = String(centre.logo || '').trim();
   if (own) return `<img class="doc-logo" src="${esc(own)}" alt="${esc(name)}" decoding="sync" width="${w}" height="${h}">`;
-  return emptyLogoBox(w, h);
+  const letter = name.replace(/^\s+/, '').slice(0, 1);
+  if (!letter) return emptyLogoBox(w, h);
+  return `<span class="doc-logo doc-mono" aria-hidden="true"><b>${esc(letter)}</b></span>`;
 }
 
 function header(centre, title, sub) {
@@ -942,9 +948,9 @@ export function printBoatLists({ centre = {}, sheets = [] }) {
 // The guide's own paper for a trip that dives: one sheet per boat per trip,
 // twenty divers to a sheet, and a second sheet with the same head when the boat
 // is fuller than that. The names, the level and the logged dives come off the
-// day's tickets; the gas, the blend and the box are the desk's to type before
-// it prints; the times, the depths and the diver's own signature are written on
-// the boat by hand, which is why those boxes leave the printer empty.
+// day's tickets; the gas, the blend, the tank number, the times, the depths and
+// the diver's own signature are all written on the boat by hand, so the paper
+// asks for none of them and those boxes leave the printer empty.
 const DL_FILL = (w) => `<i class="dl-fill" style="width:${w}"></i>`;
 
 // «24 Dec 2026», the way the centre's paper writes a date. The month in words
@@ -975,9 +981,6 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td dir="auto">${r ? cell(nameParts(r).last) : ''}</td>
       <td class="c">${r ? cell(r.room) : ''}</td>
       <td dir="auto">${r ? cell(r.cert) : ''}</td>
-      <td class="c">${r ? cell(r.gas) : ''}</td>
-      <td class="c">${r ? cell(r.nx) : ''}</td>
-      <td class="c">${r ? cell(r.box) : ''}</td>
       <td></td><td></td><td></td>
       <td></td><td></td><td></td>
       <td></td><td></td><td></td>
@@ -1014,7 +1017,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <span>${P('غطسة ٢', 'Dive 2')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
         <span>${P('غطسة ٣', 'Dive 3')} ${P('دخول', 'in')} ${DL_FILL('7mm')} ${P('خروج', 'out')} ${DL_FILL('7mm')}</span>
       </div>
-      <div class="form-note">${P('الجايد شايلها على المركب وبيكتبها وهو ماشي: وقت الدخول، ووقت الخروج، وأعمق نقطة في كل غطسة، لكل غطاس. الأوقات ٢٤ ساعة، والأعماق بالمتر. الغطسة التالتة نفس التلات خانات؛ والرابعة محتاجة ورقة تانية. السنوركل اللي راكب معانا ليه سطر كمان: اكتب SN في خانة الغاز، وسيب نايتروكس % والبوكس فاضيين، واملا الدخول والخروج بس. كل غطاس بيوقّع في سطره مرة واحدة، في آخر اليوم.', 'The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: write SN in the gas column, leave the Nx % and box empty, and fill in and out only. Each diver signs in their own line once, at the end of the day.')}</div>
+      <div class="form-note">${P('الجايد شايلها على المركب وبيكتبها وهو ماشي: وقت الدخول، ووقت الخروج، وأعمق نقطة في كل غطسة، لكل غطاس. الأوقات ٢٤ ساعة، والأعماق بالمتر. الغطسة التالتة نفس التلات خانات؛ والرابعة محتاجة ورقة تانية. السنوركل اللي راكب معانا ليه سطر كمان: السطر بيقول SN في خانة الشهادة، واملا الدخول والخروج بس. كل غطاس بيوقّع في سطره مرة واحدة، في آخر اليوم.', 'The guide carries this on the boat and writes it as the day goes: time in, time out and the deepest point of each dive, for every diver. Times 24 h, depths in metres. A third dive uses the same three boxes; a fourth needs a second sheet. Snorkellers travelling on the boat get a line too: the line reads SN in the cert column, and you fill in and out only. Each diver signs in their own line once, at the end of the day.')}</div>
       `;
   const sheets = [];
   for (let p = 0; p < total; p++) {
@@ -1026,18 +1029,15 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <thead>
           <tr>
             <th rowspan="2" class="c" style="width:3.2%">#</th>
-            <th rowspan="2" style="width:10.2%">${P('الاسم', 'First name')}</th>
-            <th rowspan="2" style="width:10.8%">${P('اسم العائلة', 'Last name')}</th>
+            <th rowspan="2" style="width:13.2%">${P('الاسم', 'First name')}</th>
+            <th rowspan="2" style="width:13.8%">${P('اسم العائلة', 'Last name')}</th>
             <th rowspan="2" class="c" style="width:5.6%">${P('الأوضة', 'Room')}</th>
-            <th rowspan="2" style="width:8.4%">${P('الشهادة / الغطسات', 'Cert / dives')}</th>
-            <th rowspan="2" class="c" style="width:4.8%">${P('الغاز', 'Gas')}</th>
-            <th rowspan="2" class="c" style="width:3.6%">${P('نايتروكس %', 'Nx %')}</th>
-            <th rowspan="2" class="c" style="width:4.8%">${P('بوكس', 'Box')}</th>
+            <th rowspan="2" style="width:10.8%">${P('الشهادة / الغطسات', 'Cert / dives')}</th>
             <th colspan="3" class="c dl-grp">${P('غطسة ١', 'DIVE 1')}</th>
             <th colspan="3" class="c dl-grp">${P('غطسة ٢', 'DIVE 2')}</th>
             <th colspan="3" class="c dl-grp">${P('غطسة ٣', 'DIVE 3')}</th>
-            <th rowspan="2" class="c" style="width:11%">${P('توقيع الغطاس', 'Diver sign')}</th>
-            <th rowspan="2" class="c" style="width:6%">${P('ملاحظات', 'Notes')}</th>
+            <th rowspan="2" class="c" style="width:13%">${P('توقيع الغطاس', 'Diver sign')}</th>
+            <th rowspan="2" style="width:8.8%">${P('ملاحظات', 'Notes')}</th>
           </tr>
           <tr>
             <th class="c" style="width:4%">${P('دخول', 'In')}</th><th class="c" style="width:4%">${P('خروج', 'Out')}</th><th class="c" style="width:3.6%">${P('م', 'm')}</th>

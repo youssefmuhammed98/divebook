@@ -2026,8 +2026,10 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* A centre that has not uploaded a logo yet gets its initial, the same height
    as the logo would print: the letterhead keeps its shape and never shows a
    hole where the mark belongs. */
-.doc-mono { display: inline-flex; align-items: center; justify-content: center; width: 16mm; height: 16mm; border: .6pt solid #0d2b47; border-radius: 2mm; background: #fff; }
-.doc-mono b { font-size: 30pt; line-height: 1; font-weight: 800; color: #0d2b47; }
+/* The box keeps the logo's square whatever the logo rule says about width, and
+   the initial sits in the middle of it in the name's own script. */
+.doc-mono, .sf-head .doc-mono { display: inline-flex; align-items: center; justify-content: center; width: 16mm; min-width: 16mm; max-width: 16mm; height: 16mm; border: .6pt solid #0d2b47; border-radius: 2mm; background: #fff; }
+.doc-mono b { font-size: 16pt; line-height: 1; font-weight: 800; color: #0d2b47; }
 .sf-titles { min-width: 0; text-align: center; }
 .sf-meta { min-width: 0; text-align: end; overflow-wrap: anywhere; }
 .sf-meta div { display: flex; gap: 2.5mm; justify-content: flex-end; align-items: baseline; }

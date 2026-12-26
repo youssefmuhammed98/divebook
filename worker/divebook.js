@@ -495,8 +495,8 @@ __name2(pruneMailOnce, "pruneMailOnce");
 
 // Who the letter comes from. One place, so the payload and the check that
 // guards it can never disagree about the address.
-const MAIL_SENDER_EMAIL = "tickets@octode.net";
-const MAIL_SENDER_NAME = "Octode";
+const MAIL_SENDER_EMAIL = "tickets@tickets-mail.octode.net";
+const MAIL_SENDER_NAME = "Octode Tickets";
 
 async function mailRoute(request, env) {
   await ensureSchema(env);
@@ -666,7 +666,17 @@ async function brevoHookRoute(request, env) {
     if (!ev || typeof ev !== "object")
       continue;
     const raw = String(ev.event || ev["event-type"] || "").toLowerCase();
-    const kind = raw.includes("spam") ? "spam" : raw.includes("bounce") || raw.includes("blocked") ? "bounce" : raw.includes("delivered") || raw.includes("opened") || raw.includes("click") ? "ok" : "";
+    // Brevo's own names: a complaint is "complaint" on the marketing side and
+    // "spam" on the transactional one; a bounce is "hard_bounce" or
+    // "soft_bounce". Both spellings of each are read, because a hook that
+    // silently ignores the real name is worse than no hook.
+    const kind = raw.includes("complaint") || raw.includes("spam")
+      ? "spam"
+      : raw.includes("bounce") || raw.includes("blocked")
+        ? "bounce"
+        : raw.includes("delivered") || raw.includes("opened") || raw.includes("click") || raw.includes("request")
+          ? "ok"
+          : "";
     if (!kind || kind === "ok")
       continue;
     const messageId = String(ev["message-id"] || ev.messageId || ev["MessageId"] || "");

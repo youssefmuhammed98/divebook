@@ -14,7 +14,7 @@
 // declaration is not printed from here at all: the guests sign the centre's own
 // paper, and the app keeps only what the seller typed in the guest's notes.
 
-import { esc, money, fmtDate, timeText, padSerial } from './ui.js';
+import { esc, money, fmtDate, timeText, padSerial, toast } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
@@ -86,6 +86,18 @@ function setPaper(landscape) {
 }
 
 async function printDoc(inner, { landscape = false, page = '', paper = 'portrait', dir = '', after = null, mixed = false, onDone = null } = {}) {
+  // No content, no print. An empty sheet used to go to the printer as a bare
+  // page with a frame on it: a guide holding that cannot tell «nobody booked»
+  // from «the print failed». The seller gets a sentence instead.
+  if (!String(inner || '').trim()) {
+    try {
+      toast(P('مفيش حاجة على الورقة دي تطبع', 'Nothing on this sheet to print'), 'warn');
+    } catch (e) {
+      /* the print still does not happen */
+    }
+    if (onDone) onDone();
+    return;
+  }
   clearPrintArea();
   const area = document.createElement('div');
   area.id = 'print-area';

@@ -2042,7 +2042,7 @@ p.money-line .ml-fig { white-space: nowrap; }
 }
 /* The mark and the centre's name read as one letterhead line: the name sits
    beside the logo, centred on it, not stacked underneath it. */
-.sf-brand { min-width: 0; max-width: 100mm; display: flex; flex-direction: row; align-items: center; gap: 2.5mm; }
+.sf-brand { min-width: 0; max-width: 116mm; display: flex; flex-direction: row; align-items: center; gap: 2.5mm; }
 .sf-head .doc-logo { flex: none; height: 16mm; width: auto; max-width: 44mm; object-fit: contain; }
 /* A centre that has not uploaded a logo yet gets its initial, the same height
    as the logo would print: the letterhead keeps its shape and never shows a
@@ -2058,12 +2058,14 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* The date on a sheet is one line: a year alone under a weekday reads as a
    mistake on a paper a manager hands to reception. */
 .sf-meta div b { white-space: nowrap; font-size: 8pt; }
-.sf-title { font-size: 19pt; font-weight: 800; color: #0d2b47; line-height: 1.1; letter-spacing: .2px; }
+/* The form title is what the sheet is FOR; the centre is who issued it. The
+   name is the biggest line on the paper and the title reads under it. */
+.sf-title { font-size: 12.5pt; font-weight: 700; color: #2b4a63; line-height: 1.12; letter-spacing: .3px; }
 .sf-sub { font-size: 8.4pt; color: #55636e; margin-top: .8mm; }
 /* The centre's name is the letterhead, not a caption under the paper's title:
-   it prints at the title's own size, so the company that issued the sheet is
-   the first thing read on it. */
-.sf-centre { font-size: 16pt; font-weight: 800; color: #12222e; letter-spacing: .2px; line-height: 1.1; text-align: start; overflow-wrap: break-word; }
+   it is the largest text in the head, well above the form title, and a long
+   name wraps to a second line rather than shrinking to fit beside the mark. */
+.sf-centre { font-size: 21pt; font-weight: 800; color: #12222e; letter-spacing: .1px; line-height: 1.03; text-align: start; overflow-wrap: break-word; hyphens: none; min-width: 0; }
 .sf-phone { color: #55636e; letter-spacing: 0; margin-inline-start: 2mm; font-size: 7.5pt; unicode-bidi: isolate; }
 .doc-contact { color: #55636e; font-size: 7.5pt; unicode-bidi: isolate; }
 .sf-meta { flex: none; min-width: 46mm; display: grid; gap: .9mm; font-size: 8pt; }
@@ -2928,7 +2930,7 @@ body.no-nav .topstrip { display: none; }
      two reads as a mistake at the top of a sheet. Long official names (the
      release, the medical declaration) balance their two lines instead of
      leaving one word alone. */
-  .sf-title { font-size: 16.5pt; text-wrap: balance; }
+  .sf-title { font-size: 12.5pt; text-wrap: balance; }
   /* The hotel column on the day sheet wraps: a name cut at the column edge
      («Hilton Long Be») is not a hotel. */
   .ds-table td:nth-child(4), .ds-table td.ds-name, .ds-table td:nth-child(5) { white-space: normal !important; overflow-wrap: anywhere; }
@@ -2965,7 +2967,7 @@ body.no-nav .topstrip { display: none; }
   /* The release's own name is long: two lines at this size, not three. The
      head's third column held the date, and this paper prints its date in the
      form's own DATE box, so the title takes that room. */
-  .a4.page-rl .sf-title { font-size: 13.5pt; }
+  .a4.page-rl .sf-title { font-size: 11pt; }
   /* This paper carries no Date at the top: its own DATE box is the dive date,
      filled by hand, and a second date above would be read for the first. The
      print stamp stays, in a narrow column, and the title keeps the rest. */

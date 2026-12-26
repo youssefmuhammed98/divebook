@@ -6063,7 +6063,10 @@ async function nextSerial(tripDate) {
     const n = await takeBlockNumber();
     if (n == null) break;
     const candidate = formatSerial(n, issue);
-    if (!state.bookings.some((x) => x.serial === candidate)) return { serial: candidate, provisional: false };
+    // Read the store: another device's ticket can arrive in the middle of this.
+    const held = await store.list('booking');
+    const base = (v) => String(v || '').split('-')[0];
+    if (!held.some((x) => x.serial === candidate || base(x.serial) === candidate)) return { serial: candidate, provisional: false };
   }
   return { serial: await provisionalSerial(tripDate), provisional: true };
 }
@@ -6071,23 +6074,55 @@ async function nextSerial(tripDate) {
 // A provisional number is a promise, not a name: as soon as a real block lands,
 // the ticket takes a number the centre handed out, and the number it carried
 // stays on the record so a ticket already on paper can still be found by it.
+// Once a ticket's number is on paper, or in a guest's WhatsApp, it is that
+// ticket's number for life. A provisional number minted offline used to be
+// corrected the moment the server came back, which left the guest holding a
+// number the desk could not find. The record keeps the mark, the day sheet
+// prints what the guest is holding, and the number is never rewritten.
+async function lockSerial(bk, how) {
+  if (!bk || !bk.id || bk.serialLocked) return;
+  const at = new Date().toISOString();
+  try {
+    const r = await patchBk(bk.id, { serialLocked: { at, how } });
+    if (r) bk.serialLocked = (r && r.serialLocked) || { at, how };
+  } catch (e) {
+    /* the number on the record still stands */
+  }
+}
+
 let renumberBusy = false;
 async function renumberProvisional() {
   if (renumberBusy) return 0;
-  const rows = (state.bookings || []).filter((b) => b.serialProvisional && !b.cancelled);
+  // A ticket whose number is already on paper or in a guest's hands is not in
+  // this list: its provisional number stays, marked as provisional.
+  const rows = (state.bookings || []).filter((b) => b.serialProvisional && !b.cancelled && !b.serialLocked);
   if (!rows.length) return 0;
   renumberBusy = true;
   try {
     let done = 0;
     for (const b of rows) {
-      const n = await takeBlockNumber();
-      if (n == null) break;
-      const issue = (b.tripDate || todayISO()).slice(0, 10);
-      const candidate = formatSerial(n, issue);
-      if (state.bookings.some((x) => x.serial === candidate)) continue;
-      const r = await patchBk(b.id, { serial: candidate, serialPrev: b.serial, serialProvisional: false });
-      if (!r) continue;
-      b.serial = candidate;
+      // The duplicate test reads the store, not the array this loop started
+      // with. A sync landing between two rows replaces state.bookings, and the
+      // in-memory check then waved through a number another ticket had just
+      // taken: two tickets, one serial, both printed.
+      let written = null;
+      for (let attempt = 0; attempt < 5 && !written; attempt++) {
+        const n = await takeBlockNumber();
+        if (n == null) break;
+        const issue = (b.tripDate || todayISO()).slice(0, 10);
+        const candidate = formatSerial(n, issue);
+        const held = await store.list('booking');
+        // A frozen provisional number keeps its base: «HRG2612202601-725» and a
+        // later «HRG2612202601» read as the same ticket to a person at the
+        // gangway, whatever the string compare says.
+        const base = (v) => String(v || '').split('-')[0];
+        if (held.some((x) => x.id !== b.id && (x.serial === candidate || base(x.serial) === candidate))) continue;
+        const r = await patchBk(b.id, { serial: candidate, serialPrev: b.serial, serialProvisional: false });
+        if (!r) continue;
+        written = candidate;
+      }
+      if (!written) continue; // it keeps its provisional number rather than share one
+      b.serial = written;
       b.serialProvisional = false;
       done += 1;
     }
@@ -8055,6 +8090,7 @@ function renderBooking(id) {
           // the booking has a number.
           const res = await shareTicket(bk, state.centre, { caption });
           if (res === 'shared') {
+            await lockSerial(bk, 'sent');
             toast('التكت اتبعت كصورة', 'ok');
             return;
           }
@@ -8093,13 +8129,14 @@ function renderBooking(id) {
       };
     const pt = $('#print-ticket');
     if (pt)
-      pt.onclick = () => {
+      pt.onclick = async () => {
         const c = bk.check || null;
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         // A diving booking prints the dive ticket SW-DT-01: two copies on one
         // sheet, the guest's and the office's. A snorkel booking keeps the
         // sheet it always had.
+        await lockSerial(bk, 'printed');
         if (!bk.snorkelOnly) {
           printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: langForCountry(bk.nationality || bk.country) });
           logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });

@@ -243,6 +243,32 @@ export async function fetchAccounts(centreKeyB64) {
   }
 }
 
+// Ask the server whether this PIN is still the one it holds for the account.
+// Only the verifier travels, never the PIN. The manager can change a seller's
+// PIN from the manager's phone, and this is how that seller's phone finds out.
+export async function pinCheck(centreKeyB64, accountId, verifier) {
+  const url = await syncConfig();
+  if (!url || !centreKeyB64) return { error: 'no-url' };
+  try {
+    const res = await fetchT(url + '/v1/pin-check', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        centre: await centreIdFor(centreKeyB64),
+        auth: await authFor(centreKeyB64),
+        accountId,
+        verifier,
+      }),
+    });
+    const text = await res.text().catch(() => '');
+    if (!res.ok) return { error: res.status };
+    const data = JSON.parse(text);
+    return { match: data && data.match === true, known: !(data && data.known === false) };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
 // Rows per push. Small enough that a bad connection can still get one through.
 const PUSH_CHUNK = 25;
 

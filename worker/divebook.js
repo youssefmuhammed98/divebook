@@ -25,6 +25,8 @@ var cloudflare_worker_default = {
         return await mailRoute(request, env);
       if (url.pathname === "/v1/guest-ticket" && request.method === "POST")
         return await guestTicketRoute(request, env);
+      if (url.pathname === "/v1/pin-check" && request.method === "POST")
+        return await pinCheckRoute(request, env);
       if (url.pathname.startsWith("/t/") && request.method === "GET")
         return await guestPageRoute(request, env);
       return cors(new Response("not found", { status: 404 }));
@@ -487,6 +489,47 @@ async function mailRoute(request, env) {
 }
 __name(mailRoute, "mailRoute");
 __name2(mailRoute, "mailRoute");
+// The manager can change a seller's PIN from the manager's own phone. Nothing
+// used to tell that seller's phone, so the old PIN kept opening the app on his
+// device: the copy on the phone was the only judge. A phone that is online asks
+// here first. The PIN never leaves the phone; the phone sends the verifier it
+// already computes for that PIN, and the server answers yes or no.
+async function pinCheckRoute(request, env) {
+  await ensureSchema(env);
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const centre = body.centre;
+  if (!isHex64(centre))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const auth = body.auth;
+  if (!isHex64(auth))
+    return cors(new Response("unauthorized", { status: 401 }));
+  const accountId = typeof body.accountId === "string" ? body.accountId.slice(0, 80) : "";
+  const verifier = typeof body.verifier === "string" ? body.verifier.toLowerCase() : "";
+  if (!accountId || !/^[0-9a-f]{64}$/.test(verifier))
+    return cors(new Response("bad request", { status: 400 }));
+  const tkey = "pincheck:" + centre + ":" + accountId;
+  const held = await throttleHeld(env, tkey);
+  if (held)
+    return tooManyTries(held);
+  const authHash = await sha256Hex(auth);
+  const c = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (!c || c.auth_hash !== authHash) {
+    await throttleFail(env, tkey);
+    return cors(new Response("unauthorized", { status: 401 }));
+  }
+  const row = await env.DB.prepare("SELECT verifier FROM accounts WHERE centre_id = ? AND id = ?").bind(centre, accountId).first();
+  if (!row || !row.verifier)
+    return cors(json({ match: false, known: false }));
+  const match = String(row.verifier).toLowerCase() === verifier;
+  if (match)
+    await throttleClear(env, tkey);
+  else
+    await throttleFail(env, tkey);
+  return cors(json({ match }));
+}
+__name(pinCheckRoute, "pinCheckRoute");
 async function accountsRoute(request, env) {
   const body = await readJson(request);
   if (!body)

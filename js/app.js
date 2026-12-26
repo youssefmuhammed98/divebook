@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
@@ -2448,12 +2448,13 @@ async function pinChangedOnServer(account, pin) {
     if (!navigator.onLine) return 'offline';
     const centreKey = await meta.get('centreKey');
     if (!centreKey) return 'skip';
-    const r = await fetchAccounts(centreKey).catch(() => null);
-    if (!r || r.error || !Array.isArray(r.accounts)) return 'skip';
-    const row = r.accounts.find((a) => a.id === account.id);
-    if (!row || !row.verifier) return 'skip';
     const mine = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
-    if (row.verifier === mine) {
+    const r = await pinCheck(centreKey, account.id, mine).catch(() => null);
+    if (!r || r.error) return 'skip';
+    // The server has no verifier for this account yet (a phone that has never
+    // signed in): nothing to contradict the copy on this phone.
+    if (r.known === false) return 'skip';
+    if (r.match) {
       // The phone's copy was behind: keep it in step with the server.
       if (account.verifier !== mine) await saveAccount(account.id, { verifier: mine });
       return 'same';

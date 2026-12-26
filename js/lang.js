@@ -234,6 +234,7 @@ export const DICT = {
   'الفنادق بعدد الضيوف': 'Hotels by guests',
   'الرحلات بعدد الحجوزات': 'Trips by bookings',
   'فنادق': 'Hotels',
+  'تحديث': 'Update',
   'الحجوزات اللي رحلتها في الشهر ده، والملغي مش محسوب.': 'Bookings whose trip is in this month. Cancelled ones are not counted.',
   'مفيش حجوزات في الشهر ده': 'No bookings this month',
   'قراءة بس — الأرقام من الحجوزات نفسها.': 'Read only. The figures come from the bookings themselves.',

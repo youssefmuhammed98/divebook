@@ -534,13 +534,13 @@ function familyHead(centre = {}, title = '', sub = '', { dateLabel = '', printTi
 }
 
 // The foot every paper shares, and the only place the maker's name is printed.
-function familyFoot(centre = {}, form = '', { rev = '01', pageNo = 0, pages = 0, ar = false, doc = '' } = {}) {
+function familyFoot(centre = {}, form = '', { rev = '01', pageNo = 0, pages = 0, ar = false, ru = false, doc = '' } = {}) {
   const name = String(centre.name || '');
   return `<div class="sf-foot">
       <span>${esc(name)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${ar ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
       ${contactLine(centre)}
       <span class="sf-od">Octode</span>
-      ${pages ? `<span>${doc ? `${esc(doc)} &nbsp;·&nbsp; ` : ''}${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
+      ${pages ? `<span>${doc ? `${esc(doc)} &nbsp;·&nbsp; ` : ''}${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : ru ? `Страница ${arD(pageNo)} из ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
     </div>`;
 }
 
@@ -1131,7 +1131,7 @@ function physicianPage(centre, lang) {
     </div>`,
       )
       .join('')}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: sheetCount, doc: P.footDoc || '' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: sheetCount, doc: P.footDoc || '', ru: lang === 'ru' })}
   </div>`;
   return groups.map((g, i) => sheet(g, i + 1)).join('');
 }
@@ -1373,7 +1373,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
         <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2, doc: L.footDoc || '' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2, doc: L.footDoc || '', ru: lang === 'ru' })}
   </div>
   <div class="md-sheet md-lang-${esc(lang)} md-doc-half" dir="ltr">
     ${familyHead(centre, L.title, L.sub, { printTime: clockNow() })}
@@ -1391,7 +1391,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
     </div>
     <div class="md-remarks"><div class="md-remarks-h">${esc(L.remarks || 'REMARKS')}</div>${'<i></i>'.repeat(7)}</div>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2, doc: L.footDoc || '' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 2, doc: L.footDoc || '', ru: lang === 'ru' })}
   </div>
   ${physicianPage(centre, lang)}`;
 }
@@ -1598,7 +1598,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         <tbody><tr><td>${esc(X.medQ)}</td><td class="c">${tick}</td><td class="c">${tick}</td></tr></tbody>
       </table>
     </div>
-    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2 })}
+    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2, ru: lang === 'ru' })}
     <div class="rl-cut"></div>
     ${headAndHdr()}
     <div class="rl-sec"><p>${esc(X.ack)}</p></div>
@@ -1609,7 +1609,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
       ${sign([[L.guideSign, '24%'], ['', '34%'], [L.time, '8%'], ['', '34%']])}
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 2, pages: 2 })}
+    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 2, pages: 2, ru: lang === 'ru' })}
   </div>`;
 }
 

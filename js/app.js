@@ -3441,7 +3441,18 @@ async function runRead(reader) {
     const out = await reader((st) => handle.text(stepText(st)));
     handle.done();
     if (skipped) return null;
-    if (out && out.fields) {
+    // Nothing fills unless the MRZ itself validated: two 44-character lines with
+    // the document number, date of birth, expiry and composite check digits all
+    // passing. A half-filled form with a wrong name is worse than an empty one,
+    // because the seller has no reason to look twice at a name that is already
+    // there.
+    // The composite check is deliberately not required. It is computed over the
+    // raw OCR text, and one mangled character in the MRZ — Z read as 2, B as 8 —
+    // fails it even when every field is right and its own check digit passes;
+    // requiring it would have refused a correct read. The three field checks and
+    // a surname are what a passport has to prove.
+    const mrzOk = !!(out && out.fields && !out.loose && out.check && out.check.docNumber && out.check.dob && out.check.expiry && String(out.fields.lastName || '').trim());
+    if (mrzOk) {
       // The passport image never leaves the reader: the canvas is dropped here,
       // before anything is kept, and only the parsed fields go on.
       const { image, ...fields } = out;
@@ -3454,8 +3465,8 @@ async function runRead(reader) {
       return out;
     }
     sheet(`<div class="pad">
-        <h3>مقدرتش أقرأ الباسبور</h3>
-        <p class="muted">جرّب تاني وإيدك ثابتة، والنور على السطرين اللي تحت. أو صوّر الباسبور من الجهاز، أو اكتب رقم البطاقة القومي.</p>
+        <h3>الصورة مش واضحة، جرّب تاني</h3>
+        <p class="muted">مقدرتش أقرأ السطرين اللي تحت الباسبور، ومش هحط أي بيانات من غيرهم. صوّر تاني وإيدك ثابتة والنور على السطرين، أو صوّر الباسبور من الجهاز، أو اكتب رقم البطاقة القومي.</p>
         <button class="primary" data-close>تمام</button>
       </div>`);
     return null;

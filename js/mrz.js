@@ -303,8 +303,12 @@ export class MrzScanner {
       attempts.push({ region: tag + region.name, ms, text: text.slice(0, 160), ok: !!(parsed && parsed.fields) });
       if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
     }
-    const loose = interpretLoose(lastText);
-    if (loose) return { ...loose, attempts, image: null };
+    // A loose read is not a read. It used to return here and fill the form with
+    // a name sliced out of whatever the OCR happened to see, which on a phone
+    // held over a passport is the visual zone, not the MRZ. The name was wrong,
+    // nothing else came through, and the seller had no way to tell. The text is
+    // kept for the log and for nothing else.
+    attempts.push({ region: 'loose', text: String(lastText || '').slice(0, 160), ok: false });
     return null;
   }
 
@@ -314,10 +318,26 @@ export class MrzScanner {
   async readFrame(video, guide) {
     await this.init();
     const canvas = cropGuide(video, guide);
+    // The two MRZ lines are the only thing on a passport that can be read
+    // reliably, and they are the bottom tenth of the page. A seller frames the
+    // whole passport in the guide, so the first pass used to spend its OCR on
+    // the coat of arms and the printed name. The band comes first now: the
+    // bottom third of the guide box, upscaled six times, then the wider crops.
+    const band = prepRegion(canvas, { name: 'band-first', top: 0.6, height: 0.4 });
+    const first = await this.ocrCanvas(band);
+    const parsedBand = interpret(first.text);
+    const attempts0 = [{ region: 'band-first', ms: first.ms, ok: !!(parsedBand && parsedBand.fields), text: String(first.text || '').slice(0, 160) }];
+    if (parsedBand && parsedBand.fields) return { ...parsedBand, attempts: attempts0, image: band };
+    // A passport held the other way up puts the band at the top of the frame.
+    const bandUp = prepRegion(rotateImage(canvas, 180), { name: 'band-up', top: 0.6, height: 0.4 });
+    const up = await this.ocrCanvas(bandUp);
+    const parsedUp = interpret(up.text);
+    attempts0.push({ region: 'band-up', ms: up.ms, ok: !!(parsedUp && parsedUp.fields), text: String(up.text || '').slice(0, 160) });
+    if (parsedUp && parsedUp.fields) return { ...parsedUp, attempts: attempts0, image: bandUp };
     const { text, ms } = await this.ocrCanvas(canvas);
     const parsed = interpret(text);
     let lastText = text;
-    const attempts = [{ region: 'camera', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) }];
+    const attempts = [...attempts0, { region: 'camera', ms, ok: !!(parsed && parsed.fields), text: text.slice(0, 160) }];
     if (parsed && parsed.fields) return { ...parsed, attempts, image: canvas };
     // The page can be held any of the four ways against the frame: a quarter
     // turn each way, and upside down, all tried before giving up.
@@ -346,8 +366,8 @@ export class MrzScanner {
       if (score >= 6) break;
     }
     if (best) return { ...best, attempts, image: best.image };
-    const loose = interpretLoose(lastText || text || '');
-    if (loose) return { ...loose, attempts, image: canvas };
+    attempts.push({ region: 'loose', text: String(lastText || text || '').slice(0, 160), ok: false });
+    return null;
     return { ...(parsed || { fields: null, raw: '', text }), attempts, image: canvas };
   }
 

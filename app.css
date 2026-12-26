@@ -3212,3 +3212,57 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid .rl-box { width: 8px; height: 8px; }
   .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 1.1mm !important; }
 }
+
+/* Measured against his physician's page: his sheet runs 190.2mm wide with 9.7mm
+   at the left, his rows are 4.86mm apart, and his last rule sits at 290.5mm, so
+   the paper is filled to the foot. Mine was 186mm wide, 4.04mm a row and stopped
+   at 248mm. The sheet widens 2mm a side into the margin and the rows take his
+   pitch. */
+@media print {
+  #print-area.page-md .md-page2 { width: 190mm; margin-inline: -2mm; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-q { font-size: 7.6pt !important; line-height: 1.15 !important; padding: .7mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-bhead { font-size: 8.2pt !important; padding: .7mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-yesno-h { font-size: 7.4pt !important; padding: .7mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .7mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 1.4mm !important; }
+}
+
+/* 7.6pt with .7mm rows ran the sheet over; 7.2pt at .55mm is the step that keeps
+   it on one page and still uses the height his page uses. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-q { font-size: 7.2pt !important; line-height: 1.12 !important; padding: .55mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-bhead { font-size: 8pt !important; padding: .55mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-yesno-h { font-size: 7.2pt !important; padding: .55mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .55mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 1.2mm !important; }
+}
+
+/* He wants the rows even and the paper filled. Rows are only even when no
+   question wraps, so the type comes down to where the longest question still
+   holds one line at 190mm, and every row then takes the same height. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-q { font-size: 5.7pt !important; line-height: 1.12 !important; padding: .62mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-bhead { font-size: 7.4pt !important; padding: .62mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-yesno-h { font-size: 6.6pt !important; padding: .62mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .62mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 1.3mm !important; }
+}
+
+/* Equal rows need one line each: at 5.1pt the longest question still holds its
+   line at 190mm, so every row can be given the same 5.6mm and the table runs
+   down the paper to the foot. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-q { font-size: 5.1pt !important; line-height: 1.1 !important; padding: .1mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody tr { height: 5.6mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td { vertical-align: middle !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-bhead { font-size: 7pt !important; padding: .5mm .9mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid thead th.md-yesno-h { font-size: 6.2pt !important; padding: .5mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody td.md-tick { padding: .1mm .2mm !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bsec { margin: 0 0 1.6mm !important; }
+}
+
+/* 5.6mm a row ran the sheet over; 5.0mm is the even height that closes it on
+   the page with the foot band at the bottom. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one .md-bgrid tbody tr { height: 5mm !important; }
+}

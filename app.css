@@ -395,6 +395,10 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .badge { font-size: 10.5px; background: #3a3016; color: var(--amber); padding: 2px 7px; border-radius: 7px; }
 
 .warn { background: #3a2f14; color: #f3d08a; padding: 12px 14px; border-radius: 14px; margin: 12px 0; font-size: 13.5px; }
+/* A warning's own button sits under its sentence, never inside it: laid out
+   inline, the Arabic sentence broke around the button and read as two pieces
+   of one sentence with a pill through the middle. */
+.warn .chip-btn { display: block; margin: 8px 0 0; }
 /* The running total on the ticket form: the figure the guest is told before he
    pays. One line, and nothing at all until a price is typed. */
 /* The reasons a booking was cancelled: chips that wrap, one chosen at a time. */

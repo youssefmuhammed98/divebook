@@ -2440,8 +2440,22 @@ body.no-nav .topstrip { display: none; }
    edge, where every other sheet in the family puts it. It is placed at the
    bottom, not pushed there, so a full sheet cannot spill. */
 #print-area.page-md .md-page2-last { position: relative; min-height: 265mm; }
+/* One sheet means the boxes fill the page and the foot follows them: a minimum
+   height of a full page here is what pushed the last three boxes onto a page of
+   their own. */
+#print-area.page-md .md-page2-last.md-one { min-height: 0; }
+#print-area.page-md .md-page2-last.md-one .sf-foot { position: static; margin-top: 2mm; }
 #print-area.page-md .md-page2-last .sf-foot { position: absolute; inset-inline: 0; bottom: 0; }
 .a4.page-md .md-bsec { break-inside: avoid; }
+/* The physician's page is one sheet now: seven boxes in two columns, at a type
+   a doctor can still read across a desk. Every box keeps its yes/no pair. */
+.a4.page-md .md-page2 { font-size: 6.3pt; line-height: 1.1; }
+.a4.page-md .md-page2 .md-bsec { margin: .9mm 0 0; }
+.a4.page-md .md-page2 .md-bhead { font-size: 6.6pt; padding: .35mm .7mm; margin-bottom: .3mm; }
+.a4.page-md .md-page2 .md-bgrid td { font-size: 6.2pt; line-height: 1.08; padding: .28mm .5mm; }
+.a4.page-md .md-page2 .md-bgrid th { font-size: 5.8pt; padding: .22mm .35mm; }
+.a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm; }
+.a4.page-md .md-page2 .md-bcols { column-gap: 4mm; }
 /* Russian runs longer than English or German on the same questions, and it was
    the one language whose questionnaire spilled onto a second page. */
 /* Russian runs longer than English or German on the same questions and one row
@@ -2939,3 +2953,17 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 
 /* The same marker on the day close, where it stands in place of the amount. */
 .dc-money .cxl-tag { display: block; margin: 0; padding: 0; border: 0; color: #b3261e; font-size: inherit; font-weight: 700; white-space: normal; }
+
+/* The physician's page, one sheet in every language. Stated last and with the
+   weight it needs: the questionnaire's own grid rules were winning before, so
+   the boxes printed at the size that pushed E, F and G onto a second page. */
+@media print {
+  .a4.page-md .md-page2 { font-size: 6.3pt !important; line-height: 1.1 !important; }
+  .a4.page-md .md-page2 .md-bsec { margin: .8mm 0 0 !important; break-inside: avoid; }
+  .a4.page-md .md-page2 .md-bhead { font-size: 6.6pt !important; padding: .35mm .7mm !important; margin: 0 0 .3mm !important; }
+  .a4.page-md .md-page2 .md-bgrid td { font-size: 6.2pt !important; line-height: 1.08 !important; padding: .26mm .5mm !important; }
+  .a4.page-md .md-page2 .md-bgrid th { font-size: 5.8pt !important; padding: .2mm .35mm !important; }
+  .a4.page-md .md-page2 .md-bcols { column-gap: 4mm !important; }
+  .a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm !important; }
+  .a4.page-md .md-page2 .md-hdr b { min-height: 3mm !important; }
+}

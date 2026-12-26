@@ -771,6 +771,9 @@ const BL_COLS = [
   // He asked for the room to sit right after the names: at the gangway the room
   // is what the desk asks for first, and it was three columns away.
   ['Room', 'c', '5.0%'],
+  // He asked for the hotel right beside the room: together they are the one
+  // fact the desk asks for at the gangway.
+  ['Hotel Name', '', '16.5%'],
   ['Birth Date', 'c', '8.8%'],
   ['Country', 'c', '7.6%'],
   ['Sex', 'c', '4.6%'],
@@ -779,7 +782,7 @@ const BL_COLS = [
   // noise at the gangway and the paper is not where a minor is flagged. Their
   // width went to the hotel, which is the longest real text here, and a point
   // to the family name, which was the tightest after the last change.
-  ['Hotel Name', '', '16.5%'],
+
   // S1/S2/S3 keep the width the heading needs to be read whole and the pen
   // needs to tick.
   ['S1', 'c', '2.9%'],
@@ -821,11 +824,11 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td dir="auto"><span class="bl-first">${r ? esc(nameParts(r).first) : ''}</span></td>
       <td dir="auto">${r ? esc(nameParts(r).last) : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
+      <td dir="auto" class="bl-hotel">${r ? esc(r.hotel || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
       <td dir="auto" class="c ltr">${ppCell(r)}</td>
-      <td dir="auto" class="bl-hotel">${r ? esc(r.hotel || '') : ''}</td>
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
@@ -1119,17 +1122,21 @@ function physicianPage(centre, lang) {
   // foot, while the foot still said «of 2». German and Russian run longer than
   // English in the same boxes, so they take three sheets, and every sheet counts
   // itself against the number that language actually prints.
+  // One sheet, every box, every language. He read the two- and three-sheet
+  // version and said it looked wrong: a page carrying only E, F and G with half
+  // the paper empty under it. The boxes sit in two columns at a smaller type, and
+  // the whole A to G fits one A4 in English, German and Russian alike.
   const PLAN = {
-    en: [['A', 'B', 'C', 'D'], ['E', 'F', 'G']],
-    de: [['A', 'B', 'C'], ['D', 'E'], ['F', 'G']],
-    ru: [['A', 'B', 'C'], ['D', 'E'], ['F', 'G']],
+    en: [['A', 'B', 'C', 'D', 'E', 'F', 'G']],
+    de: [['A', 'B', 'C', 'D', 'E', 'F', 'G']],
+    ru: [['A', 'B', 'C', 'D', 'E', 'F', 'G']],
   };
   const plan = (PLAN[lang] || PLAN.en)
     .map((keys) => keys.map((k) => boxes.find((b) => String(b.k).toUpperCase() === k)).filter(Boolean))
     .filter((g) => g.length);
   const groups = plan.length ? plan : [firstBoxes, restBoxes];
   const sheetCount = groups.length;
-  const sheet = (list, pageNo) => `<div class="md-sheet md-page2${pageNo === sheetCount ? ' md-page2-last' : ''}" dir="ltr">
+  const sheet = (list, pageNo) => `<div class="md-sheet md-page2${pageNo === sheetCount ? ' md-page2-last' : ''}${sheetCount === 1 ? ' md-one' : ''}" dir="ltr">
     ${familyHead(centre, P.title, P.sub, { printTime: clockNow() })}
     <table class="hdr md-hdr">
       <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>

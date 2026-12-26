@@ -9,7 +9,12 @@ import qrcode from '../vendor/qrcode.js';
 
 // The switch for the guest link. Off until he says go: with it off every ticket
 // keeps the two-line text QR it has always had, so nothing changes in his hand.
-export const QR_LINKS = true;
+// A ticket is scanned at the gangway, on a boat with no signal. A link is
+// useless there: the guest's phone shows a dead page and the guide learns
+// nothing. The QR carries the serial and the id as plain text, so any scanner,
+// online or not, answers with the ticket it is. The guest page keeps its own
+// link on the ticket's line, printed in full.
+export const QR_LINKS = false;
 
 // A random per-ticket key: 32 bytes, base64url, not the serial and not the id.
 // The serial counts up and the id is a uuid the app also knows, so neither can

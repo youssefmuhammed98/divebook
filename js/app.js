@@ -168,7 +168,12 @@ async function reload() {
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
   // Whether the app's own sending address is cleared with the mail service: a
   // fact about the app, kept on the device so the ticket can say it up front.
-  state.mailBroken = await meta.get('mailBroken', null).catch(() => null);
+  // An old failure is not a verdict. The flag used to survive on the phone and
+  // keep the ticket screen saying email was off, long after the account was
+  // fixed; it is cleared on every start now, and a failure in this session
+  // shows as a retry line, not as a closed door.
+  state.mailBroken = null;
+  meta.set('mailBroken', null).catch(() => null);
   // The centre's own name reaches the phone's home screen here as well as at
   // boot: on a phone that joined by code the name arrives with the sync, not
   // with the first paint.
@@ -6985,7 +6990,7 @@ function ticketPanel(bk) {
       const whyOff = !centreMail
         ? t('مفيش إيميل للسنتر — التكت هيروح واتساب بس. ضيف الإيميل في «بيانات السنتر» لو عايزه يتبعت كمان.')
         : mailBroken()
-          ? t('إرسال الإيميل مش شغال على التطبيق دلوقتي — التكت بيروح واتساب بس. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق.')
+          ? t('آخر إرسال إيميل فشل — جرّب تاني، الإيميل لسه شغال. التكت بيروح واتساب في نفس الوقت.')
           : '';
       // The line and the button travel together, and the block carries the bar's
       // own height as a floor: the last control on the ticket must be reachable

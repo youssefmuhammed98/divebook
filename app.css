@@ -3286,3 +3286,11 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 @media print {
   #print-area .ds-page thead th { padding-inline: .8mm !important; }
 }
+
+/* The ticket's QR at print: 7mm read at the edge of what a phone camera can do
+   in a dim lobby, and the modules were under three pixels at 300dpi. 20mm on
+   the paper is read across a table. */
+@media print {
+  #print-area .dt-qr svg { width: 20mm !important; height: 20mm !important; }
+  #print-area .dt-qr { margin: 1mm 0; }
+}

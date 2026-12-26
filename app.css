@@ -984,7 +984,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      thing on the sheet. It is ordinary text inside the same cell now, at the
      cell's own size, so the row grows to hold it instead of the badge spilling
      past the rule. */
-  .ds-table .ds-wo { display: block; margin: .5mm auto 0; font-size: .8em; letter-spacing: 0; text-transform: none; color: #000; border: 0; padding: 0; border-radius: 0; white-space: normal; overflow-wrap: normal; max-width: 100%; font-weight: 700; line-height: 1.2; }
+  .ds-table .ds-wo { display: block; margin: .5mm auto 0; font-size: .8em; letter-spacing: 0; text-transform: none; color: #000; border: 0; padding: 0; border-radius: 0; white-space: nowrap; font-weight: 700; line-height: 1.2; }
 
   /* SW-BL-01 */
   /* The heading band is budgeted for the narrowest page box the app offers

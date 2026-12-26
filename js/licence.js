@@ -187,13 +187,13 @@ export function licenceBanner(st, opts = {}) {
   // that he has ten days, and the app works exactly as before.
   if (st.mode === 'warn' && st.reason === 'grace') {
     const leftInGrace = String(Math.max(0, EXPIRY_GRACE_DAYS + (st.daysLeft == null ? 0 : st.daysLeft)));
-    if (!manager) return `<div class="lic-strip warn">${t('الاشتراك محتاج يتجدد')} · ${t('كلم المدير')}</div>`;
+    if (!manager) return '';
     return `<div class="lic-strip warn">${t('الاشتراك خلص — عندك {} يوم تجدد').replace('{}', leftInGrace)}</div>`;
   }
   // Past the grace: the manager's screens stop receiving, the seller keeps
   // selling. Said as what it is — stopped for now, nothing lost.
   if (st.mode === 'held') {
-    if (!manager) return `<div class="lic-strip warn">${t('التطبيق واقف مؤقتًا — البيع شغال عادي')}</div>`;
+    if (!manager) return '';
     return `<div class="lic-strip warn">${t('التطبيق واقف مؤقتًا — البائع بيسجل، وكل حاجة هتيجي لما يتجدد')}</div>`;
   }
   if (st.mode === 'warn') {
@@ -205,6 +205,12 @@ export function licenceBanner(st, opts = {}) {
     // languages: the server does not know it, and the app keeps working.
     if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
     if (st.reason === 'expiring' && !manager) return '';
+    // The subscription is the manager's business end to end: a seller cannot
+    // renew it, cannot pay it, and cannot do anything with the warning. He
+    // hears nothing about it — unless the app is actually stopped, where the
+    // stop strip stays, because otherwise the pen would stop for no reason he
+    // could see.
+    if (!manager) return '';
     return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك هينتهي قريب')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
   }
   const why = st.reason === 'device-limit'

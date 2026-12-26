@@ -9578,7 +9578,10 @@ function medicalFormSheet({ date }) {
 async function renderSheets() {
   if (!isManager()) {
     // The day sheet carries the day's money. The assistant's own paper is the
-    // reception sheet, so he is sent there rather than shown a manager's screen.
+    // reception sheet, so he is sent there rather than shown a manager's screen
+    // — and told why, in one line, instead of landing on reception as if the
+    // link had failed.
+    toast(t2('ورقة اليوم فيها فلوس — دي للمدير. ورقتك في الاستقبال', 'The day sheet carries the money — it is the manager\'s. Your sheet is at reception'), 'warn');
     location.hash = '#/reception';
     return;
   }

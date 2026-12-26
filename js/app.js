@@ -2305,6 +2305,19 @@ async function switchCentreTo(newKey) {
   return { switched: !same && !!currentKey, restored: !!(back && back.records), name: arrivingName, prev, remembered };
 }
 
+// A sign-out forgets the remembered session for the centre on screen, so the
+// next person to type that centre's code is asked for the PIN.
+async function forgetSessionForCentre() {
+  const key = await meta.get('centreKey').catch(() => null);
+  if (!key) return;
+  const hash = await centreHash(key).catch(() => null);
+  const sessions = (await meta.get('sessions').catch(() => null)) || {};
+  if (hash && sessions[hash]) {
+    delete sessions[hash];
+    await meta.set('sessions', sessions).catch(() => null);
+  }
+}
+
 // Coming back to a centre this phone has held before, as the same manager: the
 // PIN is not asked again. Anybody else — a seller, an assistant, or a phone
 // that never held that session — is asked, because a centre code can be printed
@@ -14803,9 +14816,10 @@ async function renderSettings() {
   if (papersOpen) papersOpen.onclick = () => (location.hash = '#/papers');
   const dataOpen = $('#data-open');
   if (dataOpen) dataOpen.onclick = () => dataSheet();
-  $('#s-out').onclick = () => {
+  $('#s-out').onclick = async () => {
     state.account = null;
     setSession(null);
+    forgetSessionForCentre().catch(() => null);
     location.hash = '#/login';
   };
   const resetBtn = $('#reset-start');

@@ -653,7 +653,7 @@ export function interpretLoose(text) {
     firstName: titleCaseLoose(String(given || '').replace(/</g, ' ').trim()),
     lastName: titleCaseLoose(String(sur || '').replace(/</g, ' ').trim()),
     dob: mrzDate(l2.slice(13, 19)),
-    passportExpiry: mrzDate(l2.slice(21, 27)),
+    passportExpiry: mrzDate(l2.slice(21, 27), 'expiry'),
     nationality: String(l2.slice(10, 13) || '').replace(/</g, ''),
     issuingCountry: String(l1.slice(2, 5) || '').replace(/</g, ''),
     sex: l2[20] === 'M' ? 'M' : l2[20] === 'F' ? 'F' : 'X',
@@ -715,7 +715,7 @@ export function interpret(text) {
           firstName: titleCase(String(parsed['Given Names'] || '').replace(/\s+/g, ' ').trim()),
           lastName: titleCase(parsed.Surname || ''),
           dob: mrzDate(parsed['Date of Birth']),
-          passportExpiry: mrzDate(parsed['Expiration Date']),
+          passportExpiry: mrzDate(parsed['Expiration Date'], 'expiry'),
           nationality: parsed.Nationality || '',
           issuingCountry: parsed['Issuing Country'] || '',
           sex: parsed.Gender === 'Male' ? 'M' : parsed.Gender === 'Female' ? 'F' : 'X',
@@ -780,7 +780,7 @@ export function interpret(text) {
           firstName: '',
           lastName: '',
           dob: mrzDate(parsed['Date of Birth']),
-          passportExpiry: mrzDate(parsed['Expiration Date']),
+          passportExpiry: mrzDate(parsed['Expiration Date'], 'expiry'),
           nationality: parsed.Nationality || '',
           issuingCountry: parsed['Issuing Country'] || '',
           sex: parsed.Gender === 'Male' ? 'M' : parsed.Gender === 'Female' ? 'F' : 'X',
@@ -836,7 +836,7 @@ function titleCase(s) {
 
 // MRZ dates are YYMMDD. A birth year more than five years in the future can
 // only be 19xx; everything else is 20xx.
-export function mrzDate(yymmdd) {
+export function mrzDate(yymmdd, kind = 'dob') {
   // A field of fillers is not a date, and neither is month 00 or day 00. The
   // old version returned «NaN-<<-<<» for a blank expiry and «2000-00-00» for
   // zeros, and both would print on a ticket and a boat list.
@@ -847,8 +847,21 @@ export function mrzDate(yymmdd) {
   const dd = Number(raw.slice(4, 6));
   if (!(mm >= 1 && mm <= 12) || !(dd >= 1 && dd <= 31)) return '';
   const nowYY = new Date().getFullYear() % 100;
-  const century = yy > nowYY + 5 ? 1900 : 2000;
-  const out = `${century + yy}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
+  // A two-digit year means different centuries on the two dates of a passport.
+  // An expiry is always ahead of us, so 34 is 2034 and 99 is 2099; reading them
+  // as 1934 and 1999 turned every valid passport into an expired one. A birth
+  // date is always behind us, so it keeps the old rule and 74 stays 1974. The
+  // guard below is what stops either of them landing in the wrong direction.
+  const thisYear = new Date().getFullYear();
+  let year;
+  if (kind === 'expiry') {
+    year = 2000 + yy;
+    if (year < thisYear - 20) year += 100;
+  } else {
+    year = (yy > nowYY + 5 ? 1900 : 2000) + yy;
+    if (year > thisYear) year -= 100;
+  }
+  const out = `${year}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
   // 31 February is not a date either.
   const d = new Date(out + 'T00:00:00');
   if (isNaN(d.getTime()) || d.getMonth() + 1 !== mm || d.getDate() !== dd) return '';

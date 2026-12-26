@@ -8447,14 +8447,13 @@ function renderBooking(id) {
     // The ticket is English in both interface languages: the guest reads it, not
     // the seller. Only the card is forced, so the buttons and the app around it
     // stay in the language he picked.
+    // The card on the screen follows the app's language: the receptionist reads
+    // this, and an Arabic screen with an English card reads as a broken screen.
+    // The paper the guest leaves with is still English only (print.js), which is
+    // the rule for the ticket itself.
     if (tab === 'ticket') {
       const card = document.querySelector('#doc-panel .ticket-card');
-      if (card) {
-        applyEnglish(card);
-        // English reads left to right, so the card does too even when the app
-        // around it is Arabic.
-        card.setAttribute('dir', 'ltr');
-      }
+      if (card) card.setAttribute('dir', getLang() === 'en' ? 'ltr' : 'rtl');
     }
     const collect = $('#collect');
     if (collect) collect.onclick = () => collectSheet(bk);
@@ -13128,7 +13127,7 @@ function renderLog() {
         .map(
           (r) => `<div class="log-row">
         <span class="log-time" dir="ltr">${esc(fmtTime(r.at))}</span>
-        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(logText(r.text))}</span>
+        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(logTextFor(r.text))}</span>
       </div>`,
         )
         .join('')}
@@ -13417,7 +13416,7 @@ function historyBlock(bk) {
           ? rows
               .map(
                 (l) => `<div class="hist-row">
-                  <span class="hist-text">${esc(logText(l.text))}</span>
+                  <span class="hist-text">${esc(logTextFor(l.text))}</span>
                   <span class="hist-who">${esc(l.byName || '—')} · ${esc(histStamp(l.at))}</span>
                 </div>`,
               )
@@ -13427,15 +13426,25 @@ function historyBlock(bk) {
     </div>`;
 }
 
-// 18/12 14:20 — the way he reads a date and a time, not an ISO stamp.
+// The date on a history line is the app's one date form, «26 Dec 2026», with
+// the time beside it: it used to print «18/12 14:20», which was a third way of
+// writing a date in the same app.
 function histStamp(at) {
   const d = new Date(String(at || ''));
   if (isNaN(d.getTime())) return '';
-  const dd = String(d.getDate()).padStart(2, '0');
-  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const hh = String(d.getHours()).padStart(2, '0');
   const mi = String(d.getMinutes()).padStart(2, '0');
-  return `${dd}/${mm} ${hh}:${mi}`;
+  return `${fmtDate(iso)} · ${hh}:${mi}`;
+}
+
+// A history line was written with the ticket's money in it. The manager sees it
+// as written; anybody else sees the same line with the figure taken out, because
+// a line that quotes the amount undoes every guard on the screen above it.
+const MONEY_IN_TEXT = /(?:€|\$|£|ج\.م)\s?\d[\d.,]*/g;
+function logTextFor(text) {
+  const t = logText(text);
+  return showMoney() ? t : t.replace(MONEY_IN_TEXT, '—');
 }
 
 // Taking money on a saved ticket: the seller on his own, the manager on any.

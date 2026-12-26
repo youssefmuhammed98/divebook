@@ -2642,7 +2642,9 @@ body.no-nav .topstrip { display: none; }
   .a4.page-dt .dt-contact { font-size: 7pt; }
   .a4.page-dt .dt-lead { padding: .45mm 0 .2mm; }
   .a4.page-dt .dt-lead .dt-cell b { font-size: 10.5pt; }
-  .a4.page-dt .dt-fields { gap: .2mm 4mm; padding: .3mm 0; }
+  /* Three columns, not two: the twelve cells were six rows deep and that alone
+     was a third of the copy's height. */
+  .a4.page-dt .dt-fields { grid-template-columns: 1fr 1fr 1fr; gap: .2mm 3.5mm; padding: .3mm 0; }
   .a4.page-dt .dt-cell span { font-size: 6pt; }
   .a4.page-dt .dt-cell b { font-size: 7.6pt; }
   .a4.page-dt .dt-dive { padding: .45mm 1.4mm; gap: .15mm 4mm; }

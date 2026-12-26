@@ -1973,13 +1973,21 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
       <div class="dt-kind"><b>${esc(L.kind)}</b><span>${esc(copy === 'office' ? L.officeCopy : L.guestCopy)}</span></div>
     </div>
     <div class="dt-lead">${cell(L.guest, stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}</div>
+    ${b.notes ? `<div class="dt-note" dir="auto">${esc(stripEmoji(String(b.notes)).slice(0, 160))}</div>` : ''}
     <div class="dt-fields">
       ${cell(L.trip, b.tripName)}
       ${cell(L.boat, b.boatName)}
       ${cell(L.date, paperDate(b.tripDate))}
       ${cell(L.time, b.tripTime ? `${b.tripTime}` : '')}
       ${cell(L.hotelRoom, [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
-      ${cell(L.pax, `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? L.child : L.adult}${Number(b.infants || 0) ? ` + ${b.infants} ${L.infant}` : ''}`)}
+      ${cell(L.pax, `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? L.child : L.adult}${Number(b.infants || 0) ? ` + ${b.infants} ${L.infant}` : ''}${
+        // Every name the seller typed is on the ticket, not only the lead
+        // guest's: a family of three with one name on the paper is a ticket the
+        // desk has to guess at.
+        (b.guests || []).filter((g) => g && (g.firstName || g.lastName)).length
+          ? ` \u00b7 ${(b.guests || []).filter((g) => g && (g.firstName || g.lastName)).map((g) => `${g.firstName || ''} ${g.lastName || ''}`.trim()).join(', ')}`
+          : ''
+      }`)}
       ${cell(L.seller, b.sellerName)}
     </div>
     <div class="dt-dive">

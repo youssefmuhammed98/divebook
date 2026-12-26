@@ -3294,3 +3294,9 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   #print-area .dt-qr svg { width: 20mm !important; height: 20mm !important; }
   #print-area .dt-qr { margin: 1mm 0; }
 }
+
+/* The seller's note on the ticket: the guest's own words about himself, under
+   his name, small enough not to push the fields down a line. */
+@media print {
+  #print-area .dt-note { font-size: 8.2pt; line-height: 1.25; color: #12222e; margin: -1mm 0 1.6mm; }
+}

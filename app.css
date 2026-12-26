@@ -2348,7 +2348,16 @@ body.no-nav .topstrip { display: none; }
 .a4.page-md .md-bsec { break-inside: avoid; }
 /* Russian runs longer than English or German on the same questions, and it was
    the one language whose questionnaire spilled onto a second page. */
-.a4.page-md.md-lang-ru .md-grid td, .a4.page-md .md-lang-ru .md-grid td { font-size: 7.7pt; padding: .6mm 1.4mm; }
+/* Russian runs longer than English or German on the same questions and one row
+   of it spilled onto a sheet of its own, which then printed with a foot and
+   nothing else. The table is set a little tighter so the questionnaire keeps
+   its single sheet and every sheet of the document carries content. */
+.a4.page-md.md-lang-ru .md-grid td, .a4.page-md .md-lang-ru .md-grid td { font-size: 7.2pt; padding: .45mm 1.1mm; line-height: 1.18; }
+/* One point was all that pushed the Russian sheet's foot onto a page of its
+   own, where it printed alone. The three signature rows give back two
+   millimetres each, which is invisible on the paper and enough to keep the
+   questionnaire, its statement and its foot on one sheet. */
+#print-area.page-md .md-lang-ru .md-sign tr { height: 7mm; }
 .a4.page-md .md-lang-ru .md-statement { font-size: 7.5pt; line-height: 1.2; }
 
 /* --- one design system for the screen UI -------------------------------
@@ -2748,7 +2757,12 @@ body.no-nav .topstrip { display: none; }
      down it, with the foot floating under the last line. The boxes a doctor
      signs and stamps in get the room they need, and the foot sits at the bottom
      of the sheet where the family's foot belongs. */
-  #print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 265mm; }
+  /* Every sheet of a document that runs to more than one sheet ends at its foot,
+   not at the last thing written on it: a signature sheet whose footer floats at
+   two thirds of the page reads as a form that stopped halfway. */
+#print-area.page-rl .rl-sheet { display: flex; flex-direction: column; min-height: 265mm; }
+#print-area.page-rl .rl-sheet .sf-foot { margin-top: auto; }
+#print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 265mm; }
   /* A stamp needs room and a doctor writes beside it, so the two boxes take a
      third of the sheet; stretched to the foot they read as two empty panels. */
   #print-area.page-md .md-doc-half .md-boxes .md-box { height: 96mm; }

@@ -2020,7 +2020,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
         <div class="dt-line"><span>${esc(L.price)}</span><b>${esc(moneyEn(price, b.currency || currency))}</b></div>
         <div class="dt-line"><span>${esc(L.paid)}</span><b>${esc(moneyEn(paid, b.currency || currency))}</b></div>
         <div class="dt-line dt-balance"><span>${esc(L.balance)}</span><b>${esc(moneyEn(balance, b.currency || currency))}</b></div>
-        <div class="dt-serial" dir="ltr">${esc(b.serial || '')}</div>
+        <div class="dt-serial" dir="ltr">${esc(padSerial(b.serial))}</div>
       </div>
     </div>
     <div class="dt-note">${esc(L.note)}</div>

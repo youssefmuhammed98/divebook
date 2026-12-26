@@ -3038,3 +3038,136 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   }
   #print-area.page-sr .report-lines .boat-cell { white-space: nowrap; word-break: normal; line-height: 1.15; }
 }
+
+/* --- SW-MD-01, the physician's page in one column -------------------------
+   He sent his own sheet: A, B, C, D, E, F and G stacked down the paper, one
+   question to a line, the YES and NO boxes hard right, and the box's own name
+   in the same row as those two heads. The two-column layout put E, F and G in a
+   second column and left half the paper empty; this one column fills it. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one { column-count: 1 !important; column-gap: 0 !important; display: block !important; }
+  .a4.page-md .md-page2 .md-bsec { margin: 0 0 1.3mm !important; break-inside: avoid; }
+  .a4.page-md .md-page2 .md-bgrid { table-layout: fixed; border-collapse: collapse; }
+  .a4.page-md .md-page2 .md-bgrid col.md-yesno,
+  .a4.page-md .md-page2 .md-bgrid .md-yesno-h { width: 8.4mm !important; }
+  .a4.page-md .md-page2 .md-bgrid thead th.md-bhead {
+    background: #e6eff8 !important;
+    border: .6pt solid #2b2b2b !important;
+    font-size: 7.6pt !important;
+    font-weight: 700 !important;
+    letter-spacing: 0 !important;
+    padding: .55mm .9mm !important;
+    text-align: start !important;
+    white-space: nowrap;
+  }
+  .a4.page-md .md-page2 .md-bgrid thead th.md-yesno-h {
+    background: #e6eff8 !important;
+    border: .6pt solid #2b2b2b !important;
+    font-size: 7.2pt !important;
+    font-weight: 700 !important;
+    padding: .55mm .3mm !important;
+    text-align: center !important;
+  }
+  /* The grid's rows are 9mm boxes for a hand to write in; this page is a list
+     of questions with a tick, so its rows are as tall as their own line. */
+  .a4.page-md .md-page2 .md-bgrid tbody td,
+  .a4.page-md .md-page2 .md-bgrid thead th { height: auto !important; }
+  .a4.page-md .md-page2 .md-bgrid tbody td.md-q {
+    border: .6pt solid #2b2b2b !important;
+    font-size: 7.6pt !important;
+    line-height: 1.15 !important;
+    padding: .55mm .9mm !important;
+    white-space: normal;
+  }
+  .a4.page-md .md-page2 .md-bgrid tbody td.md-tick {
+    border: .6pt solid #2b2b2b !important;
+    padding: .55mm .3mm !important;
+    text-align: center !important;
+    vertical-align: middle;
+  }
+  /* The tick box is a box, not a bullet: the same size in every row, so the
+     doctor's eye runs down one column of them. */
+  .a4.page-md .md-page2 .md-bgrid .rl-box { width: 9px; height: 9px; border: 1px solid #2b2b2b; }
+}
+
+/* German and Russian run longer than English in the same boxes: their words are
+   longer and a few questions that are one line in English are two. They print a
+   step smaller so the seven boxes still close on one sheet, which is the whole
+   point of the page. */
+@media print {
+  .a4.page-md .md-page2.md-lang-de .md-bgrid tbody td.md-q,
+  .a4.page-md .md-page2.md-lang-ru .md-bgrid tbody td.md-q { font-size: 7.0pt !important; padding: .42mm .9mm !important; line-height: 1.12 !important; }
+  .a4.page-md .md-page2.md-lang-de .md-bgrid thead th.md-bhead,
+  .a4.page-md .md-page2.md-lang-ru .md-bgrid thead th.md-bhead { font-size: 7.0pt !important; padding: .45mm .9mm !important; }
+  .a4.page-md .md-page2.md-lang-de .md-bgrid thead th.md-yesno-h,
+  .a4.page-md .md-page2.md-lang-ru .md-bgrid thead th.md-yesno-h { font-size: 6.8pt !important; padding: .45mm .3mm !important; }
+  .a4.page-md .md-page2.md-lang-de .md-bgrid tbody td.md-tick,
+  .a4.page-md .md-page2.md-lang-ru .md-bgrid tbody td.md-tick { padding: .42mm .3mm !important; }
+  .a4.page-md .md-page2.md-lang-de .md-bsec,
+  .a4.page-md .md-page2.md-lang-ru .md-bsec { margin-bottom: 1mm !important; }
+}
+
+/* --- SW-SR-01 measured against his own sheet ------------------------------
+   Every number below was read off his PDF at 3.633 px/mm and off the render at
+   4.297 px/mm, in millimetres from the page's top-left corner: table left edge
+   11.84mm (ours 12.10), the serial column 31.37mm (ours 39.80 — the auto layout
+   was letting the written-off tag widen it), the row pitch 7.85mm (ours 7.80),
+   the table head at 62.76mm (ours 61.67), the card band 9.22mm (ours 9.31), the
+   title's cap height 5.51mm (ours 5.59, but set 800 where his is lighter). */
+@media print {
+  /* His columns are fixed: a long written-off tag must not widen the serial
+     column and push every other column out of place. */
+  #print-area.page-sr .report-lines { table-layout: fixed; }
+  /* His head band is a pale blue-grey; ours printed white. */
+  #print-area.page-sr .report-lines thead th { background: #e9eef4; }
+  #print-area.page-sr .report-lines tbody td { height: 7.85mm; }
+  /* His title is a step lighter than the family's 800 weight, and the date and
+     printed values are set at the label's own size, not above it. */
+  #print-area.page-sr .sf-title { font-size: 17pt; font-weight: 700; }
+  #print-area.page-sr .sf-meta b { font-size: 8pt; font-weight: 700; }
+  /* Two thin grey rules under the head, not the family's navy-and-gold band. */
+  #print-area.page-sr .sf-rule {
+    height: 1.7mm;
+    border-top: .9pt solid #4b5563;
+    border-bottom: .9pt solid #4b5563;
+    background: none;
+  }
+  /* His cards are white with a thin grey outline all round: no tinted fill and
+     no heavy navy edge across the top. */
+  #print-area.page-sr .dc-band .dc-box {
+    background: #fff;
+    border: .5pt solid #dadbdd;
+    border-top: .5pt solid #dadbdd;
+  }
+  #print-area.page-sr .dc-band .dc-box b { font-size: 10pt; }
+}
+
+/* His alignment, column by column, read off his sheet: Serial, Trip, Boat,
+   Guest and Hotel / room start at the left edge of their cell; Date and Guests
+   sit centred; the three money columns end at the right edge; Seller is
+   centred. Ours had Trip, Boat and Hotel centred and the guest name ending at
+   the right edge, which reads as a different paper. */
+@media print {
+  #print-area.page-sr .report-lines th:nth-child(1),
+  #print-area.page-sr .report-lines td:nth-child(1),
+  #print-area.page-sr .report-lines th:nth-child(3),
+  #print-area.page-sr .report-lines td:nth-child(3),
+  #print-area.page-sr .report-lines th:nth-child(4),
+  #print-area.page-sr .report-lines td:nth-child(4),
+  #print-area.page-sr .report-lines th:nth-child(6),
+  #print-area.page-sr .report-lines td:nth-child(6),
+  #print-area.page-sr .report-lines th:nth-child(10),
+  #print-area.page-sr .report-lines td:nth-child(10) { text-align: start !important; }
+  #print-area.page-sr .report-lines th:nth-child(2),
+  #print-area.page-sr .report-lines td:nth-child(2),
+  #print-area.page-sr .report-lines th:nth-child(5),
+  #print-area.page-sr .report-lines td:nth-child(5),
+  #print-area.page-sr .report-lines th:nth-child(11),
+  #print-area.page-sr .report-lines td:nth-child(11) { text-align: center !important; }
+  #print-area.page-sr .report-lines th:nth-child(7),
+  #print-area.page-sr .report-lines td:nth-child(7),
+  #print-area.page-sr .report-lines th:nth-child(8),
+  #print-area.page-sr .report-lines td:nth-child(8),
+  #print-area.page-sr .report-lines th:nth-child(9),
+  #print-area.page-sr .report-lines td:nth-child(9) { text-align: right !important; }
+}

@@ -1160,7 +1160,7 @@ function physicianPage(centre, lang) {
     .filter((g) => g.length);
   const groups = plan.length ? plan : [firstBoxes, restBoxes];
   const sheetCount = groups.length;
-  const sheet = (list, pageNo) => `<div class="md-sheet md-page2${pageNo === sheetCount ? ' md-page2-last' : ''}${sheetCount === 1 ? ' md-one' : ''}" dir="ltr">
+  const sheet = (list, pageNo) => `<div class="md-sheet md-page2 md-lang-${esc(lang)}${pageNo === sheetCount ? ' md-page2-last' : ''}${sheetCount === 1 ? ' md-one' : ''}" dir="ltr">
     ${familyHead(centre, P.title, P.sub, { printTime: clockNow() })}
     <table class="hdr md-hdr">
       <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
@@ -1171,13 +1171,12 @@ function physicianPage(centre, lang) {
         <td><b></b></td>
       </tr>
     </table>
-    <div class="md-bcols">${list
+    <div class="md-bcols md-bcols-one">${list
       .map(
         (b) => `<div class="md-bsec">
-      <b class="md-bhead">${esc(L.box)} ${esc(b.k)} — ${esc(b.head)}</b>
       <table class="grid md-grid md-bgrid">
-        <colgroup><col><col style="width:12mm"><col style="width:12mm"></colgroup>
-        <thead><tr><th></th><th class="c">${esc(P.yes)}</th><th class="c">${esc(P.no)}</th></tr></thead>
+        <colgroup><col><col class="md-yesno"><col class="md-yesno"></colgroup>
+        <thead><tr><th class="md-bhead">${esc(L.box)} ${esc(b.k)} — ${esc(b.head)}</th><th class="c md-yesno-h">${esc(P.yes)}</th><th class="c md-yesno-h">${esc(P.no)}</th></tr></thead>
         <tbody>${b.items.map(row).join('')}</tbody>
       </table>
     </div>`,

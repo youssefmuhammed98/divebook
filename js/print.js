@@ -697,10 +697,15 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // top of «DIV». The boat and the type are the two that carry words rather
   // than a digit, so they hold the most of it, paid for by the number, the name,
   // the hotel, the balance and the arrival box.
+  // Thirteen columns, each with its width written here, adding up to exactly
+  // 100% under table-layout: fixed — so the browser never divides the sheet its
+  // own way and no cell can grow into its neighbour. The boat and the trip are
+  // two columns now: stacked in one cell they printed as «Boat FourDive Four»,
+  // and a real name is longer than that.
   const colgroup = `<colgroup>
-      <col style="width:3.0%"><col style="width:10.5%"><col style="width:14.0%"><col style="width:6.5%">
-      <col style="width:14.1%"><col style="width:16.5%"><col style="width:7.5%"><col style="width:3.8%">
-      <col style="width:3.8%"><col style="width:3.8%"><col style="width:10.5%"><col style="width:6.0%">
+      <col style="width:2.8%"><col style="width:11.0%"><col style="width:12.0%"><col style="width:6.0%">
+      <col style="width:11.0%"><col style="width:13.0%"><col style="width:11.0%"><col style="width:6.0%">
+      <col style="width:3.4%"><col style="width:3.4%"><col style="width:3.4%"><col style="width:10.0%"><col style="width:7.0%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
@@ -709,6 +714,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       <th class="c">${P('الأوضة', 'Room')}</th>
       <th>${P('الفندق', 'Hotel')}</th>
       <th>${P('المركب', 'Boat')}</th>
+      <th>${P('الرحلة', 'Trip')}</th>
       <th class="c">${P('النوع', 'Type')}</th>
       <th class="c">${P('كبار', 'Adl')}</th>
       <th class="c">${P('صغار', 'Chd')}</th>
@@ -726,7 +732,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td dir="auto">${esc(nameOf(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
-        <td>${esc((x.g && x.g.boatName) || '')}${(x.g && x.g.tripName) ? `<span class="ds-trip">${esc(x.g.tripName)}</span>` : ''}</td>
+        <td>${esc((x.g && x.g.boatName) || '')}</td>
+        <td>${esc((x.g && x.g.tripName) || '')}</td>
         <td class="c">${x.kind === 'snorkel' ? P('سنركل', 'SNK') : P('غطس', 'DIV')}</td>
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
@@ -745,7 +752,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const foot =
       pageIdx === total - 1
         ? `<tfoot><tr class="ds-tfoot">
-            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
+            <td colspan="11">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
             <td class="num">${owed}</td><td></td>
           </tr></tfoot>`
         : '';

@@ -2770,8 +2770,12 @@ body.no-nav .topstrip { display: none; }
   #print-area:not(.page-bl) .ds-table td.ds-note { font-size: 8pt; }
   #print-area:not(.page-bl) .ds-meta td { padding: 1.8mm 2mm; }
   /* Headings wrap instead of being cut: the digit columns are narrow by design,
-     and «Adults» came out as «Adult» at the column edge. */
-  #print-area:not(.page-bl) .ds-table th { white-space: nowrap; overflow: hidden; }
+     and «Adults» came out as «Adult» at the column edge, «Arr.» was cut to «Ar.»
+     and a heading is never a reason for a column to grow. */
+  #print-area:not(.page-bl) .ds-table th {
+    white-space: normal; overflow: hidden; overflow-wrap: anywhere; word-break: break-word;
+    font-size: 6.6pt; line-height: 1.1; padding: 1mm .6mm;
+  }
   #print-area:not(.page-bl) .sf-table th { white-space: normal; }
   #print-area:not(.page-bl) .sf-table { font-size: 9pt; }
   #print-area:not(.page-bl) .sf-table td { padding: 1.4mm 1.1mm; font-size: 9pt; }
@@ -2800,7 +2804,12 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-ds .ds-table th, #print-area.page-ds .ds-table td {
     overflow-wrap: anywhere; word-break: break-word; white-space: normal; overflow: hidden;
   }
-  #print-area.page-ds .ds-table td.ds-serial { white-space: nowrap; overflow: hidden; font-size: 7.4pt; padding-inline-end: 1.4mm; }
+  /* The ticket number breaks inside its own column rather than printing over the
+     guest's name: «HRG-261226-01Diver Four» was one unreadable word. */
+  #print-area.page-ds .ds-table td.ds-serial, #print-area.page-ds .ds-table td.ds-fullserial {
+    white-space: normal; overflow: hidden; overflow-wrap: anywhere; word-break: break-all;
+    font-size: 7.2pt; line-height: 1.05; padding-inline: .6mm;
+  }
   #print-area.page-ds .ds-table td.ds-arr { white-space: nowrap; }
   #print-area.page-ds .ds-table td.ds-arr .boarded { font-size: 7.4pt; font-weight: 400; }
 

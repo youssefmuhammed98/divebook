@@ -3171,3 +3171,20 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   #print-area.page-sr .report-lines th:nth-child(9),
   #print-area.page-sr .report-lines td:nth-child(9) { text-align: right !important; }
 }
+
+/* The written-off tag has to fit inside the serial column beside the number,
+   and on his sheet it does: at .92em it ran over the column rule and printed
+   across the date. .76em, a hair of margin, and the serial cell keeps its own
+   air — the pair still measures under the column's 31.5mm. */
+@media print {
+  #print-area.page-sr .report-lines td:nth-child(1) { padding-inline: .7mm !important; }
+  #print-area.page-sr .report-lines .cxl-tag { font-size: .76em !important; margin: 0 0 0 .7mm !important; }
+}
+
+/* The pair still ran over the column rule at .76em: the serial cell takes the
+   smaller size and the tag a smaller one again, so «HRG26122607 Written off»
+   closes inside the 31.5mm column the way it does on his sheet. */
+@media print {
+  #print-area.page-sr .report-lines td:nth-child(1) { font-size: 7pt !important; }
+  #print-area.page-sr .report-lines .cxl-tag { font-size: .7em !important; letter-spacing: 0 !important; }
+}

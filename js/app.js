@@ -3087,10 +3087,12 @@ function renderHome() {
   // A seller closes his own day, so his row carries تقفيل اليوم like the
   // manager's. البوت لست is not repeated here: his nav tab already opens it.
   if (isSeller())
+    // Boarding is not the seller's door: the scanner belongs to the assistant
+    // at reception and the manager beside him. The entry is not shown to a
+    // seller at all, so he never meets a door that will not open.
     job.push(
       ['#/close', ' ' + t('تقفيل اليوم')],
       ['#/closes', ' ' + t('سجل تقفيل الأيام')],
-      ['#/scan', ' مسح QR للصعود'],
       ['#/mysales', ' مبيعاتي الشهرية'],
     );
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
@@ -3111,8 +3113,8 @@ function renderHome() {
     if (!job.length) job.push(['#/manager', ' لوحة المدير']);
   }
   const quick = [];
-  // The scan and the Excel file are the manager's here: the seller reaches the
-  // scan from his own row above, and he has no Excel export at all.
+  // The scan and the Excel file are the manager's here; the assistant reaches
+  // the scan from his own row, and a seller has neither.
   if (isManager()) quick.push(['#/new', ' مسح باسبور — تكت جديد'], ['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
     // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same

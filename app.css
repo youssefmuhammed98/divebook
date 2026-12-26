@@ -2862,3 +2862,9 @@ body.no-nav .topstrip { display: none; }
    a serial, a count, an amount. The app is Arabic, so an unmarked field puts
    the first digit on the right and the caret jumps as you type. */
 input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { direction: ltr; text-align: left; }
+
+/* The tick box on the papers. Portrait sheets give it a little more size in the
+   same cell; the landscape boat list keeps the size it had, because there the
+   row is tight and the box already reads at the gangway. */
+.a4 .tk { font-size: 1em; line-height: 1; }
+.a4.page-ds .tk, .a4.page-rs .tk, .a4.page-dt .tk, .a4.page-dr .tk, .a4.page-nx .tk { font-size: 1.35em; }

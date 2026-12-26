@@ -406,8 +406,12 @@ function boardTime(b) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-const tick = '☐';
-const ticked = '☑';
+// The box a guide ticks at the gangway. It is a character, so its size is a
+// font size, and on the portrait sheets — where the row is tall and the box sat
+// small in it — it is drawn larger. He asked for a bigger square on the papers
+// that print upright, not a bigger table.
+const tick = '<span class="tk">☐</span>';
+const ticked = '<span class="tk">☑</span>';
 
 // Who is actually on the boat for one booking: the people written on it, and
 // never fewer than the number the seller sold. A booking sold as three with one

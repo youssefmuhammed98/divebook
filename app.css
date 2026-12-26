@@ -68,7 +68,12 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
    against a hundred-and-sixteen-pixel bar put the last line — the screen's own
    footer with the build number — under the bar on every screen. */
 .screen { max-width: 520px; margin: 0 auto; padding: 0 16px 24px; }
-@media screen { .screen { padding-bottom: calc(var(--nav-h) + var(--safe-b) + 16px); } }
+/* The bar's height is reserved once, here, at the level that owns the layout:
+   the document itself. Reserving it per screen meant every screen could slide
+   its last line under the bar again the moment its content ended near the
+   bottom of the viewport. --nav-clear is the bar measured from the page, so a
+   device with a taller gesture bar reserves more. */
+@media screen { body:not(.no-nav) { padding-bottom: calc(max(var(--nav-clear, 0px), calc(var(--nav-h) + var(--safe-b) + 20px)) + 8px); } }
 .screen.center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 82vh; text-align: center;
@@ -1240,7 +1245,7 @@ input[type="time"] { direction: ltr; text-align: right; }
 /* The bar's measured footprint, less the page's own bottom margin, plus the
    phone's safe area: the last line ends a short gap above the bar instead of a
    third of a screen under it. */
-.screen { padding-bottom: calc(max(var(--nav-clear, 0px), calc(var(--nav-h) + var(--safe-b) + 20px)) + 8px); }
+.screen { padding-bottom: 24px; }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 /* Inside a card the screen already keeps clear of the nav, so the empty line
    does not need the nav padding again: it just made a big hollow box. */
@@ -2164,6 +2169,7 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 /* The red dot in the top bar: this phone is not in step with the server. It
    appears on its own and disappears on its own — nothing to tap. */
 .health-dot {
+  display: inline-block;
   width: 9px; height: 9px; border-radius: 50%; background: #e5484d;
   box-shadow: 0 0 0 3px rgba(229, 72, 77, .18);
   margin-inline-start: 7px; flex: none;

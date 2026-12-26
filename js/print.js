@@ -848,7 +848,11 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       // The first sheet is the sheet, not a continuation of one: «continued»
       // belongs on the sheets that carry a boat's names on past the first.
       sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 && p > 0 ? ` · ${P('تكمله', 'continued')}` : ''}`,
-      dateLabel: fmtDate(date),
+      // The date is on this paper twice otherwise: once in the head above
+      // «Printed» and again as the first cell of the trip block, which is the
+      // paper's own date field. The rule is one date per paper: where the body
+      // has its own date field the head carries only the print time, and where
+      // it has none the head carries the date.
       printTime: clockNow(),
       form: 'SW-BL-01',
       pages: total,

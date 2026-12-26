@@ -488,7 +488,7 @@ export default {
         const phone = String((b && b.phone) || '').trim().slice(0, 40);
         const plan = String((b && b.plan) || '').slice(0, 40);
         const paidUntil = isDate(b && b.paidUntil) ? b.paidUntil : '';
-        if (!paidUntil) return json({ error: 'paidUntil must be YYYY-MM-DD' }, 400);
+        if (!paidUntil) return json({ error: 'اكتب تاريخ الانتهاء بالشكل ده: 2026-12-31' }, 400);
         const days = Math.max(1, Math.min(30, Number((b && b.expiresDays) || 7) || 7));
         const cap = Math.max(1, Math.min(100, Number((b && b.deviceCap) || DEFAULT_DEVICE_CAP) || DEFAULT_DEVICE_CAP));
         const note = String((b && b.note) || '').slice(0, 200);
@@ -530,7 +530,7 @@ export default {
         const plan = String((b && b.plan) || '').slice(0, 40);
         const startedAt = isDate(b && b.startedAt) ? b.startedAt : new Date().toISOString().slice(0, 10);
         const paidUntil = isDate(b && b.paidUntil) ? b.paidUntil : '';
-        if (!paidUntil) return json({ error: 'paidUntil must be YYYY-MM-DD' }, 400);
+        if (!paidUntil) return json({ error: 'اكتب تاريخ الانتهاء بالشكل ده: 2026-12-31' }, 400);
         const state = STATES.has(b && b.state) ? b.state : 'active';
         const note = String((b && b.note) || '').slice(0, 200);
         await env.DB.prepare('DELETE FROM deleted_centres WHERE centre = ?').bind(centre).run().catch(() => null);
@@ -559,7 +559,7 @@ export default {
         if (!name) return json({ error: 'the manager\'s name is required' }, 400);
         const plan = String((b && b.plan) || 'yearly').slice(0, 40);
         const paidUntil = isDate(b && b.paidUntil) ? b.paidUntil : '';
-        if (!paidUntil) return json({ error: 'paidUntil must be YYYY-MM-DD' }, 400);
+        if (!paidUntil) return json({ error: 'اكتب تاريخ الانتهاء بالشكل ده: 2026-12-31' }, 400);
         const note = String((b && b.note) || '').slice(0, 200);
         const price = Math.round(Number((b && b.price) || 0) * 100) / 100;
         if (!Number.isFinite(price) || price < 0 || price > 10000000) return json({ error: 'price must be a number' }, 400);

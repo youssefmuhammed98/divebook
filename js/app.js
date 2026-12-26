@@ -14122,11 +14122,7 @@ async function renderBackup() {
   // is gone is looking at this screen for a way back in, and the daily copies
   // below are on the phone that is gone.
   const restoreFileBtn = $('#bk-restore-file');
-  if (restoreFileBtn)
-    restoreFileBtn.onclick = () => {
-      const input = $('#s-restore-file');
-      if (input) input.click();
-    };
+  if (restoreFileBtn) restoreFileBtn.onclick = () => pickRestoreFile();
   const now = $('#bk-now');
   if (now)
     now.onclick = async () => {
@@ -14731,10 +14727,8 @@ function dataSheet() {
   sh.el.querySelector('#ds-handover').onclick = () => exportHandover();
   sh.el.querySelector('#ds-export').onclick = () => exportBackup();
   sh.el.querySelector('#ds-restore').onclick = () => {
-    const input = $('#s-restore-file');
-    if (!input) return;
     sh.close();
-    input.click();
+    pickRestoreFile();
   };
   sh.el.querySelector('#ds-push-all').onclick = async () => {
     const row = sh.el.querySelector('#ds-push-all .set-sub');
@@ -15308,6 +15302,27 @@ async function startReset() {
 // a failure leaves the old data untouched rather than half of each. A delete
 // made after the backup was taken stays deleted: a restore is not a way to
 // bring back something somebody removed on purpose.
+// Choosing the file to restore from. A plain <input type="file"> in the sheet
+// itself, not a hidden input clicked by script and not the File System Access
+// API: a native picker that script cannot open is a button that does nothing on
+// Firefox, on an older Android WebView and on an older Safari, and a manager on
+// one of those phones would press it and see nothing happen.
+function pickRestoreFile() {
+  const s = sheet(`<div class="pad form">
+      <h3>رجّع من ملف نزّلته</h3>
+      <p class="hint" dir="auto">اختار ملف النسخة اللي نزّلته من التطبيق (بينتهي بـ .json)، وبعدها اكتب الرقم السري بتاعه. اللي على التليفون هيتستبدل باللي في الملف.</p>
+      <input type="file" id="restore-pick" accept="application/json,.json" style="width:100%;margin:6px 0 12px">
+      <button class="ghost" type="button" data-close>إلغاء</button>
+    </div>`);
+  const inp = s.el.querySelector('#restore-pick');
+  if (!inp) return;
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    s.close();
+    if (f) await restoreBackup(f);
+  };
+}
+
 async function restoreBackup(file) {
   // Restoring replaces every record on this phone and pushes it to the centre.
   if (!isManager()) return toast('ده للمدير بس', 'err');

@@ -135,7 +135,12 @@ export function fmtDate(iso) {
   const [y, m, d] = String(iso).split('-');
   const mi = Number(m);
   if (!y || !mi || !Number(d)) return String(iso);
-  return `${Number(d)} ${MON_SHORT[mi - 1]} ${y}`;
+  // Isolated as one left-to-right run. A date is Latin letters and digits, and
+  // inside an Arabic sentence the bidi rule pushed the day to the far end:
+  // «26 Dec 2026 · 22:15» printed as «Dec 2026 · 22:15 26», which reads as a
+  // wrong date rather than as a formatting quirk. FSI/PDI keeps the day in
+  // front of the month wherever the string lands.
+  return `\u2066${Number(d)} ${MON_SHORT[mi - 1]} ${y}\u2069`;
 }
 
 export function monthLabel(ym) {

@@ -2265,11 +2265,11 @@ function brandCentre() {
   return name ? `<div class="brand-centre">${esc(name)}</div>` : '';
 }
 
-function brandHtml() {
+function brandHtml({ sub = true } = {}) {
   return `<div class="login-head">
       ${brandMark()}
       ${brandCentre()}
-      <div class="brand-sub">${esc(t('مرحبا، اختار حسابك'))}</div>
+      ${sub ? `<div class="brand-sub">${esc(t('مرحبا، اختار حسابك'))}</div>` : ''}
       <div class="lang-pill" id="login-lang">
         <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
         <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
@@ -2428,7 +2428,9 @@ function pinSheet(account) {
     toast('الحساب ده موقوف — كلم المدير', 'err');
     return;
   }
-  bare(`${brandHtml()}
+  // The account is already chosen on this screen: the person list's
+  // «مرحبا، اختار حسابك» over his name read as a screen that had not moved on.
+  bare(`${brandHtml({ sub: false })}
     <div class="pin-person">
       <button class="pin-back" id="pin-back" aria-label="رجوع">‹</button>
       <b>${esc(account.name)}</b>
@@ -2530,7 +2532,14 @@ function pinSheet(account) {
           toast(`${t('الرقم السري غلط')} — ${t('الحساب مقفول مؤقتًا')}`, 'err');
         } else {
           const left = PIN_FREE_TRIES - n;
-          toast(`${t('الرقم السري غلط')} (${left === 1 ? t('محاولة واحدة فاضلة') : `${left} ${t('محاولات فاضلة')}`})`, 'err');
+          toast(
+            `${t('الرقم السري غلط')} — ${
+              getLang() === 'en'
+                ? `${arD(left)} ${left === 1 ? 'try' : 'tries'} left`
+                : `فاضل ${arD(left)} ${left === 1 ? 'محاولة' : 'محاولات'}`
+            }`,
+            'err',
+          );
         }
         return;
       }

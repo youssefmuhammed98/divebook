@@ -3403,18 +3403,11 @@ function renderNew() {
   };
 }
 
-function stepText(s) {
-  const map = {
-    'loading-engine': 'تحميل قارئ الباسبور…',
-    'reading:band': 'قراءة سطر الباسبور…',
-    'reading:lower-half': 'قراءة تانية…',
-    'reading:bottom-third': 'قراءة تالتة…',
-    'reading:bottom-fifth': 'قراءة رابعة…',
-    'reading:sweep-70': 'قراءة خامسة…',
-    'reading:sweep-82': 'قراءة سادسة…',
-    'reading:tilt': 'قراءة بميل بسيط…',
-  };
-  return map[s] || 'جارٍ القراءة…';
+// One sentence while the passport is being read. The passes have names in the
+// scanner, but a seller does not need to watch them go by: «قراءة سادسة» reads
+// as six failed tries on a screen that is supposed to be quicker than typing.
+function stepText() {
+  return 'جاري القراءة';
 }
 
 // One read at a time. A second tap on the camera or the file picker while a
@@ -3425,10 +3418,29 @@ let readInFlight = false;
 async function runRead(reader) {
   if (readInFlight) return null;
   readInFlight = true;
-  const handle = busy('تحميل قارئ الباسبور…');
+  // Nothing from the last read survives into this one: the fields, the result
+  // and the sheet are the previous passport's, and the seller is looking at a
+  // new one.
+  state.scan = null;
+  let skipped = false;
+  const handle = busy('جاري القراءة', {
+    onSkip: () => {
+      if (skipped) return;
+      skipped = true;
+      readInFlight = false;
+      handle.done();
+      // The road a guest without a passport already takes, not a dead end.
+      state.scan = null;
+      state.continueDraft = false;
+      state.tripDraft = null;
+      state.draft = { noPassport: true, namesVerified: false };
+      location.hash = '#/trip';
+    },
+  });
   try {
     const out = await reader((st) => handle.text(stepText(st)));
     handle.done();
+    if (skipped) return null;
     if (out && out.fields) {
       // The passport image never leaves the reader: the canvas is dropped here,
       // before anything is kept, and only the parsed fields go on.

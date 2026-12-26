@@ -241,7 +241,10 @@ export class MrzScanner {
     let bestScore = -1;
     for (const deg of [0, 90, 270, 180]) {
       const src = deg ? rotateImage(img, deg) : img;
-      const hit = await this.sweepImage(src, attempts, deg, FULL, onProgress);
+      // The turned passes get the short list: once the lines are the right way
+      // round, the tight band and one lower crop are enough. Running all five
+      // crops four times over is what made a slow read feel slow.
+      const hit = await this.sweepImage(src, attempts, deg, deg ? SHORT : FULL, onProgress);
       const score = readScore(hit);
       if (hit && hit.fields && score > bestScore) {
         best = hit;

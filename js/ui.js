@@ -177,14 +177,22 @@ export function sheet(html, { onClose, full = false } = {}) {
   return { el: wrap, close };
 }
 
-export function busy(text = 'جارٍ…') {
+export function busy(text = 'جارٍ…', opts = {}) {
   let b = $('#busy');
   if (!b) {
     b = document.createElement('div');
     b.id = 'busy';
     document.body.appendChild(b);
   }
-  b.innerHTML = `<div class="busy-card"><div class="spinner"></div><div>${esc(text)}</div></div>`;
+  // A long job gets a way out of it: a passport that will not read must not
+  // hold a seller hostage on a screen he cannot leave.
+  b.innerHTML = `<div class="busy-card"><div class="spinner"></div><div>${esc(text)}</div>${
+    opts.onSkip ? '<button type="button" class="busy-skip" id="busy-skip">تخطي</button>' : ''
+  }</div>`;
+  if (opts.onSkip) {
+    const sk = b.querySelector('#busy-skip');
+    if (sk) sk.onclick = (e) => { e.preventDefault(); e.stopPropagation(); opts.onSkip(); };
+  }
   b.classList.add('show');
   let closed = false;
   return {

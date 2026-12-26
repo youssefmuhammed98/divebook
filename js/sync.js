@@ -350,7 +350,10 @@ async function run(force) {
   // Patches that are up have done their work: they are kept for a day in case a
   // phone that was off asks for them again, then dropped.
   store.dropCleanPatches().catch(() => {});
-  const changed = await store.applyRemote(json.changes || []);
+  // The phone's own centre id, so a row that names another centre can be
+  // dropped before it is written (see applyRemote).
+  const ownCentre = await centreIdFor(centreKey).catch(() => null);
+  const changed = await store.applyRemote(json.changes || [], ownCentre);
   // Only forward to a version we were actually handed rows for.
   if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) await meta.set('lastSeq', json.cursor);
   await meta.set('lastSync', json.now || new Date().toISOString());

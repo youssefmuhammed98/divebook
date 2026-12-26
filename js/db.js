@@ -591,7 +591,7 @@ export const store = {
     });
   },
 
-  async applyRemote(rows) {
+  async applyRemote(rows, ownCentreId = null) {
     const db = await openDb();
     const tom = await tombMap();
     let changed = 0;
@@ -613,6 +613,14 @@ export const store = {
       const s = t.objectStore('records');
       for (const r of rows) {
         if (!r || !r.id) continue;
+        // Two lines of defence, not one: the server already answers only for
+        // the centre the caller proved, but a phone that writes whatever comes
+        // back has nothing to catch a server that one day answers wrong. A row
+        // that names another centre is dropped here, before it reaches the
+        // database that holds a guest's passport. Rows with no centre named are
+        // taken as this centre's, which is what every server answer has been
+        // until now.
+        if (r.centre_id && ownCentreId && String(r.centre_id) !== ownCentreId) continue;
         if (r.kind === PATCH_KIND) {
           patchRows.push(r);
           continue;

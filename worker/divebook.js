@@ -449,7 +449,11 @@ async function mailRoute(request, env) {
       // DKIM and DMARC, and a letter from a verified domain lands in the inbox
       // where one from a personal Gmail address lands in spam. The guest still
       // answers the centre, because reply-to is the centre's own address.
-      sender: { email: MAIL_SENDER_EMAIL, name: MAIL_SENDER_NAME },
+      // The guest's inbox line is the centre's own name, the same rule as the
+      // letter, the paper and the ticket: the guest must never read the app
+      // maker's name where the centre's belongs. The address stays the app's
+      // own verified one, because that is what the mail service delivers on.
+      sender: { email: MAIL_SENDER_EMAIL, name: fromName || MAIL_SENDER_NAME },
       replyTo: { email: replyTo, name: fromName || undefined },
       to: [{ email: to }],
       subject,

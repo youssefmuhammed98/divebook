@@ -8,8 +8,14 @@ bytes, so a developer can read what actually runs.
 
 ## divebook.js — sync and mail
 
-- Deployed 25 Dec 2026. 32,352 bytes as the API returns it, sha256
-  `705711acb055367f72bda6cce8d25d8d13077ebbf42872ee57e12b617d4393f4`.
+- Deployed 26 Dec 2026 (version `1c63891e-d419-40fa-8da5-25ab2c7ba356`).
+  40202 bytes as the API returns it, sha256
+  `ca9a680cf564434c4e524531441df28d6327527cd9e947dba0ce860082a3951b`.
+- 26 Dec: the guest's letter now carries the centre's own name in the inbox
+  line. The envelope address stays `tickets@octode.net` — that is the address
+  the mail service delivers on — and the display name is the centre's record
+  (`fromName` on the payload), falling back to the app's own name only for a
+  centre that never wrote one. Replies already went to the centre.
 - Bindings: `BREVO_API_KEY` (secret, set in Cloudflare, never in this repo) and
   `DB` → D1 `bea7bb3c-8945-4f75-b147-0af1231d2a38`. `compatibility_date`
   2026-12-01. The same settings are in `divebook.settings.json`, with secret
@@ -19,9 +25,8 @@ bytes, so a developer can read what actually runs.
   tap on its own, but a retry, a second phone on the same ticket, or an older
   build all arrive as an ordinary letter. A build without the guard sends the
   guest a second letter.
-- The script before this one is `rollback/divebook-worker-2026-12-25-before-guard.js`
-  (28,308 bytes, sha256 `b0991fbc9b732d9ada7d1d883f5192f4a8402d9ad744847b8361c8db6c30a8be`).
-  Uploading that file with the same settings undoes the 25 Dec deploy in one call.
+- The script before the 26 Dec deploy is
+  `rollback/divebook-worker-2026-12-26-before-centre-sender.js`.
 
 ## divebook-licence.js — licences
 

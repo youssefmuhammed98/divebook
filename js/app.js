@@ -1216,7 +1216,7 @@ if (typeof document !== 'undefined') {
       licenceTickNow();
     }
   });
-  setInterval(checkForNewBuild, 60 * 1000);
+  setInterval(checkForNewBuild, 30 * 1000);
   // A build that is waiting for a quiet moment gets another look every fifteen
   // seconds, so it moves on its own the moment the desk is clear.
   setInterval(() => {

@@ -136,6 +136,8 @@ button.ghost{background:transparent;border:1px solid var(--line2);color:var(--in
 button.danger{background:#e5484d;color:#fff}
 button.link{background:none;border:0;color:var(--muted);font-weight:600;width:auto;margin:14px auto 0;padding:6px;text-decoration:underline;font-size:13px}
 .err{color:var(--off);font-size:13px;margin-top:10px;min-height:18px}
+.field-err{margin-top:5px;min-height:0;font-size:12.5px}
+.inp-bad{border-color:var(--off)}
 .ok{color:var(--on);font-size:13px;margin-top:10px}
 
 /* the PIN pad */
@@ -145,7 +147,7 @@ button.link{background:none;border:0;color:var(--muted);font-weight:600;width:au
 .pin-dots.bad i{border-color:var(--off);background:var(--off)}
 .shake{animation:shake .4s}
 @keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
-.pad{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:16px;direction:ltr}
+.pad{display:grid;grid-template-columns:repeat(3,1fr);direction:ltr;gap:10px;margin-top:16px;direction:ltr}
 .pad button{
   margin:0;background:#12283f;border:1px solid var(--line);color:var(--ink);
   font-size:21px;font-weight:700;padding:16px 0;border-radius:16px;
@@ -250,6 +252,9 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
   padding:10px 12px;font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .sheet .copyrow button{width:auto;margin:0;padding:10px 12px;font-size:12.5px}
+/* A centre code is read out loud and sent to the manager: it wraps so the whole
+   code is on the screen, never cut with an ellipsis. */
+.sheet .copyrow .val.wrap{white-space:normal;overflow-wrap:anywhere;line-height:1.55}
 .msg{background:#0d1f33;border:1px solid var(--line2);border-radius:12px;padding:12px;font-size:13px;line-height:1.7;white-space:pre-wrap}
 .datewrap{position:relative;display:block}
 .datewrap input{color:transparent}
@@ -321,15 +326,18 @@ a.tap:active{opacity:.7}
     <div class="card">
       <p class="sub">الصق مفتاح الإدارة، واختار رقم سري من ٤ لـ ٦ أرقام. المفتاح بيتشفر على الجهاز ده ومش بيتبعت لأي حد؛ الرقم بيفتحه.</p>
       <label>مفتاح الإدارة</label>
-      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="admin key">
+      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="الصق مفتاح الإدارة هنا">
+      <div class="err field-err" id="key-err"></div>
       <label>الرقم السري</label>
-      <input id="pin1" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••">
+      <input id="pin1" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="من 4 لـ 6 أرقام">
+      <div class="err field-err" id="pin1-err"></div>
       <label>الرقم السري تاني</label>
-      <input id="pin2" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••">
+      <input id="pin2" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="نفس الرقم تاني">
+      <div class="err field-err" id="pin2-err"></div>
       <button id="setup-go">افتح</button>
       <div class="err" id="setup-err"></div>
     </div>
-    <p class="hint">المفتاح محفوظ في الـ vault باسم «Octode licence admin key». لو الرقم ضاع: «نسيت الرقم» بيمسح الجهاز وترجع تلصق المفتاح.</p>
+    <p class="hint">المفتاح محفوظ في الـ vault باسم «Octode licence admin key». لو الرقم ضاع بعد كده، في شاشة الرقم زرار «نسيت الرقم؟» بيمسح الرقم والمفتاح من الجهاز، وترجع تلصق المفتاح وتختار رقم جديد.</p>
   </div>
 </main>
 
@@ -481,6 +489,9 @@ async function api(path, opts = {}) {
     ...opts,
     headers: { 'content-type': 'application/json', 'x-admin-key': KEY, ...(opts.headers || {}) },
   });
+  // A 401 while the first-run form is open is the key he just pasted being
+  // wrong: it belongs on that field, not on the PIN pad he has not set yet.
+  if (r.status === 401 && !$('setup').classList.contains('hidden')) return r;
   if (r.status === 401) {
     lock('المفتاح مرفوض — ادخل الرقم تاني');
     throw new Error('unauthorized');
@@ -516,19 +527,32 @@ function startIdle() {
 ['click', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (KEY) startIdle(); }, { passive: true }));
 
 /* ---------------- first run ---------------- */
+function fieldErr(id, msg) {
+  const f = $(id); const e = $(id + '-err');
+  if (f) { f.classList.add('inp-bad'); if (f.focus) f.focus(); }
+  if (e) e.textContent = msg;
+}
+function clearFieldErrs() {
+  ['key', 'pin1', 'pin2'].forEach((id) => {
+    const f = $(id); const e = $(id + '-err');
+    if (f) f.classList.remove('inp-bad');
+    if (e) e.textContent = '';
+  });
+  const se = $('setup-err'); if (se) se.textContent = '';
+}
 $('setup-go').onclick = async () => {
   const key = $('key').value.trim();
   const p1 = $('pin1').value.trim();
   const p2 = $('pin2').value.trim();
   const err = $('setup-err');
-  err.textContent = '';
-  if (!key) { err.textContent = 'لصق المفتاح الأول'; return; }
-  if (!/^\d{4,6}$/.test(p1)) { err.textContent = 'الرقم السري من ٤ لـ ٦ أرقام'; return; }
-  if (p1 !== p2) { err.textContent = 'الرقمين مش زي بعض'; return; }
+  clearFieldErrs();
+  if (!key) { fieldErr('key', 'الصق مفتاح الإدارة الأول'); return; }
+  if (!/^\d{4,6}$/.test(p1)) { fieldErr('pin1', p1 ? 'أرقام بس، من ٤ لـ ٦' : 'اكتب رقم سري من ٤ لـ ٦ أرقام'); return; }
+  if (p1 !== p2) { fieldErr('pin2', 'الرقمين مش زي بعض'); return; }
   KEY = key;
   try {
     const r = await api('/v1/admin/list');
-    if (!r.ok) { KEY = ''; err.textContent = 'المفتاح مش مقبول (' + r.status + ')'; return; }
+    if (!r.ok) { KEY = ''; fieldErr('key', 'المفتاح مش مقبول — اتأكد إنك لصقت المفتاح كله'); return; }
   } catch (e) {
     KEY = '';
     err.textContent = 'مفيش نت — جرّب تاني';
@@ -571,7 +595,12 @@ function press(k) {
 }
 async function submitPin() {
   const len = (vaultInfo() || {}).len || 4;
-  if (typed.length !== len) return;
+  if (typed.length !== len) {
+    $('unlock-err').textContent = typed.length ? 'الرقم ' + len + ' أرقام' : 'اكتب الرقم';
+    paintDots(typed.length, true);
+    setTimeout(() => paintDots(typed.length), 700);
+    return;
+  }
   const pin = typed;
   typed = '';
   const key = await openVault(pin);
@@ -683,7 +712,7 @@ function matches(l) {
   const d = daysLeft(l.paidUntil);
   if (FILTER === 'active' && l.state !== 'active') return false;
   if (FILTER === 'suspended' && l.state === 'active') return false;
-  if (FILTER === 'soon' && !(d !== null && d <= 7)) return false;
+  if (FILTER === 'soon' && !(l.state === 'active' && d !== null && d >= 0 && d <= 7)) return false;
   const q = QUERY.trim().toLowerCase();
   if (!q) return true;
   return [l.name, l.phone, l.code, l.centre].some((v) => String(v || '').toLowerCase().includes(q));
@@ -715,13 +744,14 @@ function cardHTML(l) {
     ? '<img class="logo" src="' + esc(l.logo) + '" alt="">'
     : '<span class="logo none">?</span>';
   const d = daysLeft(l.paidUntil);
-  const soon = state && d !== null && d <= 7;
+  const expired = state && d !== null && d < 0;
+  const soon = state && d !== null && d >= 0 && d <= 7;
   return (
     '<div class="centre">' +
     '<button class="head" data-open="' + esc(l.centre) + '" type="button">' + logo + '<div class="who">' +
     '<div class="nm">' + esc(name) + '</div>' +
     '<div class="id mono">' + esc(String(l.centre).slice(0, 16)) + '…</div>' +
-    '</div><span class="pill ' + (state ? (soon ? 'warn' : 'on') : 'off') + '">' + (state ? (soon ? 'قرب يخلص' : 'شغال') : 'موقوف') + '</span></button>' +
+    '</div><span class="pill ' + (state ? (expired ? 'off' : soon ? 'warn' : 'on') : 'off') + '">' + (state ? (expired ? 'خلص' : soon ? 'قرب يخلص' : 'شغال') : 'موقوف') + '</span></button>' +
     '<div class="meta">' + esc(prettyVals(l.plan) || '—') + ' <span class="dim">·</span> مدفوع لحد ' + esc(ddmm(l.paidUntil) || '—') + '</div>' +
     '<div class="meta dim">' + (l.devices || 0) + ' من ' + (l.deviceCap || 8) + ' جهاز' + (l.phone ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="tel:' + esc(String(l.phone).replace(/[^+0-9]/g, '')) + '">' + esc(l.phone) + '</a>' : '') +
     (l.site ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="' + esc(l.site) + '" target="_blank" rel="noopener">' + esc(String(l.site).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '') + '</div>' +
@@ -951,7 +981,7 @@ async function openCentre(centre) {
     openSheet(
       '<h3>الكود الجديد</h3>' +
       '<p class="sub">ابعت الكود ده للسنتر يكتبه على موبايله. الكود القديم شغال لحد ' + esc(ddmm(String(out.oldUntil || '').slice(0, 10))) + '.</p>' +
-      '<div class="copyrow"><span class="val mono">' + esc(out.code) + '</span><button class="ghost" id="new-code">انسخ</button></div>' +
+      '<div class="copyrow"><span class="val mono wrap">' + esc(out.code) + '</span><button class="ghost" id="new-code">انسخ</button></div>' +
       '<button id="new-done">تم</button>',
     );
     $('sheet').querySelector('#new-code').onclick = () => copy(out.code);
@@ -1050,7 +1080,7 @@ function openRenew(l) {
     '<h3>' + (isNew ? 'اشتراك جديد' : 'تجديد «' + esc(l.name || centre.slice(0, 8)) + '»') + '</h3>' +
     (isNew ? '<label>كود السنتر (٦٤ حرف)</label><input id="f-centre" dir="ltr" class="mono" placeholder="centre id">' : '<p class="sub mono">' + esc(centre.slice(0, 24)) + '…</p>') +
     '<label>الخطة</label><select id="f-plan">' +
-    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '"' + (l && l.plan === p ? ' selected' : '') + '>' + p + '</option>').join('') +
+    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '"' + (l && l.plan === p ? ' selected' : '') + '>' + prettyVals(p) + '</option>').join('') +
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="f-paid" type="date" value="' + esc((l && l.paidUntil) || '') + '"><span class="echo' + (l && l.paidUntil ? '' : ' empty') + '" id="f-echo">يوم/شهر/سنة</span></span>' +
@@ -1119,11 +1149,13 @@ function openNewCentre() {
     '<label>اسم المدير / السنتر</label><input id="n-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
     '<label>السعر اللي خدته</label><input id="n-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
     '<label>الخطة</label><select id="n-plan">' +
-      plans.map((p) => '<option value="' + p + '">' + p + '</option>').join('') +
+      plans.map((p) => '<option value="' + p + '">' + prettyVals(p) + '</option>').join('') +
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="n-paid" type="date"><span class="echo empty" id="n-echo">يوم/شهر/سنة</span></span>' +
     '<label>عدد الأجهزة</label><input id="n-cap" type="number" inputmode="numeric" min="1" max="50" value="8">' +
+    '<div class="err field-err" id="n-cap-err"></div>' +
+    '<label>ملاحظات</label><input id="n-note" dir="auto" maxlength="200" placeholder="اختياري — حاجة تفتكرها">' +
     '<button id="n-go">اعمل الاشتراك والكود</button>' +
     '<button class="ghost" id="n-invite">السنتر هيتعمل من موبايله — اعمل لينك بدل الكود</button>' +
     '<button class="ghost" data-close>رجوع</button>' +
@@ -1157,11 +1189,24 @@ function openNewCentre() {
       plan: plan.value,
       paidUntil: paid.value,
       cap: Number($('n-cap').value || 8),
+      note: ($('n-note') ? $('n-note').value.trim() : ''),
     };
     const err = $('n-err');
     if (!body.name) { err.textContent = 'اكتب اسم المدير'; return; }
     if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
     if (!(body.price >= 0)) { err.textContent = 'السعر لازم رقم'; return; }
+    const capEl = $('n-cap'); const capErr = $('n-cap-err');
+    if (capEl) capEl.classList.remove('inp-bad');
+    if (capErr) capErr.textContent = '';
+    if (!(body.cap >= 1 && body.cap <= 50)) {
+      if (capErr) capErr.textContent = 'عدد الأجهزة من 1 لـ 50';
+      if (capEl) { capEl.classList.add('inp-bad'); capEl.focus(); }
+      return;
+    }
+    if (!(body.price > 0)) {
+      const free = await ask({ title: 'هيتعمل ببلاش', body: 'السعر صفر — الاشتراك ده هيتعمل من غير فلوس. تكمل؟', ok: 'اعمله ببلاش' });
+      if (!free) return;
+    }
     let out;
     try {
       const r = await api('/v1/admin/new-centre', { method: 'POST', body: JSON.stringify(body) });
@@ -1175,9 +1220,9 @@ function openNewCentre() {
     ].join('\n');
     openSheet(
       '<h3>الاشتراك اتعمل</h3>' +
-      '<p class="sub">' + esc(out.name) + ' · ' + esc(out.plan) + ' · مدفوع لحد ' + esc(ddmm(out.paidUntil)) + ' · ' + esc(String(out.price)) + '</p>' +
+      '<p class="sub">' + esc(out.name) + ' · ' + esc(prettyVals(out.plan) || out.plan) + ' · مدفوع لحد ' + esc(ddmm(out.paidUntil)) + ' · ' + esc(String(out.price)) + '</p>' +
       '<label>كود السنتر</label>' +
-      '<div class="copyrow"><span class="val mono" id="nc-code">' + esc(out.code) + '</span><button class="ghost" id="nc-copy">انسخ</button></div>' +
+      '<div class="copyrow"><span class="val mono wrap" id="nc-code">' + esc(out.code) + '</span><button class="ghost" id="nc-copy">انسخ</button></div>' +
       '<button id="nc-msg">انسخ الرسالة والكود</button>' +
       '<button class="ghost" id="nc-open">افتح السنتر</button>' +
       '<button class="ghost" data-close>تم</button>',
@@ -1201,11 +1246,12 @@ function openInvite() {
     '<label>اسم السنتر</label><input id="i-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
     '<label>التليفون</label><input id="i-phone" dir="ltr" class="mono" placeholder="+20…">' +
     '<label>الخطة</label><select id="i-plan">' +
-    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '">' + p + '</option>').join('') +
+    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '">' + prettyVals(p) + '</option>').join('') +
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="i-paid" type="date"><span class="echo empty" id="i-echo">يوم/شهر/سنة</span></span>' +
     '<label>عدد الأجهزة</label><input id="i-cap" type="number" inputmode="numeric" min="1" max="100" value="8">' +
+    '<label>ملاحظات</label><input id="i-note" dir="auto" maxlength="200" placeholder="اختياري">' +
     '<button id="i-go">اعمل اللينك</button>' +
     '<button class="ghost" data-close>رجوع</button>' +
     '<div class="err" id="i-err"></div>',
@@ -1224,6 +1270,7 @@ function openInvite() {
       plan: $('i-plan').value,
       paidUntil: paid.value,
       deviceCap: Number($('i-cap').value || 8),
+      note: ($('i-note') ? $('i-note').value.trim() : ''),
     };
     const err = $('i-err');
     if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
@@ -1270,7 +1317,7 @@ function openLink(l) {
       : '<input id="set-name" placeholder="اسم السنتر">') +
     '<label>كود السنتر</label>' +
     (code
-      ? '<div class="copyrow"><span class="val mono">' + esc(code) + '</span><button class="ghost" id="cp-code">انسخ</button></div>'
+      ? '<div class="copyrow"><span class="val mono wrap">' + esc(code) + '</span><button class="ghost" id="cp-code">انسخ</button></div>'
       : '<input id="set-code" dir="ltr" class="mono" placeholder="XXXX-XXXX-…"><div class="hint">الكود مش متسجل على السيرفر — اكتبه هنا مرة واحدة وهو بيفضل.</div>') +
     '<label>رسالة واتساب</label>' +
     '<div class="msg" dir="rtl">' + esc(msg) + '</div>' +

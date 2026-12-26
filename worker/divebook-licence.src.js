@@ -242,11 +242,14 @@ export default {
     // here, so the key never has to sit inside the app on a centre's phone.
     // The app lives at /admin/ with the slash: that is the URL its own cache is
     // allowed to own. A bookmark of /admin still lands on it.
-    if (path === '/admin' && req.method === 'GET' && !url.pathname.endsWith('/')) {
+    // A HEAD is a GET that wants the headers only: a link preview or a check
+    // tool asks that way, and it used to get a 404 from a page that is there.
+    const isGet = req.method === 'GET' || req.method === 'HEAD';
+    if (path === '/admin' && isGet && !url.pathname.endsWith('/')) {
       return new Response(null, { status: 308, headers: { location: '/admin/', 'cache-control': 'no-store' } });
     }
-    if (path === '/admin' && req.method === 'GET') {
-      return new Response(ADMIN_PAGE, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
+    if (path === '/admin' && isGet) {
+      return new Response(req.method === 'HEAD' ? null : ADMIN_PAGE, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } });
     }
 
     // The admin app installs like the centre app does: its own manifest, its

@@ -25,8 +25,16 @@ bytes, so a developer can read what actually runs.
 
 ## divebook-licence.js — licences
 
-- Exported 25 Dec 2026. 150,801 bytes, sha256
-  `0d39d99094143c8451ad3f57d5467242f9e6c458c0f31badb94cb4bb564e6dc0`.
+- Deployed 26 Dec 2026, 04:39 UTC. 174,027 bytes, sha256
+  `00171f5069e845b3807e22ad456268704219611f51ce09f1f692025b230dc91d`,
+  built by `scripts/build-licence-worker.mjs` from `worker/admin.html` and
+  `worker/divebook-licence.src.js`. The copy before it is
+  `rollback/divebook-licence-2026-12-26-before-notes.js`.
+- The repo's sources had drifted behind production: the panel deployed on the
+  night of 25 Dec (Arabic placeholders, per-field errors) was never in
+  `worker/admin.html`, so a rebuild would have served the older page. The page
+  was recovered from the deployed script on 26 Dec and now lives in
+  `worker/admin.html`; a rebuild reproduces production exactly.
 - Bindings: `ADMIN_KEY` (secret) and `DB` → D1
   `0ee675dc-e3fd-4c7b-b13c-334a38bf0d74`. `compatibility_date` 2026-12-01. Settings
   in `divebook-licence.settings.json`.
@@ -51,15 +59,30 @@ headers keep working. That looks like a code fault and is not one.
 - After any deploy, check `GET .../settings` lists both `ADMIN_KEY` and `DB`, and
   ask for one licence of a centre that does not exist: it must answer 404, not
   1101.
+- The module part needs three things, and a deploy fails with `10021` if any is
+  missing: the field name is `main_module`, the filename inside the part is the
+  same `divebook-licence.js`, and the type is `application/javascript+module`
+  (a plain `application/javascript` is read as a service-worker script and
+  refused as "must be an ES module"). The working call, as run on 26 Dec:
+
+  ```
+  curl -X PUT "https://api.cloudflare.com/client/v4/accounts/$ACCT/workers/scripts/divebook-licence" \
+    -H "authorization: Bearer $TOKEN" \
+    -F 'metadata={"main_module":"divebook-licence.js","compatibility_date":"2026-12-01","bindings":[{"type":"d1","name":"DB","id":"0ee675dc-e3fd-4c7b-b13c-334a38bf0d74"}]};type=application/json' \
+    -F "divebook-licence.js=@worker/divebook-licence.js;filename=divebook-licence.js;type=application/javascript+module"
+  ```
 
 ## How a deploy happens
 
-Not `wrangler deploy`: the deploy is a `PUT` of the script to
-`/accounts/<account>/workers/scripts/<name>` as `multipart/form-data` (a
-metadata part plus the module) followed by a `PUT` to `.../settings` with the
-bindings. Keep the settings from the `.settings.json` beside each script and the
-secrets already in Cloudflare; replacing a script does not change its bindings,
-and uploading settings without them would drop the D1 database.
+Not `wrangler deploy`: the deploy is a single `PUT` of the script to
+`/accounts/<account>/workers/scripts/<name>` as `multipart/form-data`, with the
+bindings in the metadata part. There is no second `settings` call — the deploy
+token is not allowed to make one (10405) — so the bindings either travel in the
+upload or are gone. The script is built, not hand-edited:
+`node scripts/build-licence-worker.mjs` puts `worker/admin.html` into
+`worker/divebook-licence.src.js` and writes `worker/divebook-licence.js`. After a
+deploy the served module must be byte-identical to that file; if it is not, the
+upload did not take.
 
 Two staging workers exist beside these (`divebook-staging`,
 `divebook-licence-staging`). They are not in this repo: they are deployed

@@ -2491,7 +2491,7 @@ body.no-nav .topstrip { display: none; }
    its foot was standing under the last box instead of on the sheet's bottom
    edge, where every other sheet in the family puts it. It is placed at the
    bottom, not pushed there, so a full sheet cannot spill. */
-#print-area.page-md .md-page2-last { position: relative; min-height: 265mm; }
+#print-area.page-md .md-page2-last { position: relative; min-height: 246mm; }
 /* One sheet means the boxes fill the page and the foot follows them: a minimum
    height of a full page here is what pushed the last three boxes onto a page of
    their own. */
@@ -2998,7 +2998,7 @@ body.no-nav .topstrip { display: none; }
    two thirds of the page reads as a form that stopped halfway. */
 #print-area.page-rl .rl-sheet { display: flex; flex-direction: column; min-height: 265mm; }
 #print-area.page-rl .rl-sheet .sf-foot { margin-top: auto; }
-#print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 265mm; }
+#print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 246mm; }
   /* A stamp needs room and a doctor writes beside it, so the two boxes take a
      third of the sheet; stretched to the foot they read as two empty panels. */
   #print-area.page-md .md-doc-half .md-boxes .md-box { height: 96mm; }

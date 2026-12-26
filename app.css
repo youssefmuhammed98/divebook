@@ -2636,22 +2636,22 @@ body.no-nav .topstrip { display: none; }
      block is tightened here — measured, not hoped for: the pair comes to 273mm
      inside the 273mm the page box gives. */
   .a4.page-dt .dt-sheet { padding: 0; }
-  .a4.page-dt .dt-copy { padding: 1mm 1.8mm .6mm; }
+  .a4.page-dt .dt-copy { padding: .8mm 1.6mm .45mm; }
   .a4.page-dt .dt-head { padding-bottom: .8mm; }
-  .a4.page-dt .dt-centre { font-size: 10pt; }
+  .a4.page-dt .dt-centre { font-size: 9.5pt; }
   .a4.page-dt .dt-contact { font-size: 7pt; }
-  .a4.page-dt .dt-lead { padding: .6mm 0 .3mm; }
-  .a4.page-dt .dt-lead .dt-cell b { font-size: 11pt; }
-  .a4.page-dt .dt-fields { gap: .3mm 4mm; padding: .4mm 0; }
+  .a4.page-dt .dt-lead { padding: .45mm 0 .2mm; }
+  .a4.page-dt .dt-lead .dt-cell b { font-size: 10.5pt; }
+  .a4.page-dt .dt-fields { gap: .2mm 4mm; padding: .3mm 0; }
   .a4.page-dt .dt-cell span { font-size: 6pt; }
   .a4.page-dt .dt-cell b { font-size: 7.6pt; }
-  .a4.page-dt .dt-dive { padding: .6mm 1.6mm; gap: .2mm 4mm; }
+  .a4.page-dt .dt-dive { padding: .45mm 1.4mm; gap: .15mm 4mm; }
   .a4.page-dt .dt-dive .dt-cell b { font-size: 7.6pt; }
-  .a4.page-dt .dt-qr { width: 15mm; }
-  .a4.page-dt .dt-qr svg { width: 11mm !important; height: 11mm !important; }
+  .a4.page-dt .dt-qr { width: 13mm; }
+  .a4.page-dt .dt-qr svg { width: 9.5mm !important; height: 9.5mm !important; }
   .a4.page-dt .dt-note { font-size: 5.8pt; margin-top: .5mm; }
   .a4.page-dt .dt-foot { font-size: 5.6pt; margin-top: .4mm; }
-  .a4.page-dt .dt-cut { margin: .6mm 0; font-size: 6pt; }
+  .a4.page-dt .dt-cut { margin: .5mm 0; font-size: 5.8pt; }
 }
 @media print {
   .a4.page-dt .dt-mono {

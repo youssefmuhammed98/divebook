@@ -14887,9 +14887,102 @@ async function buildBackupPayload() {
   };
 }
 
+// --- the backup file is sealed with a passphrase -----------------------
+//
+// A backup used to carry the centre key in clear text beside the records it
+// opens, so the file was a credential: anybody who got it — a forwarded
+// message, a lost phone, a laptop — could read every guest's passport in it.
+// The whole payload is now sealed with a passphrase the manager chooses, and
+// the key, the code and every record sit inside the ciphertext.
+//
+// Format 3 is the sealed file: { app, format: 3, sealed: true, kdf, iv, ct }.
+// Format 2 (older files) is still read, and the app says plainly that such a
+// file carries its key in the clear.
+const SEAL_ITERATIONS = 250000;
+const b64e = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf)));
+const b64d = (s) => Uint8Array.from(atob(String(s || '')), (c) => c.charCodeAt(0));
+
+async function sealPayload(payload, passphrase) {
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const base = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt, iterations: SEAL_ITERATIONS, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['encrypt'],
+  );
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, enc.encode(JSON.stringify(payload)));
+  return {
+    app: 'divebook',
+    format: 3,
+    sealed: true,
+    at: payload.at,
+    kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: SEAL_ITERATIONS, salt: b64e(salt) },
+    iv: b64e(iv),
+    ct: b64e(ct),
+  };
+}
+
+async function openSealed(file, passphrase) {
+  const enc = new TextEncoder();
+  const base = await crypto.subtle.importKey('raw', enc.encode(passphrase), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey(
+    { name: 'PBKDF2', salt: b64d(file.kdf.salt), iterations: Number(file.kdf.iterations) || SEAL_ITERATIONS, hash: 'SHA-256' },
+    base,
+    { name: 'AES-GCM', length: 256 },
+    false,
+    ['decrypt'],
+  );
+  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(file.iv) }, key, b64d(file.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+
+// The passphrase a manager chooses for the file, and the one a restore needs.
+// It is never stored anywhere: lose it and the file is unreadable, which is the
+// point of it.
+function askPassphrase({ confirm = false, title, body }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    const s = sheet(
+      `<div class="pad form">
+        <h3>${esc(title)}</h3>
+        <p class="hint" dir="auto">${esc(body)}</p>
+        <label>${esc('الرقم السري للملف')}<input id="pp-1" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label>
+        ${confirm ? `<label>${esc('اكتبه تاني')}<input id="pp-2" type="password" dir="ltr" autocomplete="new-password" spellcheck="false"></label>` : ''}
+        <div class="err" id="pp-err"></div>
+        <button class="primary" id="pp-go" type="button">${esc('تمام')}</button>
+        <button class="ghost" type="button" data-close>${esc('إلغاء')}</button>
+      </div>`,
+      { onClose: () => { if (!answered) { answered = true; resolve(null); } } },
+    );
+    const err = (m) => {
+      const el = s.el.querySelector('#pp-err');
+      if (el) el.textContent = m;
+    };
+    s.el.querySelector('#pp-go').onclick = () => {
+      const one = String(s.el.querySelector('#pp-1').value || '');
+      const two = confirm ? String((s.el.querySelector('#pp-2') || {}).value || '') : one;
+      if (one.trim().length < 8) return err('الرقم السري لازم ٨ حروف أو أرقام على الأقل');
+      if (confirm && one !== two) return err('الرقمين مش زي بعض');
+      answered = true;
+      s.close();
+      resolve(one);
+    };
+  });
+}
+
 async function exportBackup() {
   // A file with the centre key in it is the manager's to take.
   if (!isManager()) return null;
+  const passphrase = await askPassphrase({
+    confirm: true,
+    title: 'النسخة الاحتياطية برقم سري',
+    body: 'الملف ده فيه كل حاجة: الحجوزات وجوازات السفر وكود السنتر. عشان كده بيتقفل برقم سري انت بتختاره — من غيره محدش يقدر يفتحه، ولا انت. اكتبه في مكان تعرفه: من غيره النسخة مش هتترجع.',
+  });
+  if (!passphrase) return null;
   const all = await new Promise((resolve) => {
     openDb().then((db) => {
       const t = db.transaction('records', 'readonly');
@@ -14897,10 +14990,10 @@ async function exportBackup() {
       req.onsuccess = () => resolve(req.result);
     });
   });
-  const key = await meta.get('centreKey');
   const at = new Date();
   const payload = await buildBackupPayload();
-  const blob = new Blob([JSON.stringify(payload, null, 1)], { type: 'application/json' });
+  const sealed = await sealPayload(payload, passphrase);
+  const blob = new Blob([JSON.stringify(sealed, null, 1)], { type: 'application/json' });
   const hhmm = String(at.getHours()).padStart(2, '0') + String(at.getMinutes()).padStart(2, '0');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -15142,11 +15235,28 @@ async function startReset() {
 async function restoreBackup(file) {
   // Restoring replaces every record on this phone and pushes it to the centre.
   if (!isManager()) return toast('ده للمدير بس', 'err');
-  let data = null;
+  let raw = null;
   try {
-    data = JSON.parse(await file.text());
+    raw = JSON.parse(await file.text());
   } catch (e) {
     return toast('الملف مش مقروء', 'err');
+  }
+  if (!raw || raw.app !== 'divebook') return toast('الملف ده مش نسخة من التطبيق', 'err');
+  let data = raw;
+  if (raw.sealed) {
+    // Nothing on this phone is touched until the file has been opened: the
+    // passphrase is checked against the file itself, and a wrong one stops here
+    // with the phone exactly as it was.
+    const passphrase = await askPassphrase({
+      title: 'الملف مقفول برقم سري',
+      body: 'اكتب الرقم السري اللي اتكتب وقت ما نزلت النسخة.',
+    });
+    if (!passphrase) return;
+    try {
+      data = await openSealed(raw, passphrase);
+    } catch (e) {
+      return toast('الرقم السري غلط — الملف ما اتفتحش، واللي على التليفون زي ما هو', 'err');
+    }
   }
   if (!data || data.app !== 'divebook' || !Array.isArray(data.records)) {
     return toast('الملف ده مش نسخة من التطبيق', 'err');

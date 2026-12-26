@@ -681,14 +681,18 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   };
   // The widths come from his sheet, measured column by column, with his two
   // changes on top: the ticket number wider, the balance narrower.
+  // The guest's name is on the row, as he specified: the desk reads a line,
+  // finds the person, then the ticket. The room and the hotel are still there,
+  // the hotel narrower now that a name shares the width with it.
   const colgroup = `<colgroup>
-      <col style="width:3.9%"><col style="width:18.4%"><col style="width:9.0%">
-      <col style="width:25.5%"><col style="width:11.7%"><col style="width:6.0%"><col style="width:5.2%">
-      <col style="width:5.2%"><col style="width:5.2%"><col style="width:12.5%"><col style="width:8.8%">
+      <col style="width:3.4%"><col style="width:14.6%"><col style="width:16.5%"><col style="width:8.0%">
+      <col style="width:17.5%"><col style="width:10.4%"><col style="width:5.6%"><col style="width:4.8%">
+      <col style="width:4.8%"><col style="width:4.8%"><col style="width:11.4%"><col style="width:8.2%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
       <th class="c">${P('رقم', 'No.')}</th>
+      <th>${P('الاسم', 'Name')}</th>
       <th class="c">${P('الأوضة', 'Room')}</th>
       <th>${P('الفندق', 'Hotel')}</th>
       <th>${P('المركب', 'Boat')}</th>
@@ -706,9 +710,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<tr>
         <td class="c">${arD(n)}</td>
         <td class="c ltr ds-fullserial">${esc(r.serial || '')}</td>
+        <td dir="auto">${esc(nameOf(r))}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
-        <td>${esc((x.g && x.g.boatName) || '')}</td>
+        <td>${esc((x.g && x.g.boatName) || '')}${(x.g && x.g.tripName) ? `<span class="ds-trip">${esc(x.g.tripName)}</span>` : ''}</td>
         <td class="c">${x.kind === 'snorkel' ? P('سنركل', 'SNK') : P('غطس', 'DIV')}</td>
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
@@ -727,7 +732,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const foot =
       pageIdx === total - 1
         ? `<tfoot><tr class="ds-tfoot">
-            <td colspan="9">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
+            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
             <td class="num">${owed}</td><td></td>
           </tr></tfoot>`
         : '';
@@ -736,7 +741,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         centre,
         title: P('ورقة اليوم', 'Day Sheet'),
         sub: P('الصعود / المراكب / الفلوس', 'Boarding / Boats / Money'),
-        dateLabel: fmtDate(date),
+        dateLabel: paperDate(date),
         printTime: clockNow(),
         form: 'SW-DS-01',
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',

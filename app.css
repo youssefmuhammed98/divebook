@@ -2659,6 +2659,9 @@ body.no-nav .topstrip { display: none; }
      family, a long hotel, a note) the office copy moves whole to the next sheet
      with its money block and its serial, instead of arriving cut in half. */
   .a4.page-dt .dt-copy { break-inside: avoid; page-break-inside: avoid; }
+/* The trip under the boat's name on the day sheet: the boat is what the crew
+   looks for, and the trip is what the guide asks. */
+.ds-table .ds-trip { display: block; font-size: 6.4pt; color: #55636e; line-height: 1.15; }
 }
 @media print {
   .a4.page-dt .dt-mono {

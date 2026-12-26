@@ -7358,7 +7358,11 @@ function ticketPanel(bk) {
   const nameValue = partyNames.join(' · ') || `${bk.firstName} ${bk.lastName}`;
   // An unfinished booking has no price yet: a dash, not a zero, so nothing on
   // the paper can read as a free trip.
-  const hasMoney = bk.price != null && bk.price !== '';
+  // The ticket card is on the reception screen, and reception is the assistant's
+  // desk: the same rule that hides the money on the booking rows and on
+  // «التحصيل» hides it here. The guest's own copy is printed by print.js and is
+  // unchanged.
+  const hasMoney = showMoney() && bk.price != null && bk.price !== '';
   const due = hasMoney ? Number(bk.price || 0) - Number(bk.amountPaid || 0) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, bk.currency));
   // Anyone on the team may print or resend a ticket: a lost ticket at reception

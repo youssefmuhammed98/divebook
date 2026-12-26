@@ -1093,7 +1093,22 @@ function physicianPage(centre, lang) {
   const cut = Math.max(1, boxes.findIndex((b) => String(b.k).toUpperCase() === 'E'));
   const firstBoxes = boxes.slice(0, cut > 0 ? cut : Math.ceil(boxes.length / 2));
   const restBoxes = boxes.slice(firstBoxes.length);
-  const sheet = (list, pageNo) => `<div class="md-sheet md-page2${pageNo === 2 ? ' md-page2-last' : ''}" dir="ltr">
+  // How the boxes are cut into sheets is the paper's decision, not Chrome's: a
+  // sheet that ran over used to spill a box onto a bare page with no head and no
+  // foot, while the foot still said «of 2». German and Russian run longer than
+  // English in the same boxes, so they take three sheets, and every sheet counts
+  // itself against the number that language actually prints.
+  const PLAN = {
+    en: [['A', 'B', 'C', 'D'], ['E', 'F', 'G']],
+    de: [['A', 'B', 'C'], ['D', 'E'], ['F', 'G']],
+    ru: [['A', 'B', 'C'], ['D', 'E'], ['F', 'G']],
+  };
+  const plan = (PLAN[lang] || PLAN.en)
+    .map((keys) => keys.map((k) => boxes.find((b) => String(b.k).toUpperCase() === k)).filter(Boolean))
+    .filter((g) => g.length);
+  const groups = plan.length ? plan : [firstBoxes, restBoxes];
+  const sheetCount = groups.length;
+  const sheet = (list, pageNo) => `<div class="md-sheet md-page2${pageNo === sheetCount ? ' md-page2-last' : ''}" dir="ltr">
     ${familyHead(centre, P.title, P.sub, { printTime: clockNow() })}
     <table class="hdr md-hdr">
       <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
@@ -1116,9 +1131,9 @@ function physicianPage(centre, lang) {
     </div>`,
       )
       .join('')}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: 2, doc: P.footDoc || '' })}
+    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: sheetCount, doc: P.footDoc || '' })}
   </div>`;
-  return sheet(firstBoxes, 1) + sheet(restBoxes, 2);
+  return groups.map((g, i) => sheet(g, i + 1)).join('');
 }
 
 // Which follow-up box each of the ten questions opens, and which three the

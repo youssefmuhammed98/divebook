@@ -8726,7 +8726,7 @@ function renderList(arg, query) {
             : `${t('كل الرحلات')} · ${fmtDate(date)}`,
       )} — ${countPhrase(rows.filter((r) => !r.cancelled).length, 'booking')}${
         showMoney()
-          ? ` · ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}`
+          ? ` <span class="nw">· ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))}</span> <span class="nw">· ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}</span>`
           : ''
       }</div>
       ${

@@ -122,7 +122,11 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .nav-ic { font-size: 17px; line-height: 1; }
 .nav-item.on { color: var(--cyan); }
 .nav-item.cam { border-radius: 16px; }
-.nav-item.cam.on { background: var(--amber); color: var(--amber-ink); }
+/* One active treatment in the bottom bar: the tab you are on is cyan, the
+   same as the other two. The middle tab keeps its bold label and its rounded
+   shape, but a filled gold pill there was the only place in the app where the
+   current tab looked different from the current tab next to it. */
+.nav-item.cam.on { color: var(--cyan); }
 .nav-item.cam .nav-ic { font-size: 18px; }
 .nav-item.cam .nav-lb { font-weight: 700; }
 
@@ -381,7 +385,7 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .chip.bad { background: #40201f; color: var(--bad); font-weight: 700; }
 .badge { font-size: 10.5px; background: #3a3016; color: var(--amber); padding: 2px 7px; border-radius: 7px; }
 
-.warn { background: #3a2f14; color: #f3d08a; padding: 12px 14px; border-radius: 14px; margin-bottom: 12px; font-size: 13.5px; }
+.warn { background: #3a2f14; color: #f3d08a; padding: 12px 14px; border-radius: 14px; margin: 12px 0; font-size: 13.5px; }
 /* The running total on the ticket form: the figure the guest is told before he
    pays. One line, and nothing at all until a price is typed. */
 /* The reasons a booking was cancelled: chips that wrap, one chosen at a time. */

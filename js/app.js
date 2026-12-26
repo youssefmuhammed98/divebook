@@ -16,6 +16,7 @@ import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
 import { licenceState, refreshLicence, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
+import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -180,6 +181,23 @@ async function reload() {
   applyAppName().catch(() => {});
   state.accounts = (await store.list('account')).sort((a, b) => String(a.name || '').localeCompare(String(b.name || '')));
   state.bookings = (await store.list('booking')).sort((a, b) => (a.tripDate < b.tripDate ? 1 : -1));
+  // Past the grace, the manager's screens stop receiving until the subscription
+  // is paid again — his rule, in his numbers. The seller's phone keeps recording
+  // and keeps syncing, so nothing is lost: on renewal every one of these rows
+  // appears here again, and the seller never saw a difference.
+  try {
+    const lic = state.licence || (await licenceState());
+    if (isManager() && lic && lic.mode === 'held') {
+      const paid = Date.parse(String(lic.paidUntil || ''));
+      if (Number.isFinite(paid)) {
+        const blindFrom = paid + EXPIRY_GRACE_DAYS * 24 * 60 * 60 * 1000;
+        state.bookings = state.bookings.filter((b) => {
+          const at = Date.parse(String(b.createdAt || b.at || b.tripDate || ''));
+          return !Number.isFinite(at) || at <= blindFrom;
+        });
+      }
+    }
+  } catch (e) {}
   state.captures = (await store.list('capture')).sort((a, b) => (a.at < b.at ? 1 : -1));
   notifSeen = await (async () => {
     const saved = await meta.get(notifSeenKey()).catch(() => null);

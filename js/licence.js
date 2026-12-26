@@ -7,7 +7,7 @@
 import { meta } from './db.js';
 import { LICENCE_URL } from './config.js';
 import { keyToCode } from './db.js';
-import { decideLicence } from './licence-core.js';
+import { decideLicence, EXPIRY_GRACE_DAYS, EXPIRY_BLIND_DAYS } from './licence-core.js';
 import { t } from './lang.js';
 import { BUILD } from './version.js';
 
@@ -183,6 +183,19 @@ export function licenceBanner(st, opts = {}) {
     : st.daysLeft >= 0
       ? ' · ' + t('باقي {} يوم').replace('{}', days)
       : ' · ' + t('خلص من {} يوم').replace('{}', days);
+  // The grace he asked for, in his own numbers: the manager is told plainly
+  // that he has ten days, and the app works exactly as before.
+  if (st.mode === 'warn' && st.reason === 'grace') {
+    const leftInGrace = String(Math.max(0, EXPIRY_GRACE_DAYS + (st.daysLeft == null ? 0 : st.daysLeft)));
+    if (!manager) return `<div class="lic-strip warn">${t('الاشتراك محتاج يتجدد')} · ${t('كلم المدير')}</div>`;
+    return `<div class="lic-strip warn">${t('الاشتراك خلص — عندك {} يوم تجدد').replace('{}', leftInGrace)}</div>`;
+  }
+  // Past the grace: the manager's screens stop receiving, the seller keeps
+  // selling. Said as what it is — stopped for now, nothing lost.
+  if (st.mode === 'held') {
+    if (!manager) return `<div class="lic-strip warn">${t('التطبيق واقف مؤقتًا — البيع شغال عادي')}</div>`;
+    return `<div class="lic-strip warn">${t('التطبيق واقف مؤقتًا — البائع بيسجل، وكل حاجة هتيجي لما يتجدد')}</div>`;
+  }
   if (st.mode === 'warn') {
     // An unregistered centre has nothing to count down: a day figure here read
     // «باقي 26653 يوم» — seventy-three years — which is not a fact about anything

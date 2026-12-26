@@ -14,6 +14,11 @@ export const OFFLINE_GRACE_DAYS = 14;
 // month of warning and a week of grace, or the reverse.
 export const EXPIRY_GRACE_DAYS = 10;
 export const EXPIRY_WARN_DAYS = 10;
+// After the grace, the app does not stop at once. For this long the seller keeps
+// recording exactly as before, and the manager's screens stop taking new work:
+// nothing is lost, and on renewal everything the centre did in the meantime
+// arrives at once. Past this line the app stops recording altogether.
+export const EXPIRY_BLIND_DAYS = 20;
 
 const DAY = 24 * 60 * 60 * 1000;
 const asDate = (iso) => {
@@ -85,8 +90,20 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
     return { mode: 'readonly', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
   }
 
-  if (until && daysLeft < -EXPIRY_GRACE_DAYS) {
+  if (until && daysLeft < -EXPIRY_BLIND_DAYS) {
     return { mode: 'readonly', reason: 'expired', paidUntil, daysLeft, detail: 'الاشتراك خلص' };
+  }
+
+  // The window he described: the paid date has gone by more than the grace, so
+  // the manager's screens stop receiving, and the seller carries on. The app is
+  // not stopped and nothing is deleted.
+  if (until && daysLeft < -EXPIRY_GRACE_DAYS) {
+    return { mode: 'held', reason: 'lapsed', paidUntil, daysLeft, detail: 'الاشتراك خلص — البائع بيسجل، والمدير مش شايف لحد ما يتجدد' };
+  }
+
+  // Inside the grace: everything works and the manager is told how long he has.
+  if (until && daysLeft < 0) {
+    return { mode: 'warn', reason: 'grace', paidUntil, daysLeft, detail: 'المهلة شغالة — جدد قبل ما تخلص' };
   }
 
 

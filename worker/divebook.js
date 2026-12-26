@@ -27,6 +27,8 @@ var cloudflare_worker_default = {
         return await guestTicketRoute(request, env);
       if (url.pathname === "/v1/pin-check" && request.method === "POST")
         return await pinCheckRoute(request, env);
+      if (url.pathname === "/v1/brevo-hook" && request.method === "POST")
+        return await brevoHookRoute(request, env);
       if (url.pathname.startsWith("/t/") && request.method === "GET")
         return await guestPageRoute(request, env);
       return cors(new Response("not found", { status: 404 }));
@@ -100,6 +102,17 @@ async function ensureSchema(env) {
   // PIN ever leaving the phone: PBKDF2 of the PIN and the account id.
   try {
     await env.DB.prepare("ALTER TABLE accounts ADD COLUMN pinv TEXT").run();
+  } catch (e) {
+  }
+  // One row per letter the service accepted, so a bounce or a complaint can be
+  // traced back to the centre that caused it: the service reports on the
+  // message id, and the centre is only known here.
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS mail_log (message_id TEXT PRIMARY KEY, centre TEXT NOT NULL, at TEXT NOT NULL)").run();
+  } catch (e) {
+  }
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS mail_events (centre TEXT NOT NULL, kind TEXT NOT NULL, at TEXT NOT NULL, message_id TEXT)").run();
   } catch (e) {
   }
   schemaReady = true;
@@ -427,6 +440,13 @@ async function mailRoute(request, env) {
   // values: mail from his verified domain, on his quota, to anybody.
   if (who.bootstrap || !who.accountId)
     return cors(new Response(JSON.stringify({ error: "a signed-in account is required" }), { status: 403, headers: { "content-type": "application/json" } }));
+  // The guard: a centre whose letters bounce or get marked as spam stops
+  // sending by itself, before it can damage the address every other centre
+  // sends from. Three complaints, or a bounce rate over five percent in the
+  // last seven days. Nothing else about the letter changes.
+  const stopped = await mailStopped(env, centre);
+  if (stopped)
+    return cors(new Response(JSON.stringify({ error: "mail stopped for this centre", why: stopped.why, count: stopped.count }), { status: 403, headers: { "content-type": "application/json" } }));
   const to = typeof body.to === "string" ? body.to.trim() : "";
   const replyTo = typeof body.replyTo === "string" ? body.replyTo.trim().toLowerCase() : "";
   const fromName = typeof body.fromName === "string" ? body.fromName.trim().slice(0, 120) : "";
@@ -507,7 +527,15 @@ async function mailRoute(request, env) {
     return cors(new Response(JSON.stringify({ error: "mail rejected", providerStatus: res.status, detail: why.slice(0, 200) }), { status: 502, headers: { "content-type": "application/json" } }));
   }
   await pruneMailOnce(env);
-  return cors(json({ ok: true, messageId: (data && data.messageId) || null }));
+  const messageId = (data && data.messageId) || null;
+  // Kept so a bounce or a complaint can be traced to the centre that sent it.
+  if (messageId) {
+    try {
+      await env.DB.prepare("INSERT INTO mail_log (message_id, centre, at) VALUES (?, ?, ?)").bind(String(messageId), centre, new Date().toISOString()).run();
+    } catch (e) {
+    }
+  }
+  return cors(json({ ok: true, messageId }));
 }
 __name(mailRoute, "mailRoute");
 __name2(mailRoute, "mailRoute");
@@ -516,6 +544,78 @@ __name2(mailRoute, "mailRoute");
 // device: the copy on the phone was the only judge. A phone that is online asks
 // here first. The PIN never leaves the phone; the phone sends the verifier it
 // already computes for that PIN, and the server answers yes or no.
+// How bad a centre's sending has been in the last week. Complaints trip on
+// their own count; a bounce rate needs enough letters behind it to mean
+// something, so it is only judged from twenty sends in the window.
+const MAIL_WINDOW_DAYS = 7;
+const MAIL_SPAM_LIMIT = 3;
+const MAIL_BOUNCE_RATE = 0.05;
+const MAIL_RATE_MIN_SENDS = 20;
+async function mailStopped(env, centre) {
+  try {
+    const since = new Date(Date.now() - MAIL_WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    const spam = await env.DB.prepare("SELECT count(*) n FROM mail_events WHERE centre = ? AND kind = 'spam' AND at >= ?").bind(centre, since).first();
+    const bounces = await env.DB.prepare("SELECT count(*) n FROM mail_events WHERE centre = ? AND kind = 'bounce' AND at >= ?").bind(centre, since).first();
+    const sends = await env.DB.prepare("SELECT count(*) n FROM mail_log WHERE centre = ? AND at >= ?").bind(centre, since).first();
+    const spamN = Number(spam && spam.n) || 0;
+    const bounceN = Number(bounces && bounces.n) || 0;
+    const sendN = Number(sends && sends.n) || 0;
+    if (spamN >= MAIL_SPAM_LIMIT)
+      return { why: "complaints", count: spamN };
+    if (sendN >= MAIL_RATE_MIN_SENDS && bounceN / sendN > MAIL_BOUNCE_RATE)
+      return { why: "bounces", count: bounceN, sends: sendN };
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+__name(mailStopped, "mailStopped");
+
+// The mail service calls this on every bounce and every spam complaint. The
+// service knows the message id and nothing else about us, so the id is what
+// ties the event back to the centre that sent the letter.
+async function brevoHookRoute(request, env) {
+  await ensureSchema(env);
+  const url = new URL(request.url);
+  const key = env.MAIL_HOOK_KEY || "";
+  if (!key)
+    return cors(new Response(JSON.stringify({ error: "hook not configured" }), { status: 503, headers: { "content-type": "application/json" } }));
+  if ((url.searchParams.get("k") || "") !== key)
+    return cors(new Response("unauthorized", { status: 401 }));
+  const body = await readJson(request);
+  if (!body)
+    return cors(new Response("bad json", { status: 400 }));
+  const events = Array.isArray(body) ? body : [body];
+  let stored = 0;
+  for (const ev of events) {
+    if (!ev || typeof ev !== "object")
+      continue;
+    const raw = String(ev.event || ev["event-type"] || "").toLowerCase();
+    const kind = raw.includes("spam") ? "spam" : raw.includes("bounce") || raw.includes("blocked") ? "bounce" : raw.includes("delivered") || raw.includes("opened") || raw.includes("click") ? "ok" : "";
+    if (!kind || kind === "ok")
+      continue;
+    const messageId = String(ev["message-id"] || ev.messageId || ev["MessageId"] || "");
+    if (!messageId)
+      continue;
+    const row = await env.DB.prepare("SELECT centre FROM mail_log WHERE message_id = ?").bind(messageId).first();
+    if (!row || !row.centre)
+      continue;
+    await env.DB.prepare("INSERT INTO mail_events (centre, kind, at, message_id) VALUES (?, ?, ?, ?)").bind(row.centre, kind, new Date().toISOString(), messageId).run();
+    stored += 1;
+    // The moment a centre crosses the line, one alert row is written: that is
+    // what the owner's side watches, so nobody has to go looking for it.
+    const trip = await mailStopped(env, row.centre);
+    if (trip) {
+      const recent = await env.DB.prepare("SELECT count(*) n FROM mail_events WHERE centre = ? AND kind = 'alert' AND at >= ?").bind(row.centre, new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).first();
+      if (!Number(recent && recent.n)) {
+        await env.DB.prepare("INSERT INTO mail_events (centre, kind, at, message_id) VALUES (?, 'alert', ?, ?)").bind(row.centre, new Date().toISOString(), messageId).run();
+      }
+    }
+  }
+  return cors(json({ ok: true, stored }));
+}
+__name(brevoHookRoute, "brevoHookRoute");
+
 async function pinCheckRoute(request, env) {
   await ensureSchema(env);
   const body = await readJson(request);

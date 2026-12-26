@@ -1240,7 +1240,7 @@ input[type="time"] { direction: ltr; text-align: right; }
 /* The bar's measured footprint, less the page's own bottom margin, plus the
    phone's safe area: the last line ends a short gap above the bar instead of a
    third of a screen under it. */
-.screen { padding-bottom: calc(max(var(--nav-clear, 0px) - 26px, 60px) + var(--safe-b)); }
+.screen { padding-bottom: calc(max(var(--nav-clear, 0px), calc(var(--nav-h) + var(--safe-b) + 20px)) + 8px); }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 /* Inside a card the screen already keeps clear of the nav, so the empty line
    does not need the nav padding again: it just made a big hollow box. */

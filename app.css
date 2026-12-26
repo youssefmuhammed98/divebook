@@ -323,6 +323,15 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .pp-link svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .pp-link:active { background: rgba(157, 189, 210, 0.12); }
 .party-top .pp-link { order: 0; }
+/* The camera alone read as decoration at the edge of the card: the seller
+   asked what it was. One word beside it says what the button does, and the
+   box stays the same height as the remove button opposite. */
+.party-top .pp-link {
+  width: auto; min-height: 36px; padding: 0 10px; gap: 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid rgba(157, 189, 210, 0.35); border-radius: 11px;
+}
+.party-top .pp-link .pp-lbl { font-size: 12px; font-weight: 700; letter-spacing: 0; }
 .party-top .trash-btn { order: 1; }
 /* «ضيف N» lives in the header now, centred between the two 36px controls,
    so it is the first thing the eye lands on when scanning the guest list. */

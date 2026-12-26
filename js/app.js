@@ -5225,7 +5225,7 @@ function renderTrip() {
              edge, the passport on the right edge, and which guest this is
              between them. What he is, what he does, then his name. -->
         <div class="party-top">
-          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور الباسبور" title="صور الباسبور">${icon('camera')}</button>
+          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور الباسبور" title="صور الباسبور">${icon('camera')}<span class="pp-lbl">${esc(t2('باسبور', 'Passport'))}</span></button>
           <span class="party-n">ضيف ${i + 2}</span>
           <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>

@@ -6065,7 +6065,7 @@ async function nextSerial(tripDate) {
     const candidate = formatSerial(n, issue);
     // Read the store: another device's ticket can arrive in the middle of this.
     const held = await store.list('booking');
-    const base = (v) => String(v || '').split('-')[0];
+    const base = (v) => String(v || '').replace(/-[A-Za-z0-9]{2,4}$/, '');
     if (!held.some((x) => x.serial === candidate || base(x.serial) === candidate)) return { serial: candidate, provisional: false };
   }
   return { serial: await provisionalSerial(tripDate), provisional: true };
@@ -6115,7 +6115,11 @@ async function renumberProvisional() {
         // A frozen provisional number keeps its base: «HRG2612202601-725» and a
         // later «HRG2612202601» read as the same ticket to a person at the
         // gangway, whatever the string compare says.
-        const base = (v) => String(v || '').split('-')[0];
+        // The base is the number without its device tag. Splitting on the first
+        // hyphen gave «HRG» for every new-shape serial, so the guard waved
+        // everything through and a frozen HRG-261226-01-086 was joined by a
+        // fresh HRG-261226-01.
+        const base = (v) => String(v || '').replace(/-[A-Za-z0-9]{2,4}$/, '');
         if (held.some((x) => x.id !== b.id && (x.serial === candidate || base(x.serial) === candidate))) continue;
         const r = await patchBk(b.id, { serial: candidate, serialPrev: b.serial, serialProvisional: false });
         if (!r) continue;

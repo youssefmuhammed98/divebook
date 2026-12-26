@@ -2928,6 +2928,12 @@ body.no-nav .topstrip { display: none; }
   /* The reception sheet's lines are written on at the desk, and its first sheet
      was ending a hand's width above the foot. */
   #print-area.page-rs .ds-table td { height: 44px; }
+  /* The reception sheet's cells hold a long name, a long hotel and a kit list.
+     Nothing in them may cross its own ruling: the table is fixed so the widths
+     are the ones declared, and every cell breaks its own words. */
+  #print-area.page-rs .ds-table { table-layout: fixed; width: 100%; }
+  #print-area.page-rs .ds-table th, #print-area.page-rs .ds-table td { overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
+  #print-area.page-rs .ds-table td { line-height: 1.2; }
   .sr-page-total td { background: #f2f6f9; font-weight: 700; }
   .sr-day-total td { background: #e8eef3; font-weight: 800; }
 }

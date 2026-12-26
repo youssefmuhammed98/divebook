@@ -380,6 +380,22 @@ async function releaseMailOnce(env, key) {
 __name(releaseMailOnce, "releaseMailOnce");
 __name2(releaseMailOnce, "releaseMailOnce");
 
+// A cancelled ticket's page is kept for one month and then goes by itself: long
+// enough that a guest who opens his link on the way home still sees the plain
+// truth, short enough that the centre's guest list does not sit on the public
+// internet for ever. Live tickets are never touched.
+const CANCELLED_PAGE_DAYS = 30;
+async function pruneGuestTickets(env) {
+  try {
+    const cutoff = new Date(Date.now() - CANCELLED_PAGE_DAYS * 24 * 60 * 60 * 1000).toISOString();
+    await env.DB.prepare(
+      "DELETE FROM guest_tickets WHERE updated_at < ? AND snapshot LIKE '%\"cancelled\":true%'"
+    ).bind(cutoff).run();
+  } catch (e) {
+  }
+}
+__name(pruneGuestTickets, "pruneGuestTickets");
+
 async function pruneMailOnce(env) {
   try {
     await env.DB.prepare("DELETE FROM mail_once WHERE at < ?").bind(new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()).run();
@@ -1013,6 +1029,7 @@ async function guestPageRoute(request, env) {
   let row = null;
   try {
     await guestTable(env);
+    await pruneGuestTickets(env);
     row = await env.DB.prepare("SELECT snapshot FROM guest_tickets WHERE token = ?").bind(token).first();
   } catch (e) {
     row = null;

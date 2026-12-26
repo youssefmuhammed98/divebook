@@ -304,6 +304,7 @@
       // end state from the other direction. The reload is guarded by a timer so
       // a worker that never answers cannot leave him on a dead bar.
       let applying = false;
+      const en = () => (document.documentElement.lang || navigator.language || '').toLowerCase().startsWith('en');
       const applyUpdate = () => {
         if (applying) return;
         applying = true;
@@ -311,21 +312,47 @@
         // screen: the phone is current now, and a second «حدّث» on a current
         // build reads as a button that did nothing.
         try { sessionStorage.setItem('sw-just-updated', '1'); } catch (e) {}
-        const done = () => location.reload();
-        setTimeout(done, 1500);
-        navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+        // Something on screen from the first moment: a slow first load after an
+        // update must not read as a tap that did nothing.
+        bar(en() ? 'Updating the app…' : 'بنجهّب النسخة الجديدة…', () => {});
+        let done = false;
+        const reload = async () => {
+          if (done) return;
+          done = true;
+          // The shell comes back from the HTTP cache otherwise, and the phone
+          // reloads onto the same old page it was on.
+          try {
+            await fetch('index.html', { cache: 'reload' });
+            await fetch('js/version.js', { cache: 'reload' });
+            await fetch('app.css', { cache: 'reload' });
+          } catch (e) {}
+          location.reload();
+        };
+        // A worker that never answers must not leave him on a dead bar.
+        setTimeout(reload, 6000);
+        navigator.serviceWorker.addEventListener('controllerchange', reload, { once: true });
+        const skip = (w) => {
+          if (!w) return;
+          if (w.state === 'installed') w.postMessage({ type: 'SKIP_WAITING' });
+          else w.addEventListener('statechange', () => { if (w.state === 'installed') w.postMessage({ type: 'SKIP_WAITING' }); });
+        };
         Promise.resolve()
           .then(() => navigator.serviceWorker.getRegistration())
-          .then((reg) => {
-            if (!reg) return done();
-            const w = reg.waiting || reg.active;
-            if (reg.waiting) {
-              reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-              return null;
-            }
-            return reg.update().catch(() => {});
+          .then(async (reg) => {
+            if (!reg) return reload();
+            // Ask the server for a fresh worker before trusting the one we have:
+            // a phone that has been open for hours holds a worker the server
+            // replaced long ago.
+            await reg.update().catch(() => {});
+            const w = reg.waiting || reg.installing;
+            if (w) return skip(w);
+            // Nothing new to install: drop every cache and reload, which is the
+            // same end state from the other direction.
+            const keys = await caches.keys();
+            for (const k of keys) await caches.delete(k).catch(() => {});
+            return reload();
           })
-          .catch(done);
+          .catch(() => reload());
       };
       window.__swApplyUpdate = applyUpdate;
       window.addEventListener('load', () => {

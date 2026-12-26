@@ -11452,30 +11452,9 @@ async function renderNotify() {
         <button class="ghost" id="n-copy">${icon('doc')} انسخ النص</button>
         <button class="ghost" id="n-xlsx">${icon('chart')} ملف Excel</button>
       </div>
-      <button class="link" id="n-toggle" type="button">اعرض النص اللي بيتبعت زي ما هو</button>
-      <div id="n-raw" hidden>
-        <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
-        <p class="hint" id="n-count"></p>
-      </div>
       <div class="nav-space" aria-hidden="true"></div>`;
-    const box = $('#n-text');
-    const count = $('#n-count');
-    const fitBox = () => {
-      if (!box) return;
-      box.style.height = 'auto';
-      box.style.height = Math.min(box.scrollHeight + 8, Math.round(window.innerHeight * 0.6)) + 'px';
-      if (count) count.textContent = `${box.value.length} حرف · ${box.value.split('\n').length} سطر`;
-    };
-    fitBox();
-    if (box) box.oninput = fitBox;
-    const toggle = $('#n-toggle');
-    if (toggle)
-      toggle.onclick = () => {
-        const raw = $('#n-raw');
-        raw.hidden = !raw.hidden;
-        toggle.textContent = raw.hidden ? 'اعرض النص اللي بيتبعت زي ما هو' : 'اخفِ النص';
-        if (!raw.hidden) fitBox();
-      };
+    // The screen shows the notice, not its source text: the Excel file carries
+    // every field, and «انسخ النص» still copies the exact words that go out.
     // The paper version of this notice, on the same frame as every other sheet:
     // the text is for copying, this is the paper for the clipboard the coast
     // guard asks for.
@@ -11491,10 +11470,7 @@ async function renderNotify() {
         await navigator.clipboard.writeText(text);
         toast('اتنسخ');
       } catch (e) {
-        const raw = $('#n-raw');
-        if (raw) raw.hidden = false;
-        if (box) box.select();
-        toast('اضغط نسخ من الكيبورد', 'warn');
+        toast('مقدرتش أنسخ — جرّب تاني', 'warn');
       }
     };
 

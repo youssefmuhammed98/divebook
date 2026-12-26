@@ -97,6 +97,14 @@ export async function licenceState() {
 // the server, at most once a minute, and a failed question keeps the last
 // answer — being offline is not a reason to stop a dive centre's day.
 let inFlight = null;
+// Never confirmed: the phone has not once heard the licence server say what it
+// is. That is not the same as being offline after a good answer, and it is not
+// a licence. It may read and print what it has; it does not write.
+export async function licenceConfirmed() {
+  const st = await licenceState();
+  return !(st && st.reason === 'first-check');
+}
+
 export async function licenceReadonly({ fresh = false } = {}) {
   if (fresh) {
     // Every write asks. A booking save already waits on the network, and the
@@ -243,6 +251,10 @@ export function licenceBanner(st, opts = {}) {
     // An unregistered centre has nothing to count down: a day figure here read
     // «باقي 26653 يوم» — seventy-three years — which is not a fact about anything
     // he can act on. The sentence he needs is that the app works.
+    // A phone that has not yet had one answer from the server is not a centre
+    // with no licence: it is a centre whose question is still in the air, and
+    // the line says exactly that instead of asking for a network that is fine.
+    if (st.reason === 'first-check') return `<div class="lic-strip warn">${t('بنأكد الاشتراك مع السرفر…')}</div>`;
     if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
     // The same state as an unregistered centre, said the same way in both
     // languages: the server does not know it, and the app keeps working.

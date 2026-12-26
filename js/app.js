@@ -2477,8 +2477,13 @@ function managerRecoverySheet() {
 // holds it for longer, up to an hour. The manager clears it from الحسابات, and
 // a seller who has forgotten the PIN is recovered the way he is today: the
 // manager resets it with the centre code from «نسي الباسورد؟».
-const PIN_FREE_TRIES = 5;
+// A four-digit PIN is ten thousand possibilities, and the centre code is the
+// only other secret: five free tries and no pause is a door anyone can lean on.
+// Three tries, a pause that doubles while the tries last, then a lock that
+// grows — five minutes, then a quarter of an hour, then an hour.
+const PIN_FREE_TRIES = 3;
 const PIN_LOCKS = [5, 15, 60];
+const PIN_PAUSE_MS = 900;
 
 async function pinLockOf(accountId) {
   const all = (await meta.get('pinLocks').catch(() => null)) || {};
@@ -2596,6 +2601,12 @@ function pinSheet(account) {
         s.close();
         return;
       }
+      // The answer takes longer with every wrong try before it: a person who
+      // has forgotten is slowed by a second, a script trying the space is
+      // stopped by the lock that follows.
+      const prior = await pinLockOf(account.id);
+      const pause = Math.min(4000, PIN_PAUSE_MS * Math.max(0, Number(prior.n || 0)));
+      if (pause) await new Promise((r) => setTimeout(r, pause));
       let ok = await verifyPin(fresh, pin);
       if (!ok && !fresh.pinHash) {
         // This phone joined with the centre code, so the PIN was never stored

@@ -621,9 +621,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return as < bs ? -1 : as > bs ? 1 : 0;
   });
 
-  // Twenty to a page: what a hand can read on a boat and what the sheet holds
-  // without a line running into the next.
-  const CAP = 20;
+  // Eighteen to a page: the standing column heads take the height the twentieth
+  // row used to, and a sheet that spills one row onto a bare page with nothing
+  // but its footer is the thing he pointed at.
+  const CAP = 18;
   const pages = [];
   for (let i = 0; i < rows.length; i += CAP) pages.push(rows.slice(i, i + CAP));
   const total = pages.length;
@@ -642,10 +643,13 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const guests = rows.reduce((n, x) => n + headsOf(x.r), 0);
   // The eleven columns add up to the sheet, not past it: a column that runs
   // off the right edge is a balance nobody can read.
+  // The heads stand on end now, so the columns are sized for their contents: the
+  // name and the hotel are the two that wrap, and the counters behind them are
+  // one digit wide.
   const colgroup = `<colgroup>
-      <col style="width:3.2%"><col style="width:11.6%"><col style="width:15.6%"><col style="width:13.6%">
-      <col style="width:10.2%"><col style="width:7.4%"><col style="width:7.0%"><col style="width:8.2%">
-      <col style="width:7.2%"><col style="width:9.0%"><col style="width:7.0%">
+      <col style="width:3.0%"><col style="width:12.5%"><col style="width:25.5%"><col style="width:17.0%">
+      <col style="width:11.0%"><col style="width:5.0%"><col style="width:3.5%"><col style="width:3.5%">
+      <col style="width:3.5%"><col style="width:9.0%"><col style="width:6.0%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
@@ -653,10 +657,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       <th>${P('الاسم', 'Name')}</th>
       <th>${P('الفندق', 'Hotel')}</th>
       <th>${P('المركب', 'Boat')}</th>
-      <th class="c">${P('النوع', 'Type')}</th>
-      <th class="c">${P('أفراد', 'Adults')}</th>
-      <th class="c">${P('أطفال', 'Children')}</th>
-      <th class="c">${P('رضّع', 'Infants')}</th>
+      <th class="c">${P('نوع', 'Type')}</th>
+      <th class="c">${P('كبار', 'Ad.')}</th>
+      <th class="c">${P('صغار', 'Ch.')}</th>
+      <th class="c">${P('رضّع', 'Inf.')}</th>
       <th class="num">${P('الباقي', 'Balance')}</th>
       <th class="c">${P('وصل', 'Arrived')}</th>
     </tr></thead>`;
@@ -670,7 +674,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="ds-name">${esc(nameOf(r))}</td>
         <td>${esc(r.hotel || '')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>
-        <td class="c">${x.kind === 'snorkel' ? P('سنوركل', 'Snorkel') : P('غطس', 'Dive')}</td>
+        <td class="c">${x.kind === 'snorkel' ? P('سنركل', 'Snk.') : P('غطس', 'Dive')}</td>
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
@@ -764,6 +768,9 @@ const BL_COLS = [
   // a driver reads out loud.
   ['First Name', '', '15.4%'],
   ['Last Name', '', '18.4%'],
+  // He asked for the room to sit right after the names: at the gangway the room
+  // is what the desk asks for first, and it was three columns away.
+  ['Room', 'c', '5.0%'],
   ['Birth Date', 'c', '8.8%'],
   ['Country', 'c', '7.6%'],
   ['Sex', 'c', '4.6%'],
@@ -773,7 +780,6 @@ const BL_COLS = [
   // width went to the hotel, which is the longest real text here, and a point
   // to the family name, which was the tightest after the last change.
   ['Hotel Name', '', '16.5%'],
-  ['Room', 'c', '5.0%'],
   // S1/S2/S3 keep the width the heading needs to be read whole and the pen
   // needs to tick.
   ['S1', 'c', '2.9%'],
@@ -814,12 +820,12 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td dir="auto" class="c">${number}</td>
       <td dir="auto"><span class="bl-first">${r ? esc(nameParts(r).first) : ''}</span></td>
       <td dir="auto">${r ? esc(nameParts(r).last) : ''}</td>
+      <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(iso3(r.nationality)) || (r.noPassport ? '—' : '') : ''}</td>
       <td dir="auto" class="c">${r ? (r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '') : ''}</td>
       <td dir="auto" class="c ltr">${ppCell(r)}</td>
       <td dir="auto" class="bl-hotel">${r ? esc(r.hotel || '') : ''}</td>
-      <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
       <td dir="auto" class="c">${tick}</td>
@@ -2144,13 +2150,13 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
-        <td dir="auto" class="cell-main">${esc(guestShort(r))}</td>
+        <td dir="auto" class="cell-main nowrap">${esc(guestShort(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
           r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
-        <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
+        <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`;
   const thead = `<thead><tr>
@@ -2174,10 +2180,11 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   };
   const figsOf = (list) => (list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : money(0, currency));
   const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
-  const colgroup = `<colgroup>
-        <col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:4%">
-        <col style="width:22%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:11%"><col style="width:4%">
-      </colgroup>`;
+  // No percentage widths on this sheet: every column takes the width its own
+  // content needs and the table stops where the content stops, instead of
+  // being stretched to fill the paper. A guest name or a hotel that wrapped
+  // made one row twice the height of its neighbours, which is what he saw.
+  const colgroup = '';
   const html = chunks
     .map((chunk, i) => {
       const last = i === chunks.length - 1;

@@ -1091,8 +1091,8 @@ function physicianPage(centre, lang) {
   const cut = Math.max(1, boxes.findIndex((b) => String(b.k).toUpperCase() === 'E'));
   const firstBoxes = boxes.slice(0, cut > 0 ? cut : Math.ceil(boxes.length / 2));
   const restBoxes = boxes.slice(firstBoxes.length);
-  const sheet = (list, pageNo, head) => `<div class="md-sheet md-page2" dir="ltr">
-    ${head ? familyHead(centre, P.title, P.sub) : `<div class="md-phys">${esc(P.title)}</div>`}
+  const sheet = (list, pageNo) => `<div class="md-sheet md-page2${pageNo === 2 ? ' md-page2-last' : ''}" dir="ltr">
+    ${familyHead(centre, P.title, P.sub, { printTime: clockNow() })}
     <table class="hdr md-hdr">
       <colgroup><col style="width:16%"><col style="width:34%"><col style="width:16%"><col style="width:34%"></colgroup>
       <tr>
@@ -1116,7 +1116,7 @@ function physicianPage(centre, lang) {
       .join('')}</div>
     ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo, pages: 2, doc: P.footDoc || '' })}
   </div>`;
-  return sheet(firstBoxes, 1, true) + sheet(restBoxes, 2, false);
+  return sheet(firstBoxes, 1) + sheet(restBoxes, 2);
 }
 
 // Which follow-up box each of the ten questions opens, and which three the
@@ -1311,7 +1311,7 @@ const MD_PAGE2 = {
 function medicalFormHtml({ centre = {}, lang = 'en' }) {
   const L = MD_LANGS[lang] || MD_LANGS.en;
   return `<div class="md-sheet md-lang-${esc(lang)}" dir="ltr">
-    ${familyHead(centre, L.title, L.sub)}
+    ${familyHead(centre, L.title, L.sub, { printTime: clockNow() })}
     <table class="hdr md-hdr">
       <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
       <tr>
@@ -1359,7 +1359,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
     ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 2, doc: L.footDoc || '' })}
   </div>
   <div class="md-sheet md-lang-${esc(lang)} md-doc-half" dir="ltr">
-    <div class="md-rule"></div>
+    ${familyHead(centre, L.title, L.sub, { printTime: clockNow() })}
     <div class="md-phys">${esc(L.physician)}</div>
     <table class="md-sign md-sign-doc">
       <colgroup><col style="width:13%"><col style="width:36%"><col style="width:11%"><col style="width:40%"></colgroup>

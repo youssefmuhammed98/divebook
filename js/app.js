@@ -2799,7 +2799,11 @@ function syncLine() {
 const FIRST_PULL_PATIENCE_MS = 20000;
 
 function syncNote() {
-  if (state.awaitingFirstPull) {
+  // A phone that already has tickets on it is not still fetching them: the
+  // waiting line outlived its own data and read as a broken app on the screen
+  // he opens first.
+  const hasData = !!(state.bookings && state.bookings.length) || !!(state.trips && state.trips.length);
+  if (state.awaitingFirstPull && !hasData) {
     const waited = Date.now() - (state.firstPullSince || Date.now());
     if (waited < FIRST_PULL_PATIENCE_MS)
       return `<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
@@ -3079,11 +3083,14 @@ function renderHome() {
       const rest = quick.filter(([go]) => go !== '#/new');
       const all = [...newTicket, ...job, ...rest];
       if (!all.length) return '';
-      return `<h2 class="section">شغلك النهارده</h2>
+      // The account warning stands above the day's work, not under it: it is
+      // about the account itself, and under a taller block of buttons it was
+      // pushed off the screen and a toast could land across its sentence.
+      return `${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
+      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
+    <h2 class="section">شغلك النهارده</h2>
     <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
     })()}
-    ${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
-      <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     `,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );

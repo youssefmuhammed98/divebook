@@ -64,7 +64,11 @@ body.no-nav::after { display: none; }
 h1, h2, h3 { margin: 0 0 8px; font-weight: 700; }
 h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-weight: 600; }
 
+/* Content stops above the fixed bottom bar. Twenty-four pixels of padding
+   against a hundred-and-sixteen-pixel bar put the last line — the screen's own
+   footer with the build number — under the bar on every screen. */
 .screen { max-width: 520px; margin: 0 auto; padding: 0 16px 24px; }
+@media screen { .screen { padding-bottom: calc(var(--nav-h) + var(--safe-b) + 16px); } }
 .screen.center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 82vh; text-align: center;
@@ -649,6 +653,9 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
   /* Above the bottom nav, never on it and never over the top of the screen: a
      transient message does not cover the logo, the strip or a primary button. */
   position: fixed; inset-inline: 16px; bottom: calc(var(--nav-h) + var(--safe-b) + 12px);
+  /* As wide as its words, not the whole screen: a full-width bar sat across the
+     last line of the warning band under it and cut its sentence in half. */
+  width: fit-content; max-width: calc(100% - 32px); margin-inline: auto;
   background: #10314f; color: var(--text);
   padding: 13px 16px; border-radius: 14px; font-size: 14px; opacity: 0; transform: translateY(12px);
   transition: .2s; pointer-events: none; z-index: 70; box-shadow: 0 10px 26px rgba(0, 0, 0, .4);
@@ -1447,8 +1454,32 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .sync-row.bad { color: #ff7b72; }
 .sync-row.bad .link { color: #ff7b72; text-decoration: underline; }
 
-/* His own job on the home screen, before everything else. */
-.quick-row.job-row .quick.job { font-weight: 700; }
+/* His own job on the home screen, before everything else.
+   It is a grid, not a flow of pills. Laid out as a flow each chip was as wide as
+   its own words, so the block read ragged — two in a row, then two, then three,
+   with the right edge jumping in and out — and it is the first thing he sees
+   when he opens the app. Equal cells, one height, the label centred in its cell,
+   and a long label wraps inside its cell instead of stretching it. */
+.quick-row.job-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin: 10px 0 4px;
+}
+.quick-row.job-row .quick.job {
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  height: 100%;
+  padding: 10px 12px;
+  border-radius: 14px;
+  text-align: center;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 
 /* The foot of every screen: the app's name, and the build under it. Quiet
    enough not to compete with the last card, and always the same shape. */

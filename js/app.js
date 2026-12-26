@@ -15311,15 +15311,24 @@ function pickRestoreFile() {
   const s = sheet(`<div class="pad form">
       <h3>رجّع من ملف نزّلته</h3>
       <p class="hint" dir="auto">اختار ملف النسخة اللي نزّلته من التطبيق (بينتهي بـ .json)، وبعدها اكتب الرقم السري بتاعه. اللي على التليفون هيتستبدل باللي في الملف.</p>
-      <input type="file" id="restore-pick" accept="application/json,.json" style="width:100%;margin:6px 0 12px">
+      <span class="file-shell">
+        <input type="file" id="restore-pick" class="file-native" accept="application/json,.json">
+        <span class="file-face">
+          <span class="file-btn">اختار ملف</span>
+          <span class="file-name" id="restore-pick-name">مفيش ملف مختار</span>
+        </span>
+      </span>
       <button class="ghost" type="button" data-close>إلغاء</button>
     </div>`);
   const inp = s.el.querySelector('#restore-pick');
   if (!inp) return;
+  const nm = s.el.querySelector('#restore-pick-name');
   inp.onchange = async () => {
     const f = inp.files && inp.files[0];
+    if (nm) nm.textContent = f ? f.name : 'مفيش ملف مختار';
+    if (!f) return;
     s.close();
-    if (f) await restoreBackup(f);
+    await restoreBackup(f);
   };
 }
 

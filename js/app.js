@@ -7928,7 +7928,10 @@ function renderBooking(id) {
       if (gs.length < 2) return '';
       // A guest added by mistake can be taken off again; the party's price and
       // what was paid stay exactly as they are, and pax follows the party.
-      const canDrop = !bk.cancelled && gs.length > 1 && (editable || isManager());
+      // No «امسح» on a guest here any more: a guest is taken off a ticket from
+      // the ticket screen, where the party is being written, not from the list
+      // that is only meant to be read. The row stays exactly as it is.
+      const canDrop = false;
       return `<h2 class="section">الضيوف (${gs.length})</h2>
       <div class="card"><div class="boat-guests">
         ${gs
@@ -7943,7 +7946,7 @@ function renderBooking(id) {
           )
           .join('')}
       </div>
-        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. مسح ضيف مش بيغيّر السعر ولا المدفوع. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p>
+        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p>
         ${
           canDrop || (editable && !bk.cancelled)
             ? `<div class="pax-line"><span class="lbl-row">${esc(t('كبير ولا طفل'))}</span>${gs
@@ -9349,7 +9352,6 @@ function renderReception() {
       <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
       <button class="primary" id="p-bl">${icon('print')} البوت لست (A4)</button>
       <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست — SW-DL-01 (A4)'))}</button>
-      <button class="primary" id="p-rs">${icon('print')} ${esc(t('ورقة الرسابشن (A4)'))}</button>
       <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي (A4)'))}</button>
     </div>
     <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
@@ -9399,20 +9401,13 @@ function renderReception() {
   // With nobody on the water there is no paper worth printing: the buttons say
   // so instead of sending a blank sheet to the printer.
 
-  for (const id of ['#p-ds', '#p-bl', '#p-dl', '#p-rs']) {
+  for (const id of ['#p-ds', '#p-bl', '#p-dl']) {
     const btn = $(id);
     if (btn && !live.length) {
       btn.disabled = true;
       btn.title = 'مفيش حجوزات في اليوم ده';
     }
   }
-  const rsBtn = $('#p-rs');
-  if (rsBtn)
-    rsBtn.onclick = () => {
-      if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
-      printReceptionSheet({ centre: state.centre, date, groups, currency: currency() });
-      logFormPrint('SW-RS-01', { date, boatName: '', tripName: '', count: live.length });
-    };
   const dsBtn = $('#p-ds');
   if (dsBtn)
     dsBtn.onclick = () => {
@@ -9422,20 +9417,9 @@ function renderReception() {
     };
   const blBtn = $('#p-bl');
   if (blBtn)
-    blBtn.onclick = async () => {
+    blBtn.onclick = () => {
       if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
-      const withGuests = groups.filter((g) => g.rows.length);
-      const sheets = [];
-      for (const g of withGuests) {
-        const setup = await tripSetupFor(date, g.boatName, g.tripName);
-        // The date goes on every sheet: without it the boat list printed from
-        // this screen had a blank Date box while its guides and sites were
-        // filled in, which reads as a paper from an unknown day.
-        sheets.push({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
-      }
-      if (!sheets.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
-      printBoatLists({ centre: state.centre, sheets });
-      for (const sh of sheets) logFormPrint('SW-BL-01', { date, boatName: sh.boatName, tripName: sh.tripName, count: sh.rows.length });
+      boatListSheet({ date, groups });
     };
   const dlBtn = $('#p-dl');
   if (dlBtn)
@@ -9447,6 +9431,89 @@ function renderReception() {
   // has not been written into the app yet.
   const mdBtn = $('#p-md');
   if (mdBtn) mdBtn.onclick = () => medicalFormSheet({ date });
+}
+
+// --- البوت لست: the paper that goes to the boat -------------------------
+//
+// The same screen as the dive list, for the other paper: the day's trips, the
+// facts the boat list asks for, and the guests already on it — and a «تخطي» for
+// the morning when everything is already typed and he only wants the paper.
+async function boatListSheet({ date, groups }) {
+  const trips = (groups || []).filter((g) => g.rows.length);
+  if (!trips.length) return toast(t('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع'), 'err');
+  let at = 0;
+  const sh = sheet(
+    `<div class="sheet-head"><b>${esc(t('البوت لست'))}</b>
+      <button class="round-btn" data-close aria-label="قفل">✕</button></div>
+    <p class="hint">${esc(t('المركب والرحلة والجايد والمواقع من ورق اليوم. الأسماء والغرف بتتسحب من التكتات، وتقدر تطبع على طول من غير ما تلمس حاجة.'))}</p>
+    <div class="btn-row" id="bl-pick"></div>
+    <div id="bl-body"></div>
+    <button class="primary" id="bl-go">${icon('print')} ${esc(t('اطبع البوت لست'))}</button>
+    <button class="ghost bl-skip" id="bl-skip">${esc(t('تخطي — اطبع زي ما هو'))}</button>`,
+    { full: true },
+  );
+  const body = sh.el.querySelector('#bl-body');
+  const pick = sh.el.querySelector('#bl-pick');
+  // The fields read in one order: the guide across the top, the sites in the
+  // order the boat visits them, then the two times. Two columns are used where
+  // the pair belongs together, never to save a row at the cost of the order.
+  const field = (name, label, value, ltr, span2) => `<label${span2 ? ' class="span2"' : ''}><span class="lbl-row">${esc(label)}</span>
+      <span class="input-wrap"><input name="${name}" value="${esc(value || '')}"${ltr ? ' dir="ltr"' : ' autocomplete="off"'}></span></label>`;
+  const paint = async () => {
+    const g = trips[at];
+    const st = await tripSetupFor(date, g.boatName, g.tripName);
+    pick.innerHTML =
+      trips.length > 1
+        ? trips.map((x, i) => `<button type="button" class="chip-btn${i === at ? ' on' : ''}" data-at="${i}">${esc(x.boatName || '—')} · ${esc(x.tripName || '')}</button>`).join('')
+        : '';
+    pick.style.display = trips.length > 1 ? '' : 'none';
+    pick.querySelectorAll('[data-at]').forEach((b) => {
+      b.onclick = () => {
+        at = Number(b.dataset.at) || 0;
+        paint();
+      };
+    });
+    const rows = boatRows(g.rows);
+    body.innerHTML = `<div class="card">
+        <div class="field-grid">
+          ${field('guide', 'Guide', st.guide1, false, true)}
+          ${field('site1', 'Site 1', st.site1)}
+          ${field('site2', 'Site 2', st.site2)}
+          ${field('site3', 'Site 3', st.site3)}
+          ${field('departure', 'Departure', st.departure, true)}
+        </div>
+      </div>
+      <div class="card bl-rows">
+        <div class="bl-head"><span>${esc(t('الاسم والشهادة'))}</span><span>${esc(t('الغرفة'))}</span></div>
+        ${
+          rows
+            .map(
+              (r) => `<div class="bl-row"><span class="bl-who"><b dir="auto">${esc(`${r.firstName || ''} ${r.lastName || ''}`.trim() || '—')}</b>
+                <i>${r.snorkelOnly ? 'SN' : esc(diveCertOf(r) || '—')}</i></span>
+                <span class="bl-room">${esc(r.room || '—')}</span></div>`,
+            )
+            .join('') || `<p class="hint">${esc(t('مفيش حد على المركب ده.'))}</p>`
+        }
+      </div>`;
+  };
+  const doPrint = async (save) => {
+    const g = trips[at];
+    const val = (n) => String((body.querySelector(`[name="${n}"]`) || {}).value || '').trim();
+    const setup = { guide: val('guide'), site1: val('site1'), site2: val('site2'), site3: val('site3'), departure: val('departure') };
+    if (save) {
+      try {
+        const prev = await tripSetupFor(date, g.boatName, g.tripName);
+        await saveTripSetup(date, g.boatName, g.tripName, { ...prev, guide1: setup.guide, site1: setup.site1, site2: setup.site2, site3: setup.site3, departure: setup.departure });
+      } catch (e) {}
+    }
+    const rows = boatRows(g.rows);
+    sh.close();
+    printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup, rows });
+    logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: rows.length, skipped: !save });
+  };
+  sh.el.querySelector('#bl-go').onclick = () => doPrint(true);
+  sh.el.querySelector('#bl-skip').onclick = () => doPrint(false);
+  await paint();
 }
 
 // --- الدايف لست: the paper the guide carries ----------------------------
@@ -9510,7 +9577,10 @@ async function diveListSheet({ date, groups }) {
   );
   const body = sh.el.querySelector('#dl-body');
   const pick = sh.el.querySelector('#dl-pick');
-  const field = (name, label, value, ltr) => `<label><span class="lbl-row">${esc(label)}</span>
+  // The fields read in one order: the guide across the top, the sites in the
+  // order the boat visits them, then the two times. Two columns are used where
+  // the pair belongs together, never to save a row at the cost of the order.
+  const field = (name, label, value, ltr, span2) => `<label${span2 ? ' class="span2"' : ''}><span class="lbl-row">${esc(label)}</span>
       <span class="input-wrap"><input name="${name}" value="${esc(value || '')}"${ltr ? ' dir="ltr"' : ' autocomplete="off"'}></span></label>`;
   const paint = async () => {
     const g = trips[at];
@@ -9534,7 +9604,7 @@ async function diveListSheet({ date, groups }) {
     });
     body.innerHTML = `<div class="card">
         <div class="field-grid">
-          ${field('guide', 'Guide', st.guide1)}
+          ${field('guide', 'Guide', st.guide1, false, true)}
           ${field('site1', 'Site 1', st.site1)}
           ${field('site2', 'Site 2', st.site2)}
           ${field('departure', 'Departure', st.departure, true)}
@@ -9542,6 +9612,8 @@ async function diveListSheet({ date, groups }) {
         </div>
       </div>
       <div class="card dl-rows">
+        <div class="dl-head"><span class="dl-head-who">${esc(t('الاسم والشهادة'))}</span>
+          <span class="dl-head-in"><i>Air / Nx</i><i>Nx %</i><i>Box</i></span></div>
         ${
           g.guests
             .map((r) => {
@@ -9551,9 +9623,9 @@ async function diveListSheet({ date, groups }) {
             <div class="dl-who"><b dir="auto">${esc(`${r.firstName || ''} ${r.lastName || ''}`.trim() || '—')}</b>
               <span>${esc(diveCertOf(r))}</span></div>
             <div class="dl-in">
-              <input name="gas" value="${esc(gas)}" placeholder="Air / Nx" aria-label="Gas" autocomplete="off">
-              <input name="nx" value="${esc(m.nx || '')}" inputmode="numeric" placeholder="Nx %" aria-label="Nx %" autocomplete="off">
-              <input name="box" value="${esc(m.box || '')}" inputmode="numeric" placeholder="Box" aria-label="Box" autocomplete="off">
+              <input name="gas" value="${esc(gas)}" placeholder="Air" aria-label="Gas" autocomplete="off" dir="ltr">
+              <input name="nx" value="${esc(m.nx || '')}" inputmode="numeric" placeholder="%" aria-label="Nx %" autocomplete="off" dir="ltr">
+              <input name="box" value="${esc(m.box || '')}" inputmode="numeric" placeholder="#" aria-label="Box" autocomplete="off" dir="ltr">
             </div>
           </div>`;
             })
@@ -9604,18 +9676,34 @@ async function diveListSheet({ date, groups }) {
 // answers, the doctor fills his half if a YES sends him there — so the app puts
 // no name, no date and no boat on it.
 function medicalFormSheet({ date }) {
+  // A guest signs what he can read, so the declaration is printed in the
+  // language he speaks: English, German or Russian, the same three the centre
+  // signs every guest form in. The sheet itself is translated end to end.
+  let lang = 'en';
   const sh = sheet(`<div class="sheet-head"><b>${esc(t('الإقرار الطبي — نسخ فاضية'))}</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <p class="hint">${esc(t('الورقة بتطلع فاضية: الضيف بيكتب اسمه وبيجاوب بنفسه، والدكتور بيكمل الجزء بتاعه لو فيه إجابة أيوه.'))}</p>
+    <span class="lbl-row">${esc(t('لغة الورقة'))}</span>
+    <div class="seg s3 md-lang-pick">
+      <button type="button" class="seg-item on" data-md-lang="en">English</button>
+      <button type="button" class="seg-item" data-md-lang="de">Deutsch</button>
+      <button type="button" class="seg-item" data-md-lang="ru">Русский</button>
+    </div>
     <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
       <span class="input-wrap"><input id="md-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
     <button class="primary" id="md-go">${icon('print')} ${esc(t('اطبع الإقرار الطبي'))}</button>`);
+  sh.el.querySelectorAll('[data-md-lang]').forEach((b) => {
+    b.onclick = () => {
+      lang = b.dataset.mdLang || 'en';
+      sh.el.querySelectorAll('[data-md-lang]').forEach((x) => x.classList.toggle('on', x === b));
+    };
+  });
   sh.el.querySelector('#md-go').onclick = () => {
     const raw = Number(sh.el.querySelector('#md-copies').value);
     const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
     sh.close();
-    printBlankPaper('SW-MD-01', { centre: state.centre, copies: n });
-    logFormPrint('SW-MD-01', { date, boatName: '', tripName: '', count: n });
+    printBlankPaper('SW-MD-01', { centre: state.centre, copies: n, lang });
+    logFormPrint('SW-MD-01', { date, boatName: '', tripName: '', count: n, lang });
   };
 }
 
@@ -14292,7 +14380,7 @@ async function renderSettings() {
       </span>
       <span class="set-chev">›</span>
     </button>
-    ${isManager() ? papersEntryHtml() : ''}
+    ${isManager() || isAssistant() ? papersEntryHtml() : ''}
     ${
       isManager()
         ? `    <button class="card set-row" data-go="#/sellers">

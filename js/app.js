@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
@@ -2011,8 +2011,15 @@ async function renderSetup() {
     // new one, so the phone and the licence row are the same centre.
     const centreKey = (await meta.get('pendingCentreKey').catch(() => null)) || randomB64(20);
     await meta.set('pendingCentreKey', null);
-    await meta.set('centreKey', centreKey);
-    await setCentreKey(centreKey);
+    // A phone that already holds another centre keeps it: setup switches the
+    // same way a typed code does, so the centre it came from is not thrown away.
+    const heldKey = await meta.get('centreKey').catch(() => null);
+    if (heldKey && (await centreHash(heldKey).catch(() => '')) !== (await centreHash(centreKey).catch(() => ''))) {
+      await switchCentreTo(centreKey);
+    } else {
+      await meta.set('centreKey', centreKey);
+      await setCentreKey(centreKey);
+    }
     state.centre = { name: f.get('centre'), phone: f.get('phone'), currency: f.get('currency') };
     const logoFile = f.get('logo');
     if (logoFile && logoFile.size) {
@@ -2119,6 +2126,72 @@ function renderRecovery(centreKey, recoverySecret) {
   };
 }
 
+// A phone can hold more than one centre, one at a time. The key is the centre:
+// its rows are encrypted with it and the sync id is derived from it, so the
+// centre leaving the screen is written down whole on this phone and the centre
+// arriving is put back from its own copy — never a merge, never a delete.
+// Switching back brings the first centre's lists, tickets and accounts back
+// exactly, even with no network.
+async function switchCentreTo(newKey) {
+  const currentKey = await meta.get('centreKey').catch(() => null);
+  const newHash = await centreHash(newKey);
+  const oldHash = currentKey ? await centreHash(currentKey).catch(() => null) : null;
+  const known = (await meta.get('centres').catch(() => null)) || {};
+  const same = !!oldHash && oldHash === newHash;
+  if (!same && currentKey) {
+    // The centre that is leaving: its rows, its cursor and its name, kept under
+    // its own key. This is the step that used to be missing, and the reason a
+    // phone that joined a second centre could not get its first one back.
+    const centreRec = await store.get('centre').catch(() => null);
+    const leavingName = (centreRec && centreRec.name) || (state.centre && state.centre.name) || '';
+    const rows = await snapshotRecords().catch(() => []);
+    const lastSeq = Number((await meta.get('lastSeq').catch(() => 0)) || 0) || 0;
+    await centreArchive
+      .save(oldHash, { key: currentKey, name: leavingName, records: rows, lastSeq, savedAt: new Date().toISOString() })
+      .catch(() => null);
+    known[oldHash] = { name: leavingName, key: currentKey, savedAt: new Date().toISOString() };
+    await meta.set('centres', known).catch(() => null);
+  }
+  const back = same ? null : await centreArchive.load(newHash).catch(() => null);
+  await clearRecords().catch(() => null);
+  await setCentreKey(newKey);
+  await meta.set('centreKey', newKey);
+  await meta.set('session', null).catch(() => null);
+  await meta.set('lastSeq', back ? Number(back.lastSeq) || 0 : 0).catch(() => null);
+  // The arriving centre's own rows come back first, then the server fills in
+  // what this phone has never held.
+  if (back && Array.isArray(back.records) && back.records.length) {
+    await putRecords(back.records).catch(() => 0);
+  }
+  const arrivingName = (back && back.name) || (known[newHash] && known[newHash].name) || '';
+  known[newHash] = { ...(known[newHash] || {}), key: newKey, name: arrivingName, savedAt: new Date().toISOString() };
+  await meta.set('centres', known).catch(() => null);
+  // Nothing of the centre that just left is on screen: the header, the people
+  // and the lists are redrawn from the new centre only.
+  state.centre = arrivingName ? { name: arrivingName } : {};
+  state.accounts = [];
+  state.bookings = [];
+  state.lists = [];
+  state.captures = [];
+  state.payments = [];
+  state.daycloses = [];
+  state.logs = [];
+  state.schedule = [];
+  return { switched: !same && !!currentKey, restored: !!(back && back.records), name: arrivingName };
+}
+
+// The name a centre's code belongs to, asked of the licence server when the
+// phone has never held that centre: the picker must never wear the old centre's
+// name over the new centre's people.
+async function centreNameFor(key) {
+  try {
+    const row = await licenceRow(await centreHash(key));
+    return (row && row.name) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
 async function renderJoin() {
   // A stored empty address is not an address: the field has to show the one the
   // app will actually use, or he reads an empty box and cannot tell whether the
@@ -2161,6 +2234,8 @@ async function renderJoin() {
   const go = $('#join-go');
   const msgEl = $('#join-msg');
   const qrBtn = $('#join-qr');
+  // The centre a second tap on «افتح السنتر» would switch to.
+  let pendingSwitch = null;
   // This screen never goes quiet. From the tap on it is either working, done, or
   // saying in Arabic what is wrong: a tap that produces nothing is what he was
   // looking at on the second phone, and it told him nothing at all.
@@ -2243,6 +2318,28 @@ async function renderJoin() {
       );
       return;
     }
+    // A phone that already holds a centre is about to leave it. Nothing is
+    // lost — the centre stays on the phone and comes back when its own code is
+    // typed again — but a seller mid-shift should not be moved to another
+    // centre by one tap, so the same button asks once more and says why.
+    const heldKey = await meta.get('centreKey').catch(() => null);
+    if (heldKey && (await centreHash(heldKey).catch(() => '')) !== (await centreHash(key).catch(() => ''))) {
+      const heldName = (state.centre && state.centre.name) || '';
+      if (pendingSwitch !== key) {
+        pendingSwitch = key;
+        say(
+          heldName
+            ? t2(
+                `التليفون ده على سنتر «${heldName}». اضغط «افتح السنتر» تاني للتبديل — بيانات «${heldName}» هتفضل على التليفون وترجع لما تكتب كوده تاني.`,
+                `This phone is on «${heldName}». Press «Open the centre» again to switch — that centre stays on this phone and comes back when its code is typed again.`,
+              )
+            : t2('التليفون ده على سنتر تاني. اضغط «افتح السنتر» تاني للتبديل — السنتر القديم هيفضل على التليفون.', 'This phone is on another centre. Press «Open the centre» again to switch — the old centre stays on this phone.'),
+          'wait',
+        );
+        return;
+      }
+    }
+    pendingSwitch = null;
     busy(true);
     const slow = setTimeout(() => say(t2('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'The server is still answering — keep the phone online a moment'), 'wait'), 6000);
     try {
@@ -2309,8 +2406,7 @@ async function renderJoin() {
         busy(true, t2('بندوّر على حسابات السنتر على السيرفر…', 'Looking for the centre\'s accounts on the server…'));
         let repaired = null;
         try {
-          await meta.set('centreKey', key);
-          await setCentreKey(key);
+          await switchCentreTo(key);
           await syncNowFresh({ force: true });
           const recs = await store.list('account').catch(() => []);
           const withVerifier = recs.filter((a) => a && a.verifier);
@@ -2328,8 +2424,11 @@ async function renderJoin() {
         }
         r = repaired;
       }
-      await meta.set('centreKey', key);
-      await setCentreKey(key);
+      await switchCentreTo(key);
+      if (!state.centre || !state.centre.name) {
+        const named = await centreNameFor(key);
+        if (named) state.centre = { ...(state.centre || {}), name: named };
+      }
       for (const a of r.accounts) {
         const id = a.id;
         await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });

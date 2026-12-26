@@ -692,10 +692,15 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // The guest's name is on the row, as he specified: the desk reads a line,
   // finds the person, then the ticket. The room and the hotel are still there,
   // the hotel narrower now that a name shares the width with it.
+  // Twelve columns that add up to the sheet and no more: they used to add up to
+  // 110%, so the browser squeezed every one of them and «Boat Four» printed on
+  // top of «DIV». The boat and the type are the two that carry words rather
+  // than a digit, so they hold the most of it, paid for by the number, the name,
+  // the hotel, the balance and the arrival box.
   const colgroup = `<colgroup>
-      <col style="width:3.4%"><col style="width:14.6%"><col style="width:16.5%"><col style="width:8.0%">
-      <col style="width:17.5%"><col style="width:10.4%"><col style="width:5.6%"><col style="width:4.8%">
-      <col style="width:4.8%"><col style="width:4.8%"><col style="width:11.4%"><col style="width:8.2%">
+      <col style="width:3.0%"><col style="width:10.5%"><col style="width:14.0%"><col style="width:6.5%">
+      <col style="width:14.1%"><col style="width:16.5%"><col style="width:7.5%"><col style="width:3.8%">
+      <col style="width:3.8%"><col style="width:3.8%"><col style="width:10.5%"><col style="width:6.0%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
@@ -2569,7 +2574,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
         centre,
         title: P('ورقة الرسابشن', 'Reception sheet'),
         sub: P('الأسماء والمراكب والأوض', 'Names, boats and rooms'),
-        dateLabel: paperDay(date),
+        dateLabel: paperDate(date),
         printTime: clockNow(),
         form: 'SW-RS-01',
         pages: pages.length,
@@ -2594,7 +2599,7 @@ export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
     centre,
     title: P('ورقة الرسابشن', 'Reception sheet'),
     sub: P('الأسماء والمراكب والأوض', 'Names, boats and rooms'),
-    dateLabel: paperDay(date),
+    dateLabel: paperDate(date),
     printTime: clockNow(),
     form: 'SW-RS-01',
     pages: 1,

@@ -783,6 +783,55 @@ export const local = {
   },
 };
 
+// --- more than one centre on one phone ---------------------------------
+//
+// The centre key is the centre: every row is encrypted with it and the sync id
+// is derived from it. A second centre's rows are therefore unreadable until its
+// own key is back in place, and two centres cannot share one set of rows — a
+// phone that switched keys without this kept the old rows as undecryptable
+// garbage and lost the old centre's key with them.
+//
+// So a switch is an archive and a restore: the centre that leaves the screen is
+// written down whole, under the id of its own key, and the centre that arrives
+// is put back from its copy. Nothing is deleted, and switching back brings the
+// first centre's rows back exactly as they were.
+export async function snapshotRecords() {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const t = db.transaction('records', 'readonly');
+    const req = t.objectStore('records').getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+export async function clearRecords() {
+  await tx('records', 'readwrite', (s) => s.clear());
+}
+
+export async function putRecords(rows) {
+  if (!rows || !rows.length) return 0;
+  await tx('records', 'readwrite', (s) => {
+    for (const r of rows) if (r && r.id) s.put(r);
+  });
+  return rows.length;
+}
+
+export const centreArchive = {
+  async save(hash, payload) {
+    if (!hash) return;
+    await local.put('centre:' + hash, payload);
+  },
+  async load(hash) {
+    if (!hash) return null;
+    return local.get('centre:' + hash);
+  },
+  async drop(hash) {
+    if (!hash) return;
+    await local.remove('centre:' + hash);
+  },
+};
+
 export async function requestPersistent() {
   try {
     if (navigator.storage && navigator.storage.persist) {

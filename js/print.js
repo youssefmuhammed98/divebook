@@ -875,7 +875,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   const headHtml = () => `
       <table class="hdr">
         <tr>
-          <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(fmtDate(date))}</b></td>
+          <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
           <td dir="auto"><span>${P('المركب', 'Boat Name')}</span>${boatField(boatName)}</td>
           <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b></td>
           <td dir="auto"><span>${P('الكاميرا مان', 'Camera Man')}</span><b>${esc(setup.cameraMan || '')}</b></td>
@@ -2130,7 +2130,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       // cancelled ticket out.
       (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
         <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
-        <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
+        <td dir="auto" class="nowrap">${paperDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
@@ -2200,7 +2200,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   if (!chunks.length) chunks.push([]);
   const rowOf = (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
         <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
-        <td dir="auto" class="nowrap">${fmtDate(r.tripDate)}</td>
+        <td dir="auto" class="nowrap">${paperDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
@@ -2340,7 +2340,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
         <td class="c">${sn ? blank : cell(r.certLevel)}</td>
         <td class="c">${sn ? blank : cell(r.certOrg)}</td>
         <td class="c">${sn ? blank : cell(r.loggedDives)}</td>
-        <td class="c">${sn ? blank : cell(r.lastDiveDate ? fmtDate(r.lastDiveDate) : '')}</td>
+        <td class="c">${sn ? blank : cell(r.lastDiveDate ? paperDate(r.lastDiveDate) : '')}</td>
       </tr>`;
   };
   const info = `<table class="sf-info"><tr>
@@ -2975,7 +2975,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
         <div><span>${party.length > 1 ? `Guests (${party.length})` : 'Name'}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}${ticketExpiryTag(b)}</b></div>
         <div><span>Trip</span><b>${esc(b.tripName)}</b></div>
         <div><span>Boat</span>${boatField(b.boatName)}</div>
-        <div><span>Date</span><b>${esc(fmtDate(b.tripDate))}</b></div>
+        <div><span>Date</span><b>${esc(paperDate(b.tripDate))}</b></div>
         <div><span>Time</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
         <div><span>Room</span><b>${esc(b.room)}</b></div>
         <div><span>Hotel</span><b>${esc(b.hotel || '—')}</b></div>

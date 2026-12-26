@@ -2004,7 +2004,6 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
           : ''
       }`)}
       ${cell(L.dob, b.dob ? paperDate(b.dob) : '')}
-      ${cell(L.passport, b.passportNumber ? String(b.passportNumber).toUpperCase() : '')}
       ${cell(L.seller, b.sellerName)}
     </div>
     <div class="dt-dive">
@@ -3287,7 +3286,8 @@ export async function ticketCanvas(b, centre) {
   x.fillStyle = '#a8c6da';
   x.font = '24px system-ui, sans-serif';
   x.direction = 'ltr';
-  x.fillText(b.serial, tx, bandTop + 220);
+  // The serial and the seller, on one line, the way the card ends.
+  x.fillText([b.serial, String(b.sellerName || '').trim()].filter(Boolean).join(' · '), tx, bandTop + 220);
 
   // The footer follows the band, and the canvas is cut to it: a ticket is as
   // tall as what is on it, not a fixed page with a hole at the bottom.

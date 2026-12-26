@@ -2439,6 +2439,31 @@ function lockMinutesLeft(rec) {
   return Math.max(0, Math.ceil((Number(rec.until || 0) - Date.now()) / 60000));
 }
 
+// Has this PIN been changed on another phone? The join list is the server's own
+// answer about the accounts it holds, so this reads it instead of guessing: an
+// account the server does not know yet (a fresh centre, the first sign-in) is
+// not a refusal, and no answer at all is not a refusal either.
+async function pinChangedOnServer(account, pin) {
+  try {
+    if (!navigator.onLine) return 'offline';
+    const centreKey = await meta.get('centreKey');
+    if (!centreKey) return 'skip';
+    const r = await fetchAccounts(centreKey).catch(() => null);
+    if (!r || r.error || !Array.isArray(r.accounts)) return 'skip';
+    const row = r.accounts.find((a) => a.id === account.id);
+    if (!row || !row.verifier) return 'skip';
+    const mine = await verifierFor(await deriveAccountKey(centreKey, account.id, String(pin)));
+    if (row.verifier === mine) {
+      // The phone's copy was behind: keep it in step with the server.
+      if (account.verifier !== mine) await saveAccount(account.id, { verifier: mine });
+      return 'same';
+    }
+    return 'changed';
+  } catch (e) {
+    return 'skip';
+  }
+}
+
 function pinSheet(account) {
   if (!account) return;
   if (account.active === false) {
@@ -2558,6 +2583,19 @@ function pinSheet(account) {
             'err',
           );
         }
+        return;
+      }
+      // The PIN matched the copy on this phone. On a phone that is online the
+      // server is asked too: the manager can change a seller's PIN, and until
+      // now nothing told that seller's phone, so the old PIN kept opening the
+      // app on his own device. Offline, or when the server cannot answer, the
+      // phone's own copy is the only judge and he gets in as before.
+      const serverSays = await pinChangedOnServer(fresh, pin);
+      if (serverSays === 'changed') {
+        pin = '';
+        paint();
+        await pinLockSet(account.id, null);
+        toast(t2('الرقم اتغيّر — خده من المدير', 'That PIN has changed — ask the manager for the new one'), 'err');
         return;
       }
       await pinLockSet(account.id, null);
@@ -6642,6 +6680,8 @@ async function saveBooking(v, opts = {}) {
         hotel: record.hotel || '',
         room: record.room || '',
         serial: record.serial || '',
+        pax: Number(record.pax || 1) || 1,
+        snorkel: !!record.snorkelOnly,
       }).catch(() => null);
     } catch (e) {
       /* a ticket is never held up by its link */
@@ -7683,6 +7723,10 @@ let sheetsBoat = '';
 // The snapshot the guest page shows. One shape, used both when a ticket is
 // saved and when an older one is opened for the first time since the link went
 // live. No money: his answer, «كل البيانات ماعدا السعر والباقي».
+// What the guest's page carries, and the version of that shape: a page written
+// by an older shape is rewritten the next time its ticket is opened.
+const GUEST_SNAP_V = 2;
+
 function guestSnapshotOf(b) {
   return {
     centreName: (state.centre && state.centre.name) || '',
@@ -7695,6 +7739,8 @@ function guestSnapshotOf(b) {
     hotel: b.hotel || '',
     room: b.room || '',
     serial: b.serial || '',
+    pax: Number(b.pax || 1) || 1,
+    snorkel: !!b.snorkelOnly,
   };
 }
 
@@ -7703,7 +7749,10 @@ function renderBooking(id) {
   // A ticket printed before the link existed has no page yet: give it its token
   // and publish it the first time it is opened, so the paper in his hand starts
   // working without a re-save. Fire and forget; the screen never waits for it.
-  if (QR_LINKS && bk && !bk.cancelled && !bk.qrPublished) {
+  // The page is republished when the ticket is opened and its page is older than
+  // this build's snapshot: a ticket printed last week gets the new page (the
+  // logo, the guest count, dive or snorkel) without being re-saved.
+  if (QR_LINKS && bk && !bk.cancelled && !(bk.qrPublished && bk.qrSnapV === GUEST_SNAP_V)) {
     (async () => {
       try {
         let rec = bk;
@@ -7713,7 +7762,7 @@ function renderBooking(id) {
         }
         const out = await publishGuestTicket(rec.qrToken, guestSnapshotOf(rec));
         if (out && !out.error) {
-          const done = { ...rec, qrPublished: true };
+          const done = { ...rec, qrPublished: true, qrSnapV: GUEST_SNAP_V };
           await store.put('booking', done, done.id);
           const i = state.bookings.findIndex((x) => x.id === done.id);
           if (i >= 0) state.bookings[i] = done;

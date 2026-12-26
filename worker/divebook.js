@@ -711,7 +711,12 @@ function cleanText(v, max) {
 }
 function cleanLogo(v) {
   const s2 = String(v == null ? "" : v).trim();
-  return /^https:\/\/[^\s"'<>]{1,400}$/.test(s2) ? s2 : "";
+  if (/^https:\/\/[^\s"'<>]{1,400}$/.test(s2)) return s2;
+  // The app stores the centre's logo on the phone as a data URL, so that is what
+  // arrives here. A picture, and only a picture: anything else is dropped, and
+  // so is anything too big to sit in a page a guest opens on a boat.
+  if (/^data:image\/(png|jpe?g|webp);base64,[A-Za-z0-9+/=]+$/.test(s2) && s2.length <= 200000) return s2;
+  return "";
 }
 async function guestTicketRoute(request, env) {
   const body = await readJson(request);
@@ -755,7 +760,7 @@ function escHtml(v) {
   return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 __name(escHtml, "escHtml");
-function guestPageHtml(snap) {
+export function guestPageHtml(snap) {
   const money = GUEST_SHOW_MONEY
     ? `<div class="money">
       <div class="mrow"><span>Price</span><b>${escHtml(snap.price || "—")}</b></div>
@@ -763,6 +768,20 @@ function guestPageHtml(snap) {
       <div class="mrow due"><span>Balance</span><b>${escHtml(snap.balance || "—")}</b></div>
     </div>`
     : "";
+  // The centre's own mark and name head the page. A centre with no logo gets the
+  // first letter of its name in the app's own frame, never an empty square.
+  const letter = (String(snap.centreName || "O").match(/[\p{L}\p{N}]/u) || ["O"])[0].toUpperCase();
+  const mark = snap.logo
+    ? `<img src="${escHtml(snap.logo)}" alt="">`
+    : `<span class="mono" aria-hidden="true">${escHtml(letter)}</span>`;
+  // Who is on the ticket, and what they are doing on the water. Older tickets
+  // were published before this was written, so both fall back to nothing rather
+  // than to a guess.
+  const pax = Number(snap.pax || 0);
+  const chips = [
+    pax > 0 ? `<span class="chip">${pax === 1 ? "1 guest" : `${pax} guests`}</span>` : "",
+    snap.snorkel === true ? `<span class="chip sn">Snorkel</span>` : snap.snorkel === false ? `<span class="chip dv">Dive</span>` : "",
+  ].filter(Boolean).join("");
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
@@ -773,17 +792,24 @@ function guestPageHtml(snap) {
 <style>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin: 0; background: #0b1a2b; color: #e8f1f8;
+  body { margin: 0; background: #0b1a2b; color: #e8f1f8; min-height: 100vh;
     font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-    padding: 18px 16px calc(24px + env(safe-area-inset-bottom)); }
-  .wrap { max-width: 460px; margin: 0 auto; }
+    padding: 18px 16px calc(190px + env(safe-area-inset-bottom)); }
+  .wrap { max-width: 460px; margin: 0 auto; position: relative; z-index: 2; }
   .top { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-  .top img { width: 44px; height: 44px; border-radius: 12px; object-fit: cover; background: #10233b; }
-  .top b { display: block; font-size: 17px; }
-  .top span { display: block; font-size: 12.5px; color: #8fa8bd; }
+  .top img { width: 48px; height: 48px; border-radius: 14px; object-fit: cover; background: #10233b; }
+  .top .mono { width: 48px; height: 48px; border-radius: 14px; background: #10233b; border: 1px solid #1d3a58;
+    display: grid; place-items: center; font-weight: 800; font-size: 22px; color: #e9b94a; }
+  .top b { display: block; font-size: 18px; font-weight: 800; }
+  .top span.sub { display: block; font-size: 12.5px; color: #8fa8bd; }
   .card { background: #10233b; border-radius: 18px; padding: 16px; margin-bottom: 12px; }
   .serial { font: 600 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: #8fa8bd; letter-spacing: .5px; }
-  .guest { font-size: 22px; font-weight: 800; margin: 2px 0 14px; }
+  .guest { font-size: 22px; font-weight: 800; margin: 2px 0 10px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  .chip { font-size: 12px; font-weight: 700; letter-spacing: .02em; padding: 4px 10px; border-radius: 999px;
+    background: rgba(25, 195, 210, .14); color: #19c3d2; }
+  .chip.sn { background: rgba(70, 211, 154, .14); color: #46d39a; }
+  .chip.dv { background: rgba(25, 195, 210, .14); color: #19c3d2; }
   .row { display: flex; justify-content: space-between; gap: 14px; padding: 9px 0; border-bottom: 1px solid #1d3a58; }
   .row:last-child { border-bottom: 0; }
   .row span { color: #8fa8bd; font-size: 14px; }
@@ -793,15 +819,29 @@ function guestPageHtml(snap) {
   .mrow span { color: #8fa8bd; font-size: 14px; }
   .mrow.due b { color: #e9b94a; }
   .foot { text-align: center; color: #5d7f97; font-size: 11.5px; margin-top: 18px; }
+  /* The sea at the foot of the page: two waves, a small boat and a fish, drawn
+     in the app's own colours. Decoration only, and it never covers the words:
+     the body keeps a bottom padding taller than the band. */
+  .sea { position: fixed; left: 0; right: 0; bottom: 0; height: 150px; pointer-events: none; z-index: 1; }
+  .sea svg { display: block; width: 100%; height: 100%; }
+  .sea .w1 { fill: #10314f; }
+  .sea .w2 { fill: #0e2b45; }
+  .sea .hull { fill: #e9b94a; }
+  .sea .mast { fill: #8fa8bd; }
+  .sea .sail { fill: #e8f1f8; }
+  .sea .fish { fill: #19c3d2; }
+  .sea .tail { fill: #19c3d2; opacity: .85; }
+  .sea .eye { fill: #0b1a2b; }
 </style></head>
 <body><div class="wrap">
   <div class="top">
-    ${snap.logo ? `<img src="${escHtml(snap.logo)}" alt="">` : ""}
-    <div><b>${escHtml(snap.centreName || "Your ticket")}</b><span>Sea trip ticket</span></div>
+    ${mark}
+    <div><b>${escHtml(snap.centreName || "Your ticket")}</b><span class="sub">Sea trip ticket</span></div>
   </div>
   <div class="card">
     <div class="serial">${escHtml(snap.serial || "")}</div>
     <div class="guest">${escHtml(snap.guest || "")}</div>
+    ${chips ? `<div class="chips">${chips}</div>` : ""}
     <div class="row"><span>Trip</span><b>${escHtml(snap.trip || "—")}</b></div>
     <div class="row"><span>Boat</span><b>${escHtml(snap.boat || "—")}</b></div>
     <div class="row"><span>Date</span><b>${escHtml(snap.date || "—")}</b></div>
@@ -811,7 +851,24 @@ function guestPageHtml(snap) {
     ${money}
   </div>
   <div class="foot">Octode</div>
-</div></body></html>`;
+</div>
+<div class="sea" aria-hidden="true">
+  <svg viewBox="0 0 480 150" preserveAspectRatio="none">
+    <path class="w1" d="M0,58 C60,38 120,78 180,58 C240,38 300,78 360,58 C420,38 460,62 480,54 L480,150 L0,150 Z"/>
+    <path class="w2" d="M0,84 C70,64 140,104 210,84 C280,64 350,104 420,84 C450,75 468,82 480,78 L480,150 L0,150 Z"/>
+    <g transform="translate(322,30)">
+      <path class="hull" d="M0,26 L64,26 L54,42 L10,42 Z"/>
+      <rect class="mast" x="30" y="2" width="3" height="24"/>
+      <path class="sail" d="M33,2 L33,24 L56,24 Z"/>
+    </g>
+    <g transform="translate(120,88)">
+      <path class="tail" d="M0,10 L-12,2 L-12,18 Z"/>
+      <ellipse class="fish" cx="16" cy="10" rx="16" ry="9"/>
+      <circle class="eye" cx="26" cy="7" r="2"/>
+    </g>
+  </svg>
+</div>
+</body></html>`;
 }
 __name(guestPageHtml, "guestPageHtml");
 __name2(guestPageHtml, "guestPageHtml");

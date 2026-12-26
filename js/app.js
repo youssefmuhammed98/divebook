@@ -1015,6 +1015,15 @@ export async function boot() {
       checkForNewBuild();
     }
   }
+  // The line a restore left for this boot: it is the only place the manager
+  // learns that his data came back and that he has to sign in again.
+  try {
+    const restored = sessionStorage.getItem('restore-done');
+    if (restored) {
+      sessionStorage.removeItem('restore-done');
+      setTimeout(() => toast(restored), 1200);
+    }
+  } catch (e) {}
   const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
   route(start);
   // Whatever screen this is, the phone is told if it is behind. The front door
@@ -14024,6 +14033,7 @@ async function renderBackup() {
           : '<div class="empty">لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح في اليوم.</div>'
       }
     </div>
+    <button class="primary" id="bk-restore-file">رجّع من ملف نزّلته</button>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
     <button class="ghost" id="bk-push-all">${esc(t2('ارفع كل البيانات للسيرفر من جديد', 'Upload everything to the server again'))}</button>
     <p class="hint" id="bk-push-note" style="margin-top:6px">${esc(t2('لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.', 'If the server has lost something while the app believed it was in sync, this sends everything on the phone again.'))}</p>
@@ -14612,6 +14622,14 @@ function dataSheet() {
     `<div class="sheet-head"><b>البيانات</b>
       <button class="round-btn" data-close aria-label="قفل">✕</button></div>
     <div class="set-list">
+      <button class="card set-row danger" id="ds-restore" type="button">
+        <span class="set-ico">${icon('warn')}</span>
+        <span class="set-main">
+          <b>رجّع من ملف نزّلته</b>
+          <span class="set-sub">اختار ملف النسخة اللي نزّلته قبل كده، واكتب الرقم السري بتاعه. ده الطريق اللي بيرجّع السنتر على تليفون جديد.</span>
+        </span>
+        <span class="set-chev">›</span>
+      </button>
       <button class="card set-row" id="ds-export" type="button">
         <span class="set-ico">${icon('download')}</span>
         <span class="set-main">
@@ -14625,14 +14643,6 @@ function dataSheet() {
         <span class="set-main">
           <b>نزّل ملف المدير (Excel)</b>
           <span class="set-sub">كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.</span>
-        </span>
-        <span class="set-chev">›</span>
-      </button>
-      <button class="card set-row danger" id="ds-restore" type="button">
-        <span class="set-ico">${icon('warn')}</span>
-        <span class="set-main">
-          <b>رجّع من ملف</b>
-          <span class="set-sub">ترجّع البيانات من نسخة نزّلتها قبل كده. بيستبدل اللي على التليفون.</span>
         </span>
         <span class="set-chev">›</span>
       </button>
@@ -15358,6 +15368,15 @@ async function restoreBackup(file) {
       : `رجّع نسخة احتياطية (${live} سجل من ${when})`,
     { kind: 'backup' },
   ).catch(() => {});
+  // What happened, in his own words, on the screen after the reload: the
+  // restore used to wipe the phone, sign him out and leave him at the account
+  // picker with no word about it.
+  try {
+    sessionStorage.setItem(
+      'restore-done',
+      `رجعت النسخة: ${live} سجل من ${when}${putBack ? ` — واتصلّح ${putBack} سجل كان ناقص` : ''}. ادخل بالرقم السري.`,
+    );
+  } catch (e) {}
   toast('رجعت — ادخل بالرقم السري');
   setTimeout(() => location.reload(), 700);
 }

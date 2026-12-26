@@ -14,7 +14,7 @@ import qrcode from '../vendor/qrcode.js';
 // nothing. The QR carries the serial and the id as plain text, so any scanner,
 // online or not, answers with the ticket it is. The guest page keeps its own
 // link on the ticket's line, printed in full.
-export const QR_LINKS = false;
+export const QR_LINKS = true;
 
 // A random per-ticket key: 32 bytes, base64url, not the serial and not the id.
 // The serial counts up and the id is a uuid the app also knows, so neither can

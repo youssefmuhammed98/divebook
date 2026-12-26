@@ -5821,12 +5821,12 @@ function renderTrip() {
       // browser blocks a window opened after an await, so the open is attempted
       // here and, if it is refused, the ticket screen carries the button that
       // does the same thing — the send never fails silently.
-      const cust = waDigits(back.guestPhone);
+      // One sender, not two. Saving used to open WhatsApp by itself with a
+      // short old-style note, and a second, better message could follow from
+      // «ابعت التكت»: two senders, two different texts, and the guest could get
+      // both. The screen the seller lands on carries the one button, with the
+      // letter and the ticket picture.
       state.waBlocked = null;
-      if (cust) {
-        const win = window.open(waComposeLink(cust, customerMessage(back)), '_blank');
-        if (!win) state.waBlocked = saved.id;
-      }
       // Opening the list later lands on the day this booking belongs to.
       state.listPrefilter = { date: saved.tripDate };
       location.hash = '#/booking/' + saved.id;
@@ -11116,21 +11116,49 @@ function resetPinSheet(account) {
 
 // --- CDWS daily trip notification: text to copy, never sent by the app ---
 
-function notifyText({ date, boatName, tripName, setup, rows }) {
+function cdwsFacts({ date, boatName, tripName, setup = {}, rows = [] }) {
   const divers = rows.filter((r) => !r.snorkelOnly);
   const snorkelers = rows.filter((r) => r.snorkelOnly);
-  const sites = [setup.site1, setup.site2, setup.site3].filter(Boolean).join(' / ') || '—';
-  const guides = [setup.guide1, setup.guide2, setup.guide3].filter(Boolean).join(' / ') || '—';
-  const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '—';
+  const sites = [setup.site1, setup.site2, setup.site3].filter(Boolean).join(' / ');
+  const guides = [setup.guide1, setup.guide2, setup.guide3].filter(Boolean).join(' / ');
+  const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '';
+  // What the app could not fill in. The notice is written from what the app
+  // holds and nothing is guessed to fill a gap: a blank field stays blank on the
+  // paper, and he is told here exactly which ones to write in before he signs.
+  const headBlank = [];
+  if (!sites) headBlank.push('Sites');
+  if (!guides) headBlank.push('Guides');
+  if (!time) headBlank.push('Time');
+  const guestBlank = [];
+  rows.forEach((r, i) => {
+    const miss = [];
+    const name = `${r.firstName || ''} ${r.lastName || ''}`.trim() || '—';
+    if (!r.nationality) miss.push('nationality');
+    if (!r.passportNumber) miss.push('passport');
+    if (!r.hotel) miss.push('hotel');
+    if (!r.room) miss.push('room');
+    if (!r.snorkelOnly) {
+      if (!r.certLevel) miss.push('cert level');
+      if (!r.certOrg) miss.push('cert org');
+      if (r.loggedDives == null) miss.push('logged dives');
+      if (!r.lastDiveDate) miss.push('last dive');
+    }
+    if (miss.length) guestBlank.push({ no: i + 1, name, miss });
+  });
+  return { date, boatName, tripName, divers, snorkelers, sites, guides, time, headBlank, guestBlank, rows };
+}
+
+function notifyText({ date, boatName, tripName, setup, rows }) {
+  const f = cdwsFacts({ date, boatName, tripName, setup, rows });
   const lines = [];
   lines.push('CDWS DAILY TRIP NOTIFICATION');
   lines.push(`Centre: ${state.centre.name || '—'}`);
   lines.push(`Date: ${fmtDate(date)}`);
   lines.push(`Boat: ${boatPair(boatName) || '—'}`);
-  lines.push(`Trip: ${tripName || '—'}   Time: ${time}`);
-  lines.push(`Sites: ${sites}`);
-  lines.push(`Guides: ${guides}`);
-  lines.push(`Divers: ${divers.length}   Snorkelers: ${snorkelers.length}   Total: ${rows.length}`);
+  lines.push(`Trip: ${tripName || '—'}   Time: ${f.time || '—'}`);
+  lines.push(`Sites: ${f.sites || '—'}`);
+  lines.push(`Guides: ${f.guides || '—'}`);
+  lines.push(`Divers: ${f.divers.length}   Snorkelers: ${f.snorkelers.length}   Total: ${rows.length}`);
   lines.push('');
   lines.push('No. | Name | Nationality | Passport | Hotel | Room | Dive/Snorkel | Cert level | Cert org | Logged dives | Last dive');
   rows.forEach((r, i) => {
@@ -11151,37 +11179,88 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
       ].join(' | '),
     );
   });
-  // What the app could not fill in. The notice is written from what the app
-  // holds and nothing is guessed to fill a gap: a blank field stays blank on the
-  // paper, and he is told here exactly which ones to write in before he signs.
-  const headBlank = [];
-  if (!sites || sites === '—') headBlank.push('Sites');
-  if (!guides || guides === '—') headBlank.push('Guides');
-  if (time === '—') headBlank.push('Time');
-  const guestBlank = [];
-  rows.forEach((r, i) => {
-    const miss = [];
-    const name = `${r.firstName || ''} ${r.lastName || ''}`.trim() || '—';
-    if (!r.nationality) miss.push('nationality');
-    if (!r.passportNumber) miss.push('passport');
-    if (!r.hotel) miss.push('hotel');
-    if (!r.room) miss.push('room');
-    if (!r.snorkelOnly) {
-      if (!r.certLevel) miss.push('cert level');
-      if (!r.certOrg) miss.push('cert org');
-      if (r.loggedDives == null) miss.push('logged dives');
-      if (!r.lastDiveDate) miss.push('last dive');
-    }
-    if (miss.length) guestBlank.push(`- ${i + 1} ${name}: ${miss.join(', ')}`);
-  });
   lines.push('');
   lines.push('LEFT BLANK — fill before signing:');
-  if (!headBlank.length && !guestBlank.length) lines.push('- nothing: every field is filled');
+  if (!f.headBlank.length && !f.guestBlank.length) lines.push('- nothing: every field is filled');
   else {
-    if (headBlank.length) lines.push(`- ${headBlank.join(', ')}`);
-    for (const g of guestBlank) lines.push(g);
+    if (f.headBlank.length) lines.push(`- ${f.headBlank.join(', ')}`);
+    for (const g of f.guestBlank) lines.push(`- ${g.no} ${g.name}: ${g.miss.join(', ')}`);
   }
   return lines.join('\n');
+}
+
+// The notice as the screen shows it: the same paper the print makes, laid out
+// for a phone instead of a text box. Every value comes from the same facts as
+// the text, so the screen, the copied text and the paper cannot drift apart.
+// The screen's own labels, in the app's language. The notice that is copied and
+// printed stays English whatever the app is set to: that is the paper the
+// Chamber is filed, not a screen.
+const CDWS_WORDS = {
+  ar: {
+    title: 'إشعار الرحلة اليومي (CDWS)',
+    boat: 'المركب', trip: 'الرحلة', time: 'الوقت', sites: 'المواقع', guides: 'المرشدين',
+    divers: 'غواصين', snorkel: 'سنوركل', total: 'الإجمالي',
+    fill: 'اكتبها قبل التوقيع', ok: 'كل الخانات مليانة — جاهز للتوقيع',
+    noname: 'من غير اسم', nodetails: 'من غير بيانات', dive: 'غوص', sn: 'سنوركل',
+    words: { Sites: 'المواقع', Guides: 'المرشدين', Time: 'الوقت', nationality: 'الجنسية', passport: 'الباسبور', hotel: 'الفندق', room: 'الأوضة', 'cert level': 'المستوى', 'cert org': 'جهة الإصدار', 'logged dives': 'عدد الغطسات', 'last dive': 'آخر غطسة' },
+  },
+  en: {
+    title: 'CDWS DAILY TRIP NOTIFICATION',
+    boat: 'Boat', trip: 'Trip', time: 'Time', sites: 'Sites', guides: 'Guides',
+    divers: 'Divers', snorkel: 'Snorkel', total: 'Total',
+    fill: 'Fill before signing', ok: 'Every field is filled — ready to sign',
+    noname: 'no name', nodetails: 'no details', dive: 'Dive', sn: 'Snorkel',
+    words: {},
+  },
+};
+
+function cdwsPreview(f, centre = {}) {
+  const W = CDWS_WORDS[getLang() === 'en' ? 'en' : 'ar'];
+  const word = (k) => W.words[k] || k;
+  const gap = `<i class="cdws-gap">${esc(W.noname === 'no name' ? '—' : '—')}</i>`;
+  const dash = (v) => (String(v == null ? '' : v).trim() ? esc(String(v).trim()) : gap);
+  const guests = f.rows
+    .map((r, i) => {
+      const name = `${r.firstName || ''} ${r.lastName || ''}`.trim();
+      const bits = [r.nationality, r.passportNumber, [r.hotel, r.room].filter(Boolean).join(' ')].filter(Boolean);
+      return `<li><span class="cdws-no">${i + 1}</span><span class="cdws-guest"><b>${
+        name ? esc(name) : `<i class="cdws-gap">${esc(W.noname)}</i>`
+      }</b><span>${bits.length ? esc(bits.join(' · ')) : `<i class="cdws-gap">${esc(W.nodetails)}</i>`}</span></span><span class="cdws-kind ${
+        r.snorkelOnly ? 'sn' : 'dv'
+      }">${r.snorkelOnly ? W.sn : W.dive}</span></li>`;
+    })
+    .join('');
+  const blank = [];
+  if (f.headBlank.length) blank.push(esc(f.headBlank.map(word).join(' · ')));
+  for (const g of f.guestBlank) blank.push(`${g.no} ${esc(g.name)}: ${esc(g.miss.map(word).join(' · '))}`);
+  const rtl = getLang() !== 'en';
+  return `<div class="cdws-paper" dir="${rtl ? 'rtl' : 'ltr'}">
+    <div class="cdws-paper-head">
+      <div>
+        <div class="cdws-paper-title">${esc(W.title)}</div>
+        <div class="cdws-paper-sub">${esc(String(centre.name || ''))}${centre.name ? ' · ' : ''}${esc(fmtDate(f.date))}</div>
+      </div>
+      ${centre.licenceNo ? `<div class="cdws-paper-stamp" dir="ltr">${esc(String(centre.licenceNo))}</div>` : ''}
+    </div>
+    <div class="cdws-facts">
+      <div><span>${esc(W.boat)}</span><b>${dash(boatPair(f.boatName) || f.boatName)}</b></div>
+      <div><span>${esc(W.trip)}</span><b>${dash(f.tripName)}</b></div>
+      <div><span>${esc(W.time)}</span><b dir="ltr">${dash(f.time)}</b></div>
+      <div><span>${esc(W.sites)}</span><b>${dash(f.sites)}</b></div>
+      <div><span>${esc(W.guides)}</span><b>${dash(f.guides)}</b></div>
+    </div>
+    <div class="cdws-counts">
+      <div><b>${f.divers.length}</b><span>${esc(W.divers)}</span></div>
+      <div><b>${f.snorkelers.length}</b><span>${esc(W.snorkel)}</span></div>
+      <div><b>${f.rows.length}</b><span>${esc(W.total)}</span></div>
+    </div>
+    <ol class="cdws-guests">${guests}</ol>
+    ${
+      blank.length
+        ? `<div class="cdws-blank"><b>${esc(W.fill)}</b><span>${blank.join(' · ')}</span></div>`
+        : `<div class="cdws-ok">${esc(W.ok)}</div>`
+    }
+  </div>`;
 }
 
 // The same notice as a spreadsheet, laid out like the boat list: the header
@@ -11308,12 +11387,33 @@ async function shareFile(blob, filename) {
   return 'saved';
 }
 
-function renderNotify() {
+// The date and the boat he picked on the CDWS screen. Kept here, and kept on
+// the phone, so a print, a tap on the nav or a redraw of the screen never throws
+// him back to today: the screen he comes back to is the one he left.
+let cdwsSel = null;
+
+async function cdwsSelection() {
+  if (cdwsSel) return cdwsSel;
+  const saved = (await meta.get('cdwsSel').catch(() => null)) || {};
+  cdwsSel = {
+    date: /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date || '')) ? saved.date : todayISO(),
+    boat: String(saved.boat || ''),
+  };
+  return cdwsSel;
+}
+
+function cdwsRemember() {
+  if (!cdwsSel) return;
+  meta.set('cdwsSel', cdwsSel).catch(() => null);
+}
+
+async function renderNotify() {
   if (!(isManager() || isAssistant())) return goHome();
+  const sel0 = await cdwsSelection();
   page(
     `<h2 class="section">إشعار الرحلة اليومي (CDWS)</h2>
     <div class="filters">
-      <input type="date" id="n-date" value="${todayISO()}" aria-label="التاريخ">
+      <input type="date" id="n-date" value="${esc(sel0.date)}" aria-label="التاريخ">
       <select id="n-trip" style="min-width:0;width:100%;max-width:100%;text-overflow:ellipsis"><option value="">${esc(t('اختار المركب'))}</option></select>
     </div>
     <div id="n-body"></div>
@@ -11321,80 +11421,90 @@ function renderNotify() {
     { active: '', back: '#/home' },
   );
 
-  let current = null;
   const paint = async () => {
     const date = $('#n-date').value || todayISO();
     const rows = state.bookings.filter((b) => b.tripDate === date);
     const groups = groupDayRows(rows);
     const sel = $('#n-trip');
-    const keep = sel.value;
+    const keep = sel.value || (await cdwsSelection()).boat;
     sel.innerHTML = `<option value="">${esc(t('اختار المركب'))}</option>${groups
       .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')}</option>`)
       .join('')}`;
     if (groups.some((g) => g.key === keep)) sel.value = keep;
+    // The choice is written down before anything can redraw the screen: coming
+    // back from the print dialog must land on the same date and the same boat.
+    cdwsSel = { date, boat: sel.value || '' };
+    cdwsRemember();
     const g = groups.find((x) => x.key === sel.value) || null;
-    current = g;
     if (!g) {
-      $('#n-body').innerHTML = '<div class="card"><div class="empty">اختار رحلة عشان يظهر النص</div></div>';
+      $('#n-body').innerHTML = `<div class="card"><div class="empty">${
+        groups.length ? 'اختار المركب عشان يظهر الإشعار' : `مفيش ضيوف على ${esc(fmtDate(date))} — غيّر التاريخ`
+      }</div></div>`;
       return;
     }
     const setup = await tripSetupFor(date, g.boatName, g.tripName);
+    const facts = cdwsFacts({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
     const text = notifyText({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
     $('#n-body').innerHTML = `
-      <p class="hint" id="n-count"></p>
-      <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
+      ${cdwsPreview(facts, state.centre || {})}
       <div class="btn-row notify-actions">
-        <button class="primary" id="n-print"> اطبع الإشعار (A4)</button>
+        <button class="primary" id="n-print">${icon('doc')} اطبع الإشعار (A4)</button>
         <button class="ghost" id="n-copy">${icon('doc')} انسخ النص</button>
         <button class="ghost" id="n-xlsx">${icon('chart')} ملف Excel</button>
       </div>
-      <p class="hint">${g.rows.length} ضيف — ${g.rows.filter((r) => !r.snorkelOnly).length} غوص و${g.rows.filter((r) => r.snorkelOnly).length} سنوركل.</p>`;
-    // The whole text is readable without scrolling inside a short box, and the
-    // count tells him how long it is before he files it.
+      <button class="link" id="n-toggle" type="button">اعرض النص اللي بيتبعت زي ما هو</button>
+      <div id="n-raw" hidden>
+        <textarea id="n-text" dir="ltr" spellcheck="false" ${isManager() ? '' : 'readonly'}>${esc(text)}</textarea>
+        <p class="hint" id="n-count"></p>
+      </div>
+      <div class="nav-space" aria-hidden="true"></div>`;
     const box = $('#n-text');
     const count = $('#n-count');
     const fitBox = () => {
+      if (!box) return;
       box.style.height = 'auto';
       box.style.height = Math.min(box.scrollHeight + 8, Math.round(window.innerHeight * 0.6)) + 'px';
       if (count) count.textContent = `${box.value.length} حرف · ${box.value.split('\n').length} سطر`;
     };
     fitBox();
-    box.oninput = fitBox;
+    if (box) box.oninput = fitBox;
+    const toggle = $('#n-toggle');
+    if (toggle)
+      toggle.onclick = () => {
+        const raw = $('#n-raw');
+        raw.hidden = !raw.hidden;
+        toggle.textContent = raw.hidden ? 'اعرض النص اللي بيتبعت زي ما هو' : 'اخفِ النص';
+        if (!raw.hidden) fitBox();
+      };
     // The paper version of this notice, on the same frame as every other sheet:
-    // the text box above is for copying, this is the paper for the clipboard the
-    // coast guard asks for.
+    // the text is for copying, this is the paper for the clipboard the coast
+    // guard asks for.
     const printBtn = $('#n-print');
     if (printBtn)
       printBtn.onclick = () => {
-        if (!g) return toast('اختار رحلة الأول', 'err');
         printCdwsNotice({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
         logFormPrint('CDWS', { date, boatName: g.boatName, tripName: g.tripName, count: g.rows.length });
       };
 
     $('#n-copy').onclick = async () => {
-      const box = $('#n-text');
       try {
-        await navigator.clipboard.writeText(box.value);
+        await navigator.clipboard.writeText(text);
         toast('اتنسخ');
       } catch (e) {
-        box.select();
+        const raw = $('#n-raw');
+        if (raw) raw.hidden = false;
+        if (box) box.select();
         toast('اضغط نسخ من الكيبورد', 'warn');
       }
     };
 
     // The same notice as a spreadsheet. Same trip, same guests, same numbers as
-    // the text above it; nothing is recorded and nothing is sent.
+    // the preview above it; nothing is recorded and nothing is sent.
     $('#n-xlsx').onclick = async () => {
       const btn = $('#n-xlsx');
       btn.disabled = true;
       try {
-        const sheet = cdwsSheet({
-          date,
-          boatName: g.boatName,
-          tripName: g.tripName,
-          setup,
-          rows: boatRows(g.rows),
-        });
+        const sheet = cdwsSheet({ date, boatName: g.boatName, tripName: g.tripName, setup, rows: boatRows(g.rows) });
         const safeBoat = String(g.boatName || 'trip').replace(/[\\/:*?"<>|]+/g, '-').trim();
         const filename = `cdws-${date}-${safeBoat}.xlsx`;
         const how = await shareFile(buildXlsx([sheet]), filename);
@@ -11407,7 +11517,11 @@ function renderNotify() {
       }
     };
   };
-  $('#n-date').onchange = paint;
+  $('#n-date').onchange = () => {
+    cdwsSel = { date: $('#n-date').value || todayISO(), boat: '' };
+    cdwsRemember();
+    paint();
+  };
   $('#n-trip').onchange = paint;
   paint();
 }

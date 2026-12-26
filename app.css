@@ -3300,3 +3300,43 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 @media print {
   #print-area .dt-note { font-size: 8.2pt; line-height: 1.25; color: #12222e; margin: -1mm 0 1.6mm; }
 }
+
+/* --- إشعار CDWS: the notice as the card the app already uses, not a text box --- */
+.cdws-paper { background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 20px; padding: 16px 14px 12px; margin: 6px 0 14px; }
+.cdws-paper-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; border-bottom: 2px dashed #2b5476; padding-bottom: 10px; margin-bottom: 12px; }
+.cdws-paper-title { font-size: 12.5px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; line-height: 1.35; color: var(--text); }
+.cdws-paper-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+.cdws-paper-stamp { font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 3px 7px; white-space: nowrap; }
+.cdws-facts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+.cdws-facts > div { min-width: 0; }
+.cdws-facts > div:nth-child(4), .cdws-facts > div:nth-child(5) { grid-column: 1 / -1; }
+.cdws-facts span { display: block; font-size: 10px; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); }
+.cdws-facts b { display: block; font-size: 15px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.cdws-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
+.cdws-counts > div { background: var(--card-2); border: 1px solid var(--line-soft); border-radius: 14px; padding: 9px 6px; text-align: center; }
+.cdws-counts b { display: block; font-size: 22px; font-weight: 800; color: var(--text); line-height: 1.1; }
+.cdws-counts > div:last-child b { color: var(--amber); }
+.cdws-counts span { font-size: 10px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.cdws-guests { list-style: none; margin: 10px 0 0; padding: 0; border-top: 1px solid var(--line-soft); }
+.cdws-guests li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line-soft); }
+.cdws-guests li:last-child { border-bottom: none; }
+.cdws-no { width: 18px; text-align: center; font-size: 11.5px; color: var(--muted-2); font-weight: 700; }
+.cdws-guest { flex: 1; min-width: 0; }
+.cdws-guest b { display: block; font-size: 14.5px; font-weight: 700; color: var(--text); }
+.cdws-guest span { display: block; font-size: 11.5px; color: var(--muted); margin-top: 1px; overflow-wrap: anywhere; }
+.cdws-kind { font-size: 10px; font-weight: 800; letter-spacing: .06em; padding: 3px 8px; border-radius: 999px; text-transform: uppercase; white-space: nowrap; }
+.cdws-kind.dv { background: rgba(25, 195, 210, .16); color: var(--cyan); }
+.cdws-kind.sn { background: rgba(70, 211, 154, .16); color: var(--ok); }
+.cdws-blank { margin-top: 12px; background: rgba(233, 185, 74, .10); border: 1px solid rgba(233, 185, 74, .38); border-radius: 14px; padding: 10px 12px; }
+.cdws-blank b { display: block; font-size: 10.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--amber); }
+.cdws-blank span { display: block; font-size: 12.5px; color: #f2e3c2; margin-top: 4px; overflow-wrap: anywhere; }
+.cdws-ok { margin-top: 12px; font-size: 12.5px; color: var(--ok); }
+.cdws-gap { color: var(--muted-2); font-style: normal; }
+#n-raw { margin-top: 10px; }
+
+/* The CDWS actions: the print on its own line, the two helpers under it, so
+   nothing is cut off at the edge of a narrow phone. */
+.notify-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.notify-actions .primary { grid-column: 1 / -1; }
+.notify-actions .ghost { justify-content: center; }
+.nav-space { height: calc(var(--nav-h) + 26px); }

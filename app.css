@@ -647,6 +647,11 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 
 #busy { position: fixed; inset: 0; background: rgba(3, 12, 22, .66); display: none; place-items: center; z-index: 95; }
 #busy.show { display: grid; }
+/* While a read is running nothing else is on the screen: the camera sheet and
+   its live frame go behind the card, so the only words a seller sees are
+   «جاري القراءة» and «تخطي». */
+body:has(#busy.show) .sheet-back,
+body:has(#busy.show) #sheet { display: none !important; }
 .busy-card {
   background: var(--card); color: var(--text); border-radius: 18px; padding: 22px 26px;
   display: flex; flex-direction: column; align-items: center; gap: 12px; font-size: 15px; max-width: 84vw;

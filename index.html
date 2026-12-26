@@ -76,8 +76,12 @@
     #s-wv path{stroke-dasharray:200;stroke-dashoffset:200}
     #splash.on #s-wv path{animation:sdr .8s ease forwards 2.9s}
     @keyframes sdr{to{stroke-dashoffset:0}}
-    #splash .s-tag{margin:4px 0 14px;color:#8fb0c8;font-size:16px;opacity:0}
-    #splash.on .s-tag{animation:sfd .7s ease forwards 3.2s}
+    /* The brand line is visible from the first frame: it used to fade in at
+       3.2 s, and a phone that loads the app in under three seconds navigated
+       before it ever painted, so the only Arabic sentence on the splash was
+       never seen on a good connection. */
+    #splash .s-tag{margin:4px 0 14px;color:#8fb0c8;font-size:16px;opacity:1}
+    #splash.on .s-tag{animation:sfd .35s ease forwards .15s}
     @keyframes sfd{to{opacity:1}}
     /* The empty slots wait for the bar's own beat: at 0.15s the screen is the
        octopus alone, exactly what Android was already showing, and the slots

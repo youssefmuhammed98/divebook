@@ -2535,8 +2535,8 @@ function pinSheet(account) {
           toast(
             `${t('الرقم السري غلط')} — ${
               getLang() === 'en'
-                ? `${arD(left)} ${left === 1 ? 'try' : 'tries'} left`
-                : `فاضل ${arD(left)} ${left === 1 ? 'محاولة' : 'محاولات'}`
+                ? `${arDigits(left)} ${left === 1 ? 'try' : 'tries'} left`
+                : `فاضل ${arDigits(left)} ${left === 1 ? 'محاولة' : 'محاولات'}`
             }`,
             'err',
           );

@@ -1100,8 +1100,12 @@ async function checkForNewBuild() {
 // What the phone does about the licence while it is open: ask, and if the
 // answer changed, redraw the screen the manager is on so the strip and the
 // blocked buttons match the server.
-async function licenceTickNow() {
+let tickAt = 0;
+async function licenceTickNow(force = false) {
   if (!state.account) return;
+  const now = Date.now();
+  if (!force && now - tickAt < 30 * 1000) return;
+  tickAt = now;
   const r = await licenceTick().catch(() => null);
   if (!r || r.before === r.after) return;
   try {
@@ -1236,12 +1240,29 @@ function route(hash) {
   // A stopped account shows one screen and nothing else: no bookings, no
   // accounts, no selling into a phone the centre has switched off.
   if (state.account && accountStopped()) return renderStopped();
-  // A licence that is switched off stops the pen, not the records.
-  if (state.licence && state.licence.mode === 'readonly' && ['new', 'review', 'edit'].includes(path)) {
-    toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
-    location.hash = '#/home';
-    return;
+  // A licence that is switched off stops the pen, not the records. The answer
+  // is asked again here, because a seller must not fill a guest's passport and
+  // a price on a centre that was switched off this morning: the phone that
+  // signed in before the suspension had the old answer and let him through.
+  if (state.account && ['new', 'review', 'edit'].includes(path)) {
+    if (state.licence && state.licence.mode === 'readonly') {
+      toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+      location.hash = '#/home';
+      return;
+    }
+    licenceReadonly({ fresh: true })
+      .then(async (stopped) => {
+        state.licence = await licenceState().catch(() => state.licence);
+        if (stopped) {
+          toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+          location.hash = '#/home';
+        }
+      })
+      .catch(() => null);
   }
+  // Every navigation asks, so the strip a seller sees is the strip the server
+  // is telling, not the one the app woke up with.
+  licenceTickNow().catch(() => null);
   const routes = {
     '': renderLogin,
     login: renderLogin,

@@ -13361,7 +13361,7 @@ function blankPaperBuild(paper) {
         : ''
     }
     <label><span class="lbl-row">${esc(t('عدد النسخ'))}</span>
-      <span class="input-wrap"><input id="pw-copies" type="number" inputmode="numeric" min="1" max="40" value="1"></span></label>
+      <span class="input-wrap"><input id="pw-copies" type="text" inputmode="numeric" dir="ltr" style="text-align:left" maxlength="2" autocomplete="off" value="1"></span></label>
     <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع'))}</button></div>`;
     const langWrap = body.querySelector('#pw-lang');
     if (langWrap) {
@@ -13504,7 +13504,7 @@ const PAPERS = [
     needs: 'محتاج رقم التكت (السيريال).',
     build(body) {
       body.innerHTML = `<label><span class="lbl-row">${esc(t('رقم التكت'))}</span>
-        <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG251225 07"></span></label>
+        <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" style="text-align:left" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG251225 07"></span></label>
         <div class="field-block"><span class="lbl-row">${esc(t('لغة التكت'))}</span>
           <div class="seg s3" id="pw-dt-lang">
             <button type="button" class="seg-item on" data-plang="en">English</button>

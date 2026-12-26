@@ -2857,3 +2857,8 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-md .sf-meta { grid-area: meta; justify-self: end; }
   #print-area.page-md .sf-titles { grid-area: titles; }
 }
+
+/* A number starts at the left and reads left to right, wherever it is typed:
+   a serial, a count, an amount. The app is Arabic, so an unmarked field puts
+   the first digit on the right and the caret jumps as you type. */
+input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { direction: ltr; text-align: left; }

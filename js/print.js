@@ -1885,7 +1885,10 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
   const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
   const cell = (label, value, cls = '') =>
     `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(value || '\u2014')}</b></div>`;
-  return `<div class="dt-copy">
+  // The ticket is English on a paper that is read left to right: inside the
+  // app's right-to-left page a full stop at the end of a line jumped to the
+  // front of it («.Box no», «.Show this ticket»).
+  return `<div class="dt-copy" dir="ltr">
     <div class="dt-head">
       ${centreMark(centre, 120, 40)}
       <div class="dt-id">

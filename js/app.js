@@ -10915,21 +10915,9 @@ async function renderSellers() {
       <button class="primary" id="n-add">＋ أضف الموظف</button>
     </div>
     <p class="hint">الرقم السري بيتحفظ مشفّر ومش بيظهر تاني. لو نسيه، اعمله رقم جديد من فوق.</p>
-    <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>
-    <div class="card reset-row">
-      <div class="staff-row">
-        <div class="staff-main">
-          <div class="staff-name">بدء من جديد</div>
-          <div class="staff-role">بيمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره — من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا زي ما هما. بياخد نسخة احتياطية الأول، ولو النسخة ما نزلتش مفيش حاجة بتتمسح.</div>
-        </div>
-        <div class="staff-actions"><button class="chip-btn danger-btn" id="reset-start">بدء من جديد</button></div>
-      </div>
-    </div>`,
+    <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>`,
     { active: 'manager', back: '#/manager' },
   );
-
-  const resetHere = $('#reset-start');
-  if (resetHere) resetHere.onclick = startReset;
 
   // Same cause as the lists: bound once, or every render adds another handler.
   if (!staffBound) {
@@ -14257,7 +14245,14 @@ async function renderSettings() {
       </span>
       <span class="set-chev">›</span>
     </button>
-    <input type="file" id="s-restore-file" accept="application/json,.json" hidden>`
+    <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
+    <button class="card set-row" id="reset-start" type="button">
+      <span class="set-main">
+        <b>بدء من جديد</b>
+        <span class="set-sub">يمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره، من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا. بياخد نسخة احتياطية الأول.</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>`
         : ''
     }
     <div class="btn-row">

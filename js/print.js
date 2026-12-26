@@ -845,7 +845,9 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
     sheets.push(sheetFrame({
       centre,
       title: P('قايمة المركب', 'Boat List'),
-      sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 ? ` · ${P('تكمله', 'continued')}` : ''}`,
+      // The first sheet is the sheet, not a continuation of one: «continued»
+      // belongs on the sheets that carry a boat's names on past the first.
+      sub: `${snorkel ? P('رحلة سنوركل', 'Snorkeling Trip') : P('رحلة غوص', 'Diving Trip')}${total > 1 && p > 0 ? ` · ${P('تكمله', 'continued')}` : ''}`,
       dateLabel: fmtDate(date),
       printTime: clockNow(),
       form: 'SW-BL-01',

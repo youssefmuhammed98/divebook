@@ -703,7 +703,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // two columns now: stacked in one cell they printed as «Boat FourDive Four»,
   // and a real name is longer than that.
   const colgroup = `<colgroup>
-      <col style="width:2.8%"><col style="width:11.0%"><col style="width:12.0%"><col style="width:6.0%">
+      <col style="width:2.8%"><col style="width:12.0%"><col style="width:11.5%"><col style="width:6.0%">
       <col style="width:11.0%"><col style="width:13.0%"><col style="width:11.0%"><col style="width:6.0%">
       <col style="width:3.4%"><col style="width:3.4%"><col style="width:3.4%"><col style="width:10.0%"><col style="width:7.0%">
     </colgroup>`;
@@ -720,7 +720,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       <th class="c">${P('صغار', 'Chd')}</th>
       <th class="c">${P('رضّع', 'Inf')}</th>
       <th class="num">${P('الباقي', 'Balance')}</th>
-      <th class="c">${P('وصل', 'Arr.')}</th>
+      <th class="c">${P('وصل', 'Arrived')}</th>
     </tr></thead>`;
 
   const rowHtml = (x, n) => {

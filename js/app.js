@@ -1134,7 +1134,17 @@ function showBuildBar(served) {
   };
   document.body.insertBefore(el, document.body.firstChild);
 }
+// The page checks for a new build itself, once a minute and whenever the app
+// comes back to the front, and moves to it without a tap at the first quiet
+// moment. The browser's own update check is not enough on its own: it runs on a
+// navigation, an installed app is resumed rather than navigated, and the page
+// could sit for hours on yesterday's JavaScript while the new worker waited
+// behind a bar nobody tapped.
+let buildCheckBusy = false;
+let lastBuildTry = 0;
 async function checkForNewBuild() {
+  if (buildCheckBusy) return;
+  buildCheckBusy = true;
   try {
     const res = await fetch(`./sw.js?probe=${Date.now()}`, { cache: 'no-store' });
     if (!res.ok) return;
@@ -1143,12 +1153,39 @@ async function checkForNewBuild() {
     const served = m && m[1];
     if (!served || served === BUILD) {
       buildChecked = true; // this phone is current
+      const bar = document.getElementById('sw-bar');
+      if (bar) bar.remove();
+      state.behind = false;
+      buildPending = false;
       return;
     }
-    showBuildBar(served);
+    // A phone on an old build does not write until it has moved: the bar says
+    // so, and the move itself happens here, at a safe moment.
+    applyNewBuild(served);
   } catch (e) {
     /* no network, no notice: a seller offline is not behind, just offline */
+  } finally {
+    buildCheckBusy = false;
   }
+}
+
+// One move, no tap: the page hands it to the updater in index.html, which asks
+// the server for the new worker, applies it and reloads once. It only runs at a
+// moment that cannot cost anybody a half-written ticket; until then the bar
+// stays on the screen and the try is repeated, so a busy desk is never
+// interrupted and never left behind for the rest of the day.
+function applyNewBuild(served) {
+  const now = Date.now();
+  if (!updateSafeNow()) {
+    showBuildBar(served);
+    buildPending = true;
+    return;
+  }
+  if (now - lastBuildTry < 60000) return; // one move a minute at most
+  lastBuildTry = now;
+  buildPending = false;
+  if (window.__swApplyUpdate) window.__swApplyUpdate();
+  else updateToNewest();
 }
 // What the phone does about the licence while it is open: ask, and if the
 // answer changed, redraw the screen the manager is on so the strip and the
@@ -1179,7 +1216,12 @@ if (typeof document !== 'undefined') {
       licenceTickNow();
     }
   });
-  setInterval(checkForNewBuild, 10 * 60 * 1000);
+  setInterval(checkForNewBuild, 60 * 1000);
+  // A build that is waiting for a quiet moment gets another look every fifteen
+  // seconds, so it moves on its own the moment the desk is clear.
+  setInterval(() => {
+    if (buildPending) applyPendingBuild();
+  }, 15 * 1000);
 }
 
 function onSyncStatus(r) {

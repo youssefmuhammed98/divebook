@@ -14537,9 +14537,24 @@ function paperCardHtml(p) {
   </div>`;
 }
 
+// A sheet that carries the centre's money is a manager's sheet. The assistant
+// keeps the day's working papers and loses the three that show what the centre
+// took; a seller has no papers hub at all, which is the same rule that keeps
+// «التحصيل» free of amounts on his screen.
+const MONEY_PAPERS = new Set(['SW-DS-01', 'SW-DC-01', 'SW-SR-01']);
+function papersForRole() {
+  if (!isManager() && !isAssistant()) return [];
+  return PAPERS.filter((p) => isManager() || !MONEY_PAPERS.has(p.code));
+}
+
 function renderPapers() {
-  const day = PAPERS.filter((p) => p.group === 'day');
-  const blank = PAPERS.filter((p) => p.group === 'blank');
+  const visible = papersForRole();
+  if (!visible.length) {
+    location.hash = '#/home';
+    return;
+  }
+  const day = visible.filter((p) => p.group === 'day');
+  const blank = visible.filter((p) => p.group === 'blank');
   page(
     `<h2 class="section">${esc(t('أوراق السنتر'))}</h2>
     <p class="hint">${esc(t('كل ورقة التطبيق في مكان واحد. اضغط على الورقة، واملا اللي ناقصها، واطبع.'))}</p>

@@ -4389,7 +4389,7 @@ function dateField(name, label, value, opts = {}) {
     <span class="lbl-row">${esc(label)}</span>
     <span class="date-shell">
       <input name="${name}" type="date" value="${esc(value || '')}" ${opts.required ? 'required' : ''}>
-      <span class="date-echo" dir="ltr">${esc(value ? fmtDate(value) : 'dd/mm/yyyy')}</span>
+      <span class="date-echo" dir="${getLang() === 'en' ? 'ltr' : 'rtl'}">${esc(value ? fmtDate(value) : getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة')}</span>
     </span>
     ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
   </label>`;
@@ -4417,7 +4417,7 @@ function bindDates(root = document) {
     const paint = () => {
       if (!echo) return;
       const v = el.value;
-      echo.textContent = v ? fmtDate(v) : 'dd/mm/yyyy';
+      echo.textContent = v ? fmtDate(v) : getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة';
       echo.classList.toggle('empty', !v);
     };
     paint();

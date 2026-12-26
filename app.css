@@ -2775,7 +2775,7 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-ds .ds-table th:last-child, #print-area.page-ds .ds-table td:last-child { padding-inline: 1.4mm; }
   #print-area:not(.page-bl) .ds-table th {
     white-space: normal; overflow: hidden; overflow-wrap: break-word; word-break: keep-all;
-    font-size: 6.2pt; line-height: 1.1; padding: .8mm .5mm; letter-spacing: 0;
+    font-size: 6.0pt; line-height: 1.1; padding: .8mm 1.1mm; letter-spacing: 0;
   }
   #print-area:not(.page-bl) .sf-table th { white-space: normal; }
   #print-area:not(.page-bl) .sf-table { font-size: 9pt; }
@@ -2803,7 +2803,8 @@ body.no-nav .topstrip { display: none; }
      name («قارب النور») is wider still. The serial and the arrival box keep
      their one line and are cut inside their own cell. */
   #print-area.page-ds .ds-table th, #print-area.page-ds .ds-table td {
-    overflow-wrap: anywhere; word-break: break-word; white-space: normal; overflow: hidden;
+    overflow-wrap: break-word; word-break: keep-all; white-space: normal; overflow: hidden;
+    hyphens: none;
   }
   /* The ticket number breaks inside its own column rather than printing over the
      guest's name: «HRG-261226-01Diver Four» was one unreadable word. */

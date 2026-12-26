@@ -125,10 +125,17 @@ export function fmtTime(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+// One date on every screen, in the same form the papers print: «26 Dec 2026».
+// The app used to say «26/12/2026» on screen and «26 Dec 2026» on paper, and a
+// manager reading the two side by side had to translate between them. The month
+// in words also settles 12/26 against 26/12 for good.
+const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function fmtDate(iso) {
   if (!iso) return '';
-  const [y, m, d] = iso.split('-');
-  return `${d}/${m}/${y}`;
+  const [y, m, d] = String(iso).split('-');
+  const mi = Number(m);
+  if (!y || !mi || !Number(d)) return String(iso);
+  return `${Number(d)} ${MON_SHORT[mi - 1]} ${y}`;
 }
 
 export function monthLabel(ym) {

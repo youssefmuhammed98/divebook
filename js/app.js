@@ -1070,6 +1070,41 @@ async function updateToNewest() {
   }
   location.reload();
 }
+// A new build that has landed on this phone is applied at the first moment it
+// cannot cost anybody anything: no sheet open, nothing half-typed, nothing in
+// the print area, no locked screen. Until then it waits, and the bar offers the
+// tap. This is what a phone that stayed open all day was missing: the new
+// worker took over, the page kept running yesterday's JavaScript, and every
+// screen the manager saw was a screen we had already replaced.
+let buildPending = false;
+function updateSafeNow() {
+  try {
+    if (document.querySelector('.sheet')) return false;
+    if (document.getElementById('lock-screen')) return false;
+    if (state.formTouched) return false;
+    const pa = document.getElementById('print-area');
+    if (pa && String(pa.textContent || '').trim()) return false;
+  } catch (e) {
+    return false;
+  }
+  return true;
+}
+function applyPendingBuild() {
+  if (!buildPending) return;
+  if (!updateSafeNow()) return;
+  buildPending = false;
+  if (window.__swApplyUpdate) window.__swApplyUpdate();
+}
+window.__swApplyUpdateSafe = () => {
+  if (updateSafeNow()) {
+    buildPending = false;
+    if (window.__swApplyUpdate) window.__swApplyUpdate();
+    return;
+  }
+  buildPending = true;
+  showBuildBar();
+};
+
 function showBuildBar(served) {
   if (document.getElementById('sw-bar')) return;
   const el = document.createElement('div');
@@ -1239,6 +1274,9 @@ function resetListFilter() {
 }
 
 function route(hash) {
+  // A build that was waiting for a quiet moment gets one as soon as the person
+  // moves to another screen.
+  setTimeout(applyPendingBuild, 400);
   const here = String(hash || '').split('?')[0];
   const onList = here === '#/list';
   listRouteWas = onList;
@@ -14600,6 +14638,7 @@ async function renderSettings() {
     }
     <div class="card set-line">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
+      ${kv('النسخة', BUILD)}
     </div>
     <button class="card set-row" id="dl-open" type="button">
       <span class="set-main">

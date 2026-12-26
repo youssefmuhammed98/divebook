@@ -373,7 +373,9 @@
             document.addEventListener('visibilitychange', () => {
               if (document.visibilityState === 'visible') check();
             });
-            setInterval(check, 30 * 60 * 1000);
+            setInterval(check, 5 * 60 * 1000);
+            window.addEventListener('focus', check);
+            window.addEventListener('pageshow', check);
             reg.addEventListener('updatefound', () => {
               const nw = reg.installing;
               if (!nw) return;
@@ -392,6 +394,14 @@
             return;
           }
         } catch (e) {}
+        // A new worker has taken over, so this page is running yesterday's
+        // JavaScript. The app decides when that can be swapped without costing
+        // anybody a half-written ticket; if it is busy, it shows the bar and
+        // applies the build itself as soon as the screen is clear.
+        if (window.__swApplyUpdateSafe) {
+          window.__swApplyUpdateSafe();
+          return;
+        }
         if (document.getElementById('sw-bar')) return;
         bar('اتحدّث التطبيق — اضغط لإعادة التحميل', () => location.reload());
       });

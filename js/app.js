@@ -705,13 +705,13 @@ async function latiniseHotelsNow() {
     const latin = latinOf.get(normName(arabic)) || '';
     const used = bookings.filter((b) => normName(b.hotel) === normName(arabic)).length;
     if (!latin) {
-      // No Latin name anywhere: a booking keeps it alive, an unused one goes.
-      if (used) {
-        out.kept.push({ name: arabic, bookings: used });
-        continue;
-      }
-      await store.remove(rec.id).catch(() => null);
-      out.removed.push({ name: arabic, bookings: 0 });
+      // No Latin name to fold it onto. It stays exactly as the manager typed it.
+      // This pass used to delete an Arabic hotel that no booking pointed at, and
+      // it ran on every boot and after every sync — so a hotel a manager typed
+      // in Arabic was gone seconds later, which is the centre's own data
+      // disappearing under his hands. Nothing the manager typed is ever removed
+      // by a migration.
+      out.kept.push({ name: arabic, bookings: used });
       continue;
     }
     const twin = byLatin.get(normName(latin));

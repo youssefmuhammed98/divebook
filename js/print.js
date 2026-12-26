@@ -2156,13 +2156,13 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
-        <td dir="auto" class="cell-main nowrap">${esc(guestShort(r))}</td>
+        <td dir="auto" class="cell-main">${esc(guestShort(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
           r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
-        <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
+        <td dir="auto">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
       </tr>`;
   const thead = `<thead><tr>
@@ -2186,11 +2186,10 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
   };
   const figsOf = (list) => (list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : money(0, currency));
   const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
-  // No percentage widths on this sheet: every column takes the width its own
-  // content needs and the table stops where the content stops, instead of
-  // being stretched to fill the paper. A guest name or a hotel that wrapped
-  // made one row twice the height of its neighbours, which is what he saw.
-  const colgroup = '';
+  const colgroup = `<colgroup>
+        <col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:4%">
+        <col style="width:22%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:11%"><col style="width:4%">
+      </colgroup>`;
   const html = chunks
     .map((chunk, i) => {
       const last = i === chunks.length - 1;

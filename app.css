@@ -831,12 +831,6 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .report-lines { font-size: 8pt; }
   .report-lines th, .report-lines td { padding: 2.5px 3px; }
   .report-lines .nowrap { white-space: nowrap; }
-  /* The table is as wide as its content, not as wide as the paper: a stretched
-     table wraps names to fill space it did not need, and one wrapped row makes
-     the whole sheet look uneven. One alignment for every cell, too. */
-  .report-lines { width: auto !important; max-width: 100%; table-layout: auto; }
-  .report-lines th, .report-lines td { text-align: center; }
-  .report-lines td.num, .report-lines th.num { text-align: center; }
   .report-lines tfoot td { font-weight: 700; background: #f2f6f9; }
   /* The boat column wraps instead of being cut: a two-line boat name is still a
      boat name, a clipped one is a guess. */

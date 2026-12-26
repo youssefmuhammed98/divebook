@@ -976,6 +976,9 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      the row keeps the room it had on paper. A cell's height is its line box, so
      the height and the line-height are asked for together. */
   .ds-table th, .ds-table td { border: 1px solid #000; padding: .45mm 1mm; font-size: 6.8pt; line-height: 1.15; height: 4mm; }
+  /* The digit columns are narrow on purpose — a single digit needs no more —
+     so their headings wrap onto a second line rather than being cut off. A
+     heading that reads «Adult» and «Childre» is worse than a taller header. */
   .ds-table th { background: #e8eef3; font-weight: 700; font-size: 6.4pt; }
   .ds-table .c { text-align: center; }
   .ds-table .num { text-align: left; direction: ltr; }
@@ -2627,6 +2630,8 @@ body.no-nav .topstrip { display: none; }
   #print-area:not(.page-bl) .ds-table th, #print-area:not(.page-bl) .ds-table td { font-size: 9pt; padding: 1.6mm 1.1mm; }
   #print-area:not(.page-bl) .ds-table td.ds-note { font-size: 8pt; }
   #print-area:not(.page-bl) .ds-meta td { padding: 1.8mm 2mm; }
+  /* Headings wrap instead of being cut: the digit columns are narrow by design,
+     and «Adults» came out as «Adult» at the column edge. */
   #print-area:not(.page-bl) .ds-table th { white-space: nowrap; overflow: hidden; }
   #print-area:not(.page-bl) .sf-table th { white-space: normal; }
   #print-area:not(.page-bl) .sf-table { font-size: 9pt; }

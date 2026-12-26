@@ -643,8 +643,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // The eleven columns add up to the sheet, not past it: a column that runs
   // off the right edge is a balance nobody can read.
   const colgroup = `<colgroup>
-      <col style="width:3.2%"><col style="width:12.4%"><col style="width:14.4%"><col style="width:13.6%">
-      <col style="width:10.6%"><col style="width:7.4%"><col style="width:7.0%"><col style="width:8.2%">
+      <col style="width:3.2%"><col style="width:11.6%"><col style="width:15.6%"><col style="width:13.6%">
+      <col style="width:10.2%"><col style="width:7.4%"><col style="width:7.0%"><col style="width:8.2%">
       <col style="width:7.2%"><col style="width:9.0%"><col style="width:7.0%">
     </colgroup>`;
   const thead = `<thead><tr>

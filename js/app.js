@@ -7151,46 +7151,44 @@ function welcomeDate(iso, lang) {
 const WELCOME_TEXTS = {
   en: {
     greet: (guest) => `Dear ${guest},`,
-    thanks: () => 'Thank you for choosing us. We are delighted to welcome you aboard.',
-    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
-    ticket: 'Your ticket is in the picture above. Please show it at reception and again on the boat.',
-    phone: (phone) => `If you need anything at all, message the centre on WhatsApp any time and we will get back to you as soon as we can \u2014 ${phone}`,
-    closing: 'We look forward to a great day on the water with you.',
+    thanks: 'Thank you for choosing us. We are delighted to welcome you aboard and to have the chance to take you out on the water.',
+    trip: (trip, boat, date) => `Your place is booked on ${trip}, aboard ${boat}, on ${date}.`,
+    ticket: 'Your ticket is attached to this message. Please keep it with you and show it at reception on arrival, and again on the boat; it carries everything our team needs for the day.',
+    phone: (phone) => `If anything comes up before the trip, or if you need anything on the day, please message the centre on WhatsApp at any time and we will reply as soon as we can \u2014 ${phone}.`,
+    closing: 'We look forward to welcoming you aboard, and to a wonderful day on the water.',
   },
   de: {
     greet: (guest) => `Guten Tag ${guest},`,
-    thanks: () => 'Vielen Dank, dass Sie sich f\u00fcr uns entschieden haben. Wir freuen uns, Sie an Bord begr\u00fc\u00dfen zu d\u00fcrfen.',
-    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
-    ticket: 'Ihre Buchung finden Sie im Bild oben. Bitte zeigen Sie sie am Empfang und erneut auf dem Boot vor.',
-    phone: (phone) => `Wenn Sie etwas brauchen, schreiben Sie dem Zentrum jederzeit \u00fcber WhatsApp und wir melden uns so schnell wie m\u00f6glich bei Ihnen \u2014 ${phone}`,
-    closing: 'Wir w\u00fcnschen Ihnen einen wunderbaren Tag auf dem Wasser.',
+    thanks: 'Vielen Dank f\u00fcr Ihr Vertrauen. Wir freuen uns sehr, Sie an Bord willkommen zu hei\u00dfen und mit Ihnen hinaus aufs Wasser zu fahren.',
+    trip: (trip, boat, date) => `Ihr Platz ist gebucht: ${trip}, an Bord von ${boat}, am ${date}.`,
+    ticket: 'Ihre Buchung ist dieser Nachricht beigef\u00fcgt. Bitte f\u00fchren Sie sie mit sich und zeigen Sie sie bei der Ankunft am Empfang und erneut auf dem Boot vor; sie enth\u00e4lt alles, was unser Team f\u00fcr den Tag braucht.',
+    phone: (phone) => `Sollte sich vor der Fahrt etwas \u00e4ndern oder brauchen Sie am Tag selbst Hilfe, schreiben Sie dem Zentrum jederzeit \u00fcber WhatsApp \u2013 wir antworten so schnell wie m\u00f6glich: ${phone}.`,
+    closing: 'Wir freuen uns darauf, Sie an Bord willkommen zu hei\u00dfen, und auf einen wundersch\u00f6nen Tag auf dem Wasser.',
   },
   ar: {
     greet: (guest) => `\u0623\u0647\u0644\u0627\u064b \u0648\u0633\u0647\u0644\u0627\u064b ${guest}\u060c`,
-    thanks: () => '\u0634\u0643\u0631\u0627 \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 \u0644\u0646\u0627. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628.',
+    thanks: '\u0634\u0643\u0631\u0627\u064b \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 \u0644\u0646\u0627. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628 \u0648\u0623\u0646 \u0646\u0635\u062d\u0628\u0643 \u0641\u064a \u0631\u062d\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u0621.',
     // Each piece is wrapped in its own isolate, so the date, the trip and the
     // boat keep the order the ticket shows instead of being flipped by the
-    // right-to-left line around them.
-    // Latin names are isolated left-to-right so they keep their own order; the
-    // Arabic date is isolated right-to-left, because inside a left-to-right
-    // isolate the year jumps in front of the month and the guest reads a
-    // different date from the one on the ticket.
-    trip: (trip, boat, date) =>
-      [trip, boat, date]
-        .filter(Boolean)
-        .map((x) => (/[\u0600-\u06FF]/.test(x) ? `\u2067${x}\u2069` : `\u2066${x}\u2069`))
-        .join(' \u00b7 '),
-    ticket: '\u062a\u0643\u062a\u0643 \u0641\u064a \u0627\u0644\u0635\u0648\u0631\u0629 \u0641\u0648\u0642 \u2014 \u064a\u0627\u0631\u064a\u062a \u062a\u0639\u0631\u0636\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0648\u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628.',
-    phone: (phone) => `\u0644\u0648 \u0645\u062d\u062a\u0627\u062c \u0627\u064a \u062d\u0627\u062c\u0629 \u0627\u0628\u0639\u062a \u0639\u0644\u064a \u0648\u0627\u062a\u0633\u0627\u0628 \u0627\u0644\u0633\u0646\u062a\u0631 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648 \u0647\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0648\u0642\u062a \u0645\u0645\u0643\u0646 \u2014 \u2066${phone}\u2069.`,
-    closing: '\u0646\u062a\u0637\u0644\u0639 \u0644\u064a\u0648\u0645 \u063a\u0637\u0633 \u062c\u0645\u064a\u0644 \u0645\u0639\u0627\u0643.',
+    // right-to-left line around them. Latin names are isolated left-to-right so
+    // they keep their own order; the Arabic date is isolated right-to-left,
+    // because inside a left-to-right isolate the year jumps in front of the
+    // month and the guest reads a different date from the one on the ticket.
+    trip: (trip, boat, date) => {
+      const iso = (x) => (/[\u0600-\u06FF]/.test(x) ? `\u2067${x}\u2069` : `\u2066${x}\u2069`);
+      return `\u062d\u062c\u0632\u0643 \u0645\u0624\u0643\u062f: ${iso(trip)} \u0639\u0644\u0649 \u0645\u062a\u0646 ${iso(boat)} \u0628\u062a\u0627\u0631\u064a\u062e ${iso(date)}.`;
+    },
+    ticket: '\u062a\u0643\u062a \u0627\u0644\u062d\u062c\u0632 \u0645\u0631\u0641\u0642 \u0628\u0647\u0630\u0647 \u0627\u0644\u0631\u0633\u0627\u0644\u0629. \u0646\u0631\u062c\u0648 \u0627\u0644\u0627\u062d\u062a\u0641\u0627\u0638 \u0628\u0647 \u0648\u0625\u0638\u0647\u0627\u0631\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0639\u0646\u062f \u0627\u0644\u0648\u0635\u0648\u0644 \u0648\u0645\u0631\u0629 \u0623\u062e\u0631\u0649 \u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628\u061b \u0641\u0647\u0648 \u064a\u062d\u0645\u0644 \u0643\u0644 \u0645\u0627 \u064a\u062d\u062a\u0627\u062c\u0647 \u0641\u0631\u064a\u0642\u0646\u0627 \u0641\u064a \u0627\u0644\u064a\u0648\u0645.',
+    phone: (phone) => `\u0625\u0630\u0627 \u062c\u062f\u0651 \u0623\u064a \u062c\u062f\u064a\u062f \u0642\u0628\u0644 \u0627\u0644\u0631\u062d\u0644\u0629 \u0623\u0648 \u0627\u062d\u062a\u062c\u062a \u0623\u064a \u0645\u0633\u0627\u0639\u062f\u0629 \u0641\u064a \u064a\u0648\u0645\u0647\u0627\u060c \u0631\u0627\u0633\u0644 \u0627\u0644\u0633\u0646\u062a\u0631 \u0639\u0644\u0649 \u0648\u0627\u062a\u0633\u0627\u0628 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648\u0633\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0641\u0631\u0635\u0629 \u2014 \u2066${phone}\u2069.`,
+    closing: '\u0646\u062a\u0637\u0644\u0639 \u0625\u0644\u0649 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628\u060c \u0648\u0625\u0644\u0649 \u064a\u0648\u0645 \u062c\u0645\u064a\u0644 \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u0621.',
   },
   ru: {
     greet: (guest) => `\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, ${guest}!`,
-    thanks: () => '\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443.',
-    trip: (trip, boat, date) => [trip, boat, date].filter(Boolean).join(' \u00b7 '),
-    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u2014 \u043d\u0430 \u0444\u043e\u0442\u043e\u0433\u0440\u0430\u0444\u0438\u0438 \u0432\u044b\u0448\u0435. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u0435\u0433\u043e \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u0438 \u043d\u0430 \u043a\u0430\u0442\u0435\u0440\u0435.',
-    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0432\u0430\u043c \u0447\u0442\u043e-\u043d\u0438\u0431\u0443\u0434\u044c \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f, \u043d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0446\u0435\u043d\u0442\u0440\u0443 \u0432 WhatsApp \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f, \u0438 \u043c\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043c \u043a\u0430\u043a \u043c\u043e\u0436\u043d\u043e \u0441\u043a\u043e\u0440\u0435\u0435 \u2014 ${phone}`,
-    closing: '\u0416\u0435\u043b\u0430\u0435\u043c \u0432\u0430\u043c \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
+    thanks: '\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443 \u0438 \u043f\u0440\u0438\u0433\u043b\u0430\u0441\u0438\u0442\u044c \u0432\u0430\u0441 \u0432 \u043f\u0443\u0442\u0435\u0448\u0435\u0441\u0442\u0432\u0438\u0435 \u043f\u043e \u043c\u043e\u0440\u044e.',
+    trip: (trip, boat, date) => `\u0412\u0430\u0448\u0435 \u0431\u0440\u043e\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e: ${trip}, \u0431\u043e\u0440\u0442 ${boat}, ${date}.`,
+    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d \u043a \u044d\u0442\u043e\u043c\u0443 \u043f\u0438\u0441\u044c\u043c\u0443. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435 \u0435\u0433\u043e \u0438 \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u043f\u043e \u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0438, \u0430 \u0437\u0430\u0442\u0435\u043c \u043d\u0430 \u0431\u043e\u0440\u0442\u0443; \u0432 \u043d\u0451\u043c \u0435\u0441\u0442\u044c \u0432\u0441\u0451, \u0447\u0442\u043e \u043d\u0443\u0436\u043d\u043e \u043d\u0430\u0448\u0435\u0439 \u043a\u043e\u043c\u0430\u043d\u0434\u0435 \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c.',
+    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0434\u043e \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0447\u0442\u043e-\u0442\u043e \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u0441\u044f \u0438\u043b\u0438 \u0432\u0430\u043c \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f \u043f\u043e\u043c\u043e\u0449\u044c \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c, \u043d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0446\u0435\u043d\u0442\u0440\u0443 \u0432 WhatsApp \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f, \u0438 \u043c\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043c, \u043a\u0430\u043a \u0442\u043e\u043b\u044c\u043a\u043e \u0441\u043c\u043e\u0436\u0435\u043c \u2014 ${phone}.`,
+    closing: '\u041c\u044b \u0441 \u043d\u0435\u0442\u0435\u0440\u043f\u0435\u043d\u0438\u0435\u043c \u0436\u0434\u0451\u043c \u0432\u0441\u0442\u0440\u0435\u0447\u0438 \u0441 \u0432\u0430\u043c\u0438 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443 \u0438 \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
   },
 };
 
@@ -7210,7 +7208,7 @@ function welcomeParts(b, centre = {}) {
     // The centre's name is not inside the sentence any more: it reads in the
     // subject, the sender line and the footer, and the sentence stays the one
     // language the guest reads.
-    thanks: T.thanks(),
+    thanks: T.thanks,
     trip: T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang)),
     ticket: T.ticket,
     phone: phone ? T.phone(phone) : '',

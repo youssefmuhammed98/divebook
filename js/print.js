@@ -767,18 +767,18 @@ const BL_COLS = [
   ['Birth Date', 'c', '8.8%'],
   ['Country', 'c', '7.6%'],
   ['Sex', 'c', '4.6%'],
-  ['Passport No.', 'c', '10.2%'],
+  ['Passport No.', 'c', '11.6%'],
   // He asked for the flag chips off this sheet entirely: they were read as
   // noise at the gangway and the paper is not where a minor is flagged. Their
   // width went to the hotel, which is the longest real text here, and a point
   // to the family name, which was the tightest after the last change.
-  ['Hotel Name', '', '17.6%'],
+  ['Hotel Name', '', '16.5%'],
   ['Room', 'c', '5.0%'],
   // S1/S2/S3 keep the width the heading needs to be read whole and the pen
   // needs to tick.
-  ['S1', 'c', '3.0%'],
-  ['S2', 'c', '3.0%'],
-  ['S3', 'c', '3.0%'],
+  ['S1', 'c', '2.9%'],
+  ['S2', 'c', '2.9%'],
+  ['S3', 'c', '2.9%'],
 ];
 
 function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows = [] }) {

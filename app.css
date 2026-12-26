@@ -2098,7 +2098,11 @@ p.money-line .ml-fig { white-space: nowrap; }
 
 /* --- the national ID --------------------------------------------------- */
 .ok-line { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: rgba(24, 180, 160, 0.12); color: #9ff0e2; font-size: 13px; }
-.pp-long { display: inline-block; white-space: nowrap; font-size: 5pt; letter-spacing: -.15px; }
+/* A passport number prints at the column's own size, always: a column that
+   changes type size row by row reads as two different papers stapled together.
+   The column is wide enough for the longest number a real passport or a
+   fourteen-digit national ID carries, so nothing has to shrink to stay whole. */
+.pp-long { display: inline-block; white-space: nowrap; font-size: inherit; letter-spacing: -.15px; }
 /* Fourteen digits in the passport box of the review screen: at the field's own
    type size the last digit sits outside the box, and the seller reading the
    number back to the guest has to guess it. */

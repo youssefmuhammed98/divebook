@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive } from './db.js';
+import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeleted } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 
@@ -15331,7 +15331,33 @@ async function restoreBackup(file) {
     /* the file is on the device; the server catches up on the next sync */
   }
   await meta.set('session', null).catch(() => {});
-  await logEvent(`رجّع نسخة احتياطية (${live} سجل من ${when})`, { kind: 'backup' }).catch(() => {});
+  // The file is the authority on a restore. A record the file holds can be
+  // missing or marked deleted a moment later — by the tombstone of a delete
+  // this phone made before the restore, or by a pull that carried it — and a
+  // restore that reports «رجّع» while a row stays gone is worse than a refusal:
+  // the manager believes his data is back. So every live row in the file is put
+  // back once more, its tombstone forgotten, and pushed again.
+  let putBack = 0;
+  try {
+    const wantIds = records.filter((r) => r && !r.deleted).map((r) => r.id);
+    await forgetDeleted(wantIds);
+    const now = await snapshotRecords();
+    const have = new Map(now.map((r) => [r.id, r]));
+    const missing = records.filter((r) => r && !r.deleted && (!have.has(r.id) || have.get(r.id).deleted));
+    if (missing.length) {
+      await putRecords(missing.map((r) => ({ ...r, deleted: 0, dirty: 1, updatedAt: stamp })));
+      putBack = missing.length;
+      await syncNowFresh({ force: true }).catch(() => null);
+    }
+  } catch (e) {
+    /* the rows are on the device; the next sync carries them */
+  }
+  await logEvent(
+    putBack
+      ? `رجّع نسخة احتياطية (${live} سجل من ${when}) — واتصلّح ${putBack} سجل كان ناقص`
+      : `رجّع نسخة احتياطية (${live} سجل من ${when})`,
+    { kind: 'backup' },
+  ).catch(() => {});
   toast('رجعت — ادخل بالرقم السري');
   setTimeout(() => location.reload(), 700);
 }

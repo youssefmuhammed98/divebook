@@ -817,6 +817,23 @@ export async function putRecords(rows) {
   return rows.length;
 }
 
+// A restore puts a record back, and the tombstone of its deletion must go with
+// it: a row that came back from a file was being dropped again on the next pull
+// because this phone still remembered deleting it. The file is the authority.
+export async function forgetDeleted(ids) {
+  if (!ids || !ids.length) return 0;
+  const t = await tombMap();
+  let n = 0;
+  for (const id of ids) {
+    if (t[id]) {
+      delete t[id];
+      n++;
+    }
+  }
+  if (n) await meta.set(TOMBSTONE_KEY, t);
+  return n;
+}
+
 export const centreArchive = {
   async save(hash, payload) {
     if (!hash) return;

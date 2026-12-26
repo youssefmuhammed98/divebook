@@ -2373,11 +2373,18 @@ function managerRecoverySheet() {
     const code = $('#rec-code').value.trim();
     const pin = $('#rec-pin').value.trim();
     const err = $('#rec-err');
+    // On the phone that made the centre the code is checked here, against the
+    // copy it kept. A new phone has no copy — the code lives on the paper he
+    // saved — so the check is the server's: the centre keeps a fingerprint of
+    // the code, and a code that does not match it is refused there. Without
+    // this, a lost phone could never be recovered with the code he was told to
+    // keep, which is the only reason the code exists.
     const secret = await meta.get('recoverySecret');
-    if (!secret || code !== secret) {
+    if (secret && code !== secret) {
       err.textContent = t2('كود الاسترجاع مش مظبوط على الجهاز ده', 'That recovery code does not match this device');
       return;
     }
+    if (!secret) await meta.set('recoverySecret', code);
     if (!isPin(pin)) {
       err.textContent = t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits');
       return;

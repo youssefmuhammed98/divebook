@@ -1134,7 +1134,7 @@ function physicianPage(centre, lang) {
         (b) => `<div class="md-bsec">
       <b class="md-bhead">${esc(L.box)} ${esc(b.k)} — ${esc(b.head)}</b>
       <table class="grid md-grid md-bgrid">
-        <colgroup><col style="width:78%"><col style="width:11%"><col style="width:11%"></colgroup>
+        <colgroup><col><col style="width:12mm"><col style="width:12mm"></colgroup>
         <thead><tr><th></th><th class="c">${esc(P.yes)}</th><th class="c">${esc(P.no)}</th></tr></thead>
         <tbody>${b.items.map(row).join('')}</tbody>
       </table>

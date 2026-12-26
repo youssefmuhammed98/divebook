@@ -14242,6 +14242,13 @@ function renderPapers() {
     if (!paper) continue;
     const head = card.querySelector('.paper-head');
     const body = card.querySelector('.paper-body');
+    // The whole card opens the paper, not only the strip with its name on it: a
+    // card that is mostly empty space under the title reads as dead, and it was
+    // reported as a card that does nothing.
+    card.onclick = (e) => {
+      if (e.target.closest('.paper-body')) return;
+      head.click();
+    };
     head.onclick = () => {
       const wasOpen = !body.hidden;
       // One card open at a time: two papers half-filled on one screen is how the

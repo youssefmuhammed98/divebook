@@ -2772,6 +2772,7 @@ body.no-nav .topstrip { display: none; }
   /* Headings wrap instead of being cut: the digit columns are narrow by design,
      and «Adults» came out as «Adult» at the column edge, «Arr.» was cut to «Ar.»
      and a heading is never a reason for a column to grow. */
+  #print-area.page-ds .ds-table th:last-child, #print-area.page-ds .ds-table td:last-child { padding-inline: 1.4mm; }
   #print-area:not(.page-bl) .ds-table th {
     white-space: normal; overflow: hidden; overflow-wrap: break-word; word-break: keep-all;
     font-size: 6.2pt; line-height: 1.1; padding: .8mm .5mm; letter-spacing: 0;

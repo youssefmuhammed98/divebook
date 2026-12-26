@@ -705,7 +705,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   const colgroup = `<colgroup>
       <col style="width:2.5%"><col style="width:13.0%"><col style="width:13.0%"><col style="width:5.2%">
       <col style="width:9.6%"><col style="width:12.5%"><col style="width:10.0%"><col style="width:5.2%">
-      <col style="width:4.2%"><col style="width:4.2%"><col style="width:4.2%"><col style="width:9.4%"><col style="width:7.0%">
+      <col style="width:4.2%"><col style="width:4.2%"><col style="width:4.2%"><col style="width:8.8%"><col style="width:7.6%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>

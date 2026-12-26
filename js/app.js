@@ -3589,10 +3589,13 @@ async function openCamera() {
     shoot.disabled = true;
     await runRead(async () => {
       const r = await scanner.readFrame(video, guide);
+      // The frame is in hand, so the camera has done its job: the sheet closes
+      // the moment the read starts, and what is left on the screen is one
+      // sentence and the way out of it — nothing written over a live frame.
+      stop();
+      s.close();
       return { ...r, source: 'camera' };
     });
-    stop();
-    s.close();
   };
 }
 

@@ -3003,6 +3003,20 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   #print-area.page-ds .ds-table tbody td:nth-child(5) { white-space: nowrap !important; overflow: visible !important; }
   #print-area.page-ds .ds-table tbody td.ds-arr { font-size: 9.4pt; }
   #print-area.page-ds .ds-table tfoot td { border: .6pt solid #2f2f2f; background: #e9eef4; font-size: 8.4pt; }
+  /* The written-off marker rides on the amount's own line, a size down, so the
+     row keeps the height of every other row on the sheet. A second line under
+     the € 0 is a taller row, and one taller row is what he saw. */
+  #print-area.page-ds .ds-table tbody td.ds-bal { padding-inline: .8mm; white-space: nowrap; }
+  #print-area.page-ds .ds-table tbody td.ds-bal .ds-wo {
+    display: inline;
+    margin: 0 0 0 .8mm;
+    font-size: .76em;
+    font-weight: 700;
+    line-height: 1;
+    white-space: nowrap;
+    vertical-align: baseline;
+  }
+
 }
 
 /* --- SW-SR-01, the seller's report he drew himself ------------------------

@@ -664,9 +664,9 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // The widths come from his sheet, measured column by column, with his two
   // changes on top: the ticket number wider, the balance narrower.
   const colgroup = `<colgroup>
-      <col style="width:3.9%"><col style="width:7.0%"><col style="width:6.6%"><col style="width:29.4%">
+      <col style="width:3.9%"><col style="width:7.0%"><col style="width:6.6%"><col style="width:27.9%">
       <col style="width:11.7%"><col style="width:6.0%"><col style="width:5.2%"><col style="width:5.2%">
-      <col style="width:5.2%"><col style="width:11.0%"><col style="width:8.8%">
+      <col style="width:5.2%"><col style="width:12.5%"><col style="width:8.8%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
@@ -695,7 +695,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${r.writtenOff ? `${esc(money(0, r.currency || currency))} <span class="ds-wo">${P('مشطوب', 'written off')}</span>` : esc(money(bal, r.currency || currency))}</td>
+        <td class="num ds-bal">${r.writtenOff ? `${esc(money(0, r.currency || currency))} <span class="ds-wo">${P('مشطوب', 'written off')}</span>` : esc(money(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
       </tr>`;
   };

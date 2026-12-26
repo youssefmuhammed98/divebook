@@ -146,7 +146,11 @@ async function licenceGate(env, centre) {
     let state = "";
     let paidUntil = "";
     try {
-      const res = await fetch(base.replace(/\/$/, "") + "/v1/licence-by-sync?k=" + encodeURIComponent(key) + "&sync=" + centre);
+      // A worker cannot fetch another worker on the same zone (Cloudflare
+      // answers 1042), so the call goes through a service binding when the
+      // deployment has one, and falls back to a plain fetch when it does not.
+      const target = "https://licence.internal/v1/licence-by-sync?k=" + encodeURIComponent(key) + "&sync=" + centre;
+      const res = env.LICENCE ? await env.LICENCE.fetch(target) : await fetch(base.replace(/\/$/, "") + "/v1/licence-by-sync?k=" + encodeURIComponent(key) + "&sync=" + centre);
       if (res.ok) {
         const row = await res.json();
         state = String((row && row.state) || "");

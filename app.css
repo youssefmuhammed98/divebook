@@ -2451,10 +2451,14 @@ input[type="file"]::file-selector-button {
    space, and the first half spilled onto a second sheet while its own footer
    still said «Seite 1 von 2». The type comes down a little for those two
    languages so each half keeps its own sheet, and the numbering stays true. */
-#print-area.page-md .md-lang-de .rl-sec > b, #print-area.page-md .md-lang-ru .rl-sec > b { font-size: 9.4pt; margin-bottom: 2px; }
-#print-area.page-md .md-lang-de .rl-sec > p, #print-area.page-md .md-lang-ru .rl-sec > p { font-size: 8.2pt; line-height: 1.28; margin-bottom: 3px; }
+#print-area.page-md .md-lang-de .rl-sec > b, #print-area.page-md .md-lang-ru .rl-sec > b,
+#print-area.page-rl .rl-sheet.md-lang-de .rl-sec > b, #print-area.page-rl .rl-sheet.md-lang-ru .rl-sec > b { font-size: 9.4pt; margin-bottom: 2px; }
+#print-area.page-md .md-lang-de .rl-sec > p, #print-area.page-md .md-lang-ru .rl-sec > p,
+#print-area.page-rl .rl-sheet.md-lang-de .rl-sec > p, #print-area.page-rl .rl-sheet.md-lang-ru .rl-sec > p { font-size: 8.2pt; line-height: 1.28; margin-bottom: 3px; }
 #print-area.page-md .md-lang-de .rl-aff td, #print-area.page-md .md-lang-de .rl-aff th,
-#print-area.page-md .md-lang-ru .rl-aff td, #print-area.page-md .md-lang-ru .rl-aff th { font-size: 7.9pt; padding: 1.4px 5px; line-height: 1.2; }
+#print-area.page-md .md-lang-ru .rl-aff td, #print-area.page-md .md-lang-ru .rl-aff th,
+#print-area.page-rl .rl-sheet.md-lang-de .rl-aff td, #print-area.page-rl .rl-sheet.md-lang-de .rl-aff th,
+#print-area.page-rl .rl-sheet.md-lang-ru .rl-aff td, #print-area.page-rl .rl-sheet.md-lang-ru .rl-aff th { font-size: 7.9pt; padding: 1.4px 5px; line-height: 1.2; }
 #print-area.page-md .md-lang-de .rl-sec, #print-area.page-md .md-lang-ru .rl-sec { margin-top: 6px; }
 .rl-box { display: inline-block; width: 11px; height: 11px; border: 1px solid #333; }
 .rl-guest { margin-top: 8px; }
@@ -3006,6 +3010,7 @@ body.no-nav .topstrip { display: none; }
    not at the last thing written on it: a signature sheet whose footer floats at
    two thirds of the page reads as a form that stopped halfway. */
 #print-area.page-rl .rl-sheet { display: flex; flex-direction: column; min-height: 265mm; }
+#print-area.page-rl .rl-sheet + .rl-sheet { break-before: page; page-break-before: always; }
 #print-area.page-rl .rl-sheet .sf-foot { margin-top: auto; }
 #print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 246mm; }
   /* A stamp needs room and a doctor writes beside it, so the two boxes take a

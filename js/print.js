@@ -1647,8 +1647,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
   // The release is two sheets of its own, cut where the paper says it is cut,
   // and each carries the head and the foot. One block that Chrome split left
   // the first sheet with no foot at all and the second with no head.
-  const headAndHdr = () => `<div class="rl-sheet" dir="ltr">
-    ${paperHead(centre, L.title, L.sub, [
+  const headAndHdr = () => `${paperHead(centre, L.title, L.sub, [
       [[L.date], [L.boat], [L.sites], [L.guide]],
       [[L.medicalBox], [L.o2], [L.timeIn], [L.timeOut]],
     ])}
@@ -1662,7 +1661,12 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         <td><span>${esc(L.idNo)}</span><b></b></td>
       </tr>
     </table>`;
-  return `${headAndHdr()}
+  // Two sheets, each its own block, each carrying the head and its own foot.
+  // One block with a cut inside let Chrome spill the first half onto a second
+  // page while its foot still said «Seite 1 von 2».
+  const cls = `rl-sheet md-lang-${esc(lang)}`;
+  return `<div class="${cls}" dir="ltr">
+    ${headAndHdr()}
     <div class="rl-sec"><b>${esc(L.statementHead)}</b><p>${esc(L.statement)}</p></div>
     <div class="rl-sec"><b>${esc(L.warningHead)}</b><p>${esc(L.warning)}</p></div>
     <div class="rl-sec">
@@ -1695,7 +1699,8 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
       </table>
     </div>
     ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2, ru: lang === 'ru', de: lang === 'de' })}
-    <div class="rl-cut"></div>
+  </div>
+  <div class="${cls}" dir="ltr">
     ${headAndHdr()}
     <div class="rl-sec"><p>${esc(X.ack)}</p></div>
     <table class="grid rl-sign">

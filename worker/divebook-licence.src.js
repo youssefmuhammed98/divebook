@@ -148,8 +148,13 @@ async function ensureSchema(env) {
   // truth: this centre is gone, stop taking new work.
   try {
     await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS deleted_centres (centre TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', deleted_at TEXT NOT NULL DEFAULT '')",
+      "CREATE TABLE IF NOT EXISTS deleted_centres (centre TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', deleted_at TEXT NOT NULL DEFAULT '', sync_id TEXT NOT NULL DEFAULT '')",
     ).run();
+    try {
+      await env.DB.prepare("ALTER TABLE deleted_centres ADD COLUMN sync_id TEXT NOT NULL DEFAULT ''").run();
+    } catch (e) {
+      /* already there */
+    }
   } catch (e) {
     /* already there */
   }
@@ -165,6 +170,13 @@ async function ensureSchema(env) {
   }
   try {
     await env.DB.prepare('ALTER TABLE licences ADD COLUMN device_cap INTEGER NOT NULL DEFAULT 8').run();
+  } catch (e) {
+    /* the column is already there */
+  }
+  // The centre's id on the sync worker, so the server can judge the licence for
+  // the centre that is actually writing, not only the one the phone names.
+  try {
+    await env.DB.prepare("ALTER TABLE licences ADD COLUMN sync_id TEXT NOT NULL DEFAULT ''").run();
   } catch (e) {
     /* the column is already there */
   }
@@ -337,6 +349,24 @@ export default {
     // Name and logo, so the admin list shows a centre rather than a hex id.
     // Same proof as the licence question: the 64-hex id derived from the key.
     // A logo is a small data URL; anything large is refused rather than stored.
+    // What the sync worker asks before it stores a batch: the licence for the
+    // centre that is writing, found by its sync id. The key is the worker's own
+    // secret, so a phone cannot ask this about another centre.
+    if (path === '/v1/licence-by-sync' && req.method === 'GET') {
+      const want = String(url.searchParams.get('k') || '');
+      const key = String(env.LICENCE_LOOKUP_KEY || '');
+      if (!key || want !== key) return json({ error: 'unauthorized' }, 401);
+      const syncId = String(url.searchParams.get('sync') || '').toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(syncId)) return json({ error: 'bad sync id' }, 400);
+      await ensureSchema(env);
+      const row = await env.DB.prepare('SELECT centre, state, paid_until FROM licences WHERE sync_id = ?').bind(syncId).first();
+      if (row) return json({ centre: row.centre, state: row.state, paidUntil: row.paid_until });
+      // A centre the owner deleted: the sync worker must refuse its writes too.
+      const gone = await env.DB.prepare('SELECT centre, deleted_at FROM deleted_centres WHERE sync_id = ?').bind(syncId).first().catch(() => null);
+      if (gone) return json({ centre: gone.centre, state: 'suspended', paidUntil: '', deleted: true });
+      return json({ error: 'not found' }, 404);
+    }
+
     if (path === '/v1/centre' && req.method === 'POST') {
       const b = await readJson(req);
       const centre = String((b && b.centre) || '').toLowerCase();
@@ -345,6 +375,11 @@ export default {
       const phone = String((b && b.phone) || '').trim().slice(0, 40);
       const appVer = String((b && b.appVer) || '').trim().slice(0, 24);
       const site = cleanSite(b && (b.site || b.website));
+      // The centre's id on the sync worker, reported by the phone. Kept only if
+      // it looks like one of ours; an empty value never wipes a good one. It is
+      // how the sync worker's gate finds this centre's subscription when it is
+      // asked to store a batch.
+      const syncId = /^[0-9a-f]{64}$/.test(String((b && b.syncId) || '').toLowerCase()) ? String(b.syncId).toLowerCase() : '';
       let logo = String((b && b.logo) || '');
       if (logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) return json({ error: 'logo must be a small image data URL' }, 400);
       if (logo.length > 120000) return json({ error: 'logo too large', limit: 120000 }, 413);
@@ -355,6 +390,10 @@ export default {
         `INSERT INTO centre_info (centre, name, logo, phone, updated_at, app_ver, site) VALUES (?, ?, ?, ?, ?, ?, ?)
          ON CONFLICT(centre) DO UPDATE SET name = excluded.name, logo = excluded.logo, phone = excluded.phone, updated_at = excluded.updated_at, app_ver = excluded.app_ver, site = excluded.site`,
       ).bind(centre, name, logo, phone, now, appVer || (prev && prev.app_ver) || '', site || (prev && prev.site) || '').run();
+      if (syncId) {
+        await env.DB.prepare('UPDATE licences SET sync_id = ? WHERE centre = ?').bind(syncId, centre).run().catch(() => null);
+        await env.DB.prepare('UPDATE deleted_centres SET sync_id = ? WHERE centre = ?').bind(syncId, centre).run().catch(() => null);
+      }
       // Only a real change is worth a line in the log.
       const changed = !prev || prev.name !== name || prev.logo !== logo || prev.phone !== phone || (prev && prev.site) !== (site || (prev && prev.site) || '');
       if (changed) await logAction(env, centre, 'centre details', (prev && prev.name) || '', name || '(بدون اسم)');
@@ -734,11 +773,12 @@ export default {
         // The phone keeps asking after the row is gone. The tombstone is the
         // answer it gets, so a deleted centre stops taking bookings on every
         // phone that holds it.
+        const syncRow = await env.DB.prepare('SELECT sync_id FROM licences WHERE centre = ?').bind(centre).first().catch(() => null);
         await env.DB.prepare(
-          `INSERT INTO deleted_centres (centre, name, code, deleted_at) VALUES (?, ?, ?, ?)
-           ON CONFLICT(centre) DO UPDATE SET name = excluded.name, code = excluded.code, deleted_at = excluded.deleted_at`,
+          `INSERT INTO deleted_centres (centre, name, code, deleted_at, sync_id) VALUES (?, ?, ?, ?, ?)
+           ON CONFLICT(centre) DO UPDATE SET name = excluded.name, code = excluded.code, deleted_at = excluded.deleted_at, sync_id = excluded.sync_id`,
         )
-          .bind(centre, row.name || '', row.code || '', new Date().toISOString())
+          .bind(centre, row.name || '', row.code || '', new Date().toISOString(), (syncRow && syncRow.sync_id) || '')
           .run()
           .catch(() => null);
         await env.DB.prepare('DELETE FROM licences WHERE centre = ?').bind(centre).run();

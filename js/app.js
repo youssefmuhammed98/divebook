@@ -1071,6 +1071,10 @@ function showBuildBar(served) {
   // One tap, one reload: the page's own updater applies a waiting worker and
   // reloads as soon as it takes over. updateToNewest stays as the fallback for a
   // page opened without that script.
+  // Until this phone is on the newest build it does not write. The bar used to
+  // be a suggestion, so a phone nobody tapped kept selling on a build whose
+  // licence rules the owner had already replaced.
+  state.behind = true;
   el.onclick = () => (window.__swApplyUpdate ? window.__swApplyUpdate() : updateToNewest());
   el.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') el.click();
@@ -7487,6 +7491,13 @@ function licenceStops(go) {
 // no edit, no cancel, no collection and no refund. The gate sits on the write
 // itself, not on the button, so a screen added later cannot miss it.
 async function licenceLock(what) {
+  // A build that knows a newer one exists is not trusted with a write: the
+  // newest app is one tap away, and every rule the owner changed since this
+  // phone was updated lives in it.
+  if (state.behind) {
+    toast(`${t('فيه نسخة جديدة من التطبيق')} — ${t('اضغط على الشريط فوق وحدّث الأول')}`, 'err');
+    return true;
+  }
   // Asked fresh, not from the answer the app woke up with: a centre suspended
   // this morning was still taking tickets in the afternoon on a phone that had
   // been open since the morning. A failed question keeps the last answer.

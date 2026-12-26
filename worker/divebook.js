@@ -131,7 +131,10 @@ __name2(ensureSchema, "ensureSchema");
 // centre he suspended, and a centre past twenty days after its paid date. The
 // ten days of grace and the twenty-day window where the seller keeps recording
 // are allowed through, because refusing those would lose a paying centre's work.
-const GATE_CACHE_MINUTES = 10;
+// One minute, not ten: a centre he switches off at nine must stop taking
+// writes by nine-oh-one, and the check is one small request from a worker that
+// is already writing to this database.
+const GATE_CACHE_MINUTES = 1;
 const GATE_STOP_DAYS = 20;
 async function licenceGate(env, centre) {
   try {
@@ -156,8 +159,10 @@ async function licenceGate(env, centre) {
         state = String((row && row.state) || "");
         paidUntil = String((row && row.paidUntil) || "");
       } else if (res.status === 404) {
-        // The licence server has never heard of this centre: a warning, never a
-        // stop, exactly as on the phone.
+        // The licence server has never heard of this centre. A centre that was
+        // never written up keeps working (his rule: a paying centre's morning is
+        // never stopped by paperwork). A centre he deleted answers «suspended»
+        // from the tombstone and never reaches this line.
         state = "";
         paidUntil = "";
       } else {

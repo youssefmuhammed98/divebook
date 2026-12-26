@@ -264,7 +264,10 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
 .datewrap .echo{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);pointer-events:none;direction:ltr;font-size:15px}
 .datewrap .echo.empty{color:#6d879e}
 .toast{
-  position:fixed;bottom:calc(78px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+  /* At the top of the screen, not the bottom: «اتمسح» used to sit over the
+     delete button in the danger zone, so the next tap landed on the toast
+     instead of on the page. */
+  position:fixed;top:calc(10px + env(safe-area-inset-top));bottom:auto;left:50%;transform:translateX(-50%);
   background:#16293f;border:1px solid var(--line2);color:var(--ink);padding:10px 16px;border-radius:999px;
   font-size:13px;z-index:70;box-shadow:0 8px 24px rgba(0,0,0,.35);opacity:0;transition:opacity .2s;
 }
@@ -900,7 +903,9 @@ async function openCentre(centre) {
 
     '<div class="card"><h3>الحالة والكود</h3>' +
     '<div class="kv"><span>الحالة</span><b>' + (state ? 'شغال' : 'موقوف') + '</b></div>' +
-    '<div class="kv"><span>كود السنتر</span><b class="mono" dir="ltr" style="font-size:12px;unicode-bidi:isolate">' + esc(lic.code || '—') + '</b></div>' +
+    '<div class="kv"><span>كود السنتر</span>' + (lic.code
+      ? '<b class="mono" dir="ltr" style="font-size:12px;unicode-bidi:isolate">' + esc(lic.code) + '</b>'
+      : '<b style="font-size:12px;line-height:1.6">مش هنا — السنتر ده اتفتح من لينك، والكود اتولد على تليفون المدير.<br><span class="dim">هتلاقيه في الإعدادات على تليفونه تحت «كود السنتر».</span></b>') + '</div>' +
     '<div class="kv"><span>نسخة التطبيق</span><b>' + esc(d.appVer || '—') + '</b></div>' +
     '<div class="acts" style="margin-top:12px">' +
     '<button class="' + (state ? 'stop' : 'start') + '" id="cp-state">' + (state ? 'وقّف السنتر' : 'شغّل السنتر') + '</button>' +

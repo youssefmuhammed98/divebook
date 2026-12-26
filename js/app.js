@@ -14078,7 +14078,7 @@ async function renderBackup() {
           </span>
           <span class="row-cancel">
             <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
-            <button class="chip-btn" data-bk-dl="${esc(b.day)}">نزّل</button>
+            <button class="chip-btn" data-bk-dl="${esc(b.day)}">نزّل (برقم سري)</button>
           </span>
         </div>`,
               )
@@ -14711,7 +14711,7 @@ function dataSheet() {
         <span class="set-ico">${icon('download')}</span>
         <span class="set-main">
           <b>نزّل نسخة</b>
-          <span class="set-sub">نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق.</span>
+          <span class="set-sub">نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق. هيسألك على رقم سري تختاره — بيه بيتقفل الملف، ومن غيره مش هيفتح.</span>
         </span>
         <span class="set-chev">›</span>
       </button>

@@ -2229,6 +2229,10 @@ function renderRecovery(centreKey, recoverySecret) {
 // exactly, even with no network.
 async function switchCentreTo(newKey) {
   const currentKey = await meta.get('centreKey').catch(() => null);
+  // Who was signed in, and under which centre: the session belongs to a person,
+  // not to the phone, and it must not walk into the next centre with him.
+  const prev = state.account || null;
+  const leavingSession = await meta.get('session').catch(() => null);
   const newHash = await centreHash(newKey);
   const oldHash = currentKey ? await centreHash(currentKey).catch(() => null) : null;
   const known = (await meta.get('centres').catch(() => null)) || {};
@@ -2246,12 +2250,34 @@ async function switchCentreTo(newKey) {
       .catch(() => null);
     known[oldHash] = { name: leavingName, key: currentKey, savedAt: new Date().toISOString() };
     await meta.set('centres', known).catch(() => null);
+    // The sign-in that centre had is kept for that centre alone. A manager who
+    // comes back to his own centre is not asked again; anybody else, and any
+    // phone that never held that manager's session, is asked for the PIN.
+    if (leavingSession && leavingSession.accountId && leavingSession.accountKey) {
+      const sessions = (await meta.get('sessions').catch(() => null)) || {};
+      sessions[oldHash] = {
+        accountId: leavingSession.accountId,
+        accountKey: leavingSession.accountKey,
+        name: (prev && prev.name) || '',
+        role: (prev && prev.role) || '',
+        at: new Date().toISOString(),
+      };
+      await meta.set('sessions', sessions).catch(() => null);
+    }
   }
   const back = same ? null : await centreArchive.load(newHash).catch(() => null);
+  const sessionsNow = (await meta.get('sessions').catch(() => null)) || {};
+  const remembered = same ? null : sessionsNow[newHash] || null;
   await clearRecords().catch(() => null);
   await setCentreKey(newKey);
   await meta.set('centreKey', newKey);
   await meta.set('session', null).catch(() => null);
+  // The session ends here, in memory as well as on disk. It used to end on
+  // disk only, so the person who was signed in at the centre he left was still
+  // signed in on the next screen — one centre's manager walking into another
+  // centre's home without a PIN.
+  setSession(null);
+  state.account = null;
   await meta.set('lastSeq', back ? Number(back.lastSeq) || 0 : 0).catch(() => null);
   // The arriving centre's own rows come back first, then the server fills in
   // what this phone has never held.
@@ -2276,7 +2302,22 @@ async function switchCentreTo(newKey) {
   state.daycloses = [];
   state.logs = [];
   state.schedule = [];
-  return { switched: !same && !!currentKey, restored: !!(back && back.records), name: arrivingName };
+  return { switched: !same && !!currentKey, restored: !!(back && back.records), name: arrivingName, prev, remembered };
+}
+
+// Coming back to a centre this phone has held before, as the same manager: the
+// PIN is not asked again. Anybody else — a seller, an assistant, or a phone
+// that never held that session — is asked, because a centre code can be printed
+// on a paper and written on a wall, and a reception phone is a shared phone.
+async function resumeAfterSwitch(sw) {
+  if (!sw || !sw.remembered || !sw.prev) return false;
+  if (String(sw.prev.role || '') !== 'manager') return false;
+  const acc = (state.accounts || []).find((a) => a.id === sw.remembered.accountId && a.active !== false);
+  if (!acc || String(acc.role || '') !== 'manager') return false;
+  setSession({ accountId: acc.id, accountKey: sw.remembered.accountKey });
+  state.account = acc;
+  await meta.set('lastAccount', acc.id).catch(() => null);
+  return true;
 }
 
 // The name a centre's code belongs to, asked of the licence server when the
@@ -2523,7 +2564,7 @@ async function renderJoin() {
         }
         r = repaired;
       }
-      await switchCentreTo(key);
+      const sw = await switchCentreTo(key);
       if (!state.centre || !state.centre.name) {
         const named = await centreNameFor(key);
         if (named) {
@@ -2536,6 +2577,14 @@ async function renderJoin() {
         await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
       }
       await reload();
+      // A manager coming back to his own centre walks straight in; anybody else
+      // is asked for the PIN on the next screen.
+      if (await resumeAfterSwitch(sw)) {
+        busy(false);
+        location.hash = '#/home';
+        route('#/home');
+        return;
+      }
       say(t2('تمام — اختار اسمك واكتب رقمك', 'Done — pick your name and type your PIN'), 'ok');
       // The hash is how the app moves between screens, but a hash change is a
       // browser event: if it does not arrive, the screen sits on «جهاز جديد»

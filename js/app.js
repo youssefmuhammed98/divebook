@@ -3088,26 +3088,34 @@ function pinSheet(account) {
       let ok = await verifyPin(fresh, pin);
       if (!ok && !fresh.pinHash) {
         // This phone joined with the centre code, so the PIN was never stored
-        // here. The server holds the verifier: derive the key and ask it.
+        // here. The server holds this account's verifier: derive what the typed
+        // PIN would produce and let the server say whether the two match.
+        //
+        // It used to be enough that a sync SUCCEEDED. That proves the phone
+        // reached the server, not that the digits were right — and because the
+        // sync only goes through once the licence and the session are settled,
+        // a wrong PIN was refused twice and then signed in on the third try,
+        // and the phone then saved that wrong PIN as its own copy. Nothing but
+        // a matching verifier may set ok here.
         try {
           const centreKey = await meta.get('centreKey');
-          const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
-          setSession({ accountId: fresh.id, accountKey });
-          const r = await syncNowFresh({ force: true });
-          if (r && !r.error && !r.skipped) {
+          const mine = await pinVerifier(fresh.id, String(pin));
+          const r = await pinCheck(centreKey, fresh.id, mine).catch(() => null);
+          if (r && !r.error && r.match === true) {
             ok = true;
+            const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
+            setSession({ accountId: fresh.id, accountKey });
             const rec = await newPinRecord(String(pin));
-            await saveAccount(fresh.id, { ...rec, pinv: await pinVerifier(fresh.id, String(pin)) });
-          } else {
-            setSession(null);
+            await saveAccount(fresh.id, { ...rec, pinv: mine });
           }
-        } catch (e) {
-          setSession(null);
-        }
+        } catch (e) {}
       }
       if (!ok) {
         pin = '';
         paint();
+        // A refused attempt leaves no session behind it, whatever an earlier
+        // attempt in this same sheet did with the key it derived.
+        setSession(null);
         const rec = await pinLockOf(account.id);
         const n = Number(rec.n || 0) + 1;
         let next = { n, until: rec.until || 0, blocks: rec.blocks || 0 };

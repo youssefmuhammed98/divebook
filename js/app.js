@@ -5888,13 +5888,12 @@ function renderTrip() {
       </div>
       </details>
 
-      <!-- The «الورق» card (الإقرار الطبي / إخلاء المسؤولية, لسه or اتسلّم) is gone
-           from the ticket screen at his request. The two flags stay in the form
-           as hidden fields, so every booking keeps carrying them and nothing
-           already saved changes shape: they simply post their default and no
-           screen asks the question any more. No printed paper reads them. -->
-      <input type="hidden" name="medicalDone" id="med-input" value="no">
-      <input type="hidden" name="releaseDone" id="rel-input" value="no">
+      <!-- The «الورق» card is gone, and so are the two flags behind it: the
+           medical declaration and the release are signed on the boat or at
+           reception, by the guest, on the centre's own paper. The seller has
+           nothing to do with either, so the form no longer posts them and the
+           record no longer carries them. The blank papers themselves are still
+           in «أوراق السنتر» for the centre to print and sign by hand. -->
 
       <h2 class="section">ملاحظات الضيف</h2>
       <div class="card">
@@ -7507,8 +7506,6 @@ async function saveBooking(v, opts = {}) {
     kit: v.snorkelOnly ? [] : String(v.kit || '').split(',').map((x) => x.trim()).filter(Boolean),
     boxNo: v.snorkelOnly ? '' : String(v.boxNo || '').trim(),
     tankNo: v.snorkelOnly ? '' : String(v.tankNo || '').trim(),
-    medicalDone: v.medicalDone === 'yes',
-    releaseDone: v.releaseDone === 'yes',
     notes: String(v.notes || '').trim(),
     source: (scan && scan.source) || 'typed',
     createdAt: new Date().toISOString(),
@@ -7593,7 +7590,10 @@ async function saveBooking(v, opts = {}) {
   // drawer is then a row, and a ticket can no longer say it was paid with no
   // money recorded anywhere. An edit is not this path: a collection, a refund and
   // a full payment each write their own row already.
-  if (!id && savedId && Number(record.amountPaid) > 0) {
+  // saveBooking mints a new id every time: an edit goes through the edit screen,
+  // not through here. So this is the one moment the desk's money can enter the
+  // ledger, and it does.
+  if (savedId && Number(record.amountPaid) > 0) {
     await store.put('payment', {
       id: uid(),
       bookingId: savedId,

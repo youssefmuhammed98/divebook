@@ -1408,7 +1408,7 @@ function route(hash) {
   // signed in before the suspension had the old answer and let him through.
   if (state.account && ['new', 'review', 'edit'].includes(path)) {
     if (state.licence && state.licence.mode === 'readonly') {
-      toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+      toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
       location.hash = '#/home';
       return;
     }
@@ -1416,7 +1416,7 @@ function route(hash) {
       .then(async (stopped) => {
         state.licence = await licenceState().catch(() => state.licence);
         if (stopped) {
-          toast('الاشتراك موقوف — مش هينفع تسجل جديد', 'err');
+          toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
           location.hash = '#/home';
         }
       })
@@ -7901,6 +7901,13 @@ async function boatListSetupSheet(pairs, onSave) {
   };
 }
 
+// The one word the app uses for a stop, chosen by why it stopped: a centre the
+// owner deleted is closed, not suspended, and telling a seller «موقوف» invites
+// him to wait for a switch-on that is not coming.
+function licenceStopWord() {
+  return t(state.licence && state.licence.reason === 'deleted' ? 'السنتر ده مقفول' : 'الاشتراك موقوف');
+}
+
 function licenceStops(go) {
   const stop = state.licence && state.licence.mode === 'readonly';
   return stop && (go === '#/new' || go === '#/owed') ? ' disabled title="الاشتراك موقوف"' : '';
@@ -7932,7 +7939,7 @@ async function licenceLock(what) {
   // caller names what was refused, and the name goes through the dictionary
   // with everything else. English mode used to read «Subscription suspended —
   // التحصيل مقفول» on the same line.
-  toast(`${t('الاشتراك موقوف')} — ${t(what || 'الحفظ مقفول')}`, 'err');
+  toast(`${licenceStopWord()} — ${t(what || 'الحفظ مقفول')}`, 'err');
   return true;
 }
 

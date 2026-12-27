@@ -331,7 +331,25 @@ async function reload() {
     const deskRows = list.filter((x) => x.desk && (firstCollection == null || at(x) <= firstCollection)).sort((x, y) => at(x) - at(y));
     let sum = deskRows.length ? Number(deskRows[0].amount || 0) : 0;
     for (const x of list) if (!x.desk) sum += Number(x.amount || 0);
-    const derived = Math.round(sum * 100) / 100;
+    let derived = Math.round(sum * 100) / 100;
+    // A ticket with collections but no desk row is one of two things, and the
+    // difference is money:
+    //  - written by a build that saved the ticket without writing the desk row,
+    //    so the stored figure is the money taken at the desk and belongs on top
+    //    of the collections;
+    //  - or saved again after a collection, which wrote the folded total into the
+    //    record — the record was then written after the money, and its figure is
+    //    the collections counted twice, not money.
+    // The record's own write time tells them apart, and a desk row is written
+    // for the first case so the ledger carries that money from now on.
+    if (!deskRows.length && Number(b.amountPaid || 0) > 0) {
+      const firstColAt = firstCollection == null ? Infinity : firstCollection;
+      const recordAt = Date.parse(String(b.updatedAt || b.createdAt || '')) || 0;
+      if (recordAt <= firstColAt) {
+        derived = Math.round((derived + Number(b.amountPaid || 0)) * 100) / 100;
+        repairs.push({ id: b.id, deskRow: Math.round(Number(b.amountPaid) * 100) / 100, serial: b.serial || '', currency: b.currency || currency(), at: String(b.createdAt || new Date().toISOString()), method: b.payMethod || 'cash' });
+      }
+    }
     if (Math.abs(Number(b.amountPaid || 0) - derived) > 0.004) {
       b.amountPaid = derived;
       repairs.push({ id: b.id, amountPaid: derived });
@@ -11751,10 +11769,24 @@ function repairClose(r) {
     back.set(cur, Math.round(((back.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
   }
   const refunded = [...back.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  // What the day still owed, from the tickets of that day as they read now:
+  // the same question the close screen asks, so the record and the screen say
+  // the same thing.
+  const dueMap = new Map();
+  for (const b of state.bookings || []) {
+    if (!b || b.cancelled || b.writtenOff) continue;
+    if (String(b.tripDate || '').slice(0, 10) !== r.date) continue;
+    if (scope && b.sellerId !== scope) continue;
+    const cur = b.currency || currency();
+    const left = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+    if (!left) continue;
+    dueMap.set(cur, Math.round(((dueMap.get(cur) || 0) + left) * 100) / 100);
+  }
+  const due = [...dueMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
   const key = (list) => (Array.isArray(list) ? list : []).map((x) => `${x.cur}:${Number(x.total || 0).toFixed(2)}`).sort().join(',');
-  if (key(paid) === key(r.paid) && key(refunded) === key(r.refunded)) return r;
-  const fixed = { ...r, paid, refunded, repairedAt: new Date().toISOString() };
-  store.patch('dayclose', r.id, { paid, refunded, repairedAt: fixed.repairedAt }).catch(() => null);
+  if (key(paid) === key(r.paid) && key(refunded) === key(r.refunded) && key(due) === key(r.due)) return r;
+  const fixed = { ...r, paid, refunded, due, repairedAt: new Date().toISOString() };
+  store.patch('dayclose', r.id, { paid, refunded, due, repairedAt: fixed.repairedAt }).catch(() => null);
   return fixed;
 }
 

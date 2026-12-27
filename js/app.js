@@ -13,6 +13,11 @@
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds } from './sync.js';
 import { BUILD } from './version.js';
+// The build this file is. js/version.js is fetched fresh on every reload while
+// this script can still come out of the old cache, so a page could print the
+// new number and run the previous build's code. The stamp travels inside the
+// script, and boot() compares the two before it draws a single screen.
+export const APP_BUILD = 'divebook-v595';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1032,6 +1037,32 @@ async function recentErrors() {
 }
 
 export async function boot() {
+  // A page can come up wearing the new number and running the previous build's
+  // JavaScript: the update's reload can beat the new worker's takeover, and the
+  // shell and the number are fetched fresh while this script still comes from
+  // the old cache. The stamp above travels with the script, so the mismatch is
+  // readable here, before anything is drawn: drop the caches and reload once,
+  // and only then carry on. A phone that reloads twice lands whole, and the
+  // draft the seller was writing comes back with it.
+  if (APP_BUILD !== BUILD) {
+    let tried = '';
+    try {
+      tried = sessionStorage.getItem('mixed-build') || '';
+    } catch (e) {}
+    if (tried !== BUILD) {
+      try {
+        sessionStorage.setItem('mixed-build', BUILD);
+      } catch (e) {}
+      try {
+        for (const k of await caches.keys()) await caches.delete(k).catch(() => {});
+      } catch (e) {}
+      location.reload();
+      return;
+    }
+  }
+  try {
+    sessionStorage.removeItem('mixed-build');
+  } catch (e) {}
   await openDb();
   await requestPersistent();
   // Arabic unless he chose English on this device. The phone's own language is

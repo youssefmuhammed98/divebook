@@ -1553,7 +1553,7 @@ function renderLocked() {
     ${
       manager
         ? `<button class="primary" id="locked-xlsx">${icon('chart')} نزّل بيانات السنتر Excel</button>
-    <p class="hint">الملف فيه الحجوزات والحسابات والقوايم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
+    <p class="hint">الملف فيه الحجوزات والحسابات والقوائم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
         : `<p class="hint">كلّم المدير عشان يجدد الاشتراك.</p>`
     }
     <div class="locked-renew">يرجى تجديد الاشتراك</div>
@@ -11379,7 +11379,26 @@ function renderClose() {
       const older = cashMethods(date, sellerId)
         .filter((r) => Number((r.oldM || {}).cash) > 0)
         .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
-      if (!drawer.length) return '';
+      if (!drawer.length) {
+        // A day that took card money and no cash printed nothing here at all,
+        // so the close looked as if the drawer had never been asked about. It
+        // says the two things it can stand behind: what came in, and that the
+        // box holds nothing because none of it was cash.
+        const zero = (cash.length ? cash : [{ cur: currency(), total: 0 }]).map((r) => ({ cur: r.cur, total: 0 }));
+        return `<div class="card cash-card">
+      <div class="list-total">${
+        getLang() === 'en' ? `Cash in today, on any ticket: ${figs(cash)}` : `كاش داخل النهاردة، على أي تكت: ${figs(cash)}`
+      }</div>
+      <div class="list-total">${
+        getLang() === 'en' ? `In the drawer today: ${figs(zero)}` : `اللي في الدرج النهاردة: ${figs(zero)}`
+      }</div>
+      <p class="hint">${
+        getLang() === 'en'
+          ? 'None of it was cash, so the box holds nothing.'
+          : 'مفيش كاش النهاردة — اللي اتقبض كله ماكينة أو تحويل، فالدرج فاضي.'
+      }</p>
+    </div>`;
+      }
       // The same three numbers the paper prints, in the same order: what came in,
       // what went back, what is left. The screen and the A4 said different things
       // about the same drawer because each did its own arithmetic.
@@ -12030,7 +12049,7 @@ function renderReport() {
         ${rows
           .map(
             (r) =>
-              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc(r.hotel)}</span></td><td dir="auto" class="nowrap">${esc(r.room)}</td><td dir="auto" class="nowrap">${r.cancelled ? esc(t('ملغي')) : esc(money(r.amountPaid, r.currency))}</td></tr>`,
+              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc(r.hotel)}</span></td><td dir="auto" class="nowrap">${esc(r.room)}</td><td dir="auto" class="nowrap">${r.cancelled ? esc(t('ملغي')) : esc(money(r.price, r.currency))}</td></tr>`,
           )
           .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات</td></tr>'}
       </tbody></table></div>`;
@@ -13602,7 +13621,7 @@ function renderLists() {
     `<h2 class="section">القوائم</h2>
     ${anyList ? '' : `<p class="hint">${esc(t('السنتر بيبدأ فاضي — ضيف مراكبك ورحلاتك وفنادقك من هنا، والبائع هيختار منها.'))}</p>`}
     ${LIST_TYPES.map(section).join('')}
-    <p class="hint">البائع بيختار من القوايم دي بس ومش بيضيف فيها. لو وقفت حاجة، بتختفي من الاختيار وكل التكتات القديمة بتفضل زي ما هي.</p>`,
+    <p class="hint">البائع بيختار من القوائم دي بس ومش بيضيف فيها. لو وقفت حاجة، بتختفي من الاختيار وكل التكتات القديمة بتفضل زي ما هي.</p>`,
     { active: 'settings', back: parentBack('#/settings') },
   );
 
@@ -14987,7 +15006,7 @@ async function renderBackup() {
     <p class="hint">${
       getLang() === 'en'
         ? 'The file carries everything: bookings, accounts, the lists and the centre code. Keep it somewhere safe, and do not send it by email or chat: whoever has the file has the centre code and can open this centre\'s data.'
-        : 'النسخة فيها كل حاجة: الحجوزات والحسابات والقوايم وكود السنتر. خليها في مكان أمين، وما تبعتهاش على الإيميل ولا الشات — اللي معاه الملف معاه كود السنتر، ويقدر يفتح بيانات السنتر.'
+        : 'النسخة فيها كل حاجة: الحجوزات والحسابات والقوائم وكود السنتر. خليها في مكان أمين، وما تبعتهاش على الإيميل ولا الشات — اللي معاه الملف معاه كود السنتر، ويقدر يفتح بيانات السنتر.'
     }</p>`,
     { active: 'settings', back: '#/settings' },
   );
@@ -15666,7 +15685,7 @@ function dataSheet() {
         <span class="set-ico">${icon('doc')}</span>
         <span class="set-main">
           <b>${esc(t2('نزّل ملف المدير (Excel)', 'Download the manager file (Excel)'))}</b>
-          <span class="set-sub">${esc(t2('كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.', 'Every booking, seller, list and payment in one file that opens on a computer.'))}</span>
+          <span class="set-sub">${esc(t2('كل الحجوزات والبائعين والقوائم والدفعات في ملف واحد يفتح على الكمبيوتر.', 'Every booking, seller, list and payment in one file that opens on a computer.'))}</span>
         </span>
         <span class="set-chev">›</span>
       </button>
@@ -16181,7 +16200,7 @@ async function exportHandover() {
   const sheets = [
     { name: 'الحجوزات', rows: [cols, ...rows.map(line)] },
     { name: 'البائعين', rows: [['الاسم', 'الدور', 'الحالة'], ...people] },
-    { name: 'القوايم', rows: [['النوع', 'الاسم', 'الحالة'], ...lists] },
+    { name: 'القوائم', rows: [['النوع', 'الاسم', 'الحالة'], ...lists] },
     { name: 'الدفعات', rows: [cashCols, ...cashRows] },
   ];
   const blob = buildXlsx(sheets);

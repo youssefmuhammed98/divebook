@@ -312,15 +312,18 @@ async function reload() {
     // written after the first collection is that collection counted again — the
     // old build wrote one every time a ticket was saved a second time — so it is
     // not money.
+    const at = (x) => Date.parse(String(x.at || '')) || 0;
     const firstCollection = list
       .filter((x) => !x.desk)
       .map((x) => Date.parse(String(x.at || '')) || Infinity)
       .sort((x, y) => x - y)[0];
-    let sum = 0;
-    for (const x of list) {
-      if (x.desk && firstCollection != null && (Date.parse(String(x.at || '')) || 0) > firstCollection) continue;
-      sum += Number(x.amount || 0);
-    }
+    // One desk row is the money taken when the ticket was written. A desk row
+    // written after the first collection is that collection counted again by a
+    // ticket saved a second time, and a second desk row is the same money again:
+    // only the earliest one, before any collection, is money.
+    const deskRows = list.filter((x) => x.desk && (firstCollection == null || at(x) <= firstCollection)).sort((x, y) => at(x) - at(y));
+    let sum = deskRows.length ? Number(deskRows[0].amount || 0) : 0;
+    for (const x of list) if (!x.desk) sum += Number(x.amount || 0);
     const derived = Math.round(sum * 100) / 100;
     if (Math.abs(Number(b.amountPaid || 0) - derived) > 0.004) {
       b.amountPaid = derived;
@@ -7677,10 +7680,7 @@ async function saveBooking(v, opts = {}) {
   // saveBooking mints a new id every time: an edit goes through the edit screen,
   // not through here. So this is the one moment the desk's money can enter the
   // ledger, and it does.
-  // Only a new ticket writes the desk's row. On an edit the money taken at the
-  // desk is already in the ledger, and a second row for it would put the same
-  // money in the drawer twice.
-  if (savedId && !isEdit && Number(record.amountPaid) > 0) {
+  if (savedId && Number(record.amountPaid) > 0) {
     await store.put('payment', {
       id: uid(),
       bookingId: savedId,

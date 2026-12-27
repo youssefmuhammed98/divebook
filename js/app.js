@@ -6213,8 +6213,8 @@ function renderTrip() {
         const price = String(s.el.querySelector('#pa-price').value || '').trim();
         const reason = String(s.el.querySelector('#pa-reason').value || '').trim();
         const num = readNumber(price);
-        if (!price || !Number.isFinite(num) || num <= 0) return toast('اكتب سعر صحيح', 'err');
-        if (!reason) return toast('اكتب سبب التعديل', 'err');
+        if (!price || !Number.isFinite(num) || num <= 0) return fieldError(s.el.querySelector('#pa-price'), t('اكتب سعر صحيح'));
+        if (!reason) return fieldError(s.el.querySelector('#pa-reason'), t('اكتب سبب التعديل'));
         form.querySelector('#price-ask-price').value = String(num);
         form.querySelector('#price-ask-reason').value = reason;
         s.close();
@@ -11710,7 +11710,7 @@ async function renderSellers() {
     const name = $('[name="n-name"]').value.trim();
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
-    if (!name) return fieldError($('[name="n-name"]'), t2('اكتب الاسم', 'Write the name'));
+    if (!name) return fieldError($('[name="n-name"]'), t('اكتب الاسم'));
     if (!isPin(pin)) return fieldError($('[name="n-pin"]'), t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'));
     const rec = await newPinRecord(String(pin));
     const id = uid();
@@ -13189,7 +13189,7 @@ function renderLists() {
       if (await licenceLock('إضافة للقوايم مقفولة')) return;
       const nameEl = document.querySelector(`[name="l-name-${type}"]`);
       const name = String((nameEl && nameEl.value) || '').trim();
-      if (!name) return fieldError(nameEl, t2('اكتب الاسم', 'Write the name'));
+      if (!name) return fieldError(nameEl, t('اكتب الاسم'));
       const rec = { id: listId(type, name), type, name, active: true, createdAt: new Date().toISOString() };
       if (type === 'trip') {
         const price = String(document.querySelector(`[name="l-price-${type}"]`).value || '').trim();

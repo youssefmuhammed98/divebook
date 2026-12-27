@@ -288,18 +288,58 @@ async function reload() {
   // The days that were closed, for the history screen and for the warning when
   // the same seller closes the same day twice.
   state.daycloses = await store.list('dayclose').catch(() => []);
-  const paidBy = new Map();
+  // What a ticket has paid is the sum of its own payment rows, full stop. The
+  // stored amountPaid is not a second source of truth: the ticket screen shows
+  // the folded figure, and saving that screen used to write the folded figure
+  // back into the record, so one €10 collection read as €20 on the next load
+  // while the ledger — which is rows — stayed right. Deriving it here means the
+  // two can never disagree again, and a ticket already inflated heals itself
+  // the first time it is read.
+  const rowsBy = new Map();
   for (const pay of state.payments) {
     if (!pay || !pay.bookingId) continue;
-    // The desk's own row is the ticket's amountPaid written out a second time,
-    // for the close and the drawer to count. Adding it here would make the
-    // ticket read as paid twice.
-    if (pay.desk) continue;
-    paidBy.set(pay.bookingId, Math.round(((paidBy.get(pay.bookingId) || 0) + Number(pay.amount || 0)) * 100) / 100);
+    const list = rowsBy.get(pay.bookingId);
+    if (list) list.push(pay);
+    else rowsBy.set(pay.bookingId, [pay]);
   }
+  const repairs = [];
   for (const b of state.bookings) {
-    const extra = paidBy.get(b.id) || 0;
-    if (extra) b.amountPaid = Math.round((Number(b.amountPaid || 0) + extra) * 100) / 100;
+    const list = rowsBy.get(b.id) || [];
+    // A ticket with no rows at all keeps what it was written with: tickets from
+    // before rows were written for the desk's money have nothing else.
+    if (!list.length) continue;
+    // The desk's money is the row written when the ticket was made. A desk row
+    // written after the first collection is that collection counted again — the
+    // old build wrote one every time a ticket was saved a second time — so it is
+    // not money.
+    const firstCollection = list
+      .filter((x) => !x.desk)
+      .map((x) => Date.parse(String(x.at || '')) || Infinity)
+      .sort((x, y) => x - y)[0];
+    let sum = 0;
+    for (const x of list) {
+      if (x.desk && firstCollection != null && (Date.parse(String(x.at || '')) || 0) > firstCollection) continue;
+      sum += Number(x.amount || 0);
+    }
+    const derived = Math.round(sum * 100) / 100;
+    if (Math.abs(Number(b.amountPaid || 0) - derived) > 0.004) {
+      b.amountPaid = derived;
+      repairs.push({ id: b.id, amountPaid: derived });
+    }
+  }
+  // The repair is silent and goes up with the next sync: it corrects the same
+  // number the ticket already claims, so it is not a change to announce on the
+  // ticket's history.
+  if (repairs.length) {
+    (async () => {
+      for (const r of repairs) {
+        try {
+          await store.patch('booking', r.id, { amountPaid: r.amountPaid });
+        } catch (e) {
+          /* the next load tries again */
+        }
+      }
+    })();
   }
   registerBoats(state.lists.filter((l) => l.type === 'boat'));
   registerHotels(state.lists.filter((l) => l.type === 'hotel'));
@@ -7613,6 +7653,17 @@ async function saveBooking(v, opts = {}) {
     ignoreId: id,
   });
   if (!okToSave) return null;
+  // The form's paid box shows the ticket's whole paid, collections included.
+  // What the record keeps is only what was taken at the desk: the collections
+  // are rows of their own, and writing them into the record as well is what
+  // made one €10 collection read as €20 the next time the ticket was read.
+  const priorCollections = (state.payments || [])
+    .filter((x) => x && x.bookingId && x.bookingId === (id || record.id) && !x.desk)
+    .reduce((n, x) => n + Number(x.amount || 0), 0);
+  const isEdit = !!id;
+  if (priorCollections) {
+    record.amountPaid = Math.max(0, Math.round((Number(record.amountPaid || 0) - priorCollections) * 100) / 100);
+  }
   const savedId = await store.put('booking', record, id);
   // The money taken at the desk enters the ledger at the moment it is taken.
   // A new ticket used to carry its paid amount and nothing else, so the cash box
@@ -7626,7 +7677,10 @@ async function saveBooking(v, opts = {}) {
   // saveBooking mints a new id every time: an edit goes through the edit screen,
   // not through here. So this is the one moment the desk's money can enter the
   // ledger, and it does.
-  if (savedId && Number(record.amountPaid) > 0) {
+  // Only a new ticket writes the desk's row. On an edit the money taken at the
+  // desk is already in the ledger, and a second row for it would put the same
+  // money in the drawer twice.
+  if (savedId && !isEdit && Number(record.amountPaid) > 0) {
     await store.put('payment', {
       id: uid(),
       bookingId: savedId,
@@ -11621,7 +11675,10 @@ function renderClose() {
       allSellers,
       tickets: f.bookings,
       guests: f.guests,
-      paid: f.paid,
+      // The figure on the screen, not a second sum of the same tickets: the
+      // screen draws the collection rows, and the saved record must be the same
+      // number or the paper the accountant gets disagrees with the phone.
+      paid: f.taken && f.taken.length ? f.taken : f.paid,
       refunded: f.back,
       // Money that never arrived is part of the day's story: without it a saved
       // close says a €90 ticket came to nothing and gives no reason.
@@ -11630,10 +11687,14 @@ function renderClose() {
       due: f.due,
       at: new Date().toISOString(),
     });
-    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(f.paid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
+    const keptPaid = f.taken && f.taken.length ? f.taken : f.paid;
+    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
+    // The confirmation comes before the redraw: after it, the screen is rebuilt
+    // and the toast was going with it, so the button read as if it had done
+    // nothing and a receptionist pressed it again.
+    toast(`${t('اتحفظ في السجل')} — ${countPhrase(f.bookings, 'ticket')} · ${moneyLine(keptPaid)}`);
     await reload();
     syncNow();
-    toast('اتحفظ في السجل');
   };
 }
 

@@ -6741,6 +6741,21 @@ function renderTrip() {
 
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    // An app that knows a newer build exists refuses the write — and that refusal
+    // used to be a toast the update banner covered, so the button read as dead
+    // with a guest at the desk. It says so on the form, where the seller is
+    // looking, and the sentence stays until the screen changes.
+    if (state.behind) {
+      const say = $('#new-err') || (() => {
+        const d = document.createElement('div');
+        d.id = 'new-err';
+        d.className = 'err';
+        form.appendChild(d);
+        return d;
+      })();
+      say.textContent = `${t('فيه نسخة جديدة من التطبيق')} — ${t('اضغط على الشريط فوق وحدّث الأول، والمسودة محفوظة')}`;
+      return;
+    }
     if (form._normalizePhone) form._normalizePhone();
     const v = Object.fromEntries(new FormData(form).entries());
     const problems = [];
@@ -13976,10 +13991,15 @@ function renderLists() {
       }
       await store.put('list', rec, rec.id, { revive: true });
       await logEvent(`ضاف ${LIST_NOUN[type] || ''} ${name}`, { kind: 'list', targetId: rec.id });
+      // The row goes into the screen's own list before the reload, not after it:
+      // the reload lands a moment later and the screen was redrawn from the state
+      // it had before the save, so an added hotel, boat, trip or employee looked
+      // like a save that had failed until he left the screen and came back.
+      state.lists = [...(state.lists || []).filter((x) => x.id !== rec.id), rec];
+      renderLists();
       await reload();
       syncNow();
       toast('اتضاف');
-      renderLists();
     };
   }
 }

@@ -2221,6 +2221,15 @@ button.ghost.danger-btn { background: transparent; border: 1px solid rgba(255, 1
 .lic-strip.warn { background: rgba(240, 179, 74, .14); color: #f0b34a; border: 1px solid rgba(240, 179, 74, .35); }
 .lic-strip.stop { background: rgba(255, 123, 114, .14); color: #ff9b93; border: 1px solid rgba(255, 123, 114, .4); }
 
+/* The sign-in link under its QR: selectable, readable, and never wider than
+   the sheet it sits in. */
+.join-link {
+  margin: 2px 0 8px; padding: 9px 11px; border-radius: 10px;
+  background: rgba(255,255,255,.05); border: 1px solid var(--line);
+  font-size: 11.5px; line-height: 1.5; color: var(--muted, #8fa3b8);
+  word-break: break-all; user-select: all; -webkit-user-select: all;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
 /* Settings: one list of blocks, all the same shape and the same air between
    them. The blocks used to sit edge to edge and read as one stuck mass. */
 .set-list { display: flex; flex-direction: column; gap: 14px; padding-bottom: 10px; }

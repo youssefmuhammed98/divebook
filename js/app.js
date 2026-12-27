@@ -2443,7 +2443,7 @@ async function centreNameFor(key) {
   }
 }
 
-async function renderJoin() {
+async function renderJoin(arg, query) {
   // A stored empty address is not an address: the field has to show the one the
   // app will actually use, or he reads an empty box and cannot tell whether the
   // screen is ready.
@@ -2524,32 +2524,55 @@ async function renderJoin() {
         say(why, 'err');
         return;
       }
-      say(t2('تمام — اكتب رقمك السري', 'Done — type your PIN'), 'ok');
-      // A hash change is a browser event and it does not always arrive: the same
-      // reason the typed-code path redraws the account list itself. So the screen
-      // is drawn here too, and asked again until the person is actually on it,
-      // then his own name is opened for him.
-      const drawList = () => {
-        location.hash = '#/login';
-        route('#/login');
-        return !!document.querySelector(`[data-account="${r.accountId}"]`);
-      };
-      const openMine = () => {
-        const b = document.querySelector(`[data-account="${r.accountId}"]`);
-        if (!b) return false;
-        b.click();
-        return true;
-      };
-      // Draw the list, wait for it to settle, then open his name. Tapping the
-      // instant after the draw is how the tap landed on a screen that had just
-      // been replaced, and the phone sat on the name list with nothing happening.
-      for (const wait of [0, 150, 300, 600]) {
-        await new Promise((res) => setTimeout(res, wait));
-        if (!document.querySelector(`[data-account="${r.accountId}"]`)) drawList();
-        await new Promise((res) => setTimeout(res, 120));
-        if (openMine()) break;
-      }
+      await landOnAccount(r.accountId);
     };
+  // A hash change is a browser event and it does not always arrive: the same
+  // reason the typed-code path redraws the account list itself. So the screen is
+  // drawn here too, and asked again until the person is actually on it, then his
+  // own name is opened for him.
+  async function landOnAccount(accountId) {
+    const drawList = () => {
+      location.hash = '#/login';
+      route('#/login');
+      return !!document.querySelector(`[data-account="${accountId}"]`);
+    };
+    const openMine = () => {
+      const b = document.querySelector(`[data-account="${accountId}"]`);
+      if (!b) return false;
+      b.click();
+      return true;
+    };
+    // Draw the list, wait for it to settle, then open his name. Tapping the
+    // instant after the draw is how the tap landed on a screen that had just
+    // been replaced, and the phone sat on the name list with nothing happening.
+    for (const wait of [0, 150, 300, 600]) {
+      await new Promise((res) => setTimeout(res, wait));
+      if (!document.querySelector(`[data-account="${accountId}"]`)) drawList();
+      await new Promise((res) => setTimeout(res, 120));
+      if (openMine()) break;
+    }
+  }
+  // The link the manager sent opens the app here, on that one account, with the
+  // PIN the only thing left. The parameters ride in the hash, so they never
+  // reach the server's logs.
+  if (/(^|&)k=/.test(String(query || ''))) {
+    (async () => {
+      say(t2('بيفتح بالكود…', 'Opening with the code…'), 'wait');
+      const r = await joinFromPayload(`#/join?${query}`);
+      if (r.error) {
+        const why =
+          r.error === 'used'
+            ? t2('اللينك ده اتستخدم قبل كده — خلي المدير يعمل كود جديد', 'That link has been used. Ask the manager for a new one')
+            : r.error === 'no-account'
+              ? t2('الحساب ده مش موجود على السنتر', 'That account is not on this centre')
+              : t2('مفيش نت على التليفون', 'No connection on this phone');
+        say(why, 'err');
+        return;
+      }
+      say(t2('تمام — اكتب رقمك السري', 'Done — type your PIN'), 'ok');
+      await landOnAccount(r.accountId);
+    })();
+  }
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (go && go.disabled) return;
@@ -11660,16 +11683,33 @@ function joinPayloadFor(account, centreKey) {
   return `${JOIN_PREFIX}${centreKey}:${account.id}:${token}`;
 }
 
+// The same code as a link: a phone camera that is not the app still opens
+// something. It opens the app, on that one account, and the PIN is all that is
+// left to type. Everything after the # stays out of the server's logs.
+function joinLinkFor(account, centreKey) {
+  const token = String((account && account.joinToken) || '');
+  if (!account || !account.id || !token || !centreKey) return '';
+  const base = `${location.origin}${location.pathname}`.replace(/index\.html$/, '');
+  return `${base}#/join?k=${encodeURIComponent(centreKey)}&a=${encodeURIComponent(account.id)}&t=${encodeURIComponent(token)}`;
+}
+
 function joinQrSheet(account) {
   (async () => {
     const centreKey = await meta.get('centreKey');
     const payload = joinPayloadFor(account, centreKey);
+    const link = joinLinkFor(account, centreKey);
     const en = getLang() === 'en';
     const s = sheet(`<div class="pad form">
       <h3>${esc(account.name)} — ${esc(en ? 'sign-in code' : 'دخول بكود')}</h3>
       ${
         payload
-          ? `<div class="qr-box" style="margin:10px auto">${qrSvg(payload, { size: 190 })}</div>
+          ? `<div class="qr-box" style="margin:10px auto">${qrSvg(link || payload, { size: 190 })}</div>
+             ${
+               link
+                 ? `<div class="join-link" dir="ltr" id="jq-link">${esc(link)}</div>
+                    <button class="ghost" id="jq-copy">${esc(en ? 'Copy the link' : 'انسخ اللينك')}</button>`
+                 : ''
+             }
              <p class="hint">${
                en
                  ? 'Photograph this code on his phone: it opens the centre on his own account, and his PIN is asked after that. The code keeps working until you make a new one, so treat a photo of it the way you treat his PIN.'
@@ -11681,6 +11721,24 @@ function joinQrSheet(account) {
       <button class="ghost" id="jq-new">${esc(en ? 'New code' : 'كود جديد')}</button>
       <button class="ghost" data-close>${esc(en ? 'Back' : 'رجوع')}</button>
     </div>`);
+    const cp = s.el.querySelector('#jq-copy');
+    if (cp)
+      cp.onclick = async () => {
+        try {
+          await navigator.clipboard.writeText(link);
+          toast(getLang() === 'en' ? 'Link copied' : 'اللينك اتنسخ');
+        } catch (e) {
+          const el = s.el.querySelector('#jq-link');
+          if (el && window.getSelection) {
+            const r = document.createRange();
+            r.selectNodeContents(el);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+            toast(getLang() === 'en' ? 'The link is selected — copy it' : 'اللينك متحدد — انسخه');
+          }
+        }
+      };
     const nu = s.el.querySelector('#jq-new');
     if (nu)
       nu.onclick = async () => {
@@ -11755,7 +11813,18 @@ function scanQrOnce() {
 // A scanned code, turned into a signed-in phone: the centre key, this one
 // account, and the token that proves the manager meant him.
 async function joinFromPayload(text) {
-  const raw = String(text || '').trim();
+  let raw = String(text || '').trim();
+  // A camera that is not the app opens the link, which comes back here as
+  // #/join?k=…&a=…&t=…; the in-app scanner can also meet the same link. Both
+  // become the payload the rest of this function already knows.
+  const q = raw.indexOf('#/join?');
+  if (q >= 0) {
+    const params = new URLSearchParams(raw.slice(q + '#/join?'.length));
+    const k = params.get('k') || '';
+    const a = params.get('a') || '';
+    const tk = params.get('t') || '';
+    if (k && a && tk) raw = `${JOIN_PREFIX}${k}:${a}:${tk}`;
+  }
   if (!raw.startsWith(JOIN_PREFIX)) return { error: 'not-a-join-code' };
   const [centreKey, accountId, token] = raw.slice(JOIN_PREFIX.length).split(':');
   if (!centreKey || !accountId || !token) return { error: 'bad-code' };

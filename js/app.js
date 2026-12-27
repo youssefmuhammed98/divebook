@@ -13522,14 +13522,27 @@ function cashToday(sellerId) {
 // remainder paid on trip day lands in the day it was paid — the day the cash
 // went into the box.
 function cashOn(day, sellerId) {
+  return cashMethods(day, sellerId).map((r) => ({ cur: r.cur, total: r.total, old: r.old }));
+}
+
+// The same money, split by how it was taken. The day close is signed against
+// «فرق الكاش», so the figure above that signature has to be the cash he can
+// count in the box: card and transfer money inside it made every count wrong,
+// and a ticket with no method written was hidden in the same number.
+function cashMethods(day, sellerId) {
   const by = new Map();
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const kindOf = (m) => (m === 'cash' || m === 'card' || m === 'transfer' ? m : 'none');
   // old is money that came in on this day for a trip on another day: it is in
   // the drawer, so it is in the total, and it is named separately so nobody
   // thinks the trip figures above already carry it.
-  const add = (cur, v, old) => {
-    const row = by.get(cur) || { cur, total: 0, old: 0 };
-    row.total = Math.round((row.total + v) * 100) / 100;
-    if (old) row.old = Math.round((row.old + v) * 100) / 100;
+  const add = (cur, v, old, method) => {
+    const row = by.get(cur) || { cur, total: 0, old: 0, m: {}, oldM: {} };
+    row.total = r2(row.total + v);
+    if (old) row.old = r2(row.old + v);
+    const k = kindOf(method);
+    row.m[k] = r2((row.m[k] || 0) + v);
+    if (old) row.oldM[k] = r2((row.oldM[k] || 0) + v);
     by.set(cur, row);
   };
   const byBooking = new Map(state.bookings.map((b) => [b.id, b]));
@@ -13547,7 +13560,7 @@ function cashOn(day, sellerId) {
     const bk = byBooking.get(pay.bookingId);
     if (!bk) continue;
     if (sellerId && bk.sellerId !== sellerId) continue;
-    add(pay.currency || bk.currency || currency(), Number(pay.amount || 0), bk.tripDate !== day);
+    add(pay.currency || bk.currency || currency(), Number(pay.amount || 0), bk.tripDate !== day, pay.method);
   }
   // 2. What was handed over at the desk when the ticket was written on this day.
   //    That money has no collection row of its own, so it is read off the
@@ -13557,7 +13570,7 @@ function cashOn(day, sellerId) {
     if (dayOf(b.createdAt) !== day) continue;
     if (sellerId && b.sellerId !== sellerId) continue;
     const base = Math.round((Number(b.amountPaid || 0) - (recorded.get(b.id) || 0)) * 100) / 100;
-    if (base > 0) add(b.currency || currency(), base, b.tripDate !== day);
+    if (base > 0) add(b.currency || currency(), base, b.tripDate !== day, b.payMethod);
   }
   return [...by.values()].filter((r) => r.total > 0).sort(byCur);
 }

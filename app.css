@@ -1921,6 +1921,11 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-cash-figs b { font-size: 9.4pt; color: #0d2b47; }
 .dc-cash-old { font-size: 7pt; color: #55636e; }
 .dc-cash-old b { font-size: 7.6pt; color: #0d2b47; }
+.dc-cash-m { font-size: 7pt; color: #55636e; }
+.dc-cash-m i { font-style: normal; font-weight: 700; color: #0d2b47; }
+.dc-cash-m b { font-size: 8pt; color: #0d2b47; }
+.dc-cash-all { font-size: 7pt; color: #55636e; border-left: .5pt solid #c3cdd4; padding-left: 2.4mm; }
+.dc-cash-all b { font-size: 8pt; color: #0d2b47; }
 .sr-band { margin: 0 0 2.5mm; }
 .sr-band .dc-box b { display: inline; font-size: 9.6pt; white-space: nowrap; }
 .sr-band .dc-box { padding: 1.8mm 1.2mm; }

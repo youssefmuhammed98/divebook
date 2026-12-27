@@ -2828,10 +2828,34 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   // day's ticket. The band above counts today's trips; this is the drawer, and
   // the sheet is signed against the cash he hands over, so it has to be here.
   const cashFigs = (list) => list.map((r) => `<b dir="ltr">${esc(money1(r.total, r.cur))}</b>`).join(' · ');
-  const cashOlder = (cash || []).filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
+  // The line above the signature is the box, and the box is counted in cash:
+  // card, transfer and «no method written» money are named beside it, never
+  // added into it. A manager counting the drawer against a figure that carried
+  // a card payment can never make it match, and the paper is what the office
+  // keeps.
+  const byKind = (k) =>
+    (cash || [])
+      .map((r) => ({ cur: r.cur, total: Number((r.m && r.m[k]) || 0), old: Number((r.oldM && r.oldM[k]) || 0) }))
+      .filter((r) => r.total > 0.004);
+  const cashOnly = byKind('cash');
+  const cashOlder = cashOnly.filter((r) => r.old > 0).map((r) => ({ cur: r.cur, total: r.old }));
+  const otherWays = [
+    ['card', W('فيزا', 'Card')],
+    ['transfer', W('تحويل', 'Transfer')],
+    ['none', W('مش مسجّل', 'Not recorded')],
+  ]
+    .map(([k, lb]) => {
+      const f = byKind(k);
+      return f.length ? `<span class="dc-cash-m"><i>${esc(lb)}</i> <span dir="ltr">${cashFigs(f)}</span></span>` : '';
+    })
+    .join('');
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش اتاخد في اليوم ده، على أي تكت', 'Cash received on this date, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${cashFigs(cash)}</span>${
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش في الدرج النهاردة، على أي تكت', 'Cash in the drawer today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
+        cashOnly.length ? cashFigs(cashOnly) : `<b dir="ltr">${esc(money1(0, currency))}</b>`
+      }</span>${
         cashOlder.length ? `<span class="dc-cash-old">${W('منها', 'of which')} <span dir="ltr">${cashFigs(cashOlder)}</span> ${W('على تكتات من أيام تانية', 'is on tickets from other days')}</span>` : ''
+      }${otherWays}${
+        otherWays ? `<span class="dc-cash-all">${W('اتحصّل النهاردة بكل الطرق', 'Collected today, all methods')} <span dir="ltr">${cashFigs(cash)}</span></span>` : ''
       }</div>`
     : '';
   const centreName = String(centre.name || '');

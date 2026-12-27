@@ -20,7 +20,7 @@ import { BUILD } from './version.js';
 if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
-import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
+import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow } from './licence.js';
 import { welcomeParts, welcomeMessage, whatsappMessage } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { MONEY_RULES } from './rules.js';
@@ -1541,6 +1541,19 @@ const accountStopped = () => !!(state.account && (state.account.active === false
 // anything is lost, and the manager gets the whole centre out of the app as an
 // Excel file before he picks up the phone to renew. A seller gets the same
 // screen without that button: the file is the centre's data, not his.
+// The one way out of a dead end — a subscription that stopped, a link already
+// used, a link that ran out — is the owner's own number, served with the
+// licence. Nothing is drawn when he has not set one: a button that dials
+// nothing is worse than no button.
+function ownerCallHtml(cls) {
+  const oc = ownerContactNow();
+  if (!oc) return '';
+  const label = t('كلّم صاحب التطبيق');
+  return `<a class="${cls || 'primary'}" href="${esc(oc.href)}"${
+    oc.method === 'whatsapp' ? ' target="_blank" rel="noopener"' : ''
+  }>${esc(label)}</a>`;
+}
+
 function renderLocked() {
   const st = state.licence || {};
   const manager = isManager();
@@ -1556,7 +1569,7 @@ function renderLocked() {
     <p class="hint">الملف فيه الحجوزات والحسابات والقوائم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
         : `<p class="hint">كلّم المدير عشان يجدد الاشتراك.</p>`
     }
-    <div class="locked-renew">يرجى تجديد الاشتراك</div>
+    ${ownerCallHtml('primary') || '<div class="locked-renew">يرجى تجديد الاشتراك</div>'}
     <div class="center" style="margin-top:18px">
       <button class="link" id="locked-forgot">${esc(t('نسي الباسورد؟'))}</button>
     </div>
@@ -2167,13 +2180,15 @@ async function renderInvite(token) {
     bare(`${brandMark()}${brandCentre()}
       <p class="muted">اللينك ده اتفتح خلاص.</p>
       <div class="card"><p>اللينك بيفتح مرة واحدة بس. لو انت المدير وعندك كود السنتر، ادخل بيه من «عندي كود السنتر». ولو اللينك ضاع منك، اطلب من صاحب التطبيق لينك جديد.</p></div>
-      <button class="primary" data-go="#/join">عندي كود السنتر</button>`);
+      ${ownerCallHtml('primary')}
+      <button class="ghost" data-go="#/join">عندي كود السنتر</button>`);
     return;
   }
   if (info.expired) {
     bare(`${brandMark()}${brandCentre()}
       <p class="muted">اللينك ده انتهى.</p>
       <div class="card"><p>اللينك بيفضل شغال ٧ أيام من يوم ما اتعمل. اطلب من صاحب التطبيق لينك جديد.</p></div>
+      ${ownerCallHtml('primary')}
       <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
     return;
   }
@@ -2585,6 +2600,24 @@ async function renderJoin(arg, query) {
     }
     if (kind === 'err') toast(text, 'err');
   };
+  // A dead end on this screen — a code already used — offers the one way
+  // forward when the owner has left a number: call him. No number, nothing.
+  const offerOwner = () => {
+    if (!msgEl) return;
+    msgEl.querySelectorAll('.owner-call').forEach((n) => n.remove());
+    const oc = ownerContactNow();
+    if (!oc) return;
+    const a = document.createElement('a');
+    a.className = 'owner-call';
+    a.href = oc.href;
+    if (oc.method === 'whatsapp') {
+      a.target = '_blank';
+      a.rel = 'noopener';
+    }
+    a.textContent = t('كلّم صاحب التطبيق');
+    msgEl.appendChild(document.createElement('br'));
+    msgEl.appendChild(a);
+  };
   const busy = (on, text) => {
     if (go) {
       go.disabled = !!on;
@@ -2610,6 +2643,7 @@ async function renderJoin(arg, query) {
                 ? t2('الكود ده مش كود دخول من التطبيق', 'That is not a sign-in code from the app')
                 : t2('مفيش نت على التليفون', 'No connection on this phone');
         say(why, 'err');
+        if (r.error === 'used') offerOwner();
         return;
       }
       await landOnAccount(r.accountId);
@@ -2658,6 +2692,7 @@ async function renderJoin(arg, query) {
               ? t2('الحساب ده مش موجود على السنتر', 'That account is not on this centre')
               : t2('مفيش نت على التليفون', 'No connection on this phone');
         say(why, 'err');
+        if (r.error === 'used') offerOwner();
         return;
       }
       say(t2('تمام — اكتب رقمك السري', 'Done — type your PIN'), 'ok');

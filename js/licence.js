@@ -87,8 +87,29 @@ function rememberLicence(st) {
   } catch (e) {}
 }
 
+// The owner's contact, as the licence server last sent it. Kept in memory for
+// the screens that draw synchronously, and read straight off the cached row so
+// a cold start has it before the network answers.
+let ownerNow = null;
+
+export function ownerContactNow() {
+  const o = ownerNow || null;
+  const raw = String((o && o.contact) || '').trim();
+  const digits = raw.replace(/[^0-9]/g, '');
+  // No number, no way to call: the caller draws nothing. An empty string is the
+  // owner saying «no button», not a number to dial.
+  if (!digits) return null;
+  const method = o && o.method === 'whatsapp' ? 'whatsapp' : 'call';
+  return {
+    phone: raw,
+    method,
+    href: method === 'whatsapp' ? `https://wa.me/${digits}` : `tel:${raw.replace(/[^0-9+]/g, '')}`,
+  };
+}
+
 async function licenceStateInner() {
   const c = await cached();
+  ownerNow = (c && c.row && c.row.owner) || null;
   // A phone the cap turned away, and that has no licence of its own to fall
   // back on: it says so plainly instead of pretending the centre has none.
   if (c && c.limit && !c.row) {

@@ -11309,6 +11309,15 @@ function closeData(date, sellerId) {
         at: w.at || '',
       };
     });
+  // The gate promises that anything decided after the day was closed is marked
+  // «بعد التقفيل» on the screens. The mark is read from the day's saved closes:
+  // a row whose own time is later than the first close happened after it.
+  const firstCloseAt = (() => {
+    const rows = (state.daycloses || []).filter((r) => r.date === date && (sellerId ? r.sellerId === sellerId || r.allSellers : true));
+    const times = rows.map((r) => String(r.at || '')).filter(Boolean).sort();
+    return times[0] || '';
+  })();
+  const afterClose = (at) => !!(firstCloseAt && at && String(at) > firstCloseAt);
   const cxlRows = dead.map((b) => {
     const c = b.cancelled || {};
     return {
@@ -11317,6 +11326,7 @@ function closeData(date, sellerId) {
       amount: Number(c.moneyAmount || 0),
       cur: c.moneyCurrency || b.currency || currency(),
       by: c.byName || '',
+      after: afterClose(c.at),
       reason: `${c.reasonLabel || c.reason || moneyWord(c.money) || ''}${c.movedTo ? ' · → ' + c.movedTo : ''}`.trim(),
     };
   });
@@ -11342,6 +11352,7 @@ function closeData(date, sellerId) {
         amount: Math.abs(Number(p.amount || 0)),
         cur: p.currency || (b && b.currency) || currency(),
         method: p.method || '',
+        after: afterClose(p.at),
         reason,
       };
     });
@@ -11721,7 +11732,7 @@ function renderClose() {
         .map(
           (r) => `<tr>
             <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
-            <td class="ct-guest"><span class="cell-main">${esc(r.guest || '—')}</span><span class="cell-sub">${esc(r.reason || '—')}</span></td>
+            <td class="ct-guest"><span class="cell-main">${esc(r.guest || '—')}${r.after ? ` <span class="chip">${esc(t('بعد التقفيل'))}</span>` : ''}</span><span class="cell-sub">${esc(r.reason || '—')}</span></td>
             <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
             <td>${esc(r.by || '—')}</td>
           </tr>`,
@@ -11736,7 +11747,7 @@ function renderClose() {
         .map(
           (r) => `<tr>
             <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
-            <td class="ct-guest"><span class="cell-main">${esc(r.guest || '—')}</span><span class="cell-sub">${esc(r.reason || '—')}</span></td>
+            <td class="ct-guest"><span class="cell-main">${esc(r.guest || '—')}${r.after ? ` <span class="chip">${esc(t('بعد التقفيل'))}</span>` : ''}</span><span class="cell-sub">${esc(r.reason || '—')}</span></td>
             <td class="ct-money" dir="ltr">${esc(money(r.amount, r.cur))}</td>
             <td class="ct-method">${esc(payMethodLabel(r.method) || t('مش مسجّل'))}</td>
           </tr>`,

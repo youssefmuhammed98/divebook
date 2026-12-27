@@ -6778,6 +6778,21 @@ function renderTrip() {
         return d;
       })();
       say.textContent = `${t('فيه نسخة جديدة من التطبيق')} — ${t('اضغط على الشريط فوق وحدّث الأول، والمسودة محفوظة')}`;
+      // A message is not enough: the seller has a guest at the desk. The draft is
+      // already kept, so the button does the whole job — apply the new build and
+      // come back to the same ticket with «كمّل المسودة».
+      if (!say.querySelector('.update-now')) {
+        const go = document.createElement('button');
+        go.type = 'button';
+        go.className = 'primary update-now';
+        go.textContent = t('حدّث وكمّل التكت');
+        go.onclick = () => {
+          if (window.__swApplyUpdate) window.__swApplyUpdate();
+          else updateToNewest();
+        };
+        say.appendChild(document.createElement('br'));
+        say.appendChild(go);
+      }
       return;
     }
     if (form._normalizePhone) form._normalizePhone();
@@ -11569,19 +11584,33 @@ function renderClose() {
       // that took €35 by card and gave it back by card has no cash in it at all,
       // and with the card line only on the empty-drawer branch a refund day read
       // as if the €35 had gone into the box.
-      const notCash = cashMethods(date, sellerId)
+      // Both sides of the machine, always: what the card took and what the card
+      // gave back. A net figure alone matched neither the gross nor the day, and
+      // a refund-only day printed no line at all.
+      const notCashIn = cashMethods(date, sellerId)
         .map((r) => ({
           cur: r.cur,
           total: Math.round((Number((r.m || {}).card || 0) + Number((r.m || {}).transfer || 0)) * 100) / 100,
         }))
         .filter((r) => r.total);
-      const notCashLine = notCash.length
-        ? `<p class="hint">${
-            getLang() === 'en'
-              ? `Card and transfer today: ${figs(notCash)} — none of it was cash, so it never went into the box.`
-              : `ماكينة وتحويل النهاردة: ${figs(notCash)} — مفيش كاش، فمش دخل الدرج.`
-          }</p>`
-        : '';
+      const notCashOutMap = new Map();
+      for (const p of state.payments || []) {
+        if (!p || !p.refund) continue;
+        if (String(p.day || dayOf(p.at)) !== date) continue;
+        const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
+        if (sellerId && bk && bk.sellerId !== sellerId) continue;
+        const m = p.method || '';
+        if (m !== 'card' && m !== 'transfer') continue;
+        const cur = p.currency || (bk && bk.currency) || currency();
+        notCashOutMap.set(cur, Math.round(((notCashOutMap.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
+      }
+      const notCashOut = [...notCashOutMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+      const zeroOf = (list) => (list.length ? list : [{ cur: currency(), total: 0 }]);
+      const notCashLine = `<p class="hint">${
+        getLang() === 'en'
+          ? `Card and transfer today: in ${figs(zeroOf(notCashIn))} · back ${figs(zeroOf(notCashOut))} — none of it was cash, so it never went into the box.`
+          : `ماكينة وتحويل النهاردة: داخل ${figs(zeroOf(notCashIn))} · رجع ${figs(zeroOf(notCashOut))} — مفيش كاش، فمش دخل الدرج.`
+      }</p>`;
       // The sentence qualifies the cash line above it, so it names cash only:
       // card and transfer money from another day's ticket is not in that figure
       // and was never in the drawer, and naming it here read as if the box held

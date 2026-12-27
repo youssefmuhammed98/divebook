@@ -1727,7 +1727,14 @@ function bare(html, { label = true } = {}) {
   // A locked app does not also carry the licence strip: the lock screen is the
   // whole message, and a strip above it saying what still works would contradict
   // it. Every other screen keeps the strip it had.
-  const strip = state.licence && state.licence.mode === 'locked' ? '' : licenceBanner(state.licence, { manager: isManager() });
+  // A screen that comes before the app is open — login, setup, join, invite —
+  // carries no subscription strip. A phone nobody has signed in on sat on
+  // «بنأكد الاشتراك مع السرفر…» for ever, which reads as a fault in an app that
+  // was fine; there is nothing on that screen the strip could tell him to do.
+  const where = String(location.hash || '').split('?')[0];
+  const preSession = where === '' || where === '#' || /^#\/(login|setup|join|invite)$/.test(where);
+  const strip =
+    state.licence && state.licence.mode === 'locked' ? '' : preSession ? '' : licenceBanner(state.licence, { manager: isManager() });
   app(`<div class="screen center">${strip}${html}</div>`);
 }
 
@@ -10097,7 +10104,11 @@ function renderList(arg, query) {
             // sentence was not.
             (() => {
               const m = new Map();
-              for (const r of rows) {
+              // The count above this line leaves cancelled tickets out, and the
+              // money used to leave them in: a header saying «3 حجوزات» over a
+              // total that carried a cancelled fourth. One set of rows, both
+              // figures.
+              for (const r of rows.filter((x) => !x.cancelled)) {
                 const cur = r.currency || currency();
                 const e = m.get(cur) || { cur, paid: 0, price: 0 };
                 e.paid = Math.round((e.paid + Number(r.amountPaid || 0)) * 100) / 100;
@@ -13467,6 +13478,7 @@ async function exportExcel({ from, to, perSeller }) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast(`${rows.length} حجز في الملف`);
+  return rows.length;
 }
 
 function renderExcel() {
@@ -13488,6 +13500,7 @@ function renderExcel() {
           : ''
       }
       <button class="primary" id="x-go">نزّل الملف</button>
+      <div class="hint" id="x-out"></div>
       <p class="hint">كل عملة لوحدها: عمود للعملة، والإجمالي بيتحسب لكل عملة على سطر. مفيش جمع بين العملات في أي خانة.</p>
       ${canAll ? '' : '<p class="hint">الملف فيه حجوزاتك إنت بس.</p>'}
     </div>`,
@@ -13497,7 +13510,12 @@ function renderExcel() {
     const from = $('#x-from').value || monthStartISO();
     const to = $('#x-to').value || monthEndISO();
     const per = canAll && $('#x-per') ? $('#x-per').checked : false;
-    await exportExcel({ from, to, perSeller: per });
+    const n = await exportExcel({ from, to, perSeller: per });
+    // The toast goes with the screen when the app redraws; this line stays until
+    // he leaves the screen, so «did it write the file?» has an answer he can
+    // still read a minute later.
+    const out = $('#x-out');
+    if (out) out.textContent = `${t('اتنزّل الملف')} — ${countPhrase(n || 0, 'booking')} · ${fmtDate(from)} → ${fmtDate(to)}`;
   };
 }
 

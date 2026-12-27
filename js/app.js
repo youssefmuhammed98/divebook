@@ -6869,10 +6869,18 @@ function renderTrip() {
     }
     if (problems.length) {
       const noTrips = !state.lists.some((l) => l.type === 'trip' && l.active !== false);
+      const noBoats = !state.lists.some((l) => l.type === 'boat' && l.active !== false);
+      // A brand-new centre has no boats and no trips, so its very first booking
+      // cannot be written — and the screen used to say «حاجات ناقصة» without
+      // naming one. The list says which field, and a centre with an empty boat
+      // or trip list gets the way through: the lists screen, one tap away.
+      const gaps = [];
+      if (noBoats) gaps.push(t('مفيش مراكب مسجلة — ضيف مركب من «القوائم» الأول'));
+      if (noTrips) gaps.push(t('مفيش رحلات متسجلة — ضيف رحلة من «القوائم» الأول'));
       $('#trip-err').innerHTML =
         problems.map((p) => `<div>• ${esc(p)}</div>`).join('') +
-        (noTrips ? `<div>${esc(t('مفيش رحلات متسجلة — المدير يضيفها من «القوائم».'))}</div>` : '');
-      toast('لسه فيه حاجات ناقصة', 'err');
+        (gaps.length ? `<div>${gaps.map((g) => esc(g)).join(' · ')}</div><div><a class="link" href="#/lists">${esc(t('افتح القوائم'))}</a></div>` : '');
+      toast(`${t('لسه فيه حاجات ناقصة')} — ${problems[0]}`, 'err');
       return;
     }
     // A date in the past is allowed — he may be writing up yesterday's paper —

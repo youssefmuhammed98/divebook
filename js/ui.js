@@ -125,23 +125,33 @@ export function fmtTime(iso) {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-// One date on every screen, in the same form the papers print: «26 Dec 2026».
-// The app used to say «26/12/2026» on screen and «26 Dec 2026» on paper, and a
-// manager reading the two side by side had to translate between them. The month
-// in words also settles 12/26 against 26/12 for good.
+// One date on every screen: the day, the month in words, the year. The month in
+// words settles 12/26 against 26/12 for good.
+//
+// The month is in the language of the screen. A half-Arabic date under an
+// Arabic header — «الأحد 27 ديسمبر» in the bar, «27 Dec 2026» in the body — is
+// the mix he keeps catching, so the screen says «27 ديسمبر 2026» and the English
+// screen says «27 Dec 2026». The papers are English-only by his own rule and
+// call fmtDateEn, so a sheet printed from an Arabic session still prints English.
 const MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-export function fmtDate(iso) {
+const MON_SHORT_AR = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
+export function fmtDate(iso, { lang } = {}) {
   if (!iso) return '';
   const [y, m, d] = String(iso).split('-');
   const mi = Number(m);
   if (!y || !mi || !Number(d)) return String(iso);
-  // Isolated as one left-to-right run. A date is Latin letters and digits, and
-  // inside an Arabic sentence the bidi rule pushed the day to the far end:
-  // «26 Dec 2026 · 22:15» printed as «Dec 2026 · 22:15 26», which reads as a
-  // wrong date rather than as a formatting quirk. FSI/PDI keeps the day in
-  // front of the month wherever the string lands.
-  return `\u2066${Number(d)} ${MON_SHORT[mi - 1]} ${y}\u2069`;
+  const en = (lang || document.documentElement.lang || 'ar') === 'en';
+  // An English date is one left-to-right run. Inside an Arabic sentence the
+  // bidi rule pushed the day to the far end: «26 Dec 2026 · 22:15» printed as
+  // «Dec 2026 · 22:15 26», which reads as a wrong date rather than a formatting
+  // quirk, so FSI/PDI keeps the day in front of the month wherever it lands.
+  if (en) return `\u2066${Number(d)} ${MON_SHORT[mi - 1]} ${y}\u2069`;
+  // An Arabic date is already an RTL run: day, month, year, in that order.
+  return `${Number(d)} ${MON_SHORT_AR[mi - 1]} ${y}`;
 }
+
+// The papers' date: English whatever the screen is in.
+export const fmtDateEn = (iso) => fmtDate(iso, { lang: 'en' });
 
 export function monthLabel(ym) {
   const [y, m] = ym.split('-');

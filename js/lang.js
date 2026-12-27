@@ -268,6 +268,8 @@ export const DICT = {
   'كل عملة لوحدها: مفيش جمع بين عملتين، ومفيش تحويل.': 'Each currency on its own: no two currencies are added together, and nothing is converted.',
   'سعر التحويل بتاريخ': 'Rate of',
   'مركب': 'Boat',
+  'اختار المركب عشان يظهر الإشعار': 'Choose the boat and the notice appears',
+  'السنتر بيبدأ فاضي — ضيف مراكبك ورحلاتك وفنادقك من هنا، والبائع هيختار منها.': 'The centre starts empty — add your boats, trips and hotels here, and the seller picks from them.',
   'غرفة': 'Room',
   'عربي': 'Arabic',
   'بائع': 'Seller',

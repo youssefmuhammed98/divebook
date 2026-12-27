@@ -14,7 +14,9 @@
 // declaration is not printed from here at all: the guests sign the centre's own
 // paper, and the app keeps only what the seller typed in the guest's notes.
 
-import { esc, money, fmtDate, timeText, padSerial, toast } from './ui.js';
+// The papers are English-only, so their dates are English whatever language
+// the screen that printed them is in.
+import { esc, money, fmtDateEn as fmtDate, timeText, padSerial, toast } from './ui.js';
 import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';

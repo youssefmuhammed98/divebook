@@ -19,7 +19,7 @@ import { BUILD } from './version.js';
 // answer that comes from the code in front of them, not from the server.
 if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
 import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -3651,7 +3651,7 @@ function renderHome() {
               (tr) => `<button class="trip-row" data-trip="${esc(tr.tripName)}" data-boat="${esc(tr.boatName)}">
                 <span class="trip-main">
                   <span class="trip-name">${esc(tr.tripName || '—')}</span>
-                  <span class="trip-boat">${esc(t('مركب'))} ${esc(boatPair(tr.boatName) || '—')}</span>
+                  <span class="trip-boat"><span class="tb-kind">${esc(t('مركب'))}</span> ${esc(boatPair(tr.boatName) || '—')}</span>
                 </span>
                 <span class="trip-meta">
                   ${tr.dive ? '<span class="pill dive">غوص</span>' : ''}
@@ -7224,7 +7224,7 @@ async function saveBooking(v, opts = {}) {
         guest: `${record.firstName || ''} ${record.lastName || ''}`.trim(),
         trip: record.tripName || '',
         boat: record.boatName || '',
-        date: fmtDate(record.tripDate),
+        date: fmtDateEn(record.tripDate),
         time: timeText(record.tripTime, record.slot) || '',
         hotel: record.hotel || '',
         room: record.room || '',
@@ -7706,7 +7706,7 @@ function customerMessage(b) {
   return [
     `${state.centre.name || ''} — ${b.tripName || ''}`,
     `Boat: ${b.boatName || ''}`,
-    `Date: ${fmtDate(b.tripDate)}`,
+    `Date: ${fmtDateEn(b.tripDate)}`,
     `Guests (${names.length}): ${names.join(', ')}`,
     `Total: ${total}   Paid: ${paid}   Balance: ${left}`,
     '',
@@ -8338,7 +8338,7 @@ function guestSnapshotOf(b) {
     guest: `${b.firstName || ''} ${b.lastName || ''}`.trim(),
     trip: b.tripName || '',
     boat: b.boatName || '',
-    date: fmtDate(b.tripDate),
+    date: fmtDateEn(b.tripDate),
     time: timeText(b.tripTime, b.slot) || '',
     hotel: b.hotel || '',
     room: b.room || '',
@@ -11932,7 +11932,7 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
   const lines = [];
   lines.push('CDWS DAILY TRIP NOTIFICATION');
   lines.push(`Centre: ${state.centre.name || '—'}`);
-  lines.push(`Date: ${fmtDate(date)}`);
+  lines.push(`Date: ${fmtDateEn(date)}`);
   lines.push(`Boat: ${boatPair(boatName) || '—'}`);
   lines.push(`Trip: ${tripName || '—'}   Time: ${f.time || '—'}`);
   lines.push(`Sites: ${f.sites || '—'}`);
@@ -11954,7 +11954,7 @@ function notifyText({ date, boatName, tripName, setup, rows }) {
         r.snorkelOnly ? '—' : r.certLevel || '—',
         r.snorkelOnly ? '—' : r.certOrg || '—',
         r.snorkelOnly ? '—' : r.loggedDives == null ? '—' : r.loggedDives,
-        r.snorkelOnly ? '—' : r.lastDiveDate ? fmtDate(r.lastDiveDate) : '—',
+        r.snorkelOnly ? '—' : r.lastDiveDate ? fmtDateEn(r.lastDiveDate) : '—',
       ].join(' | '),
     );
   });
@@ -12017,7 +12017,7 @@ function cdwsPreview(f, centre = {}) {
     <div class="cdws-paper-head">
       <div>
         <div class="cdws-paper-title">${esc(W.title)}</div>
-        <div class="cdws-paper-sub">${esc(String(centre.name || ''))}${centre.name ? ' · ' : ''}${esc(fmtDate(f.date))}</div>
+        <div class="cdws-paper-sub">${esc(String(centre.name || ''))}${centre.name ? ' · ' : ''}${esc(fmtDateEn(f.date))}</div>
       </div>
       ${centre.licenceNo ? `<div class="cdws-paper-stamp" dir="ltr">${esc(String(centre.licenceNo))}</div>` : ''}
     </div>
@@ -12098,7 +12098,7 @@ function cdwsSheet({ date, boatName, tripName, setup, rows }) {
   // it and is read whole, so nothing is cut off on a phone.
   const kv = (k, v) => out.push(['', key(k), v]);
   kv('Centre', state.centre.name || '—');
-  kv('Date', fmtDate(date));
+  kv('Date', fmtDateEn(date));
   kv('Boat', boatPair(boatName) || '—');
   kv('Trip', tripName || '—');
   kv('Time', time);
@@ -12121,7 +12121,7 @@ function cdwsSheet({ date, boatName, tripName, setup, rows }) {
       i + 1,
       n.first,
       n.last,
-      fmtDate(r.dob),
+      fmtDateEn(r.dob),
       iso3(r.nationality),
       r.sex === 'F' ? 'F' : r.sex === 'M' ? 'M' : '',
       r.passportNumber || '',
@@ -12217,7 +12217,9 @@ async function renderNotify() {
     const g = groups.find((x) => x.key === sel.value) || null;
     if (!g) {
       $('#n-body').innerHTML = `<div class="card"><div class="empty">${
-        groups.length ? 'اختار المركب عشان يظهر الإشعار' : `مفيش ضيوف على ${esc(fmtDate(date))} — غيّر التاريخ`
+        groups.length
+          ? esc(t('اختار المركب عشان يظهر الإشعار'))
+          : t2(`مفيش ضيوف على ${esc(fmtDate(date))} — غيّر التاريخ`, `No guests on ${esc(fmtDate(date))} — change the date`)
       }</div></div>`;
       return;
     }

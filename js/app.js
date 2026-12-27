@@ -13911,7 +13911,7 @@ function writeOffSheet(bk) {
   s.el.querySelector('#wo-go').onclick = async () => {
     if (await licenceLock(t('الشطب مقفول'))) return;
     const reason = String((s.el.querySelector('#wo-reason') || {}).value || '').trim();
-    if (!reason) return toast(t('اكتب سبب الشطب'), 'err');
+    if (!reason) return fieldError(s.el.querySelector('#wo-reason'), t('اكتب سبب الشطب'));
     await patchBk(bk.id, {
       writtenOff: {
         at: stampLocal(),

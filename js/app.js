@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
+import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
 import { BUILD } from './version.js';
 
@@ -8018,6 +8018,30 @@ function licenceStops(go) {
 // would leave a boat with no list. What it may not do is write — no new ticket,
 // no edit, no cancel, no collection and no refund. The gate sits on the write
 // itself, not on the button, so a screen added later cannot miss it.
+// The licence gate sits on the write, not on the button.
+//
+// A suspended centre may read and print everything it already has, and may not
+// write. That rule used to live at each button, and a screen that forgot it — a
+// trip added on #/schedule — wrote to the phone, showed the trip, and kept it
+// through a reload, while every other phone of the centre stayed empty: work
+// that only exists on one device is worse than work that was refused. The store
+// is the one door every record goes through, so the refusal is here.
+//
+// What is never blocked: the licence record itself, the log that records what
+// happened, and anything written before the app knows which centre it is on.
+let writeRefusedAt = 0;
+setWriteGuard((kind) => {
+  const lic = state.licence;
+  if (!lic || lic.mode !== 'readonly') return true;
+  if (kind === 'licence' || kind === 'log') return true;
+  const now = Date.now();
+  if (now - writeRefusedAt > 4000) {
+    writeRefusedAt = now;
+    toast(`${licenceStopWord()} — ${t('الحفظ مقفول')}`, 'err');
+  }
+  return false;
+});
+
 async function licenceLock(what) {
   // A build that knows a newer one exists is not trusted with a write: the
   // newest app is one tap away, and every rule the owner changed since this

@@ -335,8 +335,25 @@ export async function markAllDirty() {
   return rows.length;
 }
 
+// The one place a write can be stopped. The app registers a guard here at
+// start-up (the licence gate), and every record written to the phone goes
+// through it: a screen added later cannot miss the check the way a button can.
+let writeGuard = null;
+export function setWriteGuard(fn) {
+  writeGuard = typeof fn === 'function' ? fn : null;
+}
+const mayWrite = (kind, op) => {
+  if (!writeGuard) return true;
+  try {
+    return writeGuard(kind, op) !== false;
+  } catch (e) {
+    return true;
+  }
+};
+
 export const store = {
   async put(kind, data, id = null, opts = {}) {
+    if (!mayWrite(kind, 'put')) return null;
     const key = id || data.id || uuid();
     // The record was deleted. Nothing an open page still holds may put it back;
     // only an explicit re-add (revive) starts it again.
@@ -370,6 +387,7 @@ export const store = {
   // order with a line on the ticket instead of a silent loss.
   async patch(kind, id, changes, opts = {}) {
     if (!id) return null;
+    if (!mayWrite(kind, 'patch')) return null;
     if (!opts.revive && (await isDeleted(id))) return null;
     const row = await tx('records', 'readonly', (s) => s.get(id));
     // gone, or never here: a late edit cannot bring a record back, and a record
@@ -508,6 +526,8 @@ export const store = {
 
   async remove(id) {
     if (!id) return;
+    const row0 = await tx('records', 'readonly', (s) => s.get(id));
+    if (row0 && !mayWrite(row0.kind, 'remove')) return;
     await rememberDeleted(id);
     const row = await tx('records', 'readonly', (s) => s.get(id));
     if (!row) return;

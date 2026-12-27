@@ -5,7 +5,7 @@
 // there is no account to create on the server and nothing to reset.
 
 import { meta, store, markAllDirty } from './db.js';
-import { DEFAULT_SYNC_URL } from './config.js';
+import { DEFAULT_SYNC_URL, LEGACY_SYNC_URL } from './config.js';
 
 // A request that cannot hang. Without this, one stalled fetch leaves the
 // module's "running" flag set and every later sync returns the same dead
@@ -68,6 +68,13 @@ export async function authFor(centreKeyB64) {
 
 export async function syncConfig() {
   const set = await meta.get('syncUrl', '');
+  // A phone that saved the old default takes the new one by itself: the address
+  // is the product's, and a centre reading its own settings must not see the
+  // maker's name. An address somebody typed is theirs and is left alone.
+  if (set && LEGACY_SYNC_URL && String(set).replace(/\/$/, '') === LEGACY_SYNC_URL) {
+    await meta.set('syncUrl', DEFAULT_SYNC_URL);
+    return DEFAULT_SYNC_URL;
+  }
   return set || DEFAULT_SYNC_URL || '';
 }
 

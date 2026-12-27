@@ -1,6 +1,13 @@
 // Address of the sync server. Set this once when the app is deployed so a new
 // device only needs the centre code; it can still be overridden in settings.
-export const DEFAULT_SYNC_URL = 'https://divebook.youssef-muhammed.workers.dev';
+// The sync address is the product's own domain, not the maker's: a centre opens
+// its settings and reads a company address there, never a person's name. The
+// old workers.dev address keeps serving forever, so a phone that still holds it
+// is not left behind.
+export const DEFAULT_SYNC_URL = 'https://sync.octode.net';
+// The address the app used before the move. A phone that saved exactly this one
+// adopts the new default; a phone that typed an address of its own keeps it.
+export const LEGACY_SYNC_URL = 'https://divebook.youssef-muhammed.workers.dev';
 
 // Licence server. Empty means the gate is not switched on: the app behaves
 // exactly as it does today. A build that turns the gate on sets this address.

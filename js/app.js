@@ -12143,7 +12143,7 @@ function renderManager() {
       ${Object.values(byTrip)
         .map(
           (t) =>
-            `<tr><td dir="auto"><b class="cell-trip">${esc(t.trip)}</b><span class="cell-boat">${esc(t.boat)}</span></td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows, (r) => r.roomsCount)}</td><td dir="auto" class="money-cell">${moneyCell(t.rows)}</td></tr>`,
+            `<tr><td dir="auto"><b class="cell-trip">${esc(t.trip)}</b><span class="cell-boat">${esc(t.boat)}</span></td><td dir="auto">${t.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(t.rows.filter((r) => !r.cancelled), (r) => r.roomsCount)}</td><td dir="auto" class="money-cell">${moneyCell(t.rows)}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات النهاردة</td></tr>'}
     </tbody></table></div>
@@ -12152,7 +12152,7 @@ function renderManager() {
       ${Object.values(bySeller)
         .map(
           (s) =>
-            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(s.rows, (r) => r.roomsCount)}</td><td dir="auto" class="money-cell">${moneyCell(s.rows)}</td></tr>`,
+            `<tr><td dir="auto">${esc(s.name)}</td><td dir="auto">${s.rows.filter((r) => !r.cancelled).length}</td><td dir="auto">${sum(s.rows.filter((r) => !r.cancelled), (r) => r.roomsCount)}</td><td dir="auto" class="money-cell">${moneyCell(s.rows)}</td></tr>`,
         )
         .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
     </tbody></table></div>
@@ -14268,7 +14268,7 @@ function renderSellerReport() {
     <div class="card form">
       <label>${esc(t('من'))}<input type="date" id="sr-from" value="${esc(from)}"></label>
       <label>${esc(t('إلى'))}<input type="date" id="sr-to" value="${esc(to)}"></label>
-      <div class="hint">${esc(t('الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي مش محسوب.'))}</div>
+      <div class="hint">${esc(t('الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي اللي فلوسه رجعت للضيف مش محسوب في المحصّل؛ اللي اتلغى وفلوسه فضلت مع السنتر محسوب.'))}</div>
     </div>
     <div class="stat-grid">
       <div class="stat">${statCard(booked, 'booking')}</div>

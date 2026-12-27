@@ -399,7 +399,7 @@ export const DICT = {
   'كل تكت على رحلات النهاردة': "Every ticket on today's trips",
   'التكت بيتحسب على تاريخ الرحلة، والفلوس على تاريخ الاستلام — اللي اتدفع النهاردة حتى لو التكت لرحلة يوم تاني.': 'The ticket counts on its trip date; the money on the day it was received — money taken today counts today even when the trip is another day.',
   'التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.': 'Tickets and guests are the trip date. Money (collected, refunded) is the received date — the cash that went into the box on this day.',
-  'الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي مش محسوب.': 'Bookings and guests are the trip date. Money is the received date — what came in during this range, even when the trip is another day. A cancelled booking is not counted.',
+  'الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي اللي فلوسه رجعت للضيف مش محسوب في المحصّل؛ اللي اتلغى وفلوسه فضلت مع السنتر محسوب.': 'Bookings and guests are the trip date. Money is the received date — what came in during this range, even when the trip is another day. A cancelled booking whose money went back to the guest is not counted as collected; a cancellation whose money stayed with the centre is.',
   'العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.': 'Counts and booked value are the trip date. Collected is the received date — what came in during this range.',
 
   'الإلغاء ماتمّش — التكت زي ما هو': 'Nothing cancelled — the ticket is unchanged',

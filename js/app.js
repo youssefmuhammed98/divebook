@@ -324,6 +324,15 @@ async function reload() {
     const deskRows = list.filter((x) => x.desk && (firstCollection == null || at(x) <= firstCollection)).sort((x, y) => at(x) - at(y));
     let sum = deskRows.length ? Number(deskRows[0].amount || 0) : 0;
     for (const x of list) if (!x.desk) sum += Number(x.amount || 0);
+    // A ticket whose desk money never got its row — a build that saved the
+    // ticket without writing one — would lose that money the moment a
+    // collection arrived, because the rows would then be the whole story. Its
+    // stored figure is what the desk took, so the row is written now, once, and
+    // from then on the ledger and the ticket read the same.
+    if (!deskRows.length && !list.length && Number(b.amountPaid || 0) > 0) {
+      repairs.push({ id: b.id, deskRow: Math.round(Number(b.amountPaid) * 100) / 100, serial: b.serial || '', currency: b.currency || currency(), at: String(b.createdAt || new Date().toISOString()), method: b.payMethod || 'cash' });
+      continue;
+    }
     const derived = Math.round(sum * 100) / 100;
     if (Math.abs(Number(b.amountPaid || 0) - derived) > 0.004) {
       b.amountPaid = derived;
@@ -337,7 +346,21 @@ async function reload() {
     (async () => {
       for (const r of repairs) {
         try {
-          await store.patch('booking', r.id, { amountPaid: r.amountPaid });
+          if (r.deskRow) {
+            await store.put('payment', {
+              id: 'desk-' + r.id,
+              bookingId: r.id,
+              serial: r.serial,
+              amount: r.deskRow,
+              currency: r.currency,
+              at: r.at,
+              day: dayOf(r.at),
+              method: r.method,
+              desk: true,
+            });
+          } else {
+            await store.patch('booking', r.id, { amountPaid: r.amountPaid });
+          }
         } catch (e) {
           /* the next load tries again */
         }

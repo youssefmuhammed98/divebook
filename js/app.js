@@ -9621,10 +9621,23 @@ function renderBooking(id) {
   };
   const askCancel = $('#ask-cancel');
   if (askCancel)
-    askCancel.onclick = () => {
+    askCancel.onclick = async () => {
       if (!mayCancelBooking(bk)) {
         toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
         return;
+      }
+      // A guest who is already on the boat is not a ticket to be quietly removed:
+      // the boarding mark is the one fact that says he is on the water. It was
+      // never consulted, so a boarded guest could be cancelled with no warning
+      // and vanish from the live list while he stood on the deck.
+      const aboard = boardedOn(bk);
+      if (aboard) {
+        const ok = await askOk({
+          title: t('الضيف ده على المركب'),
+          body: t('اتسجل صعود {} من {} على المركب. لو ألغيته هيتشال من قايمة الصعود والورق. متأكد؟').replace('{}', String(aboard)).replace('{}', String(partySize(bk))),
+          ok: t('ألغيه برضه'),
+        });
+        if (!ok) return;
       }
       cancelReasonSheet(async (ask) => {
         await patchBk(bk.id, {

@@ -10996,7 +10996,9 @@ function renderClose() {
       sums: d.sums,
       // The drawer, on the paper he signs: today's cash only, for the same
       // seller the sheet is closed for.
-      cash: cashOn(date, sellerId),
+      // The buckets, not the total: the paper names cash, card, transfer and
+      // «no method written» apart, because the line he signs is a cash count.
+      cash: cashMethods(date, sellerId),
       currency: currency(),
     });
     logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
@@ -14677,7 +14679,7 @@ const PAPERS = [
           cancelled: data.cxlRows,
           refunds: data.backRows,
           sums: data.sums,
-          cash: cashOn(d, sellerId),
+          cash: cashMethods(d, sellerId),
           currency: currency(),
         });
         logFormPrint('SW-DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });

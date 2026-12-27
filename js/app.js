@@ -11602,7 +11602,11 @@ function renderClose() {
         if ((p.day || dayOf(p.at)) !== date) continue;
         const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
         if (sellerId && bk && bk.sellerId !== sellerId) continue;
-        if ((p.method || (bk && bk.payMethod) || 'cash') !== 'cash') continue;
+        // A refund is cash only when its own row says cash. Falling back to the
+        // ticket's method called a card refund cash, and the day's «cash in»
+        // then read as the money in plus the money that went back — a figure
+        // that could not be counted in the box.
+        if ((p.method || '') !== 'cash') continue;
         const cur = p.currency || (bk && bk.currency) || currency();
         backMap.set(cur, Math.round(((backMap.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
       }
@@ -14443,7 +14447,10 @@ function cashInDrawer(day, sellerId) {
     if (String(p.day || String(p.at || '').slice(0, 10)) !== day) continue;
     const bk = byBooking.get(p.bookingId);
     if (sellerId && bk && bk.sellerId !== sellerId) continue;
-    const method = p.method || (bk && bk.payMethod) || 'cash';
+    // A refund's method is a fact about the refund: a card refund never came out
+    // of the box, so it cannot be read as cash just because the ticket was
+    // written with the default method.
+    const method = p.refund ? p.method || '' : p.method || (bk && bk.payMethod) || 'cash';
     if (method !== 'cash') continue;
     const cur = p.currency || (bk && bk.currency) || currency();
     // A refund row carries its amount already negative, so adding it is the

@@ -9783,6 +9783,21 @@ function renderBooking(id) {
       // refusal comes first, in words, before anything asks him to confirm.
       if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       if (await licenceLock('الإلغاء مقفول')) return;
+      // A guest already on the boat is not a ticket to be quietly removed. This
+      // is the button the ticket screen actually carries — the guard was put on
+      // the other cancel button and never fired here, so a boarded guest went
+      // straight to «ملغي» with nothing between.
+      const aboard = boardedOn(bk);
+      if (aboard) {
+        const ok = await askOk({
+          title: t('الضيف ده على المركب'),
+          body: t('اتسجل صعود {} من {} على المركب. لو ألغيته هيتشال من قايمة الصعود والورق. متأكد؟')
+            .replace('{}', String(aboard))
+            .replace('{}', String(partySize(bk))),
+          ok: t('ألغيه برضه'),
+        });
+        if (!ok) return;
+      }
       // Why and where the money went, on one sheet. The confirm dialog in front
       // of it asked «متأكد؟» about a ticket he had just opened on purpose.
       const ask = await cancelOneSheet(bk);

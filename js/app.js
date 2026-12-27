@@ -11524,18 +11524,32 @@ function renderClose() {
         // says the two things it can stand behind: what came in, and that the
         // box holds nothing because none of it was cash.
         const zero = (cash.length ? cash : [{ cur: currency(), total: 0 }]).map((r) => ({ cur: r.cur, total: 0 }));
+        // The lines have to reconcile: cash in is cash, the drawer is cash, and
+        // the card money that made the day worth closing is named as itself.
+        // «Cash in today: €5» over a drawer of €0 was a label counting every
+        // method while the figure under it counted one.
+        const notCash = cashMethods(date, sellerId)
+          .map((r) => ({
+            cur: r.cur,
+            total: Math.round((Number((r.m || {}).card || 0) + Number((r.m || {}).transfer || 0)) * 100) / 100,
+          }))
+          .filter((r) => r.total);
         return `<div class="card cash-card">
       <div class="list-total">${
-        getLang() === 'en' ? `Cash in today, on any ticket: ${figs(cash)}` : `كاش داخل النهاردة، على أي تكت: ${figs(cash)}`
+        getLang() === 'en' ? `Cash in today, on any ticket: ${figs(zero)}` : `كاش داخل النهاردة، على أي تكت: ${figs(zero)}`
       }</div>
       <div class="list-total">${
         getLang() === 'en' ? `In the drawer today: ${figs(zero)}` : `اللي في الدرج النهاردة: ${figs(zero)}`
       }</div>
-      <p class="hint">${
-        getLang() === 'en'
-          ? 'None of it was cash, so the box holds nothing.'
-          : 'مفيش كاش النهاردة — اللي اتقبض كله ماكينة أو تحويل، فالدرج فاضي.'
-      }</p>
+      ${
+        notCash.length
+          ? `<p class="hint">${
+              getLang() === 'en'
+                ? `Card and transfer today: ${figs(notCash)} — none of it was cash, so the box holds nothing.`
+                : `ماكينة وتحويل النهاردة: ${figs(notCash)} — مفيش كاش، فالدرج فاضي.`
+            }</p>`
+          : ''
+      }
     </div>`;
       }
       // The same three numbers the paper prints, in the same order: what came in,

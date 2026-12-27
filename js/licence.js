@@ -115,9 +115,20 @@ export async function licenceState() {
     return { mode: 'readonly', reason: 'no-licence', paidUntil: '', daysLeft: 0, detail: 'مفيش اشتراك متسجل للسنتر ده' };
   }
   // A licence in hand and a server that has answered 404 for it, check after
-  // check: the row is gone, and nothing will bring it back by itself.
+  // check. This used to stop the pen outright, and it printed the licence's own
+  // paidUntil beside a daysLeft of zero and the words «no licence» — a centre
+  // paid six months ahead told to renew, and a desk that stopped selling on one
+  // failed lookup. A lookup that cannot answer is not a cancellation: a licence
+  // still paid for the future stays a warning until the paid date itself
+  // passes, and only a licence that has actually run out stops the pen. The
+  // figure and the sentence never disagree again, because the stop carries no
+  // paidUntil at all.
   if (c.row && Number(c.misses || 0) >= LICENCE_MISS_STOP && st.mode !== 'readonly') {
-    return { mode: 'readonly', reason: 'no-licence', paidUntil: st.paidUntil || '', daysLeft: 0, detail: 'مفيش اشتراك متسجل للسنتر ده' };
+    const paidLeft = st.daysLeft;
+    if (paidLeft != null && paidLeft > 0) {
+      return { ...st, mode: 'warn', reason: 'unknown-centre', detail: 'السيرفر مش عارف السنتر ده' };
+    }
+    return { mode: 'readonly', reason: 'no-licence', paidUntil: '', daysLeft: 0, detail: 'مفيش اشتراك متسجل للسنتر ده' };
   }
   // A licence in hand that the server no longer recognises: still a warning.
   if (c.row && c.unknown && st.mode === 'ok') {

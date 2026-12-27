@@ -14484,7 +14484,10 @@ function reportCashNote(rows) {
   }
   const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
   const bits = [];
-  if (back.length) bits.push(`<span class="nw">${esc(t('رجع'))} (${esc(t('نقدي'))}) ${esc(moneyLine(back))}</span>`);
+  // «رجع (نقدي)» said cash on a line that carries every refund whatever the
+  // method: the close names the method per row, and this screen has no cash
+  // question in it at all. The word goes.
+  if (back.length) bits.push(`<span class="nw">${esc(t('رجع'))} ${esc(moneyLine(back))}</span>`);
   if (over.length) bits.push(`<span class="nw">${esc(t('زيادة'))} ${esc(moneyLine(over))}</span>`);
   return bits.length ? `<p class="hint money-note">${bits.join(' · ')}</p>` : '';
 }

@@ -86,6 +86,14 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
   const dayStart = (d) => Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
   const daysLeft = until ? Math.round((dayStart(until) - dayStart(now)) / DAY) : null;
 
+  // A centre the owner deleted answers «suspended» with a deleted flag, because
+  // the tombstone is what tells the phone it is gone. It must not be told the
+  // manager will switch it back on: he deleted it, and that sentence would keep
+  // a closed centre waiting instead of calling.
+  if (licence.deleted === true || String(licence.state || '') === 'deleted') {
+    return { mode: 'readonly', reason: 'deleted', paidUntil, daysLeft, detail: 'السنتر ده مقفول' };
+  }
+
   if (String(licence.state || 'active') === 'suspended') {
     return { mode: 'readonly', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
   }

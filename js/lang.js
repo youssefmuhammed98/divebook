@@ -1414,6 +1414,9 @@ export const DICT = {
   // in English too, and so does a centre whose subscription is running out.
   "لأ": "No",
   "الاشتراك موقوف": "Subscription suspended",
+  "السنتر ده مقفول": "This centre is closed",
+  "كلّم صاحب البرنامج": "call the number you bought the subscription from",
+  "كلمنا على {}": "call us on {}",
   "ورقة الرسابشن والطباعة": "Reception sheet and print",
   "الحجوزات": "Bookings",
   "إشعار CDWS": "CDWS notice",

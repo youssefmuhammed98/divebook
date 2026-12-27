@@ -114,6 +114,11 @@ export async function licenceState() {
     }
     return { mode: 'readonly', reason: 'no-licence', paidUntil: '', daysLeft: 0, detail: 'مفيش اشتراك متسجل للسنتر ده' };
   }
+  // A licence in hand and a server that has answered 404 for it, check after
+  // check: the row is gone, and nothing will bring it back by itself.
+  if (c.row && Number(c.misses || 0) >= LICENCE_MISS_STOP && st.mode !== 'readonly') {
+    return { mode: 'readonly', reason: 'no-licence', paidUntil: st.paidUntil || '', daysLeft: 0, detail: 'مفيش اشتراك متسجل للسنتر ده' };
+  }
   // A licence in hand that the server no longer recognises: still a warning.
   if (c.row && c.unknown && st.mode === 'ok') {
     return { ...st, mode: 'warn', reason: 'unknown-centre', detail: 'السيرفر مش عارف السنتر ده' };
@@ -234,7 +239,7 @@ export async function refreshLicence() {
       // The server does not know this centre. A phone holding a licence keeps
       // it and shows a warning; a phone with none starts its one window now and
       // keeps the first date, so a restart cannot start the fortnight again.
-      if (prev.row) await meta.set(KEY, { ...keep(), unknown: true });
+      if (prev.row) await meta.set(KEY, { ...keep(), unknown: true, misses: (Number(prev.misses) || 0) + 1 });
       else await meta.set(KEY, { row: null, centre, firstMissingAt: prev.firstMissingAt || now, lastCheckAt: now, lastTryAt: now, missing: true });
     } else {
       await meta.set(KEY, keep());
@@ -305,7 +310,9 @@ export function licenceBanner(st, opts = {}) {
     if (!manager) return '';
     return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك هينتهي قريب')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
   }
-  const why = st.reason === 'device-limit'
+  const why = st.reason === 'deleted'
+    ? t('السنتر ده مقفول')
+    : st.reason === 'device-limit'
     ? t('الاشتراك متسجل على {} أجهزة — كلمنا نزود العدد').replace('{}', String(st.cap || 0))
     : st.reason === 'suspended'
       ? t('الاشتراك موقوف')
@@ -317,6 +324,12 @@ export function licenceBanner(st, opts = {}) {
   // At the lock the manager has to hear it plainly and know there is a way back,
   // not just that the app is quiet. A seller cannot renew anything, so he gets
   // the neutral line and the manager's name instead of a dead end.
+  // A deleted centre is not coming back: no way-back sentence, and the number
+  // to call instead. A suspended one still is, and says so.
+  if (st.reason === 'deleted') {
+    const call = SUPPORT_PHONE ? ` · ${t('كلمنا على {}').replace('{}', SUPPORT_PHONE)}` : ` · ${t('كلّم صاحب البرنامج')}`;
+    return `<div class="lic-strip stop">${why}${call}</div>`;
+  }
   const stopTail = manager
     ? `${t('التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع')} · ${t('الاشتراك وقف — كلمنا عشان نجدده')}`
     : `${t('التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع')} · ${t('كلم المدير عشان يتجدد')}`;
@@ -331,6 +344,15 @@ export function licenceBanner(st, opts = {}) {
 // sent when the centre saves its details, and once a day at boot while the
 // details are unchanged; offline it simply waits, because nothing here is worth
 // a failed save on the centre's phone.
+// A phone holding a licence that the server answers 404 for is given a few
+// tries before it is stopped: a row removed without a tombstone (a hand-run
+// delete, a restored backup) would otherwise leave it selling forever, and one
+// bad minute on the server must not stop a centre. Three checks, then stop.
+const LICENCE_MISS_STOP = 3;
+// The number a closed centre is told to call. Empty prints no number rather
+// than an invented one.
+export const SUPPORT_PHONE = '';
+
 const INFO_KEY = 'centreInfoSent';
 const INFO_EVERY = 24 * 60 * 60 * 1000;
 

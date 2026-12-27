@@ -1277,10 +1277,31 @@ function onSyncStatus(r) {
     // 403 is the server saying this account may not write: the manager stopped
     // it. That is the lock, and it is remembered so a restart cannot walk past
     // it into a phone the centre has switched off.
-    if (r.error === 403 && !state.blockedByServer) {
-      state.blockedByServer = true;
-      meta.set('blockedByServer', true).catch(() => {});
-      if (state.account) return renderStopped();
+    // A 403 is one of two things, and they are not the same sentence: the
+    // centre switched this account off, or the licence server stopped the
+    // centre. The licence is asked before the screen is replaced, because a
+    // stopped licence leaves the app readable and printable with the strip on
+    // top — which is what that strip promises — and only a stopped account
+    // locks the screen.
+    if (r.error === 403 && !state.blockedByServer && !state.licenceCheck403) {
+      state.licenceCheck403 = true;
+      refreshLicence()
+        .then(async () => {
+          state.licence = await licenceState().catch(() => state.licence);
+          state.licenceCheck403 = false;
+          if (state.licence && state.licence.mode === 'readonly') {
+            route(location.hash || '#/home');
+            return;
+          }
+          if (!state.blockedByServer) {
+            state.blockedByServer = true;
+            meta.set('blockedByServer', true).catch(() => {});
+            if (state.account) renderStopped();
+          }
+        })
+        .catch(() => {
+          state.licenceCheck403 = false;
+        });
     }
     // A clean sync after a cancellation is the moment the phone and the server
     // agree again: the figures it was holding back can be drawn.

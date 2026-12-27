@@ -2134,6 +2134,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
           : ''
       }`)}
       ${cell(L.dob, b.dob ? paperDate(b.dob) : '')}
+      ${cell(L.passport, String(b.passportNumber || '').trim())}
       ${cell(L.seller, b.sellerName)}
     </div>
     <div class="dt-dive">

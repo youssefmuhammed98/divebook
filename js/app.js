@@ -305,9 +305,16 @@ async function reload() {
   const repairs = [];
   for (const b of state.bookings) {
     const list = rowsBy.get(b.id) || [];
-    // A ticket with no rows at all keeps what it was written with: tickets from
-    // before rows were written for the desk's money have nothing else.
-    if (!list.length) continue;
+    // A ticket with no rows at all keeps what it was written with, and gets the
+    // desk row it should have had: tickets from before rows were written for the
+    // desk's money have nothing else, and without a row that money disappears
+    // from the ledger the moment a collection lands.
+    if (!list.length) {
+      if (Number(b.amountPaid || 0) > 0) {
+        repairs.push({ id: b.id, deskRow: Math.round(Number(b.amountPaid) * 100) / 100, serial: b.serial || '', currency: b.currency || currency(), at: String(b.createdAt || new Date().toISOString()), method: b.payMethod || 'cash' });
+      }
+      continue;
+    }
     // The desk's money is the row written when the ticket was made. A desk row
     // written after the first collection is that collection counted again — the
     // old build wrote one every time a ticket was saved a second time — so it is
@@ -324,15 +331,6 @@ async function reload() {
     const deskRows = list.filter((x) => x.desk && (firstCollection == null || at(x) <= firstCollection)).sort((x, y) => at(x) - at(y));
     let sum = deskRows.length ? Number(deskRows[0].amount || 0) : 0;
     for (const x of list) if (!x.desk) sum += Number(x.amount || 0);
-    // A ticket whose desk money never got its row — a build that saved the
-    // ticket without writing one — would lose that money the moment a
-    // collection arrived, because the rows would then be the whole story. Its
-    // stored figure is what the desk took, so the row is written now, once, and
-    // from then on the ledger and the ticket read the same.
-    if (!deskRows.length && !list.length && Number(b.amountPaid || 0) > 0) {
-      repairs.push({ id: b.id, deskRow: Math.round(Number(b.amountPaid) * 100) / 100, serial: b.serial || '', currency: b.currency || currency(), at: String(b.createdAt || new Date().toISOString()), method: b.payMethod || 'cash' });
-      continue;
-    }
     const derived = Math.round(sum * 100) / 100;
     if (Math.abs(Number(b.amountPaid || 0) - derived) > 0.004) {
       b.amountPaid = derived;
@@ -11735,9 +11733,34 @@ function figsHtml(list) {
   return list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
 }
 
+// A close saved before paid was derived from the rows kept the folded figure in
+// the record — the one number a centre hands to an accountant. Opening the log
+// recomputes each stored close from the rows it was made of and writes the
+// correction back, marked, so nobody wonders why a number moved.
+function repairClose(r) {
+  if (!r || !r.date) return r;
+  const scope = r.allSellers ? null : r.sellerId || null;
+  const paid = cashOn(r.date, scope).map((x) => ({ cur: x.cur, total: x.total }));
+  const back = new Map();
+  for (const p of state.payments || []) {
+    if (!p || !p.refund) continue;
+    if (String(p.day || dayOf(p.at)) !== r.date) continue;
+    const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
+    if (scope && bk && bk.sellerId !== scope) continue;
+    const cur = p.currency || (bk && bk.currency) || currency();
+    back.set(cur, Math.round(((back.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
+  }
+  const refunded = [...back.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  const key = (list) => (Array.isArray(list) ? list : []).map((x) => `${x.cur}:${Number(x.total || 0).toFixed(2)}`).sort().join(',');
+  if (key(paid) === key(r.paid) && key(refunded) === key(r.refunded)) return r;
+  const fixed = { ...r, paid, refunded, repairedAt: new Date().toISOString() };
+  store.patch('dayclose', r.id, { paid, refunded, repairedAt: fixed.repairedAt }).catch(() => null);
+  return fixed;
+}
+
 function renderCloses() {
   if (!(isSeller() || isManager())) return goHome();
-  const mine = (state.daycloses || []).slice().filter((r) => isManager() || r.sellerId === state.account.id);
+  const mine = (state.daycloses || []).slice().filter((r) => isManager() || r.sellerId === state.account.id).map(repairClose);
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
   // «تعديل» now, and they carry what changed since the close before them.
@@ -11778,7 +11801,7 @@ function renderCloses() {
                   <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
-                  <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}</span>
+                  <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}${r.repairedAt ? ` · ${esc(t('اتظبط من الدفعات'))}` : ''}</span>
                   ${(state.logs || [])
                     .filter((l) => l.kind === 'afterclose' && l.targetId === r.date)
                     .map((l) => `<span class="row-sub after-close">${esc(l.text)}</span>`)

@@ -7569,7 +7569,7 @@ function ticketPanel(bk) {
         ${tcell(nameLabel, nameValue)}
         ${tcell('Trip', bk.tripName)}
         ${tcell('Boat', boatPair(bk.boatName))}
-        ${tcell('Date', fmtDate(bk.tripDate))}
+        ${tcell('Date', fmtDateEn(bk.tripDate))}
         ${tcell('Time', bk.tripTime ? timeText(bk.tripTime, bk.slot) : '—')}
         ${tcell('Room', bk.room)}
         ${tcell('Hotel', hotelPair(bk.hotel))}

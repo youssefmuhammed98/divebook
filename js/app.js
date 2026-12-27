@@ -34,7 +34,6 @@ import {
   printBoatLists,
   printDiveList,
   printDiveTicket,
-  langForCountry,
   printBlankPaper,
   printDayClose,
   printMorningPack,
@@ -8827,7 +8826,7 @@ function renderBooking(id) {
         // sheet it always had.
         await lockSerial(bk, 'printed');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: langForCountry(bk.nationality || bk.country) });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
           logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
@@ -14605,31 +14604,11 @@ const PAPERS = [
     build(body) {
       body.innerHTML = `<label><span class="lbl-row">${esc(t('رقم التكت'))}</span>
         <span class="input-wrap"><input id="pw-dt-ser" dir="ltr" style="text-align:left" inputmode="text" autocapitalize="characters" autocomplete="off" placeholder="HRG251225 07"></span></label>
-        <div class="field-block"><span class="lbl-row">${esc(t('لغة التكت'))}</span>
-          <div class="seg s3" id="pw-dt-lang">
-            <button type="button" class="seg-item on" data-plang="en">English</button>
-            <button type="button" class="seg-item" data-plang="de">Deutsch</button>
-            <button type="button" class="seg-item" data-plang="ru">Русский</button>
-          </div>
-          <div class="hint" id="pw-dt-lang-hint"></div>
-        </div>
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التكت'))}</button></div>`;
-      // The desk should not have to think about it: the ticket follows the
-      // guest's passport until someone taps a language, and a tap wins from
-      // then on for this card.
-      let chosenLang = '';
-      const langBtns = [...body.querySelectorAll('#pw-dt-lang [data-plang]')];
-      const markLang = (code) => langBtns.forEach((x) => x.classList.toggle('on', x.dataset.plang === code));
-      langBtns.forEach((b) => { b.onclick = () => { chosenLang = b.dataset.plang; markLang(chosenLang); }; });
-      const autoLangFor = (bk) => langForCountry(bk && (bk.nationality || bk.country));
-      const serEl = body.querySelector('#pw-dt-ser');
-      serEl.oninput = () => {
-        if (chosenLang) return;
-        const bk = findBookingBySerial(String(serEl.value || '').trim());
-        markLang(autoLangFor(bk));
-        const hint = body.querySelector('#pw-dt-lang-hint');
-        if (hint) hint.textContent = bk ? t('لغة جواز الضيف') : '';
-      };
+      // The ticket is English, always: his rule, stated Dec 16 and again on
+      // Dec 23 — the one paper that gets a language choice is the medical
+      // declaration. It was following the guest's passport for a while, which
+      // printed a whole Russian ticket nobody asked for.
       body.querySelector('#pw-go').onclick = () => {
         const raw = String(body.querySelector('#pw-dt-ser').value || '').trim();
         if (!raw) return toast(t('اكتب رقم التكت'), 'err');
@@ -14640,7 +14619,7 @@ const PAPERS = [
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: chosenLang || autoLangFor(bk) });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
           logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
@@ -14742,7 +14721,6 @@ const PAPERS = [
     name: 'سجل النيتروكس',
     line: 'كل أسطوانة بتتحلل وتتوقّع قبل ما تسيب المحطة.',
     needs: 'محتاج اللغة وعدد النسخ.',
-    langs: true,
   },
 ].map((p) => ({ ...p, build: p.build || blankPaperBuild(p) }));
 

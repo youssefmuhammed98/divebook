@@ -1651,7 +1651,7 @@ function renderLocked() {
     <p class="hint">الملف فيه الحجوزات والحسابات والقوائم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
         : `<p class="hint">كلّم المدير عشان يجدد الاشتراك.</p>`
     }
-    ${ownerCallHtml('primary') || '<div class="locked-renew">يرجى تجديد الاشتراك</div>'}
+    ${ownerCallHtml('primary') || `<p class="hint">${esc(t('الاشتراك بيتجدد من صاحب التطبيق.'))}</p>`}
     <div class="center" style="margin-top:18px">
       <button class="link" id="locked-forgot">${esc(t('نسي الباسورد؟'))}</button>
     </div>
@@ -6895,10 +6895,15 @@ function renderTrip() {
         { pastConfirmed: true },
       );
       if (!saved) {
-        // He looked at the ticket already holding that passport and came back:
-        // nothing was written, and the form is still his to fix.
+        // Nothing was written. That used to be silent — the button went back to
+        // its label and the form stayed, and a desk read the quiet as «saved».
+        // Whatever stopped it says so now, on the form and in a toast.
         btn.disabled = false;
         btn.textContent = 'إنشاء التكت ';
+        const box = $('#trip-err');
+        const why = getLang() === 'en' ? 'No ticket was written — check the messages above and try again.' : 'مفيش تكت اتكتب — راجع الرسالة فوق وجرّب تاني.';
+        if (box) box.innerHTML = `<div>${esc(why)}</div>`;
+        toast(why, 'err');
         return;
       }
       await ensureHotel(v.hotel);

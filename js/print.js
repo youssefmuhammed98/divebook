@@ -1018,22 +1018,32 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       <td></td>
       <td dir="auto">${r ? cell(r.notes) : ''}</td>
     </tr>`;
+  // The head is the boat list's head, cell for cell, because the two sheets are
+  // filled in by the same desk on the same morning: date, boat, trip and camera
+  // man on the first row, then three names and the sites. The one word that
+  // differs is the names: they are the guides on the boat list and the divers
+  // here. The trip times (departure and return) are off this sheet — he asked
+  // for the two papers to carry the same block, and the boat list has no times.
   const headHtml = () => `
         <table class="hdr dl-hdr">
         <colgroup><col style="width:24%"><col style="width:26%"><col style="width:25%"><col style="width:25%"></colgroup>
         <tr>
           <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
-          <td dir="auto"><span>${P('المركب', 'Boat')}</span>${boatField(boatName)}</td>
-          <td dir="auto"><span>${P('الرحلة', 'Trip')}</span><b>${esc(tripName || '')}</b></td>
-          <td dir="auto"><span>${P('الجايد', 'Guide')}</span><b>${esc(setup.guide || '')}</b></td>
+          <td dir="auto"><span>${P('المركب', 'Boat Name')}</span>${boatField(boatName)}</td>
+          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>${P('الكاميرا مان', 'Camera Man')}</span><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
+          <td dir="auto"><span>${P('غطاس ١', 'Diver 1')}</span><b>${esc(setup.diver1 || '')}</b></td>
+          <td dir="auto"><span>${P('غطاس ٢', 'Diver 2')}</span><b>${esc(setup.diver2 || '')}</b></td>
+          <td dir="auto"><span>${P('غطاس ٣', 'Diver 3')}</span><b>${esc(setup.diver3 || '')}</b></td>
           <td dir="auto"><span>${P('الموقع ١', 'Site 1')}</span><b>${esc(setup.site1 || '')}</b></td>
-          <td dir="auto"><span>${P('الموقع ٢', 'Site 2')}</span><b>${esc(setup.site2 || '')}</b></td>
-          <td dir="auto"><span>${P('التحرك', 'Departure')}</span><b dir="ltr">${esc(setup.departure || '')}</b></td>
-          <td dir="auto"><span>${P('الرجوع', 'Return')}</span><b dir="ltr">${esc(setup.returnTime || '')}</b></td>
         </tr>
-        <tr><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td><td class="dl-hdr-gap"></td></tr>
+        <tr>
+          <td dir="auto"><span>${P('الموقع ٢', 'Site 2')}</span><b>${esc(setup.site2 || '')}</b></td>
+          <td dir="auto"><span>${P('الموقع ٣', 'Site 3')}</span><b>${esc(setup.site3 || '')}</b></td>
+          <td dir="auto" colspan="2"></td>
+        </tr>
       </table>`;
   const tailHtml = () => `<div class="dl-strip">
         <span>${P('فاصل السطح', 'Surface interval')} ${DL_FILL('12mm')} ${P('دقيقة', 'min')}</span>

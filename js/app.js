@@ -10148,11 +10148,12 @@ async function diveListSheet({ date, groups }) {
     });
     body.innerHTML = `<div class="card">
         <div class="field-grid">
-          ${field('guide', 'Guide', st.guide1, false, true)}
+          ${field('diver1', 'Diver 1', st.guide1, false, true)}
+          ${field('diver2', 'Diver 2', st.guide2)}
+          ${field('diver3', 'Diver 3', st.guide3)}
           ${field('site1', 'Site 1', st.site1)}
           ${field('site2', 'Site 2', st.site2)}
-          ${field('departure', 'Departure', st.departure, true)}
-          ${field('returnTime', 'Return', st.returnTime, true)}
+          ${field('site3', 'Site 3', st.site3)}
         </div>
       </div>
       <div class="card dl-rows">
@@ -10180,17 +10181,19 @@ async function diveListSheet({ date, groups }) {
       // value the ticket prints.
       rows.push({ first: guest ? guest.firstName : '', last: guest ? guest.lastName : '', room: (guest && guest.room) || '', cert: diveCertOf(guest) });
     }
-    const setup = { guide: val('guide'), site1: val('site1'), site2: val('site2'), departure: val('departure'), returnTime: val('returnTime') };
-    // The guide and the two sites are the same facts the boat list asks for, so
-    // they are written where that sheet reads them; departure and return are
-    // this sheet's own. A whole-record write carries the rest of the setup
-    // forward untouched.
+    // The head is the boat list's head with one word changed: the three names
+    // are the divers here and the guides there, and the sites are the same
+    // three. Both sheets read and write the same trip record, so a site typed
+    // on one paper is on the other.
+    const setup = { diver1: val('diver1'), diver2: val('diver2'), diver3: val('diver3'), site1: val('site1'), site2: val('site2'), site3: val('site3') };
+    // A whole-record write carries the rest of the setup forward untouched.
     try {
       const prev = await tripSetupFor(date, g.boatName, g.tripName);
-      await saveTripSetup(date, g.boatName, g.tripName, { ...prev, guide1: setup.guide, site1: setup.site1, site2: setup.site2, departure: setup.departure, returnTime: setup.returnTime });
+      await saveTripSetup(date, g.boatName, g.tripName, { ...prev, guide1: setup.diver1, guide2: setup.diver2, guide3: setup.diver3, site1: setup.site1, site2: setup.site2, site3: setup.site3 });
     } catch (e) {}
     sh.close();
-    printDiveList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup, rows });
+    const saved = await tripSetupFor(date, g.boatName, g.tripName).catch(() => ({}));
+    printDiveList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: { ...setup, cameraMan: saved.cameraMan || '' }, rows });
     logFormPrint('SW-DL-01', { date, boatName: g.boatName, tripName: g.tripName, count: rows.length });
   };
   await paint();
@@ -14576,14 +14579,19 @@ const PAPERS = [
         const printRows = guests.map((r) => {
           const m = memo[r.dkey] || {};
           const gas = m.gas != null && m.gas !== '' ? m.gas : r.snorkelOnly ? 'SN' : '';
-          return { first: r.firstName || '', last: r.lastName || '', cert: diveCertOf(r), gas, nx: m.nx || '', box: m.box || '' };
+          // The room travels with the diver: the crew matches a diver to the
+          // hotel list by it, and it was the one cell on this sheet left empty
+          // while the same guest printed «114, 112» on the boat list.
+          return { first: r.firstName || '', last: r.lastName || '', room: r.room || '', cert: diveCertOf(r), gas, nx: m.nx || '', box: m.box || '' };
         });
         printDiveList({
           centre: state.centre,
           date: d,
           boatName: bn,
           tripName: tn,
-          setup: { guide: setup.guide1, site1: setup.site1, site2: setup.site2, departure: setup.departure, returnTime: setup.returnTime },
+          // The boat list's head: the same record it fills in, read here with
+          // the three names called divers instead of guides.
+          setup: { diver1: setup.guide1, diver2: setup.guide2, diver3: setup.guide3, site1: setup.site1, site2: setup.site2, site3: setup.site3, cameraMan: setup.cameraMan },
           rows: printRows,
         });
         logFormPrint('SW-DL-01', { date: d, boatName: bn, tripName: tn, count: printRows.length });

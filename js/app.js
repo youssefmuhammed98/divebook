@@ -16470,23 +16470,46 @@ async function startReset() {
     <label>اكتب كود السنتر عشان تأكد
       <input id="reset-code" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-…">
     </label>
+    <div class="code-echo" id="reset-echo" dir="ltr"></div>
+    <div class="err" id="reset-err" role="alert"></div>
     <p class="hint">الكود هو اللي في الإعدادات ← اعرض كود السنتر. مفيش مسح من غيره.</p>
     <button class="primary danger-btn" id="reset-go">امسح وابدأ من جديد</button>
     <button class="ghost" id="reset-cancel">إلغاء</button>
   </div>`);
   const cancel = $('#reset-cancel');
   if (cancel) cancel.onclick = () => s.close();
+  // The field is narrower than the code, so it hid its own tail: a manager read
+  // «…-6M2C» and could not tell what he had typed on the screen that wipes a
+  // centre. Everything typed is echoed under it, in full.
+  const codeIn = $('#reset-code');
+  const echo = $('#reset-echo');
+  const errEl = $('#reset-err');
+  const paintEcho = () => {
+    if (!echo) return;
+    const raw = String((codeIn || {}).value || '').toUpperCase().replace(/\s+/g, '');
+    echo.textContent = raw;
+  };
+  if (codeIn) codeIn.addEventListener('input', paintEcho);
   const go = $('#reset-go');
   if (go)
     go.onclick = async () => {
       // The last thing between a mis-tap and a wiped centre: he types the
       // centre's own code. A wrong code wipes nothing and says so.
-      const typed = String(($('#reset-code') || {}).value || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
-      const want = String(keyToCode(await meta.get('centreKey')) || '').toUpperCase().replace(/[^A-Z2-9]/g, '');
-      if (!typed || typed !== want) {
+      // The code is compared as a key, not as a string of letters: the app prints
+      // it with «OCTODE-» in front and the gate used to strip only the characters
+      // it did not like, so the brand stayed in the typed value and the code the
+      // app had just handed him was refused. Both forms are one code now.
+      const typedRaw = String(($('#reset-code') || {}).value || '').trim();
+      const wantKey = await meta.get('centreKey');
+      const typedKey = codeToKey(typedRaw);
+      if (!typedRaw || !typedKey || typedKey !== wantKey) {
+        // The only feedback on the most destructive button in the product stays
+        // on the screen until he types again: a toast was gone in two seconds.
+        if (errEl) errEl.textContent = 'الكود غلط — مفيش حاجة اتمسحت';
         toast('الكود غلط — مفيش حاجة اتمسحت', 'err');
         return;
       }
+      if (errEl) errEl.textContent = '';
       go.disabled = true;
       go.textContent = 'بيمسح…';
       let n = 0;

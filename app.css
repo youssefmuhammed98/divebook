@@ -3642,3 +3642,10 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
   padding-inline-start: 8px;
   margin-top: 2px;
 }
+
+/* The code typed into the reset gate, in full: the input is narrower than the
+   code, so the tail was hidden on the screen that wipes a centre. */
+.code-echo {
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; direction: ltr; text-align: left;
+  word-break: break-all; letter-spacing: 0.5px; color: var(--muted); min-height: 14px; margin: 6px 0 0;
+}

@@ -7583,7 +7583,30 @@ async function saveBooking(v, opts = {}) {
     ignoreId: id,
   });
   if (!okToSave) return null;
-  await store.put('booking', record, id);
+  const savedId = await store.put('booking', record, id);
+  // The money taken at the desk enters the ledger at the moment it is taken.
+  // A new ticket used to carry its paid amount and nothing else, so the cash box
+  // had to read the ticket's own figure back — and a ticket written for another
+  // day's trip then read as cash that arrived today with no row behind it, which
+  // is money nobody can point at in the ledger. One row, written once, with the
+  // day and the method the seller took it: every figure on the close and the
+  // drawer is then a row, and a ticket can no longer say it was paid with no
+  // money recorded anywhere. An edit is not this path: a collection, a refund and
+  // a full payment each write their own row already.
+  if (!id && savedId && Number(record.amountPaid) > 0) {
+    await store.put('payment', {
+      id: uid(),
+      bookingId: savedId,
+      serial: record.serial || '',
+      amount: Math.round(Number(record.amountPaid) * 100) / 100,
+      currency: record.currency,
+      at: new Date().toISOString(),
+      byId: (state.account && state.account.id) || '',
+      byName: (state.account && state.account.name) || '',
+      day: todayISO(),
+      method: record.payMethod || 'cash',
+    });
+  }
   // The guest's own link, once per ticket, when the switch is on. The token is
   // kept on the booking so the same paper keeps working, and the page is
   // published with no money on it.
@@ -14143,6 +14166,11 @@ function cashInDrawer(day, sellerId) {
   }
   for (const b of state.bookings || []) {
     if (String(b.createdAt || '').slice(0, 10) !== day) continue;
+    // The same rule the close uses: the desk's own cash is today's only for a
+    // trip that sails today. A ticket written today for another day's trip has
+    // its money on that day's sheet, and counting it here put cash in the drawer
+    // that the ledger could not point at.
+    if (String(b.tripDate || '') !== day) continue;
     if (sellerId && b.sellerId !== sellerId) continue;
     if ((b.payMethod || 'cash') !== 'cash') continue;
     const base = Math.round((Number(b.amountPaid || 0) - (recorded.get(b.id) || 0)) * 100) / 100;
@@ -14199,12 +14227,18 @@ function cashMethods(day, sellerId) {
     if (sellerId && bk.sellerId !== sellerId) continue;
     add(pay.currency || bk.currency || currency(), Number(pay.amount || 0), bk.tripDate !== day, pay.method);
   }
-  // 2. What was handed over at the desk when the ticket was written on this day.
-  //    That money has no collection row of its own, so it is read off the
-  //    ticket — less every collection already recorded against it, or the same
-  //    euros would be in the drawer twice.
+  // 2. What was handed over at the desk when the ticket was written on this day,
+  //    for a trip that sails on this day. That money has no collection row of its
+  //    own, so it is read off the ticket — less every collection already recorded
+  //    against it, or the same euros would be in the drawer twice.
+  //    The trip has to be this day's: a ticket written today for another day's
+  //    trip and marked paid with no row behind it is money nobody recorded, and
+  //    counting it here invented cash in the box and called it «على تكتات من أيام
+  //    تانية». Its money shows on its own day's sheet, where it belongs; it is
+  //    not cash that arrived today.
   for (const b of state.bookings) {
     if (dayOf(b.createdAt) !== day) continue;
+    if (String(b.tripDate || '') !== day) continue;
     if (sellerId && b.sellerId !== sellerId) continue;
     const base = Math.round((Number(b.amountPaid || 0) - (recorded.get(b.id) || 0)) * 100) / 100;
     if (base > 0) add(b.currency || currency(), base, b.tripDate !== day, b.payMethod);

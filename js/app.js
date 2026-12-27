@@ -14961,7 +14961,10 @@ function dataSheet() {
     if (!el) return;
     const newest = list[0];
     el.textContent = newest
-      ? `${fmtDate(newest.day)} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} ${t('كيلوبايت')} · ${countPhrase(newest.live, 'record')}`
+      // One shape for one fact: the same order and the same four parts as the
+      // Backups screen, time included — a manager picking a copy wants to know
+      // which one is from this morning.
+      ? `${fmtDate(newest.day)} · ${countPhrase(newest.live, 'record')} · ${kb(newest.bytes)} · ${fmtTime(newest.at)}`
       : t('لسه مفيش نسخة');
   })();
 }

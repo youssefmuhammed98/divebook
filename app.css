@@ -1553,7 +1553,11 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    enough not to compete with the last card, and always the same shape. */
 .screen-foot {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  margin: 26px 0 22px; color: #5d7f97; font-size: 11.5px; line-height: 1.45;
+  /* The tab bar is fixed over the page, so the last line on a long screen sits
+     under it unless the foot clears it itself: the bar height plus the safe
+     inset plus the breathing room the foot already had. */
+  margin: 26px 0 calc(var(--nav-h, 64px) + var(--safe-b, 0px) + 26px);
+  color: #5d7f97; font-size: 11.5px; line-height: 1.45;
   letter-spacing: .2px; user-select: none;
 }
 .screen-foot .foot-brand { font-weight: 700; color: #7e9fb6; }

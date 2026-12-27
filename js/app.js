@@ -14964,7 +14964,7 @@ function dataSheet() {
       // One shape for one fact: the same order and the same four parts as the
       // Backups screen, time included — a manager picking a copy wants to know
       // which one is from this morning.
-      ? `${fmtDate(newest.day)} · ${countPhrase(newest.live, 'record')} · ${kb(newest.bytes)} · ${fmtTime(newest.at)}`
+      ? `${fmtDate(newest.day)} · ${countPhrase(newest.live, 'record')} · ${Math.max(1, Math.round(Number(newest.bytes || 0) / 1024))} ${t('كيلوبايت')} · ${fmtTime(newest.at)}`
       : t('لسه مفيش نسخة');
   })();
 }

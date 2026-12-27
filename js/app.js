@@ -6219,8 +6219,10 @@ function renderTrip() {
     if (typed === '' || typed === autoLast) {
       priceEl.value = String(total);
       autoLast = String(total);
-      const paidBox = form.querySelector('[name="amountPaid"]');
-      if (paidBox && !paidTouched) paidBox.value = priceEl.value;
+      // The price may fill itself from the trip or the pax count. «مدفوع» never
+      // does: a ticket that arrives with its paid box already holding the price
+      // records money nobody took, and the day close counts it as collected.
+      // «دفع الكامل» is the one tap that fills it, and it is the desk's.
     }
     const bits = [`${adults} × ${money(adult, cur)}`];
     if (children) bits.push(`${children} × ${money(child, cur)}`);
@@ -6608,6 +6610,21 @@ function renderTrip() {
     // Guest 1 is whatever the passport read or the form typed; the rest of the
     // party comes from the guest rows.
     const party = [guestOfBooking(merged), ...parseParty(v.party)];
+    // The counter and the names have to agree before the ticket is written. A
+    // counter left at three with one name typed saved a ticket of one guest and
+    // said nothing on the screen: the boat list printed one line where the desk
+    // had promised three, and the guide was a head short at the gangway. The
+    // ticket still counts its guests from the names — a blank row is not a
+    // person — so the count is asked for here, out loud, instead of being
+    // quietly lowered.
+    const counterGuests = Math.max(1, Number(v.pax) || 1);
+    if (counterGuests > party.length) {
+      problems.push(
+        getLang() === 'en'
+          ? `The guest counter says ${counterGuests} and the ticket has ${party.length} ${party.length === 1 ? 'name' : 'names'} — add the missing names or lower the count.`
+          : `عدد الضيوف ${counterGuests} والتكت فيه ${party.length === 1 ? 'اسم واحد' : party.length + ' أسماء'} — اكتب باقي الأسماء أو قلّل العدد.`,
+      );
+    }
     // The hotel is optional: a guest who has not said where he is staying
     // still gets a ticket, and the ticket simply prints no hotel.
     // A missing field is named in the screen's own language: the label and the
@@ -11283,7 +11300,13 @@ function renderClose() {
       const drawer = cashInDrawer(date, sellerId || null);
       if (!cash.length && !drawer.length) return '';
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
-      const older = cash.filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
+      // The sentence qualifies the cash line above it, so it names cash only:
+      // card and transfer money from another day's ticket is not in that figure
+      // and was never in the drawer, and naming it here read as if the box held
+      // €180 when €90 of it had gone through the machine.
+      const older = cashMethods(date, sellerId)
+        .filter((r) => Number((r.oldM || {}).cash) > 0)
+        .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
       if (!drawer.length) return '';
       // The same three numbers the paper prints, in the same order: what came in,
       // what went back, what is left. The screen and the A4 said different things
@@ -14059,6 +14082,18 @@ function cashInDrawer(day, sellerId) {
   const r2 = (v) => Math.round(v * 100) / 100;
   const byBooking = new Map(state.bookings.map((b) => [b.id, b]));
   const recorded = new Map();
+  // Every collection already written against a ticket is money the desk has on
+  // record, whatever day it came and however it was taken. This map is what
+  // keeps the ticket's own paid amount from being counted a second time as cash
+  // at the desk, so it must hold the card rows as well: leaving them out made a
+  // card payment taken the day the ticket was written show up in the drawer as
+  // cash, and the paper and the screen then disagreed by exactly that amount.
+  for (const p of state.payments || []) {
+    if (!p || !p.bookingId || p.refund) continue;
+    const bk = byBooking.get(p.bookingId);
+    if (sellerId && bk && bk.sellerId !== sellerId) continue;
+    recorded.set(p.bookingId, (recorded.get(p.bookingId) || 0) + Number(p.amount || 0));
+  }
   for (const p of state.payments || []) {
     if (!p || !p.bookingId) continue;
     if (String(p.day || String(p.at || '').slice(0, 10)) !== day) continue;
@@ -14069,9 +14104,7 @@ function cashInDrawer(day, sellerId) {
     const cur = p.currency || (bk && bk.currency) || currency();
     // A refund row carries its amount already negative, so adding it is the
     // subtraction: the drawer goes down by what went back to the guest.
-    const amount = Number(p.amount || 0);
-    by.set(cur, r2((by.get(cur) || 0) + amount));
-    if (!p.refund) recorded.set(p.bookingId, (recorded.get(p.bookingId) || 0) + amount);
+    by.set(cur, r2((by.get(cur) || 0) + Number(p.amount || 0)));
   }
   for (const b of state.bookings || []) {
     if (String(b.createdAt || '').slice(0, 10) !== day) continue;

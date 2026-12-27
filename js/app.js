@@ -5409,8 +5409,7 @@ function bindListPickers() {
           add.onclick = async () => {
             const name = typed;
             if (!name) {
-              toast(t('اكتب الاسم الأول'), 'err');
-              search.focus();
+              fieldError(search, t('اكتب الاسم الأول'));
               return;
             }
             const added = await ensureListItem(type, name);
@@ -13723,7 +13722,7 @@ function collectSheet(bk) {
   s.el.querySelector('#col-go').onclick = async () => {
     if (await licenceLock('التحصيل مقفول')) return;
     const amount = Math.round(readNumber(input.value) * 100) / 100;
-    if (!isFinite(amount) || amount <= 0) return toast(t('اكتب مبلغ أكبر من صفر'), 'err');
+    if (!isFinite(amount) || amount <= 0) return fieldError(input, t('اكتب مبلغ أكبر من صفر'));
     if (amount > due + 0.004) return toast(`${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`, 'err');
     const left = Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0) - amount) * 100) / 100);
     // Its own record, with its own id: two phones collecting at the same time

@@ -1265,6 +1265,15 @@ window.__swApplyUpdateSafe = () => {
 
 function showBuildBar(served) {
   if (document.getElementById('sw-bar')) return;
+  // Never over an open form or sheet. The bar landed across a ticket being typed
+  // and its tap reloads the app: the seller's next click went nowhere and a
+  // booking was lost to a banner. It waits for the screen to be free, and asks
+  // again every few seconds until it is.
+  if (document.querySelector('.sheet, .pad form, form#trip-form, form[data-busy-form]') || (state && state.savingTicket)) {
+    clearTimeout(showBuildBar._t);
+    showBuildBar._t = setTimeout(() => showBuildBar(served), 4000);
+    return;
+  }
   const el = document.createElement('div');
   el.id = 'sw-bar';
   el.className = 'sw-bar';

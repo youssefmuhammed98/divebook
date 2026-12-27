@@ -3946,9 +3946,23 @@ function renderHome() {
   // that came in today — including a remainder paid today on a ticket written
   // last week. Two different bases, each on its own line, so the drawer and the
   // boat list can both be true at once.
-  // The same definition of «collected» as the manager dashboard, the sales
-  // report and the sellers report: money in, less money back.
-  const rev = netOn(todayISO(), isSeller() ? state.account && state.account.id : null);
+  // What today's tickets have taken, the figure the day close prints as «اتقبض
+  // في اليوم ده على تكتات اليوم». The home tile used to subtract every refund of
+  // the day from it — two different bases — and printed «€ -55» at the top of
+  // the screen for a day whose drawer held €105.
+  const rev = (() => {
+    const day = todayISO();
+    const me = isSeller() ? state.account && state.account.id : null;
+    const m = new Map();
+    for (const b of state.bookings || []) {
+      if (!b || b.cancelled) continue;
+      if (String(b.tripDate || '').slice(0, 10) !== day) continue;
+      if (me && b.sellerId !== me) continue;
+      const cur = b.currency || currency();
+      m.set(cur, Math.round(((m.get(cur) || 0) + Number(b.amountPaid || 0)) * 100) / 100);
+    }
+    return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCur);
+  })();
   const revFigs = rev.length ? rev : [{ cur: currency(), total: 0, count: 0 }];
 
   // His own job first. Everything he already had is still here, under a second

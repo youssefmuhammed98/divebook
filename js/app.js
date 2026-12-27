@@ -3085,31 +3085,45 @@ function pinSheet(account) {
       const prior = await pinLockOf(account.id);
       const pause = Math.min(4000, PIN_PAUSE_MS * Math.max(0, Number(prior.n || 0)));
       if (pause) await new Promise((r) => setTimeout(r, pause));
-      let ok = await verifyPin(fresh, pin);
-      if (!ok && !fresh.pinHash) {
-        // This phone joined with the centre code, so the PIN was never stored
-        // here. The server holds this account's verifier: derive what the typed
-        // PIN would produce and let the server say whether the two match.
-        //
-        // It used to be enough that a sync SUCCEEDED. That proves the phone
-        // reached the server, not that the digits were right — and because the
-        // sync only goes through once the licence and the session are settled,
-        // a wrong PIN was refused twice and then signed in on the third try,
-        // and the phone then saved that wrong PIN as its own copy. Nothing but
-        // a matching verifier may set ok here.
-        try {
-          const centreKey = await meta.get('centreKey');
+      // Two things can say whether the digits are right: the copy of the PIN
+      // kept on this phone, and the verifier the server keeps. The server wins
+      // whenever it answers, because the phone's copy can be stale — and on
+      // builds before v540 it could be WRONG: a refused attempt saved whatever
+      // was typed as the phone's own PIN, so a phone that was guessed at holds
+      // the guess as its PIN.
+      const localMatched = await verifyPin(fresh, pin);
+      let ok = localMatched;
+      let serverSays = 'skip';
+      try {
+        const centreKey = await meta.get('centreKey');
+        if (centreKey && navigator.onLine) {
           const mine = await pinVerifier(fresh.id, String(pin));
           const r = await pinCheck(centreKey, fresh.id, mine).catch(() => null);
-          if (r && !r.error && r.match === true) {
-            ok = true;
-            const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
-            setSession({ accountId: fresh.id, accountKey });
-            const rec = await newPinRecord(String(pin));
-            await saveAccount(fresh.id, { ...rec, pinv: mine });
+          if (r && !r.error) {
+            if (r.match === true) {
+              serverSays = 'match';
+              ok = true;
+              const rec = await newPinRecord(String(pin));
+              await saveAccount(fresh.id, { ...rec, pinv: mine });
+            } else if (r.known === false) {
+              // The server holds no verifier for this account. Either this is a
+              // centre that has never reached the server — the phone is the
+              // origin of the PIN and its copy is all there is — or this phone
+              // has synced before, and then a copy the server never confirmed
+              // does not sign anyone in.
+              serverSays = 'unknown';
+              const everSynced = !!(await meta.get('lastSync'));
+              ok = localMatched && !everSynced;
+            } else {
+              serverSays = 'mismatch';
+              ok = false;
+              // Not this account's PIN any more. The copy goes, so it can never
+              // sign anyone in again, and the manager's reset is what stands.
+              await saveAccount(fresh.id, { pinHash: null, pinSalt: null, pinv: null });
+            }
           }
-        } catch (e) {}
-      }
+        }
+      } catch (e) {}
       if (!ok) {
         pin = '';
         paint();
@@ -3141,13 +3155,11 @@ function pinSheet(account) {
         }
         return;
       }
-      // The PIN matched the copy on this phone. On a phone that is online the
-      // server is asked too: the manager can change a seller's PIN, and until
-      // now nothing told that seller's phone, so the old PIN kept opening the
-      // app on his own device. Offline, or when the server cannot answer, the
-      // phone's own copy is the only judge and he gets in as before.
-      const serverSays = await pinChangedOnServer(fresh, pin);
-      if (serverSays === 'changed') {
+      // The digits matched the copy on this phone and the server says they are
+      // not this account's PIN any more: the manager set a new one. That is the
+      // one case where «الرقم اتغيّر» is true, and the copy has just been
+      // dropped, so the next attempt asks the server and the new PIN works.
+      if (serverSays === 'mismatch' && localMatched) {
         pin = '';
         paint();
         await pinLockSet(account.id, null);

@@ -394,7 +394,7 @@ export default {
       const prev = await env.DB.prepare('SELECT name, logo, phone, app_ver, site, address, email, paper_code FROM centre_info WHERE centre = ?').bind(centre).first();
       await env.DB.prepare(
         `INSERT INTO centre_info (centre, name, logo, phone, updated_at, app_ver, site, address, email, paper_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(centre) DO UPDATE SET name = excluded.name, logo = excluded.logo, phone = excluded.phone, updated_at = excluded.updated_at, app_ver = excluded.app_ver, site = excluded.site, address = excluded.address, email = excluded.email, paper_code = excluded.paper_code`,
+         ON CONFLICT(centre) DO UPDATE SET name = excluded.name, logo = CASE WHEN excluded.logo <> '' THEN excluded.logo ELSE centre_info.logo END, phone = excluded.phone, updated_at = excluded.updated_at, app_ver = excluded.app_ver, site = excluded.site, address = excluded.address, email = excluded.email, paper_code = excluded.paper_code`,
       ).bind(
         centre,
         name,

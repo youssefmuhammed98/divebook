@@ -11291,6 +11291,15 @@ function renderManager() {
       <div class="stat">${statCard(guests, 'guest')}</div>
       ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('المحصّل النهاردة'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
+    <div class="quick-row" style="margin:2px 0 6px">
+      <button class="quick" data-go="#/today">${esc(t('تكتات النهاردة'))}</button>
+      <button class="quick" data-go="#/report">${esc(t('تقرير مبيعات'))}</button>
+      <button class="quick" data-go="#/sellerreport">${esc(t('تقرير البائعين'))}</button>
+      <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
+      <button class="quick" data-go="#/rank">${esc(t('الترتيب'))}</button>
+      <button class="quick" data-go="#/sellers">${esc(t('الحسابات'))}</button>
+      <button class="quick" data-go="#/reception">${esc(t('ورقة الرسابشن'))}</button>
+    </div>
     <h2 class="section">${esc(t('الشهر'))} — ${esc(monthLabel(m))}</h2>
     <div class="card chart-card">
       <div class="chart">
@@ -11321,15 +11330,6 @@ function renderManager() {
         )
         .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
     </tbody></table></div>
-    <div class="quick-row" style="margin-top:14px">
-      <button class="quick" data-go="#/today">${esc(t('تكتات النهاردة'))}</button>
-      <button class="quick" data-go="#/report">${esc(t('تقرير مبيعات'))}</button>
-      <button class="quick" data-go="#/sellerreport">${esc(t('تقرير البائعين'))}</button>
-      <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
-      <button class="quick" data-go="#/rank">${esc(t('الترتيب'))}</button>
-      <button class="quick" data-go="#/sellers">${esc(t('الحسابات'))}</button>
-      <button class="quick" data-go="#/reception">${esc(t('ورقة الرسابشن'))}</button>
-    </div>
     <p class="hint">المدير يقدر يعدّل تكت موجود، والتعديل بيتسجل في تاريخ التكت باسمه ووقته. مفيش حذف: التكت بيتلغي ويفضل في السجل.</p>`,
     { active: 'manager', back: '#/home' },
   );

@@ -13945,7 +13945,15 @@ function renderSearch() {
     `<h2 class="section">${esc(t('دوّر على تكت'))}</h2>
     <div class="card form">
       <input id="q" type="search" dir="auto" autocomplete="off" placeholder="${esc(t('الاسم أو رقم الباسبور'))}">
-      <p class="hint">${esc(t('بيدوّر في كل التكتات، مش في حجوزات النهارده بس'))}</p>
+      <p class="hint">${esc(
+        // The promise has to be the search's own truth: a seller's screen reads
+        // the tickets he wrote, whatever their date, and telling him it searches
+        // the whole centre sent him looking for a colleague's guest and finding
+        // nothing. The manager and the assistant do read the whole centre.
+        isSeller()
+          ? t2('بيدوّر في كل التكتات اللي كتبتها، مش في حجوزات النهارده بس', 'Searches every ticket you wrote, not just today’s bookings')
+          : t('بيدوّر في كل التكتات، مش في حجوزات النهارده بس'),
+      )}</p>
     </div>
     <div id="q-results"></div>`,
     { active: '', back: '#/home' },
@@ -14009,7 +14017,13 @@ function renderSearch() {
       .slice(0, 60);
     box.innerHTML = rows.length
       ? `<div class="card list">${rows.map(rowHtml).join('')}</div>`
-      : `<div class="card"><div class="empty">${esc(wanted ? `مفيش تكتات في ${fmtDate(wanted)}` : t('مفيش تكت بالاسم أو الرقم ده'))}</div></div>`;
+      : `<div class="card"><div class="empty">${esc(
+          wanted
+            ? `مفيش تكتات في ${fmtDate(wanted)}`
+            : isSeller()
+              ? t2('مفيش تكت بالاسم أو الرقم ده في التكتات اللي كتبتها — لو الضيف متسجل على بائع تاني، المدير يلاقيه', 'No ticket under that name or number among the tickets you wrote — if the guest was booked by another seller, the manager can find it')
+              : t('مفيش تكت بالاسم أو الرقم ده'),
+        )}</div></div>`;
   };
   input.oninput = paint;
   paint();

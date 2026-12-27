@@ -14864,24 +14864,24 @@ function dataSheet() {
       <button class="card set-row danger" id="ds-restore" type="button">
         <span class="set-ico">${icon('warn')}</span>
         <span class="set-main">
-          <b>رجّع من ملف نزّلته</b>
-          <span class="set-sub">اختار ملف النسخة اللي نزّلته قبل كده، واكتب الرقم السري بتاعه. ده الطريق اللي بيرجّع السنتر على تليفون جديد.</span>
+          <b>${esc(t('رجّع من ملف نزّلته'))}</b>
+          <span class="set-sub">${esc(t2('اختار ملف النسخة اللي نزّلته قبل كده، واكتب الرقم السري بتاعه. ده الطريق اللي بيرجّع السنتر على تليفون جديد.', 'Pick a backup file you downloaded before and type its passcode. This is the way a centre comes back on a new phone.'))}</span>
         </span>
         <span class="set-chev">›</span>
       </button>
       <button class="card set-row" id="ds-export" type="button">
         <span class="set-ico">${icon('download')}</span>
         <span class="set-main">
-          <b>نزّل نسخة</b>
-          <span class="set-sub">نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق. هيسألك على رقم سري تختاره — بيه بيتقفل الملف، ومن غيره مش هيفتح.</span>
+          <b>${esc(t2('نزّل نسخة', 'Download a copy'))}</b>
+          <span class="set-sub">${esc(t2('نسخة كاملة من كل حاجة على التليفون، تحتفظ بيها بره التطبيق. هيسألك على رقم سري تختاره — بيه بيتقفل الملف، ومن غيره مش هيفتح.', 'A full copy of everything on the phone, to keep outside the app. It asks for a passcode you choose — the file is locked with it, and will not open without it.'))}</span>
         </span>
         <span class="set-chev">›</span>
       </button>
       <button class="card set-row" id="ds-handover" type="button">
         <span class="set-ico">${icon('doc')}</span>
         <span class="set-main">
-          <b>نزّل ملف المدير (Excel)</b>
-          <span class="set-sub">كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.</span>
+          <b>${esc(t2('نزّل ملف المدير (Excel)', 'Download the manager file (Excel)'))}</b>
+          <span class="set-sub">${esc(t2('كل الحجوزات والبائعين والقوايم والدفعات في ملف واحد يفتح على الكمبيوتر.', 'Every booking, seller, list and payment in one file that opens on a computer.'))}</span>
         </span>
         <span class="set-chev">›</span>
       </button>
@@ -14896,8 +14896,8 @@ function dataSheet() {
       <button class="card set-row" id="ds-backup" type="button">
         <span class="set-ico">${icon('backup')}</span>
         <span class="set-main">
-          <b>النسخ اليومية</b>
-          <span class="set-sub">نسخة لوحدها كل يوم، بيحتفظ بآخر ٧ أيام.</span>
+          <b>${esc(t2('النسخ اليومية', 'Daily backups'))}</b>
+          <span class="set-sub">${esc(t2('نسخة لوحدها كل يوم، بيحتفظ بآخر ٧ أيام.', 'One copy a day, the last seven days are kept.'))}</span>
           <span class="set-sub-state" id="ds-autobk-sum">${esc(state.backupSummary || 'لسه مفيش نسخة')}</span>
         </span>
         <span class="set-chev">›</span>

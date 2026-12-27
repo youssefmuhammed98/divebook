@@ -8493,7 +8493,7 @@ function renderBooking(id) {
           )
           .join('')}
       </div>
-        <p class="hint">سعر واحد للعائلة: ${esc(money(bk.price, bk.currency))}. قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.</p>
+        <p class="hint">${t2('سعر واحد للعائلة', 'One price for the family')}: ${esc(money(bk.price, bk.currency))}. ${esc(t2('قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.', 'The boat list prints one line per guest — the medical declaration is written and signed on the centre\'s own sheet.'))}</p>
         ${
           canDrop || (editable && !bk.cancelled)
             ? `<div class="pax-line"><span class="lbl-row">${esc(t('كبير ولا طفل'))}</span>${gs
@@ -10416,7 +10416,7 @@ async function renderSheets() {
             ? `<div class="btn-row" style="margin-top:8px"><button class="link" id="t-reprint">اطبع البوت لست تاني — الإعداد محفوظ</button></div>`
             : ''
         }
-        <div class="hint">البيانات دي بتتطبع في هيدر البوت لست، وبتتحفظ للتاريخ والمركب والرحلة دول. أول ما تحفظ، البوت لست بيطلع على طول. زرار الطباعة التاني بيظهر بعد ما الإعداد يتحفظ بس — عشان محدش يطبع بإعداد لسه ما اتحفظش.</div>
+        <div class="hint">${esc(t2('البيانات دي بتتطبع في هيدر البوت لست، وبتتحفظ للتاريخ والمركب والرحلة دول. أول ما تحفظ، البوت لست بيطلع على طول. زرار الطباعة التاني بيظهر بعد ما الإعداد يتحفظ بس — عشان محدش يطبع بإعداد لسه ما اتحفظش.', 'These details print in the boat list header and are kept for this date, boat and trip. Once you save, the boat list prints straight away. The second print button appears only after the setup is saved, so nobody prints with a setup that was never saved.'))}</div>
       </div>`
         : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
             اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
@@ -14228,7 +14228,7 @@ async function renderBackup() {
           </span>
           <span class="row-cancel">
             <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
-            <button class="chip-btn" data-bk-dl="${esc(b.day)}">نزّل (برقم سري)</button>
+            <button class="chip-btn" data-bk-dl="${esc(b.day)}">${esc(t2('نزّل (برقم سري)', 'Download (with a passcode)'))}</button>
           </span>
         </div>`,
               )
@@ -15080,7 +15080,7 @@ async function renderSettings() {
     <button class="card set-row" id="reset-start" type="button">
       <span class="set-main">
         <b>بدء من جديد</b>
-        <span class="set-sub">يمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره، من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا. بياخد نسخة احتياطية الأول.</span>
+        <span class="set-sub">${esc(t2('يمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره، من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا. بياخد نسخة احتياطية الأول.', 'Erases the centre\'s bookings, guests, tickets, takings and reports, from the phone and from the server. Accounts, hotels, trips, boats and the centre code stay. It takes a backup first.'))}</span>
       </span>
       <span class="set-chev">›</span>
     </button>`

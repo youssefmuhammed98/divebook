@@ -1530,7 +1530,14 @@ function route(hash) {
     // on the app. Without this the gate closed before the login screen and no
     // manager could ever reach his own centre's data.
     if (!state.account) return renderLogin();
-    return renderLocked();
+    // A stopped centre still owns its records. Viewing a ticket, printing a
+    // paper and collecting a balance the guest already owes are not new
+    // business, and locking a centre out of them took the money it had earned
+    // away from it: the manager could not open the list, the close or a ticket
+    // at all. What stays shut is writing new business — a ticket, an edit.
+    const first = String(path || '').split('/')[0];
+    const mayLook = ['home', 'list', 'booking', 'close', 'closes', 'report', 'owed', 'reception', 'settings', 'notifications', 'log', 'manager'].includes(first);
+    if (!mayLook) return renderLocked();
   }
   // A licence that is switched off stops the pen, not the records. The answer
   // is asked again here, because a seller must not fill a guest's passport and

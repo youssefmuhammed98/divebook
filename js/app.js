@@ -11317,7 +11317,13 @@ function closeData(date, sellerId) {
     const times = rows.map((r) => String(r.at || '')).filter(Boolean).sort();
     return times[0] || '';
   })();
-  const afterClose = (at) => !!(firstCloseAt && at && String(at) > firstCloseAt);
+  // The times are compared as times: a cancellation is stamped in local time and
+  // a saved close in ISO, and string order between the two shapes says nothing.
+  const afterClose = (at) => {
+    const a = Date.parse(String(at || ''));
+    const c = Date.parse(String(firstCloseAt || ''));
+    return Number.isFinite(a) && Number.isFinite(c) && a > c;
+  };
   const cxlRows = dead.map((b) => {
     const c = b.cancelled || {};
     return {
@@ -11598,12 +11604,22 @@ function renderClose() {
       // Both sides of the machine, always: what the card took and what the card
       // gave back. A net figure alone matched neither the gross nor the day, and
       // a refund-only day printed no line at all.
-      const notCashIn = cashMethods(date, sellerId)
-        .map((r) => ({
-          cur: r.cur,
-          total: Math.round((Number((r.m || {}).card || 0) + Number((r.m || {}).transfer || 0)) * 100) / 100,
-        }))
-        .filter((r) => r.total);
+      // Every card and transfer row of the day, live tickets and refunded ones
+      // alike: the machine's own gross. Reading it off the ticket counters gave
+      // the live tickets' share only, so a day of four card tickets with two
+      // refunded read «in €70» against a terminal that took €140.
+      const notCashInMap = new Map();
+      for (const p of state.payments || []) {
+        if (!p || p.refund) continue;
+        if (String(p.day || dayOf(p.at)) !== date) continue;
+        const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
+        if (sellerId && bk && bk.sellerId !== sellerId) continue;
+        const m = p.method || (bk && bk.payMethod) || '';
+        if (m !== 'card' && m !== 'transfer') continue;
+        const cur = p.currency || (bk && bk.currency) || currency();
+        notCashInMap.set(cur, Math.round(((notCashInMap.get(cur) || 0) + Number(p.amount || 0)) * 100) / 100);
+      }
+      const notCashIn = [...notCashInMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
       const notCashOutMap = new Map();
       for (const p of state.payments || []) {
         if (!p || !p.refund) continue;

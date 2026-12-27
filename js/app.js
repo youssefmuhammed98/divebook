@@ -1467,6 +1467,7 @@ function route(hash) {
   const fn = routes[path] || renderLogin;
   state.route = here;
   fn(arg, query || '');
+  setTimeout(() => alignInputs(document.getElementById('app')), 0);
 }
 
 window.addEventListener('hashchange', () => {
@@ -1928,6 +1929,17 @@ function parentBack(fallback) {
   if (!prev || prev === location.hash) return fallback;
   if (/^#\/(login|setup|join|invite)/.test(prev)) return fallback;
   return prev;
+}
+
+// A field aligns by its own content: Latin to the left, Arabic to the right,
+// wherever it sits in the app. dir="auto" is the browser's own way to do that,
+// so every text field that has not been given a direction of its own gets one,
+// including the ones a sheet builds after the screen is drawn.
+function alignInputs(root) {
+  const scope = root && root.querySelectorAll ? root : document;
+  scope.querySelectorAll('input:not([type=checkbox]):not([type=radio]):not([type=file]):not([dir]), textarea:not([dir])').forEach((el) => {
+    el.setAttribute('dir', 'auto');
+  });
 }
 
 function topbar({ back = null, action = null } = {}) {
@@ -2967,9 +2979,8 @@ function pinSheet(account) {
     <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
     <div class="keypad" id="keypad">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
-      <button class="kp-blank" disabled aria-hidden="true"></button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>
-    </div>
-    <button class="primary pin-go" id="pin-go">${esc(t('دخول'))}</button>`);
+      <button class="pin-go" id="pin-go" type="button">${esc(t('دخول'))}</button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>
+    </div>`);
   wireLangPill(() => pinSheet(account));
   const s = { close: () => renderLogin(), el: document.getElementById('app') };
   let pin = '';
@@ -2999,8 +3010,9 @@ function pinSheet(account) {
     box.textContent = `${t('الحساب مقفول مؤقتًا')} — ${t('جرّب بعد')} ${left} ${unit}`;
     const old = document.getElementById('pin-locked');
     if (old) old.remove();
+    const pad = document.getElementById('keypad');
+    if (pad && pad.parentNode) pad.parentNode.insertBefore(box, pad);
     const go = document.getElementById('pin-go');
-    if (go && go.parentNode) go.parentNode.insertBefore(box, go);
     if (go) go.disabled = true;
     return true;
   };
@@ -13934,11 +13946,12 @@ async function renderCentreInfo() {
   page(
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
-      <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
-      <label>اسم السنتر<input id="ci-name" value="${esc(state.centre.name || '')}"></label>
+      <label>اسم السنتر<input id="ci-name" dir="auto" value="${esc(state.centre.name || '')}"></label>
       <label>التليفون<input id="ci-phone" type="tel" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
       <label>الموقع الإلكتروني<input id="ci-site" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
-      <label>العنوان<input id="ci-addr" value="${esc(state.centre.address || '')}"></label>
+      <label>عنوان السنتر — بيطلع تحت الاسم على كل ورقة
+        <input id="ci-addr" dir="auto" placeholder="الشارع والمنطقة، مثال: شارع النصر، الغردقة" value="${esc(state.centre.address || '')}">
+      </label>
       <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
       <div class="hint" id="ci-mail-state">${esc(
@@ -13960,6 +13973,7 @@ async function renderCentreInfo() {
           ? `<div class="hint"><img src="${esc(state.centre.logo)}" alt="" style="height:44px;border-radius:8px"></div>`
           : ''
       }
+      <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
     </div>
     <p class="hint">الاسم واللوجو والعنوان والتليفون والموقع ورقم الترخيص بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.</p>
     <h2 class="section">المزامنة والكود</h2>

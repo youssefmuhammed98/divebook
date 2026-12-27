@@ -2764,7 +2764,11 @@ function brandMark() {
 
 function brandCentre() {
   const name = String((state.centre && state.centre.name) || '').trim();
-  return name ? `<div class="brand-centre">${esc(name)}</div>` : '';
+  // The line says whose centre this is. When the centre is called Octode it
+  // says the same word as the mark above it, and a word printed twice reads as
+  // a fault on the screen, so it stays quiet.
+  if (!name || name.toLowerCase() === 'octode') return '';
+  return `<div class="brand-centre">${esc(name)}</div>`;
 }
 
 function brandHtml({ sub = true } = {}) {

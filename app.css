@@ -1727,7 +1727,8 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
   font-size: 27px; font-weight: 800; letter-spacing: 3.5px; font-style: italic;
   color: #fff; text-transform: uppercase; line-height: 1; margin-top: -2px;
 }
-.brand-sub { font-size: 13px; color: var(--muted); margin-top: -6px; }
+/* The greeting is the screen's own line, not a caption under the mark. */
+.brand-sub { font-size: 15.5px; font-weight: 600; color: var(--text, #e8f1f8); margin-top: -2px; letter-spacing: .1px; }
 .login-logo { height: 82px; filter: drop-shadow(0 0 18px rgba(90, 200, 255, .45)); }
 
 .accounts { gap: 12px; }
@@ -1746,7 +1747,10 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .acc-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .acc-main b { font-size: 17px; font-weight: 700; color: var(--text); }
 .acc-main .role { font-size: 12.5px; color: var(--muted); }
-.account .chev { margin-inline-start: auto; color: var(--muted-2); font-size: 22px; line-height: 1; }
+.account .chev { margin-inline-start: auto; color: var(--muted-2); font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center; min-width: 22px; }
+/* One row, three slots: the person's mark, his name and role, the way on. The
+   name block keeps the room it needs, so the chevron never floats away from it. */
+.account { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; }
 /* The chevron points the way the app reads: left in Arabic, right in English.
    It was a ‹ punctuation glyph, which the phone drew pointing the wrong way in
    an Arabic line, so it is drawn here instead of typed: two borders on a

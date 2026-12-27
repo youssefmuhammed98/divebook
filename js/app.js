@@ -2552,6 +2552,11 @@ async function renderJoin(arg, query) {
       <label>${esc(en ? 'Centre code' : 'كود السنتر')}<input name="code" dir="ltr" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
       <button class="primary" type="submit" id="join-go">${esc(en ? 'Open the centre' : 'افتح السنتر')}</button>
       <button class="ghost" type="button" id="join-qr">${esc(en ? 'Have a code on the manager\'s phone? Scan it' : 'عندك كود على تليفون المدير؟ امسحه')}</button>
+      <p class="hint" id="join-where">${esc(
+        en
+          ? 'The centre code comes from Octode when the subscription is set up — it is not created here. If you do not have one, ask whoever set the subscription up: without a code this app cannot open a centre.'
+          : 'كود السنتر بييجي من Octode وقت ما الاشتراك يتعمل — مش بيتعمل هنا. لو معندكش كود، كلّم اللي عملّك الاشتراك: من غير الكود التطبيق مش هيفتح سنتر.',
+      )}</p>
       <div class="hint center" id="join-msg" role="status" aria-live="polite"></div>
     </form>
   </div>`, { label: false });

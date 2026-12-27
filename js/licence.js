@@ -481,7 +481,21 @@ export async function reportCentreInfo(centre = {}) {
       return '';
     }
   })();
-  const body = { centre: centreId, name, phone, logo, appVer: BUILD, site: String(centre.website || ''), ...(syncId ? { syncId } : {}) };
+  // The owner's page shows a centre's whole identity in one block, so the phone
+  // reports the rest of it too: the address, the email, and the four letters the
+  // centre's papers carry. Empty values never wipe what the server already has.
+  const body = {
+    centre: centreId,
+    name,
+    phone,
+    logo,
+    appVer: BUILD,
+    site: String(centre.website || ''),
+    address: String(centre.address || '').slice(0, 160),
+    email: String(centre.email || '').slice(0, 80),
+    paperCode: String(centre.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4),
+    ...(syncId ? { syncId } : {}),
+  };
   const stamp = await sha256Hex(JSON.stringify(body));
   const prev = (await meta.get(INFO_KEY, null)) || null;
   if (prev && prev.stamp === stamp && Date.now() - new Date(prev.at || 0).getTime() < INFO_EVERY) {

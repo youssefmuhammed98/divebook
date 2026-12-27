@@ -204,6 +204,9 @@ async function ensureSchema(env) {
     "ALTER TABLE licences ADD COLUMN replaced_by TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE centre_info ADD COLUMN app_ver TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE centre_info ADD COLUMN site TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE centre_info ADD COLUMN address TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE centre_info ADD COLUMN email TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE centre_info ADD COLUMN paper_code TEXT NOT NULL DEFAULT ''",
   ]) {
     try {
       await env.DB.prepare(sql).run();
@@ -375,6 +378,9 @@ export default {
       const phone = String((b && b.phone) || '').trim().slice(0, 40);
       const appVer = String((b && b.appVer) || '').trim().slice(0, 24);
       const site = cleanSite(b && (b.site || b.website));
+      const address = String((b && b.address) || '').trim().slice(0, 160);
+      const email = String((b && b.email) || '').trim().slice(0, 80);
+      const paperCode = String((b && b.paperCode) || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
       // The centre's id on the sync worker, reported by the phone. Kept only if
       // it looks like one of ours; an empty value never wipes a good one. It is
       // how the sync worker's gate finds this centre's subscription when it is
@@ -385,11 +391,22 @@ export default {
       if (logo.length > 120000) return json({ error: 'logo too large', limit: 120000 }, 413);
       await ensureSchema(env);
       const now = new Date().toISOString();
-      const prev = await env.DB.prepare('SELECT name, logo, phone, app_ver, site FROM centre_info WHERE centre = ?').bind(centre).first();
+      const prev = await env.DB.prepare('SELECT name, logo, phone, app_ver, site, address, email, paper_code FROM centre_info WHERE centre = ?').bind(centre).first();
       await env.DB.prepare(
-        `INSERT INTO centre_info (centre, name, logo, phone, updated_at, app_ver, site) VALUES (?, ?, ?, ?, ?, ?, ?)
-         ON CONFLICT(centre) DO UPDATE SET name = excluded.name, logo = excluded.logo, phone = excluded.phone, updated_at = excluded.updated_at, app_ver = excluded.app_ver, site = excluded.site`,
-      ).bind(centre, name, logo, phone, now, appVer || (prev && prev.app_ver) || '', site || (prev && prev.site) || '').run();
+        `INSERT INTO centre_info (centre, name, logo, phone, updated_at, app_ver, site, address, email, paper_code) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(centre) DO UPDATE SET name = excluded.name, logo = excluded.logo, phone = excluded.phone, updated_at = excluded.updated_at, app_ver = excluded.app_ver, site = excluded.site, address = excluded.address, email = excluded.email, paper_code = excluded.paper_code`,
+      ).bind(
+        centre,
+        name,
+        logo,
+        phone,
+        now,
+        appVer || (prev && prev.app_ver) || '',
+        site || (prev && prev.site) || '',
+        address || (prev && prev.address) || '',
+        email || (prev && prev.email) || '',
+        paperCode || (prev && prev.paper_code) || '',
+      ).run();
       if (syncId) {
         await env.DB.prepare('UPDATE licences SET sync_id = ? WHERE centre = ?').bind(syncId, centre).run().catch(() => null);
         await env.DB.prepare('UPDATE deleted_centres SET sync_id = ? WHERE centre = ?').bind(syncId, centre).run().catch(() => null);
@@ -615,7 +632,7 @@ export default {
         const { results } = await env.DB.prepare('SELECT centre, plan, started_at, paid_until, state, note, device_cap, code, name FROM licences ORDER BY updated_at DESC').all();
         const out = [];
         for (const r of results || []) {
-          const info = await env.DB.prepare('SELECT name, logo, phone, updated_at, app_ver, site FROM centre_info WHERE centre = ?').bind(r.centre).first();
+          const info = await env.DB.prepare('SELECT name, logo, phone, updated_at, app_ver, site, address, email, paper_code FROM centre_info WHERE centre = ?').bind(r.centre).first();
           out.push({
             ...rowOut(r),
             devices: await countDevices(env, r.centre),
@@ -627,6 +644,9 @@ export default {
             appVer: (info && info.app_ver) || '',
           site: (info && info.site) || '',
             site: (info && info.site) || '',
+            address: (info && info.address) || '',
+            email: (info && info.email) || '',
+            paperCode: (info && info.paper_code) || '',
             infoAt: (info && info.updated_at) || '',
           });
         }
@@ -642,7 +662,7 @@ export default {
         const centre = String(url.searchParams.get('centre') || '').toLowerCase();
         if (!isCentreId(centre)) return json({ error: 'bad centre id' }, 400);
         const lic = await licenceFor(env, centre);
-        const info = await env.DB.prepare('SELECT name, logo, phone, updated_at, app_ver, site FROM centre_info WHERE centre = ?').bind(centre).first();
+        const info = await env.DB.prepare('SELECT name, logo, phone, updated_at, app_ver, site, address, email, paper_code FROM centre_info WHERE centre = ?').bind(centre).first();
         const { results: devs } = await env.DB.prepare('SELECT device, first_seen, last_seen FROM devices WHERE centre = ? ORDER BY last_seen DESC').bind(centre).all();
         const { results: acts } = await env.DB.prepare('SELECT at, action, before, after FROM activity WHERE centre = ? ORDER BY id DESC LIMIT 30').bind(centre).all();
         return json({
@@ -653,6 +673,9 @@ export default {
           phone: (info && info.phone) || '',
           appVer: (info && info.app_ver) || '',
           site: (info && info.site) || '',
+          address: (info && info.address) || '',
+          email: (info && info.email) || '',
+          paperCode: (info && info.paper_code) || '',
           infoAt: (info && info.updated_at) || '',
           devices: devs || [],
           payments: (await env.DB.prepare('SELECT id, amount, paid_at, note, created_at FROM payments WHERE centre = ? ORDER BY paid_at DESC, id DESC').bind(centre).all()).results || [],

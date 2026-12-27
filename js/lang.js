@@ -1506,6 +1506,7 @@ Object.assign(DICT, {
   'بيانات قائمة المركب': 'Boat list details',
   'تفاصيل (اختياري)': 'Details (optional)',
   'حساب السعر': 'How the price was worked out',
+  'قائمة المركب بتتطبع من حساب المساعد أو المدير': 'The boat list prints from the assistant or the manager account.',
   'السعر اتغيّر بعد الحجز': 'Price changed after booking',
   'سعر الرحلة': 'Trip price',
   'سعر ثابت من المدير': 'A fixed price from the manager',

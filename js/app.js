@@ -7837,6 +7837,10 @@ function waComposeLink(digits, text) {
 
 function boatPanel(bk) {
   const rows = sameTrip(bk);
+  // The boat list is the assistant's and the manager's paper: it carries every
+  // guest on the boat, whichever seller sold the ticket. A seller has no
+  // business reading the whole boat's names off his own phone, so the panel is
+  // his own guests and nothing to print.
   const canPrint = !isSeller();
   const guests = boatRows(rows);
   return `<div class="card">
@@ -8391,7 +8395,7 @@ function renderBooking(id) {
     <div class="seg s4" id="doc-tabs">
       <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
       <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">ورقة اليوم</button>
-      <button class="seg-item${docTab === 'boat' ? ' on' : ''}" data-tab="boat">البوت لست</button>
+      ${isSeller() ? '' : `<button class="seg-item${docTab === 'boat' ? ' on' : ''}" data-tab="boat">البوت لست</button>`}
     </div>
     <div id="doc-panel"></div>
     ${historyBlock(bk)}
@@ -9610,6 +9614,7 @@ function renderList(arg, query) {
     const pb = $('#print-bl');
     if (pb)
       pb.onclick = async () => {
+        if (isSeller()) return toast(t('قائمة المركب بتتطبع من حساب المساعد أو المدير'), 'err');
         // No boat chosen: every boat of the filtered rows gets its own list in
         // the same document. Printing the first one and dropping the rest left
         // guests off the paper with nothing saying so.
@@ -10003,6 +10008,7 @@ async function boatListSheet({ date, groups }) {
       </div>`;
   };
   const doPrint = async (save) => {
+    if (isSeller()) return toast(t('قائمة المركب بتتطبع من حساب المساعد أو المدير'), 'err');
     const g = trips[at];
     const val = (n) => String((body.querySelector(`[name="${n}"]`) || {}).value || '').trim();
     const setup = { guide: val('guide'), site1: val('site1'), site2: val('site2'), site3: val('site3'), departure: val('departure') };

@@ -193,6 +193,10 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
 .centre .logo{width:44px;height:44px;flex:none;border-radius:12px;object-fit:cover;background:#0d1f33;border:1px solid var(--line)}
 .centre .logo.none{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px}
 .cp-head{display:flex;align-items:center;gap:12px;margin:4px 0 14px}
+/* The centre's own mark, big enough to be recognised at a glance: this page is
+   the owner looking at somebody's centre, and a 56px thumbnail read as an icon. */
+.cp-head .logo-big{width:92px;height:92px;border-radius:22px;overflow:hidden;display:flex;align-items:center;justify-content:center;background:#0d1f33;border:1px solid var(--line);flex:none}
+.cp-head .logo-big img{max-width:86px;max-height:86px;object-fit:contain;display:block}
 .cp-head img,.cp-head .logo{width:56px;height:56px;border-radius:16px;object-fit:cover;background:#0d1f33;border:1px solid var(--line);flex:none}
 .cp-head .who{flex:1;min-width:0}
 .cp-head .who b{display:block;font-size:17px}
@@ -834,7 +838,9 @@ async function openCentre(centre) {
   const lic = d.licence || {};
   const state = lic.state === 'active';
   const name = d.name || 'سنتر بدون اسم';
-  const logo = d.logo ? '<img src="' + esc(d.logo) + '" alt="">' : '<span class="logo" style="display:flex;align-items:center;justify-content:center;color:var(--muted)">?</span>';
+  const logo = d.logo
+    ? '<span class="logo-big"><img src="' + esc(d.logo) + '" alt=""></span>'
+    : '<span class="logo logo-big" style="color:var(--muted)">?</span>';
   $('cp-sub').textContent = name;
   const devRows = (d.devices || []).length
     ? d.devices.map((x) =>
@@ -862,17 +868,45 @@ async function openCentre(centre) {
       ).join('')
     : '';
 
+  // Everything the centre is, in one block, so the owner reads one card instead
+  // of hunting through five: who they are, how to reach them, the letters their
+  // papers carry, their code, the phones they run on, and what they bought.
+  const devCount = (d.devices || []).length;
+  const devCap = lic.deviceCap || 8;
+  const devLine = (d.devices || []).length
+    ? d.devices.map((x) => '<div class="kv sub"><span class="mono" dir="ltr">' + esc(String(x.device).slice(0, 10)) + '…</span><b>' + esc(whenAr(x.last_seen) || '—') + '</b></div>').join('')
+    : '<div class="kv sub"><span>مفيش أجهزة مسجلة لسه</span><b></b></div>';
+  const ident =
+    '<div class="card" id="cp-ident"><h3>بيانات السنتر</h3>' +
+    '<div class="kv"><span>الاسم</span><b>' + esc(name) + '</b></div>' +
+    '<div class="kv"><span>التليفون</span><b>' + (d.phone ? '<a class="tap mono" dir="ltr" href="tel:' + esc(String(d.phone).replace(/[^+0-9]/g, '')) + '">' + esc(d.phone) + '</a>' : '—') + '</b></div>' +
+    '<div class="kv"><span>الموقع</span><b>' + (d.site ? '<a class="tap" dir="ltr" href="' + esc(d.site) + '" target="_blank" rel="noopener">' + esc(String(d.site).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '—') + '</b></div>' +
+    '<div class="kv"><span>العنوان</span><b>' + esc(d.address || '—') + '</b></div>' +
+    '<div class="kv"><span>الإيميل</span><b>' + (d.email ? '<a class="tap" dir="ltr" href="mailto:' + esc(d.email) + '">' + esc(d.email) + '</a>' : '—') + '</b></div>' +
+    '<div class="kv"><span>حروف الورق</span><b class="mono" dir="ltr">' + esc(d.paperCode || '—') + '</b></div>' +
+    '<div class="kv"><span>كود السنتر</span>' + (lic.code
+      ? '<b class="mono" dir="ltr" style="font-size:12px;unicode-bidi:isolate">' + esc(lic.code) + '</b>'
+      : '<b style="font-size:12px;line-height:1.6">مش هنا — اتفتح من لينك، والكود على تليفون المدير.</b>') + '</div>' +
+    '<div class="kv"><span>الأجهزة</span><b>' + devCount + ' من ' + devCap + '</b></div>' +
+    devLine +
+    '<div class="kv"><span>الخطة</span><b>' + esc(prettyVals(lic.plan) || '—') + '</b></div>' +
+    '<div class="kv"><span>مدفوع لحد</span><b>' + esc(ddmm(lic.paidUntil) || '—') + '</b></div>' +
+    '<div class="kv"><span>اتعمل</span><b>' + esc(ddmm(lic.startedAt) || '—') + '</b></div>' +
+    '<div class="kv"><span>آخر تحديث</span><b>' + esc(whenAr(lic.updatedAt) || '—') + '</b></div>' +
+    '<div class="kv"><span>الملاحظة</span><b>' + esc(lic.note || '—') + '</b></div>' +
+    '<div class="kv"><span>نسخة التطبيق</span><b>' + esc(d.appVer || '—') + '</b></div>' +
+    '</div>';
+
   body.innerHTML =
     '<div class="cp-head">' + logo + '<div class="who"><b>' + esc(name) + '</b>' +
     '<span class="mono">' + esc(String(d.centre).slice(0, 20)) + '…</span></div>' +
     '<span class="pill ' + (state ? 'on' : 'off') + '">' + (state ? 'شغال' : 'موقوف') + '</span></div>' +
+    ident +
 
-    '<div class="card"><h3>الاشتراك</h3>' +
-    '<div class="kv"><span>الخطة</span><b>' + esc(prettyVals(lic.plan) || '—') + '</b></div>' +
-    '<div class="kv"><span>مدفوع لحد</span><b>' + esc(ddmm(lic.paidUntil) || '—') + '</b></div>' +
-    '<div class="kv"><span>بدأ</span><b>' + esc(ddmm(lic.startedAt) || '—') + '</b></div>' +
-    '<div class="kv"><span>آخر تحديث</span><b>' + esc(whenAr(lic.updatedAt) || '—') + '</b></div>' +
-    '<button id="cp-renew">تجديد الاشتراك</button></div>' +
+    // The plan, the paid-until date, the start and the last update are in the
+    // block above now. Repeating them here made one page read twice, so this
+    // card is only what he does: renew.
+    '<div class="card"><button id="cp-renew">تجديد الاشتراك</button></div>' +
 
     '<div class="card"><h3>ملاحظة</h3>' +
     '<input id="cp-note" value="' + esc(lic.note || '') + '" placeholder="مثال: دفع كاش ٣ شهور، كلم أحمد">' +

@@ -12091,7 +12091,7 @@ function renderManager() {
   // ticket, cancelled or not. Counting only today's live tickets' paid amounts
   // dropped a cancelled ticket's money out of the drawer figure, so the panel
   // said €0 while the cash box held the €50 the guest had paid.
-  const revCards = cashOn(todayISO(), isManager() ? null : (state.account && state.account.id) || null);
+  const revCards = netOn(todayISO(), isManager() ? null : (state.account && state.account.id) || null);
   // The card is an ordinary stat card in the row with the other two. Its main
   // figure is the euro total; when another currency was also paid today the
   // euro figure steps down and the others sit under it, smaller, one per line.
@@ -14543,13 +14543,45 @@ function cashMethods(day, sellerId) {
 // this instead of adding up what the tickets say they were paid: a ticket sold
 // on the 21st for a trip on the 23rd brought its money on the 21st, and the
 // report for the 23rd must not claim it.
+// What went back to guests on a day, whatever the method: the refund rows.
+function refundsOn(day, sellerId) {
+  const m = new Map();
+  for (const p of state.payments || []) {
+    if (!p || !p.refund) continue;
+    if (String(p.day || dayOf(p.at)) !== day) continue;
+    const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
+    if (sellerId && bk && bk.sellerId !== sellerId) continue;
+    const cur = p.currency || (bk && bk.currency) || currency();
+    m.set(cur, Math.round(((m.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
+  }
+  return m;
+}
+
+// The money actually in hand for a day: what came in, less what went back. This
+// is the figure the dashboard, the sales report and the sellers report all call
+// «collected», so the three cannot print three different numbers for one day.
+// A cancellation whose money stayed with the centre is still money in hand and
+// stays in; one that was refunded is out, because it is not in the box.
+function netOn(day, sellerId) {
+  const gross = cashOn(day, sellerId);
+  const back = refundsOn(day, sellerId);
+  const out = new Map();
+  for (const r of gross) out.set(r.cur, Number(r.total || 0));
+  for (const [cur, total] of back) out.set(cur, (out.get(cur) || 0) - total);
+  return [...out.entries()].filter(([, v]) => Math.abs(v) > 0.004).map(([cur, total]) => ({ cur, total: Math.round(total * 100) / 100 })).sort(byCur);
+}
+
 function cashInRange(from, to, sellerId) {
   const by = new Map();
   if (!from || !to || from > to) return [];
   let d = from;
   let guard = 0;
   while (d <= to && guard++ < 400) {
-    for (const row of cashOn(d, sellerId)) {
+    // The same definition of «collected» the day close and the dashboard use:
+    // money in, less money back. This function feeds the sales report's headline
+    // and the sellers report, and they used to add refunded money as if it had
+    // stayed with the centre.
+    for (const row of netOn(d, sellerId)) {
       const cur = row.cur;
       by.set(cur, Math.round(((by.get(cur) || 0) + Number(row.total || 0)) * 100) / 100);
     }

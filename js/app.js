@@ -5645,6 +5645,7 @@ function markResumeDraft() {
     sessionStorage.setItem(RESUME_KEY, '1');
   } catch (e) {}
 }
+window.__markResumeDraft = markResumeDraft;
 function resumeAfterUpdate() {
   try {
     if (sessionStorage.getItem(RESUME_KEY) !== '1') return false;

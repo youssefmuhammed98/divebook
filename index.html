@@ -316,6 +316,10 @@
         // screen: the phone is current now, and a second «حدّث» on a current
         // build reads as a button that did nothing.
         try { sessionStorage.setItem('sw-just-updated', '1'); } catch (e) {}
+        // This bar can draw over an open form, and its tap reloads. A seller
+        // half-way through a ticket must come back to it, not to the list, so
+        // the app is told to carry the draft across the reload.
+        try { if (window.__markResumeDraft && document.querySelector('form#trip-form')) window.__markResumeDraft(); } catch (e) {}
         // Something on screen from the first moment: a slow first load after an
         // update must not read as a tap that did nothing.
         bar(en() ? 'Updating the app…' : 'بنجهّب النسخة الجديدة…', () => {});

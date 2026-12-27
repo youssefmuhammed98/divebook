@@ -7523,7 +7523,10 @@ function clearMailBroken() {
 
 function ticketPanel(bk) {
   const partyNames = guestList(bk).map(guestName).filter(Boolean);
-  const nameLabel = partyNames.length > 1 ? `الضيوف (${partyNames.length})` : 'الاسم';
+  // The ticket is the guest's paper, and the guest reads English: the card on
+  // the seller's screen carries the same words as the printed sheet, whatever
+  // language the app is being read in.
+  const nameLabel = partyNames.length > 1 ? `Guests (${partyNames.length})` : 'Guest';
   const nameValue = partyNames.join(' · ') || `${bk.firstName} ${bk.lastName}`;
   // An unfinished booking has no price yet: a dash, not a zero, so nothing on
   // the paper can read as a free trip.
@@ -7559,29 +7562,29 @@ function ticketPanel(bk) {
   return `<div class="ticket-card">
       <div class="ticket-head">
         <div class="ticket-centre">${state.centre.name ? esc(state.centre.name) : `<span class="centre-empty">${esc(t('اسم السنتر'))}</span>`}</div>
-        <span class="pill ${bk.snorkelOnly ? 'snorkel' : 'dive'}">${bk.snorkelOnly ? 'سنوركل' : 'غوص'}</span>
+        <span class="pill ${bk.snorkelOnly ? 'snorkel' : 'dive'}">${bk.snorkelOnly ? 'SNORKEL' : 'DIVING'}</span>
       </div>
       <hr class="ticket-dash">
       <div class="ticket-grid">
         ${tcell(nameLabel, nameValue)}
-        ${tcell('الرحلة', bk.tripName)}
-        ${tcell('المركب', boatPair(bk.boatName))}
-        ${tcell('التاريخ', fmtDate(bk.tripDate))}
-        ${tcell('الوقت', bk.tripTime ? timeText(bk.tripTime, bk.slot) : '—')}
-        ${tcell('الغرفة', bk.room)}
-        ${tcell('الفندق', hotelPair(bk.hotel))}
+        ${tcell('Trip', bk.tripName)}
+        ${tcell('Boat', boatPair(bk.boatName))}
+        ${tcell('Date', fmtDate(bk.tripDate))}
+        ${tcell('Time', bk.tripTime ? timeText(bk.tripTime, bk.slot) : '—')}
+        ${tcell('Room', bk.room)}
+        ${tcell('Hotel', hotelPair(bk.hotel))}
       </div>
       <div class="ticket-foot">
         <div class="qr-box">${qrSvg(ticketPayload(bk), { size: 104 })}</div>
         <div class="ticket-price">
-          <div class="tp-row"><span class="tlabel">السعر</span><b>${esc(cash(hasMoney ? bk.price : null))}</b></div>
-          <div class="tp-row"><span class="tlabel">المدفوع</span><b>${esc(cash(hasMoney ? bk.amountPaid : null))}</b></div>
+          <div class="tp-row"><span class="tlabel">Price</span><b>${esc(cash(hasMoney ? bk.price : null))}</b></div>
+          <div class="tp-row"><span class="tlabel">Paid</span><b>${esc(cash(hasMoney ? bk.amountPaid : null))}</b></div>
           ${
             // A written-off balance is not the guest's business: the ticket he
             // carries shows the price and what he paid, and nothing else.
             // Amber is the mark of money still owed. At zero the balance is a
             // fact, not a warning, so it reads in the ticket's own ink.
-            bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">${esc(t('الباقي'))}</span><b>${esc(cash(due))}</b></div>`
+            bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">Balance</span><b>${esc(cash(due))}</b></div>`
           }
           <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
             showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''

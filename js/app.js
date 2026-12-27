@@ -12344,7 +12344,19 @@ function renderReport() {
     // Money on the RECEIVED date: what came in during this range, whatever day
     // its trip is. The counts and the booked figure stay on the trip date, and
     // the sheet prints which is which.
-    const paidT = cashInRange(from, to, sellerId || null);
+    // The report is one sum, printed and on screen: revenue is the price of the
+    // tickets it counts, paid is what those tickets have taken, balance is the
+    // difference. Reading the screen's «paid» off the cash ledger made the three
+    // numbers on one screen fail to subtract into each other, and made the screen
+    // disagree with the paper printed from it.
+    const paidT = (() => {
+      const m = new Map();
+      for (const r of liveRows) {
+        const cur = r.currency || currency();
+        m.set(cur, Math.round(((m.get(cur) || 0) + Number(r.amountPaid || 0)) * 100) / 100);
+      }
+      return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCur);
+    })();
     const curs = [...new Set([...revT, ...paidT].map((x) => x.cur))];
     // What is still owed is what each ticket still owes, added up: a ticket that
     // took in more than its price owes nothing, and its surplus must never

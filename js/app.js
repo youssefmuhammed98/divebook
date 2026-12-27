@@ -3930,7 +3930,9 @@ function renderHome() {
   // that came in today — including a remainder paid today on a ticket written
   // last week. Two different bases, each on its own line, so the drawer and the
   // boat list can both be true at once.
-  const rev = cashOn(todayISO(), isSeller() ? state.account && state.account.id : null);
+  // The same definition of «collected» as the manager dashboard, the sales
+  // report and the sellers report: money in, less money back.
+  const rev = netOn(todayISO(), isSeller() ? state.account && state.account.id : null);
   const revFigs = rev.length ? rev : [{ cur: currency(), total: 0, count: 0 }];
 
   // His own job first. Everything he already had is still here, under a second

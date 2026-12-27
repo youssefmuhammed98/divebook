@@ -2301,7 +2301,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>${W('المحصل', 'Collected')}</span></div>
       <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>${W('الباقي', 'Balance due')}</span></div>
     </div>
-    ${backList.length ? `<div class="sr-note">${W('رجع (نقدي)', 'Refunded (cash)')}: <b dir="ltr">${figs(backList)}</b> — ${W('مش جزء من إيراد الرحلات', 'not part of the trip revenue')}.</div>` : ''}
+    ${backList.length ? `<div class="sr-note">${W('رجع', 'Refunded')}: <b dir="ltr">${figs(backList)}</b> — ${W('مش جزء من إيراد الرحلات', 'not part of the trip revenue')}.</div>` : ''}
     ${woList.length ? `<div class="sr-note"><span class="nw">${W('مشطوب', 'Written off')}: <b dir="ltr">${figs(woList)}</b></span> — ${W('مش جزء من الباقي', 'not part of the balance')}.</div>` : ''}`;
   const table = `
     <table class="doc-table rf-grid report-lines">
@@ -2393,8 +2393,17 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         extraClass: 'sr',
         body: `${i === 0 ? head : ''}
           <table class="doc-table rf-grid report-lines">${colgroup}${thead}<tbody>${bodyRows}</tbody><tfoot>${
-            chunks.length > 1 ? totalRow(chunk, `${W('إجمالي الصفحة دي', 'This page')} (${chunk.length})`, 'sr-page-total') : ''
-          }${last ? totalRow(rows, `${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})`, 'sr-day-total') : ''}</tfoot></table>`,
+            // The total row sums exactly the rows it counts: a cancelled ticket
+            // has its own line on the paper, and folding it into the money
+            // columns made the page disagree with its own headline.
+            chunks.length > 1
+              ? totalRow(
+                  chunk.filter((r) => !r.cancelled),
+                  `${W('إجمالي الصفحة دي', 'This page')} (${chunk.filter((r) => !r.cancelled).length})`,
+                  'sr-page-total',
+                )
+              : ''
+          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})`, 'sr-day-total') : ''}</tfoot></table>`,
       })}</div>`;
     })
     .join('');

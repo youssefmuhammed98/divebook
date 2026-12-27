@@ -1772,6 +1772,14 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
   transform: rotate(45deg);
 }
 html[dir='rtl'] .account .chev::before { transform: rotate(-135deg); }
+/* The manager sits above a hairline and the staff below it. The rule fades out
+   at both ends and carries the list's own rhythm, so it reads as part of the
+   picker rather than a border struck across it; the row that prints it only
+   exists when there is someone on each side. */
+.acc-sep {
+  height: 1px; margin: 2px 14px; border-radius: 1px;
+  background: linear-gradient(90deg, rgba(147,176,198,0) 0%, rgba(147,176,198,.34) 20%, rgba(147,176,198,.34) 80%, rgba(147,176,198,0) 100%);
+}
 
 /* The PIN step */
 .pin-person { position: relative; text-align: center; margin: 4px 0 10px; width: 100%; }

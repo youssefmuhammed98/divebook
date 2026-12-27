@@ -2834,23 +2834,32 @@ function wireLangPill(rerender) {
 
 function renderLogin() {
   if (state.account) return goHome();
-  const staff = state.accounts.filter((a) => a.active !== false);
+  const live = state.accounts.filter((a) => a.active !== false);
+  // The manager is always the first name on this list, and a hairline separates
+  // him from the staff under him: the phone is handed round at reception, and
+  // the manager is the one who hands it out. More than one manager sits
+  // together above the line, and the line only prints when there is someone on
+  // each side of it, so a centre with no staff shows no line.
+  const managers = live.filter((a) => a.role === 'manager');
+  const rest = live.filter((a) => a.role !== 'manager');
+  const people = managers.concat(rest);
+  const lineAt = managers.length && rest.length ? managers.length : -1;
   // The login screen is the logo, a small language switch, the people on this
   // phone, and the way back from a forgotten PIN. Nothing else.
   bare(`${brandHtml()}
     <div class="accounts">
-      ${staff
+      ${people
         .map(
-          (a, i) => `<button class="account" data-account="${esc(a.id)}">
+          (a, i) => `${i === lineAt ? '<div class="acc-sep" role="presentation"></div>' : ''}<button class="account" data-account="${esc(a.id)}">
             <span class="avatar" style="--av:${avatarColour(i)}">${esc(String(a.name || '?').slice(0, 1))}</span>
             <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(roleLabel(a.role))}</span></span>
             <span class="chev" aria-hidden="true"></span>
           </button>`,
         )
-        .join('') || '<div class="empty">مفيش حسابات على الجهاز ده</div>'}
+        .join('') || `<div class="empty">${esc(t('مفيش حسابات على الجهاز ده'))}</div>`}
     </div>
     <div class="center" style="margin-top:22px">
-      <button class="link" id="rec-open">نسي الباسورد؟</button>
+      <button class="link" id="rec-open">${esc(t('نسي الباسورد؟'))}</button>
     </div>`);
   $('#app').onclick = (e) => {
     const t = e.target.closest('[data-account]');

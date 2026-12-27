@@ -8179,7 +8179,17 @@ function ticketPanel(bk) {
       <div class="ticket-serial" dir="ltr">${esc(padSerial(bk.serial))}${
         bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
       }</div>
-      <p class="hint center" dir="ltr">Cancelled${bk.cancelled.byName ? ' by ' + esc(bk.cancelled.byName) : ''} on ${esc(fmtDateEn(dayOf(bk.cancelled.at)))}. No money, no ticket.</p>
+      <p class="hint center" dir="ltr">Cancelled${bk.cancelled.byName ? ' by ' + esc(bk.cancelled.byName) : ''} on ${esc(fmtDateEn(dayOf(bk.cancelled.at)))}.${
+        // «No money» was printed on tickets whose money had just gone back to the
+        // guest: it says what actually happened to it.
+        (() => {
+          const c = bk.cancelled || {};
+          const amt = Number(c.moneyAmount || 0);
+          if (c.money === 'refunded' && amt) return ` ${esc(money(amt, c.moneyCurrency || bk.currency))} refunded.`;
+          if (c.money === 'kept' && amt) return ` ${esc(money(amt, c.moneyCurrency || bk.currency))} kept by the centre.`;
+          return ' No money was taken.';
+        })()
+      }</p>
     </div>`;
   }
   return `<div class="ticket-card" dir="ltr">

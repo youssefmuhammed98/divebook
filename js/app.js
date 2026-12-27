@@ -11856,10 +11856,26 @@ function repairClose(r) {
     dueMap.set(cur, Math.round(((dueMap.get(cur) || 0) + left) * 100) / 100);
   }
   const due = [...dueMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  // The counts move with the money. A close saved at eight and followed by a
+  // booking at nine read «3 تكت · 5 ضيف» beside a collected figure that had
+  // already grown by the new ticket: half the line was live and half was
+  // history. Either the whole entry is recomputed and marked, or none of it is.
+  const dayRows = (state.bookings || []).filter(
+    (b) => b && !b.cancelled && String(b.tripDate || '').slice(0, 10) === r.date && (!scope || b.sellerId === scope),
+  );
+  const tickets = dayRows.length;
+  const guests = dayRows.reduce((n, b) => n + (typeof partySize === 'function' ? partySize(b) : Number(b.pax || 1) + Number(b.infants || 0)), 0);
   const key = (list) => (Array.isArray(list) ? list : []).map((x) => `${x.cur}:${Number(x.total || 0).toFixed(2)}`).sort().join(',');
-  if (key(paid) === key(r.paid) && key(refunded) === key(r.refunded) && key(due) === key(r.due)) return r;
-  const fixed = { ...r, paid, refunded, due, repairedAt: new Date().toISOString() };
-  store.patch('dayclose', r.id, { paid, refunded, due, repairedAt: fixed.repairedAt }).catch(() => null);
+  if (
+    key(paid) === key(r.paid) &&
+    key(refunded) === key(r.refunded) &&
+    key(due) === key(r.due) &&
+    Number(r.tickets || 0) === tickets &&
+    Number(r.guests || 0) === guests
+  )
+    return r;
+  const fixed = { ...r, paid, refunded, due, tickets, guests, repairedAt: new Date().toISOString() };
+  store.patch('dayclose', r.id, { paid, refunded, due, tickets, guests, repairedAt: fixed.repairedAt }).catch(() => null);
   return fixed;
 }
 

@@ -218,7 +218,8 @@ export async function licenceTick() {
 export async function licenceRow(centre) {
   if (!licenceConfigured() || !centre) return null;
   try {
-    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}`);
+    const device = await deviceId();
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}`);
     if (!res.ok) return null;
     const row = await res.json();
     return row && row.centre ? row : null;
@@ -268,9 +269,12 @@ export async function refreshLicence() {
       // an answer keeps it: the cap keeps a new phone from joining, it does not
       // cut off a phone that is already selling. Nothing here shortens the
       // offline grace either, because a refusal is an answer, not silence.
+      // A refusal is an answer, not silence. The licence is on as many phones as
+      // it allows and this one is not among them: the phone stops selling and
+      // says so. Keeping yesterday's «ok» here left a phone running on a centre
+      // that had no room for it, and the only sign was a lastTryAt that moved.
       const body = await res.json().catch(() => ({}));
-      if (prev.row) await meta.set(KEY, keep());
-      else await meta.set(KEY, { row: null, centre, lastCheckAt: now, lastTryAt: now, limit: { cap: body.cap || 0, count: body.count || 0 } });
+      await meta.set(KEY, { row: null, centre, lastCheckAt: now, lastTryAt: now, limit: { cap: body.cap || 0, count: body.count || 0 } });
     } else if (res.status === 404) {
       // The server does not know this centre. A phone holding a licence keeps
       // it and shows a warning; a phone with none starts its one window now and

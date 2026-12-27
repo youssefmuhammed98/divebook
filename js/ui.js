@@ -83,6 +83,12 @@ export function todayISO() {
 //   HRG2312202601, HRG2312202602, and the next day carries on: HRG2412202603
 // The number is a continuous centre-wide count: two digits, growing past 99.
 export function formatSerial(n, issueISO) {
+  // This function mints a number; it does not reformat one that already exists.
+  // Handed a serial by mistake it used to read it as a number, get nothing, and
+  // answer «HRG-01» — which is what the boarding list printed on every row of a
+  // full day, three digits short of the number on the guest's ticket. A string
+  // that already looks like a serial comes back untouched.
+  if (typeof n === 'string' && /[A-Za-z]/.test(n)) return n;
   const num = Math.max(1, Math.floor(Number(n) || 0));
   const [y, m, d] = String(issueISO || '').slice(0, 10).split('-');
   // His shape: HRG-261226-01. HRG, the date as YYMMDD, the ticket number, the

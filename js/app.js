@@ -13031,7 +13031,7 @@ function renderScan() {
             // did, so a thumb on the wrong row was final.
             const someBoarded = !!b.boardedAt || (b.guests || []).some((g) => g.boardedAt);
             return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
-              <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.serial ? ` · <span class="nw" dir="ltr">${esc(formatSerial(b.serial))}</span>` : ''}</span></div>
+              <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.serial ? ` · <span class="nw" dir="ltr">${esc(padSerial(b.serial))}</span>` : ''}</span></div>
               ${someBoarded ? `<button class="chip-btn" data-board-undo="${esc(b.id)}">${esc(t2('تراجع', 'Undo'))}</button>` : ''}
             </div>`;
           })

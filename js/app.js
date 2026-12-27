@@ -11706,6 +11706,7 @@ async function renderSellers() {
   }
 
   $('#n-add').onclick = async () => {
+    if (await licenceLock('إضافة موظف مقفولة')) return;
     const name = $('[name="n-name"]').value.trim();
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
@@ -12950,6 +12951,7 @@ function renderSchedule() {
   };
 
   $('#sc-add').onclick = async () => {
+    if (await licenceLock('إضافة للجدول مقفولة')) return;
     const entry = {
       date: $('#sc-date').value || todayISO(),
       boatName: $('#sc-boat').value,
@@ -13184,6 +13186,7 @@ function renderLists() {
     const btn = document.querySelector(`[data-list-add="${type}"]`);
     if (!btn) continue;
     btn.onclick = async () => {
+      if (await licenceLock('إضافة للقوايم مقفولة')) return;
       const nameEl = document.querySelector(`[name="l-name-${type}"]`);
       const name = String((nameEl && nameEl.value) || '').trim();
       if (!name) return fieldError(nameEl, t2('اكتب الاسم', 'Write the name'));

@@ -2,8 +2,8 @@
 //
 // Two of them are Youssef's own paper forms, reproduced column for column and
 // word for word from the .docx he sent:
-//   SW-DS-01  Daily Boat Sheet — Pick-up / Boats / Payments
-//   SW-BL-01  Boat List / Bootsliste — Snorkeling Trip
+//   DS-01  Daily Boat Sheet — Pick-up / Boats / Payments
+//   BL-01  Boat List / Bootsliste — Snorkeling Trip
 // Plus the manager's sales report and the customer ticket image.
 //
 // Everything prints black on white, on A4, in the orientation its own paper
@@ -513,6 +513,22 @@ function clockNow() {
 }
 
 // The head of every sheet: title, centre, date, print time, gold rule, footer.
+// The form number a paper carries: the centre's own four letters, then the
+// form's code, so two centres' papers are told apart at a glance — «MRZT-DS-01».
+// The letters are the centre's to set (بيانات السنتر); when they are empty the
+// paper prints the bare code («DS-01») rather than somebody else's initials.
+function centreCode(centre = {}) {
+  // Only the letters the centre set for itself. No initials taken from its
+  // name, and never anybody else's: a centre that has not set its four letters
+  // prints the bare form number («DS-01»), which is the same paper without a
+  // claim on it.
+  return String(centre.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+}
+export function formNo(centre, base) {
+  const c = centreCode(centre);
+  return c ? `${c}-${base}` : base;
+}
+
 function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '', frameLang = 'en' }) {
   // The centre's own papers were Arabic before the app spoke English, and one
   // of them still is: the reception sheet prints with its own Arabic frame, so
@@ -613,7 +629,7 @@ function firstGuestName(r) {
   return paperName(stripEmoji(first + ' ' + last));
 }
 
-// --- ورقة اليوم SW-DS-01 ----------------------------------------------
+// --- ورقة اليوم DS-01 ----------------------------------------------
 //
 // Arabic first: this sheet is read by the boat master and the guide at the
 // gangway, not by an inspector. Only the form number stays in Latin, because
@@ -653,11 +669,57 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return as < bs ? -1 : as > bs ? 1 : 0;
   });
 
-  // Twenty to a page: what a hand can read on a boat and what the sheet holds
-  // without a line running into the next.
-  const CAP = 20;
+  // How many lines a row takes, from the words it carries: a hotel name wraps
+  // in its 17% column at about twenty letters a line, a trip name at about
+  // fifteen. The tallest of the three decides the row.
+  // A cell wraps on its words, not every N letters, so «Sunrise Arabian Beach
+  // Resort & Spa» is three lines and not two: count the words the way the column
+  // breaks them. The letters a line holds come from the printed sheet.
+  const wrapLines = (txt, per) => {
+    const words = String(txt == null ? '' : txt).trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return 1;
+    let lines = 1;
+    let cur = 0;
+    for (const w of words) {
+      if (!cur) {
+        cur = w.length;
+        while (cur > per) { lines += 1; cur -= per; }
+      } else if (cur + 1 + w.length <= per) {
+        cur += 1 + w.length;
+      } else {
+        lines += 1;
+        cur = w.length;
+        while (cur > per) { lines += 1; cur -= per; }
+      }
+    }
+    return lines;
+  };
+  const linesOf = (x) => Math.max(
+    wrapLines(x.r.hotel, 16),
+    wrapLines((x.g && x.g.boatName) || '', 12),
+    wrapLines((x.g && x.g.tripName) || '', 14),
+    wrapLines(x.r.room, 7)
+  );
+  // The rows are packed until the table would run past the paper, not by a
+  // count: he decided the sheet prints another page rather than shrinking a row,
+  // and a row of long names is taller than a row of short ones. Measured on the
+  // printed sheet: a row is 46px and holds three lines of these cells (the name
+  // columns wrap at about 16, 14 and 12 letters), then each line past that adds
+  // about 12px. An A4 holds a little over 830px of table once the head, the
+  // legend and the foot are on it; the budget stops short of that edge so the
+  // foot line keeps its room at the bottom of the paper.
+  const ROW_BASE = 46;
+  const ROW_LINE = 12.2;
+  const TABLE_BUDGET = 790;
   const pages = [];
-  for (let i = 0; i < rows.length; i += CAP) pages.push(rows.slice(i, i + CAP));
+  let page = [];
+  let used = 0;
+  for (const row of rows) {
+    const h = Math.max(ROW_BASE, 9 + ROW_LINE * linesOf(row));
+    if (page.length && used + h > TABLE_BUDGET) { pages.push(page); page = []; used = 0; }
+    page.push(row); used += h;
+  }
+  if (page.length) pages.push(page);
   const total = pages.length;
 
   // What the day is still owed, each ticket in its own currency: a day written
@@ -708,15 +770,21 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // own way and no cell can grow into its neighbour. The boat and the trip are
   // two columns now: stacked in one cell they printed as «Boat FourDive Four»,
   // and a real name is longer than that.
+  // The hotel and the boat are the two cells a centre fills with long words:
+  // «Sunrise Arabian Beach Resort & Spa» and «Sea Wolf II». They get the width
+  // to wrap onto a second line, and the room keeps enough for «114, 112» so it
+  // never runs into the hotel beside it.
+  // No name column: he asked for it twice (26 Dec, 08:35 and 08:57 — «شيل
+  // الاسم و حط رقم الغرفة»). The room finds the guest on the boat list, and the
+  // width the name took is what the hotel and the trip now use to wrap.
   const colgroup = `<colgroup>
-      <col style="width:2.4%"><col style="width:11.6%"><col style="width:14.4%"><col style="width:6.2%">
-      <col style="width:9.6%"><col style="width:10.4%"><col style="width:7.8%"><col style="width:5.8%">
-      <col style="width:5.0%"><col style="width:5.0%"><col style="width:5.0%"><col style="width:8.4%"><col style="width:8.4%">
+      <col style="width:5.0%"><col style="width:12.5%"><col style="width:7.2%"><col style="width:13.5%">
+      <col style="width:11.0%"><col style="width:14.0%"><col style="width:5.6%"><col style="width:5.0%">
+      <col style="width:5.0%"><col style="width:5.0%"><col style="width:9.0%"><col style="width:7.2%">
     </colgroup>`;
   const thead = `<thead><tr>
       <th class="c">#</th>
       <th class="c">${P('رقم', 'No.')}</th>
-      <th>${P('الاسم', 'Name')}</th>
       <th class="c">${P('الأوضة', 'Room')}</th>
       <th>${P('الفندق', 'Hotel')}</th>
       <th>${P('المركب', 'Boat')}</th>
@@ -725,17 +793,16 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       <th class="c">${P('كبار', 'Adl')}</th>
       <th class="c">${P('صغار', 'Chd')}</th>
       <th class="c">${P('رضّع', 'Inf')}</th>
-      <th class="num">${P('الباقي', 'Balance')}</th>
-      <th class="c">${P('وصل', 'Arrived')}</th>
+      <th class="num">${P('الباقي', 'Bal.')}</th>
+      <th class="c">${P('نزل', 'In')}</th>
     </tr></thead>`;
 
   const rowHtml = (x, n) => {
     const r = x.r;
     const bal = balanceOf(r);
     return `<tr>
-        <td class="c">${arD(n)}</td>
-        <td class="c ltr ds-fullserial">${esc(r.serial || '')}</td>
-        <td dir="auto" class="ds-guest">${esc(nameOf(r))}</td>
+        <td class="c ds-no">${arD(n)}</td>
+        <td class="c ltr ds-fullserial" style="white-space:nowrap">${esc(r.serial || '')}</td>
         <td class="c">${esc(r.room || '')}</td>
         <td>${esc(r.hotel || '')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>
@@ -749,8 +816,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       </tr>`;
   };
 
-  const pageHtml = (pageRows, pageIdx) => {
-    const first = pageIdx * CAP;
+  const pageHtml = (pageRows, pageIdx, first) => {
     const body = pageRows.map((x, i) => rowHtml(x, first + i + 1)).join('');
     // The day's total is one figure, under the last line of the day: a total on
     // every page would read as that page's own money, and the desk adds it up
@@ -758,7 +824,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const foot =
       pageIdx === total - 1
         ? `<tfoot><tr class="ds-tfoot">
-            <td colspan="11">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
+            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
             <td class="num">${owed}</td><td></td>
           </tr></tfoot>`
         : '';
@@ -769,29 +835,30 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         sub: P('الصعود / المراكب / الفلوس', 'Boarding / Boats / Money'),
         dateLabel: paperDate(date),
         printTime: clockNow(),
-        form: 'SW-DS-01',
+        form: formNo(centre, 'DS-01'),
         frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
         pages: total,
         pageNo: pageIdx + 1,
-        body: `${pageIdx === 0
-          ? `<div class="ds-legend">${P(
-            `غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
-            `DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
-          )}</div>
-          <div class="ds-note">${P('الصفوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.', 'Rows: the trip date above. Money: each ticket’s own balance, not the day’s cash.')}</div>`
+        body: `<div class="ds-legend">${P(
+          `غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
+          `DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
+        )}</div>
+        ${pageIdx === 0
+          ? `<div class="ds-note">${P('الصفوف: تاريخ الرحلة اللي فوق. الفلوس: باقي كل تكت لوحده، مش كاش اليوم.', 'Rows: the trip date above. Money: each ticket’s own balance, not the day’s cash.')}</div>`
           : ''}
         <table class="ds-table">${colgroup}${thead}<tbody>${body}</tbody>${foot}</table>`,
       })}
     </div>`;
   };
-  return pages.map((p, i) => pageHtml(p, i)).join('');
+  let seen = 0;
+  return pages.map((p, i) => { const html = pageHtml(p, i, seen); seen += p.length; return html; }).join('');
 }
 
 export function printDailyBoatSheet(opts) {
   printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: P('rtl', 'ltr') });
 }
 
-// --- SW-BL-01 Boat List / Bootsliste ----------------------------------
+// --- BL-01 Boat List / Bootsliste ----------------------------------
 
 // The heads in the app's language. The English is the form's own words; the
 // Arabic is the same column for a centre reading the app in Arabic.
@@ -945,7 +1012,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       // has its own date field the head carries only the print time, and where
       // it has none the head carries the date.
       printTime: clockNow(),
-      form: 'SW-BL-01',
+      form: formNo(centre, 'BL-01'),
       pages: total,
       pageNo: p + 1,
       extraClass: 'bl bl-sheet',
@@ -974,7 +1041,7 @@ export function printBoatLists({ centre = {}, sheets = [] }) {
   printDoc(html, { page: 'page-bl', landscape: true, paper: 'landscape' });
 }
 
-// --- الدايف لست SW-DL-01 -----------------------------------------------
+// --- الدايف لست DL-01 -----------------------------------------------
 //
 // The guide's own paper for a trip that dives: one sheet per boat per trip,
 // twenty divers to a sheet, and a second sheet with the same head when the boat
@@ -1097,7 +1164,7 @@ function diveListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
       // head carries the print time only: one date per paper.
       
       printTime: clockNow(),
-      form: 'SW-DL-01',
+      form: formNo(centre, 'DL-01'),
       pages: total,
       pageNo: p + 1,
       extraClass: 'bl bl-sheet dl-sheet',
@@ -1111,7 +1178,7 @@ export function printDiveList(opts) {
   printDoc(diveListHtml(opts), { page: 'page-bl page-dl', landscape: true, paper: 'landscape', dir: P('rtl', 'ltr') });
 }
 
-// --- الإقرار الطبي SW-MD-01 --------------------------------------------
+// --- الإقرار الطبي MD-01 --------------------------------------------
 //
 // The centre's own paper, word for word from the form he approved: the ten
 // questions a diver answers before he boards, the statement he signs, and the
@@ -1239,7 +1306,7 @@ function physicianPage(centre, lang) {
     </div>`,
       )
       .join('')}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: pageNo + 2, pages: sheetCount + 2, doc: P.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, formNo(centre, 'MD-01'), { rev: '02', pageNo: pageNo + 2, pages: sheetCount + 2, doc: P.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
   </div>`;
   return groups.map((g, i) => sheet(g, i + 1)).join('');
 }
@@ -1481,7 +1548,7 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
         <td class="md-lab">${esc(L.date)}</td><td class="md-line"></td>
       </tr>
     </table>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 1, pages: 4, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, formNo(centre, 'MD-01'), { rev: '02', pageNo: 1, pages: 4, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
   </div>
   <div class="md-sheet md-lang-${esc(lang)} md-doc-half" dir="ltr">
     ${familyHead(centre, L.title, L.sub, { printTime: clockNow() })}
@@ -1499,16 +1566,16 @@ function medicalFormHtml({ centre = {}, lang = 'en' }) {
     </div>
     <div class="md-remarks"><div class="md-remarks-h">${esc(L.remarks || 'REMARKS')}</div>${'<i></i>'.repeat(7)}</div>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-MD-01', { rev: '02', pageNo: 2, pages: 4, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, formNo(centre, 'MD-01'), { rev: '02', pageNo: 2, pages: 4, doc: L.footDoc || '', ru: lang === 'ru', de: lang === 'de' })}
   </div>
   ${physicianPage(centre, lang)}`;
 }
 
 export function printMedicalForm({ centre = {}, copies = 1, lang = 'en' } = {}) {
-  printBlankPaper('SW-MD-01', { centre, copies, lang });
+  printBlankPaper('MD-01', { centre, copies, lang });
 }
 
-// --- the blank papers: SW-RL-01, SW-DR-01, SW-NX-01 ---------------------
+// --- the blank papers: RL-01, DR-01, NX-01 ---------------------
 //
 // Three more of the centre's own forms, printed blank from the same place as
 // the medical declaration and on the same frame: the release a diver signs
@@ -1526,7 +1593,7 @@ export function printMedicalForm({ centre = {}, copies = 1, lang = 'en' } = {}) 
 // before it printed, because a guest signs what he can read, and a release he
 // cannot read is not a release. English is what the form was approved in; the
 // German and Russian are translations of it, word for word.
-// The Chamber's own release, not ours. SW-RL-01 follows the wording of the
+// The Chamber's own release, not ours. RL-01 follows the wording of the
 // CDWS «Liability Release & Assumption of Risk Agreement» — the form the
 // Chamber publishes for diving, safari and snorkelling — section for section:
 // the statement, the warning, and the exclusion of liability with its five
@@ -1710,7 +1777,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
         <tbody><tr><td>${esc(X.medQ)}</td><td class="c">${tick}</td><td class="c">${tick}</td></tr></tbody>
       </table>
     </div>
-    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 1, pages: 2, ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, formNo(centre, 'RL-01'), { rev: '02', pageNo: 1, pages: 2, ru: lang === 'ru', de: lang === 'de' })}
   </div>
   <div class="${cls}" dir="ltr">
     ${headAndHdr()}
@@ -1722,7 +1789,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
       ${sign([[L.guideSign, '24%'], ['', '34%'], [L.time, '8%'], ['', '34%']])}
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-RL-01', { rev: '02', pageNo: 2, pages: 2, ru: lang === 'ru', de: lang === 'de' })}
+    ${familyFoot(centre, formNo(centre, 'RL-01'), { rev: '02', pageNo: 2, pages: 2, ru: lang === 'ru', de: lang === 'de' })}
   </div>`;
 }
 
@@ -1737,13 +1804,11 @@ function centreDetails(centre = {}) {
   const addr = String(centre.address || '').trim();
   const phone = String(centre.phone || '').trim();
   const site = String(centre.website || centre.location || '').trim();
-  const lic = String(centre.licenceNo || '').trim();
   const email = String(centre.email || '').trim();
   if (addr) out.push(`<span>${esc(addr)}</span>`);
   if (phone) out.push(`<span dir="ltr">${esc(phone)}</span>`);
   if (site) out.push(`<span dir="ltr">${esc(site)}</span>`);
   if (email) out.push(`<span dir="ltr">${esc(email)}</span>`);
-  if (lic) out.push(`<span dir="ltr">${esc(lic)}</span>`);
   return out;
 }
 
@@ -1836,7 +1901,7 @@ function checkInHtml({ centre = {} }) {
     ${checkInGuest(2)}
     <div class="dr-checked"><span>${P('اتشاف على الريسبشن', 'CHECKED AT THE DESK')}</span><span>${P('بواسطة', 'by')} <i class="dl-fill" style="width:34mm"></i></span><span>${P('الساعة', 'time')} <i class="dl-fill" style="width:20mm"></i></span></div>
     <div class="form-note">${P('اللي الغرفة بتطلبه ورقة التشيك إن: الاسم، والوصول والمغادرة، والفندق والأوضة، ومستوى الشهادة والجهة اللي صادرتها، وعدد الغطسات، وتاريخ آخر غطسة، والجنسية. ومفيش غير كده على الورقة.', 'What the Chamber asks a check-in form to carry: name, arrival and departure, hotel and room, certification level and organisation, number of dives, date of last dive, nationality. Nothing else is on it.')}</div>
-    ${familyFoot(centre, 'SW-DR-01', { rev: '01', pageNo: 1, pages: 1 })}
+    ${familyFoot(centre, formNo(centre, 'DR-01'), { rev: '01', pageNo: 1, pages: 1 })}
   </div>`;
 }
 
@@ -1904,17 +1969,17 @@ function nitroxLogHtml({ centre = {}, lang = 'en' }) {
       <tbody>${rows}</tbody>
     </table>
     <div class="form-note">${esc(L.note)}</div>
-    ${familyFoot(centre, 'SW-NX-01', { rev: '01', pageNo: 1, pages: 1 })}
+    ${familyFoot(centre, formNo(centre, 'NX-01'), { rev: '01', pageNo: 1, pages: 1 })}
   </div>`;
 }
 
 // One door for every blank paper: the code says which sheet and which way up,
 // and the desk only ever says how many.
 const BLANK_PAPERS = {
-  'SW-MD-01': { landscape: false, page: 'page-md', html: (o) => medicalFormHtml(o) },
-  'SW-RL-01': { landscape: false, page: 'page-md page-rl', html: (o) => releaseHtml(o) },
-  'SW-DR-01': { landscape: false, page: 'page-md page-dr', html: (o) => checkInHtml(o) },
-  'SW-NX-01': { landscape: true, page: 'page-bl page-nx', html: (o) => nitroxLogHtml(o) },
+  'MD-01': { landscape: false, page: 'page-md', html: (o) => medicalFormHtml(o) },
+  'RL-01': { landscape: false, page: 'page-md page-rl', html: (o) => releaseHtml(o) },
+  'DR-01': { landscape: false, page: 'page-md page-dr', html: (o) => checkInHtml(o) },
+  'NX-01': { landscape: true, page: 'page-bl page-nx', html: (o) => nitroxLogHtml(o) },
 };
 
 export function printBlankPaper(code, { centre = {}, copies = 1, lang = 'en' } = {}) {
@@ -1925,7 +1990,7 @@ export function printBlankPaper(code, { centre = {}, copies = 1, lang = 'en' } =
   printDoc(html, { page: paper.page, landscape: paper.landscape, paper: paper.landscape ? 'landscape' : 'portrait' });
 }
 
-// --- the dive ticket, SW-DT-01 -----------------------------------------
+// --- the dive ticket, DT-01 -----------------------------------------
 //
 // The guest's own ticket for a diving trip: one A4 portrait sheet carrying two
 // copies of the same ticket, the guest's above the cut and the office's below.
@@ -2074,7 +2139,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
       </div>
     </div>
     <div class="dt-note">${esc(L.note)}</div>
-    <div class="dt-foot">Form SW-DT-01 &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+    <div class="dt-foot">Form ${esc(formNo(centre, 'DT-01'))} &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
   </div>`;
 }
 
@@ -2305,7 +2370,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
           : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${fmtDate(from)} to ${fmtDate(to)}`,
         dateLabel: ar ? arabicDay(to) : englishDay(to),
         printTime: clockNow(),
-        form: 'SW-SR-01',
+        form: formNo(centre, 'SR-01'),
         frameLang: ar ? 'ar' : 'en',
         pages: chunks.length,
         pageNo: i + 1,
@@ -2530,122 +2595,6 @@ function arCount(n, [one, two, few, many]) {
   return `${arD(v)} ${many}`;
 }
 
-export function receptionSheetHtml({ centre = {}, date, groups = [] }) {
-  // Arabic-Indic digits belong to an Arabic paper; an English one counts the way
-  // the app's English does.
-  const num = (n) => (PAPERS_FOLLOW_APP_LANGUAGE ? arD(n) : String(n));
-  const PER_PAGE = 20;
-  const live = (groups || []).filter((g) => (g.rows || []).length);
-  const bookings = live.reduce((n, g) => n + (g.rows || []).length, 0);
-
-  const rowHtml = (b, i, withKit) => `<tr>
-        <td class="c">${num(i + 1)}</td>
-        <td>${esc(stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`) || '—')}</td>
-        <td class="c">${esc(b.room || '')}</td>
-        <td>${esc(b.hotel || '')}</td>
-        <td class="c">${esc(Math.max(1, headsOf(b) - infantsOf(b)))} / ${esc(infantsOf(b))}</td>
-        <td class="c">${esc(b.passportNumber || '')}</td>
-        ${withKit ? `<td class="eq">${esc(P(kitWordsAr(b), kitWordsEn(b)))}</td>` : ''}
-        <td class="c"></td>
-      </tr>`;
-
-  const openTable = (withKit) => `<table class="ds-table"><thead><tr>
-        <th class="c" style="width:8mm">#</th><th>${P('الاسم', 'Name')}</th><th class="c" style="width:16mm">${P('الأوضة', 'Room')}</th><th>${P('الفندق', 'Hotel')}</th>
-        <th class="c" style="width:16mm">${P('أفراد/رضّع', 'Pax/Inf')}</th><th class="c" style="width:32mm">${P('الباسبور', 'Passport')}</th>
-        ${withKit ? `<th class="c" style="width:26mm">${P('العدة', 'Equipment')}</th>` : ''}
-        <th class="c" style="width:18mm">${P('وصل؟', 'Arrived?')}</th>
-      </tr></thead><tbody>`;
-
-  // The boat and the trip, once per block. The count sits on the table under it,
-  // because the divers and the snorkelers are counted apart.
-  const blockHead = (g) => `<div class="rs-head"><span class="ds-k">${P('المركب', 'Boat')}</span> <span class="rs-boat-name">${softBreak(boatField(g.boatName), 8)}</span> <span class="ds-k">${P('الرحلة', 'Trip')}</span> <b>${esc(g.tripName || '')}</b></div>`;
-  const kindLine = (kind, total, part, parts) => `<div class="rs-kind"><span class="ds-k">${kind === 'divers' ? P('غواصين', 'Divers') : P('سنوركل', 'Snorkelers')}</span> <b>${num(total)}</b>${
-    parts > 1 ? ` <span class="ds-k">${P('— صفوف', '— rows')} ${num(part * PER_PAGE + 1)}–${num(Math.min((part + 1) * PER_PAGE, total))} ${P('من', 'of')} ${num(total)}</span>` : ''
-  }</div>`;
-
-  // One table per kind of guest. A boat carrying both gets two, each with its
-  // own heading and its own count; a boat with only one kind gets one.
-  const tables = [];
-  for (const g of live) {
-    const rows = (g.rows || []).slice();
-    const divers = rows.filter((b) => !isSnorkelBooking(b));
-    const snorkels = rows.filter((b) => isSnorkelBooking(b));
-    if (divers.length) tables.push({ g, kind: 'divers', rows: divers });
-    if (snorkels.length) tables.push({ g, kind: 'snorkelers', rows: snorkels });
-  }
-
-  // Pages are cut on rows, and a table that does not fit carries its boat and
-  // its heading onto the next page: a page of names with no boat on it is a page
-  // the desk cannot hand to anyone.
-  const pages = [];
-  let current = { blocks: [], used: 0 };
-  const ROOM = 240; // mm of table a page holds under the frame and the footer
-  // A line of this table is 44px (11.6mm) on the paper: at 4.4mm the counter
-  // told itself twenty-six bookings fitted on one sheet, Chrome split the sheet
-  // in two, and the first of the two printed with no foot at all — no form
-  // number, no page number, nothing to say which sheet it was.
-  const ROW_MM = 11.7;
-  for (const t of tables) {
-    const parts = Math.max(1, Math.ceil(t.rows.length / PER_PAGE));
-    for (let part = 0; part < parts; part++) {
-      const slice = t.rows.slice(part * PER_PAGE, part * PER_PAGE + PER_PAGE);
-      const h = 14 + slice.length * ROW_MM;
-      if (current.used + h > ROOM && current.blocks.length) {
-        pages.push(current);
-        current = { blocks: [], used: 0 };
-      }
-      current.blocks.push({ t, part, parts, slice });
-      current.used += h;
-    }
-  }
-  if (current.blocks.length) pages.push(current);
-
-  const body = pages
-    .map(
-      (pg, pageIdx) => `<div class="ds-page">${sheetFrame({
-        centre,
-        title: P('ورقة الرسابشن', 'Reception sheet'),
-        sub: P('الأسماء والمراكب والأوض', 'Names, boats and rooms'),
-        dateLabel: paperDate(date),
-        printTime: clockNow(),
-        form: 'SW-RS-01',
-        pages: pages.length,
-        pageNo: pageIdx + 1,
-        // The last sheet of this paper usually holds a few names: its foot is
-        // held at the bottom of the sheet instead of floating under them.
-        extraClass: pageIdx === pages.length - 1 ? 'rs-last' : '',
-        frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
-        body: `<div class="rs-meta"><b>${esc(P(arCount(bookings, ['حجز', 'حجزان', 'حجوزات', 'حجزاً']), enPlural(bookings, 'booking', 'bookings')))}</b></div>
-        ${pg.blocks
-          .map(
-            (bl) => `<section class="rs-boat">${blockHead(bl.t.g)}${kindLine(bl.t.kind, bl.t.rows.length, bl.part, bl.parts)}${openTable(bl.t.kind === 'divers')}${bl.slice
-              .map((b, i) => rowHtml(b, i, bl.t.kind === 'divers'))
-              .join('')}</tbody></table></section>`,
-          )
-          .join('')}`,
-      })}</div>`,
-    )
-    .join('');
-
-  return body || `<div class="ds-page">${sheetFrame({
-    centre,
-    title: P('ورقة الرسابشن', 'Reception sheet'),
-    sub: P('الأسماء والمراكب والأوض', 'Names, boats and rooms'),
-    dateLabel: paperDate(date),
-    printTime: clockNow(),
-    form: 'SW-RS-01',
-    pages: 1,
-    frameLang: PAPERS_FOLLOW_APP_LANGUAGE ? 'ar' : 'en',
-    body: `<div class="empty">${P('مفيش حجوزات في اليوم ده', 'No bookings on this day')}</div>`,
-  })}</div>`;
-}
-
-// The paper is Arabic: it is laid out right to left even when the app around it
-// is being read in English.
-export function printReceptionSheet(opts) {
-  printDoc(receptionSheetHtml(opts), { page: 'page-rs', dir: P('rtl', 'ltr') });
-}
-
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
   // Two documents, not one. A single document carrying both papers does not lay
   // out: Chrome gives every page its own sheet size but lays the whole document
@@ -2738,7 +2687,7 @@ function ppCell(r) {
   return esc(num);
 }
 
-export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], sums = {}, cash = [], currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
@@ -2804,6 +2753,25 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         )
         .join('')
     : `<tr><td colspan="5" class="dc-empty">${W('مفيش إلغاءات في اليوم ده', 'No cancellations on this day')}</td></tr>`;
+  // A balance the manager wrote off never arrived, so it is not in the drawer
+  // and not in «still unpaid» either. Left off the paper it was money the sheet
+  // could not account for: a €90 ticket reading «nothing paid, nothing owed»
+  // with no line anywhere saying why. It gets its own table, beside the
+  // cancellations and the refunds, with the reason and the name of whoever
+  // signed it off.
+  const woBody = writtenOff.length
+    ? writtenOff
+        .map(
+          (r) => `<tr>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
+        <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
+        <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
+        <td>${esc(r.by || '—')}</td>
+        <td>${esc(r.reason || '—')}</td>
+      </tr>`,
+        )
+        .join('')
+    : `<tr><td colspan="5" class="dc-empty">${W('مفيش مبالغ مشطوبة في اليوم ده', 'Nothing written off on this day')}</td></tr>`;
   const backBody = refunds.length
     ? refunds
         .map(
@@ -2912,6 +2880,12 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('الطريقة', 'Method')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
       <tbody>${backBody}</tbody>
     </table>
+    <table class="dc-mini dc-block">
+      <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
+      <thead><tr><th colspan="5" class="dc-mini-head">${W('مشطوب', 'Written off')} — ${esc(writtenOff.length)}</th></tr></thead>
+      <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('شطبه', 'Written off by')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
+      <tbody>${woBody}</tbody>
+    </table>
     <div class="dc-notes dc-block">
       <div class="dc-notes-head">${W('ملاحظات', 'Notes')}</div>
       <div class="dc-notes-line"></div>
@@ -2939,7 +2913,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         sub: `${W('البائع', 'Seller')}: ${whoName || '—'}`,
         dateLabel: dateLabel || '',
         printTime: printTime || '',
-        form: 'SW-DC-01',
+        form: formNo(centre, 'DC-01'),
         frameLang: ar ? 'ar' : 'en',
         pages: chunks.length + (chunks.length > 1 ? 1 : 0),
         pageNo: i + 1,
@@ -2949,11 +2923,15 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money1(0, currency))}</b><span>${W('المحصّل', 'collected')}</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, currency))}</b><span>${W('المرتجع', 'refunded')}</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('الباقي', 'still unpaid')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money1(0, currency))}</b><span>${W('محصّل على تكتات اليوم', 'taken on this day\u2019s tickets')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, currency))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, currency))}</b><span>${W('مشطوب', 'written off')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
-    ${(sums.wo && sums.wo.length) ? `<div class="sr-note"><span class="nw">${W('مشطوب', 'Written off')}: <b dir="ltr">${dcFigs(sums.wo, money1(0, currency))}</b></span> — ${W('مش جزء من الباقي', 'not part of what is still unpaid')}.</div>` : ''}
+    <div class="sr-note">${W(
+      'الأرقام دي مش طرح بعض: المحصّل اللي اتاخد على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو سطر الكاش تحت.',
+      'These figures do not subtract into each other: what was taken on this day\u2019s tickets, what went back to guests, what was written off, and what is still owed. What is in the drawer is the cash line below.',
+    )}</div>
     ${(() => {
       // Only when it explains something: a cancelled ticket that had money on it
       // is in Paid and not in the totals, and a man adding the column up would
@@ -2996,7 +2974,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         sub: `${W('البائع', 'Seller')}: ${whoName || '—'}`,
         dateLabel: dateLabel || '',
         printTime: printTime || '',
-        form: 'SW-DC-01',
+        form: formNo(centre, 'DC-01'),
         frameLang: ar ? 'ar' : 'en',
         pages: chunks.length + 1,
         pageNo: chunks.length + 1,

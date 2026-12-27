@@ -21,6 +21,7 @@ if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
 import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
+import { welcomeParts, welcomeMessage, whatsappMessage } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
@@ -29,7 +30,6 @@ import {
   printSalesReport,
   printTextPage,
   printDailyBoatSheet,
-  printReceptionSheet,
   printBoatList,
   printBoatLists,
   printDiveList,
@@ -47,6 +47,7 @@ import {
   ticketCanvas,
   isMinor,
   paperDay,
+  formNo,
 } from './print.js';
 import { qrSvg, ticketPayload, QR_LINKS, newQrToken, ticketLink } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
@@ -507,6 +508,19 @@ async function tripSetupFor(date, boatName, tripName) {
     return {};
   }
 }
+
+// The sites a trip carries by default: the manager types up to three when he
+// adds the trip, and they show on the Lists row. The day's sheet starts from
+// them so the assistant does not retype the same two names every morning; what
+// he types for the day is what prints, and the trip itself is never changed.
+function defaultSitesOf(tripName) {
+  const t = (state.lists || []).find(
+    (l) => l && l.type === 'trip' && String(l.name || '') === String(tripName || ''),
+  );
+  const arr = (t && Array.isArray(t.sites) ? t.sites : []).map((x) => String(x || '').trim());
+  return [arr[0] || '', arr[1] || '', arr[2] || ''];
+}
+const siteOr = (typed, fallback) => String(typed == null ? '' : typed).trim() || String(fallback || '');
 
 async function saveTripSetup(date, boatName, tripName, data) {
   const id = tripSetupId(date, boatName, tripName);
@@ -1905,24 +1919,11 @@ async function healthState() {
 // Painted into the bar of the screen that is already on the phone, so a failure
 // that happens while he is looking at a screen shows up on that screen.
 async function paintHealth() {
-  const h = await healthState().catch(() => null);
-  if (!h) return;
-  const bar = document.querySelector('.topbar .brand');
-  if (!bar) return;
-  let dot = document.getElementById('health-dot');
-  if (!h.bad) {
-    if (dot) dot.remove();
-    return;
-  }
-  if (!dot) {
-    dot = document.createElement('span');
-    dot.id = 'health-dot';
-    dot.className = 'health-dot';
-    dot.setAttribute('role', 'img');
-    bar.appendChild(dot);
-  }
-  dot.hidden = false;
-  dot.title = h.syncFailed ? 'آخر مزامنة فشلت' : `${h.waiting} سجل لسه ما وصلش للسيرفر`;
+  // One red dot, and it is the one on the top strip: he asked for the dot at the
+  // top of the screen and no second one lower down. A phone that still carries
+  // the old copy of it has that copy taken off here.
+  const stray = document.getElementById('health-dot');
+  if (stray) stray.remove();
 }
 
 // Where a child screen returns to: the screen it was opened from, and only
@@ -1961,7 +1962,6 @@ function topbar({ back = null, action = null } = {}) {
           ? esc(state.centre.name)
           : `<span class="brand-name-empty">${esc(t('اسم السنتر'))}</span>`
       }</div>
-      <span id="health-dot" class="health-dot" hidden></span>
     </div>
     <div class="top-actions">${state.account ? notifBell() : ''}${side}</div>
   </header>`;
@@ -6812,7 +6812,23 @@ function priceWorkLine(bk) {
   let line = `${bits.join(' + ')}`;
   if (bk.childFellBack && split.children) line += ` — ${t('مفيش سعر طفل، حسبناه بسعر الكبير')}`;
   if (!bk.priceAuto) line += ` — ${t('السعر متعدل بإيد البائع')}`;
-  return `<div class="kv-row"><span>${esc(t('حساب السعر'))}</span><b dir="auto">${esc(line)}</b></div>`;
+  // The manager can change the price after the ticket is written. The working
+  // under it is what the trip's prices made at booking time, so once the two
+  // disagree the guest's receipt showed a total its own maths did not reach:
+  // «€120» above «1 × €90» with the €30 explained nowhere. The working stays as
+  // it was, and the change gets its own line, so the paper adds up and still
+  // says what was true when the ticket was sold.
+  const worked = Math.round(
+    (split.adults * Number(bk.priceAdult || 0) + split.children * Number(bk.priceChild == null ? bk.priceAdult : bk.priceChild || 0)) * 100,
+  ) / 100;
+  const now = Math.round(Number(bk.price || 0) * 100) / 100;
+  const changed =
+    Math.abs(now - worked) > 0.004
+      ? `<div class="kv-row"><span>${esc(t('السعر اتغيّر بعد الحجز'))}</span><b dir="auto" dir="ltr">${esc(
+          `${money(worked, bk.currency)} ← ${money(now, bk.currency)}`,
+        )}</b></div>`
+      : '';
+  return `<div class="kv-row"><span>${esc(t('حساب السعر'))}</span><b dir="auto">${esc(line)}</b></div>${changed}`;
 }
 
 // Adults and children on a ticket, and what the trip's own two prices make of
@@ -7542,24 +7558,27 @@ function ticketPanel(bk) {
   const sendable = !bk.cancelled && (isManager() || isAssistant() || canEdit(bk));
   if (bk.cancelled) {
     // Nothing to collect and nothing to hand out: the guest is not going.
-    return `<div class="ticket-card cancelled">
+    return `<div class="ticket-card cancelled" dir="ltr">
       <div class="ticket-head">
         <div class="ticket-centre">${state.centre.name ? esc(state.centre.name) : `<span class="centre-empty">${esc(t('اسم السنتر'))}</span>`}</div>
-        <span class="pill">${esc(t('ملغي'))}</span>
+        <span class="pill">CANCELLED</span>
       </div>
       <hr class="ticket-dash">
       <div class="ticket-grid">
         ${tcell(nameLabel, nameValue)}
-        ${tcell('الرحلة', bk.tripName)}
-        ${tcell('المركب', boatPair(bk.boatName))}
-        ${tcell('التاريخ', fmtDate(bk.tripDate))}
-        ${tcell('الغرفة', bk.room)}
-        ${tcell('الفندق', hotelPair(bk.hotel))}
+        ${tcell('Trip', bk.tripName)}
+        ${tcell('Boat', boatPair(bk.boatName))}
+        ${tcell('Date', fmtDateEn(bk.tripDate))}
+        ${tcell('Room', bk.room)}
+        ${tcell('Hotel', hotelPair(bk.hotel))}
       </div>
-      <p class="hint center">الحجز ملغي${bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''} ${esc(fmtDate(dayOf(bk.cancelled.at)))}. مفيش مبلغ ولا تكت.</p>
+      <div class="ticket-serial" dir="ltr">${esc(padSerial(bk.serial))}${
+        bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
+      }</div>
+      <p class="hint center" dir="ltr">Cancelled${bk.cancelled.byName ? ' by ' + esc(bk.cancelled.byName) : ''} on ${esc(fmtDateEn(dayOf(bk.cancelled.at)))}. No money, no ticket.</p>
     </div>`;
   }
-  return `<div class="ticket-card">
+  return `<div class="ticket-card" dir="ltr">
       <div class="ticket-head">
         <div class="ticket-centre">${state.centre.name ? esc(state.centre.name) : `<span class="centre-empty">${esc(t('اسم السنتر'))}</span>`}</div>
         <span class="pill ${bk.snorkelOnly ? 'snorkel' : 'dive'}">${bk.snorkelOnly ? 'SNORKEL' : 'DIVING'}</span>
@@ -7587,7 +7606,7 @@ function ticketPanel(bk) {
             bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">Balance</span><b>${esc(cash(due))}</b></div>`
           }
           <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
-            showMoney() && bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
+            bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
         </div>
       </div>
@@ -7681,7 +7700,7 @@ function dailyPanel(bk) {
           )}</div></div>`
         : '';
     })()}
-    ${canPrint ? '<button class="primary" id="print-ds"> SW-DS-01 — ورقة اليوم (A4)</button>' : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}`;
+    ${canPrint ? '<button class="primary" id="print-ds"> ورقة اليوم — A4 (DS-01)</button>' : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}`;
 }
 
 // The stored value is M / F / X and never changes; the word on screen comes
@@ -7733,21 +7752,6 @@ function bookingGuests(b) {
 
 // Customer message: English, because his guests are German and other European.
 // Only what the record holds: no times, no meeting points, nothing invented.
-function customerMessage(b) {
-  const names = bookingGuests(b);
-  const total = money(b.price, b.currency);
-  const paid = money(b.amountPaid, b.currency);
-  const left = money(Number(b.price || 0) - Number(b.amountPaid || 0), b.currency);
-  return [
-    `${state.centre.name || ''} — ${b.tripName || ''}`,
-    `Boat: ${b.boatName || ''}`,
-    `Date: ${fmtDateEn(b.tripDate)}`,
-    `Guests (${names.length}): ${names.join(', ')}`,
-    `Total: ${total}   Paid: ${paid}   Balance: ${left}`,
-    '',
-    'Thank you for diving with us.',
-  ].join('\n');
-}
 
 // The line that goes under the ticket picture. The picture already carries the
 // guest, the trip and every amount, so this is only what a chat needs to be
@@ -7757,110 +7761,6 @@ function customerMessage(b) {
 // off his passport. A German guest reads German, a Russian reads Russian, and
 // everybody else reads English. The ticket image itself stays English — it is
 // the guest's copy of a form, not a letter.
-const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU', ar: 'ar-EG' };
-
-function welcomeLang(b = {}) {
-  const nat = String(b.nationality || '').trim().toUpperCase();
-  // German for Germany, Austria and Switzerland; Russian for Russia, Belarus
-  // and Kazakhstan. Ukraine stays on English on purpose: a Ukrainian guest may
-  // well prefer English to Russian, and that is his choice to make, not ours.
-  if (['DEU', 'AUT', 'CHE'].includes(nat)) return 'de';
-  if (['RUS', 'BLR', 'KAZ'].includes(nat)) return 'ru';
-  if (nat === 'EGY') return 'ar';
-  return 'en';
-}
-
-function welcomeDate(iso, lang) {
-  const d = new Date(String(iso || ''));
-  if (Number.isNaN(d.getTime())) return fmtDate(iso);
-  try {
-    return d.toLocaleDateString(WELCOME_LOCALE[lang] || 'en-GB', { day: '2-digit', month: 'long', year: 'numeric' });
-  } catch (e) {
-    return fmtDate(iso);
-  }
-}
-
-// One text per language: the guest's name, the centre's thank you, the trip on
-// its own line, the ticket, the phone when there is one, and a closing line.
-// The three are written in their own voice, not translated from one another.
-const WELCOME_TEXTS = {
-  en: {
-    greet: (guest) => `Dear ${guest},`,
-    thanks: 'Thank you for choosing us. We are delighted to welcome you aboard and to have the chance to take you out on the water.',
-    trip: (trip, boat, date) => `Your place is booked on ${trip}, aboard ${boat}, on ${date}.`,
-    ticket: 'Your ticket is attached to this message. Please keep it with you and show it at reception on arrival, and again on the boat; it carries everything our team needs for the day.',
-    ticketLink: (url) => `Your ticket: ${url}\nPlease keep this link with you and show it at reception on arrival, and again on the boat; the page carries everything our team needs for the day.`,
-    phone: (phone) => `If anything comes up before the trip, or if you need anything on the day, please message the centre on WhatsApp at any time and we will reply as soon as we can \u2014 ${phone}.`,
-    closing: 'We look forward to welcoming you aboard, and to a wonderful day on the water.',
-  },
-  de: {
-    greet: (guest) => `Guten Tag ${guest},`,
-    thanks: 'Vielen Dank f\u00fcr Ihr Vertrauen. Wir freuen uns sehr, Sie an Bord willkommen zu hei\u00dfen und mit Ihnen hinaus aufs Wasser zu fahren.',
-    trip: (trip, boat, date) => `Ihr Platz ist gebucht: ${trip}, an Bord von ${boat}, am ${date}.`,
-    ticket: 'Ihre Buchung ist dieser Nachricht beigef\u00fcgt. Bitte f\u00fchren Sie sie mit sich und zeigen Sie sie bei der Ankunft am Empfang und erneut auf dem Boot vor; sie enth\u00e4lt alles, was unser Team f\u00fcr den Tag braucht.',
-    ticketLink: (url) => `Ihr Ticket: ${url}\nBitte behalten Sie diesen Link und zeigen Sie ihn bei der Ankunft am Empfang und erneut auf dem Boot; die Seite enth\u00e4lt alles, was unser Team f\u00fcr den Tag braucht.`,
-    phone: (phone) => `Sollte sich vor der Fahrt etwas \u00e4ndern oder brauchen Sie am Tag selbst Hilfe, schreiben Sie dem Zentrum jederzeit \u00fcber WhatsApp \u2013 wir antworten so schnell wie m\u00f6glich: ${phone}.`,
-    closing: 'Wir freuen uns darauf, Sie an Bord willkommen zu hei\u00dfen, und auf einen wundersch\u00f6nen Tag auf dem Wasser.',
-  },
-  ar: {
-    greet: (guest) => `\u0623\u0647\u0644\u0627\u064b \u0648\u0633\u0647\u0644\u0627\u064b ${guest}\u060c`,
-    thanks: '\u0634\u0643\u0631\u0627\u064b \u0644\u0627\u062e\u062a\u064a\u0627\u0631\u0643 \u0644\u0646\u0627. \u064a\u0633\u0639\u062f\u0646\u0627 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628 \u0648\u0623\u0646 \u0646\u0635\u062d\u0628\u0643 \u0641\u064a \u0631\u062d\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u0621.',
-    // Each piece is wrapped in its own isolate, so the date, the trip and the
-    // boat keep the order the ticket shows instead of being flipped by the
-    // right-to-left line around them. Latin names are isolated left-to-right so
-    // they keep their own order; the Arabic date is isolated right-to-left,
-    // because inside a left-to-right isolate the year jumps in front of the
-    // month and the guest reads a different date from the one on the ticket.
-    trip: (trip, boat, date) => {
-      const iso = (x) => (/[\u0600-\u06FF]/.test(x) ? `\u2067${x}\u2069` : `\u2066${x}\u2069`);
-      return `\u062d\u062c\u0632\u0643 \u0645\u0624\u0643\u062f: ${iso(trip)} \u0639\u0644\u0649 \u0645\u062a\u0646 ${iso(boat)} \u0628\u062a\u0627\u0631\u064a\u062e ${iso(date)}.`;
-    },
-    ticket: '\u062a\u0643\u062a \u0627\u0644\u062d\u062c\u0632 \u0645\u0631\u0641\u0642 \u0628\u0647\u0630\u0647 \u0627\u0644\u0631\u0633\u0627\u0644\u0629. \u0646\u0631\u062c\u0648 \u0627\u0644\u0627\u062d\u062a\u0641\u0627\u0638 \u0628\u0647 \u0648\u0625\u0638\u0647\u0627\u0631\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0639\u0646\u062f \u0627\u0644\u0648\u0635\u0648\u0644 \u0648\u0645\u0631\u0629 \u0623\u062e\u0631\u0649 \u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628\u061b \u0641\u0647\u0648 \u064a\u062d\u0645\u0644 \u0643\u0644 \u0645\u0627 \u064a\u062d\u062a\u0627\u062c\u0647 \u0641\u0631\u064a\u0642\u0646\u0627 \u0641\u064a \u0627\u0644\u064a\u0648\u0645.',
-    ticketLink: (url) => `\u062a\u0643\u062a \u0627\u0644\u062d\u062c\u0632: ${url}\n\u0627\u062d\u062a\u0641\u0638 \u0628\u0627\u0644\u0644\u064a\u0646\u0643 \u062f\u0647 \u0648\u0627\u0639\u0631\u0636\u0647 \u0641\u064a \u0627\u0644\u0627\u0633\u062a\u0642\u0628\u0627\u0644 \u0639\u0646\u062f \u0627\u0644\u0648\u0635\u0648\u0644 \u0648\u0645\u0631\u0629 \u062a\u0627\u0646\u064a\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0631\u0643\u0628\u061b \u0627\u0644\u0635\u0641\u062d\u0629 \u0641\u064a\u0647\u0627 \u0643\u0644 \u0627\u0644\u0644\u064a \u0641\u0631\u064a\u0642\u0646\u0627 \u0645\u062d\u062a\u0627\u062c\u0647 \u0641\u064a \u0627\u0644\u064a\u0648\u0645.`,
-    phone: (phone) => `\u0625\u0630\u0627 \u062c\u062f\u0651 \u0623\u064a \u062c\u062f\u064a\u062f \u0642\u0628\u0644 \u0627\u0644\u0631\u062d\u0644\u0629 \u0623\u0648 \u0627\u062d\u062a\u062c\u062a \u0623\u064a \u0645\u0633\u0627\u0639\u062f\u0629 \u0641\u064a \u064a\u0648\u0645\u0647\u0627\u060c \u0631\u0627\u0633\u0644 \u0627\u0644\u0633\u0646\u062a\u0631 \u0639\u0644\u0649 \u0648\u0627\u062a\u0633\u0627\u0628 \u0641\u064a \u0623\u064a \u0648\u0642\u062a \u0648\u0633\u0646\u0631\u062f \u0639\u0644\u064a\u0643 \u0641\u064a \u0623\u0642\u0631\u0628 \u0641\u0631\u0635\u0629 \u2014 \u2066${phone}\u2069.`,
-    closing: '\u0646\u062a\u0637\u0644\u0639 \u0625\u0644\u0649 \u0627\u0644\u062a\u0631\u062d\u064a\u0628 \u0628\u0643 \u0639\u0644\u0649 \u0645\u062a\u0646 \u0627\u0644\u0645\u0631\u0643\u0628\u060c \u0648\u0625\u0644\u0649 \u064a\u0648\u0645 \u062c\u0645\u064a\u0644 \u0639\u0644\u0649 \u0627\u0644\u0645\u0627\u0621.',
-  },
-  ru: {
-    greet: (guest) => `\u0417\u0434\u0440\u0430\u0432\u0441\u0442\u0432\u0443\u0439\u0442\u0435, ${guest}!`,
-    thanks: '\u0411\u043b\u0430\u0433\u043e\u0434\u0430\u0440\u0438\u043c \u0437\u0430 \u0432\u0430\u0448 \u0432\u044b\u0431\u043e\u0440. \u041c\u044b \u0440\u0430\u0434\u044b \u043f\u0440\u0438\u0432\u0435\u0442\u0441\u0442\u0432\u043e\u0432\u0430\u0442\u044c \u0432\u0430\u0441 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443 \u0438 \u043f\u0440\u0438\u0433\u043b\u0430\u0441\u0438\u0442\u044c \u0432\u0430\u0441 \u0432 \u043f\u0443\u0442\u0435\u0448\u0435\u0441\u0442\u0432\u0438\u0435 \u043f\u043e \u043c\u043e\u0440\u044e.',
-    trip: (trip, boat, date) => `\u0412\u0430\u0448\u0435 \u0431\u0440\u043e\u043d\u0438\u0440\u043e\u0432\u0430\u043d\u0438\u0435 \u043f\u043e\u0434\u0442\u0432\u0435\u0440\u0436\u0434\u0435\u043d\u043e: ${trip}, \u0431\u043e\u0440\u0442 ${boat}, ${date}.`,
-    ticket: '\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442 \u043f\u0440\u0438\u043b\u043e\u0436\u0435\u043d \u043a \u044d\u0442\u043e\u043c\u0443 \u043f\u0438\u0441\u044c\u043c\u0443. \u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435 \u0435\u0433\u043e \u0438 \u043f\u0440\u0435\u0434\u044a\u044f\u0432\u0438\u0442\u0435 \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u043f\u043e \u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0438, \u0430 \u0437\u0430\u0442\u0435\u043c \u043d\u0430 \u0431\u043e\u0440\u0442\u0443; \u0432 \u043d\u0451\u043c \u0435\u0441\u0442\u044c \u0432\u0441\u0451, \u0447\u0442\u043e \u043d\u0443\u0436\u043d\u043e \u043d\u0430\u0448\u0435\u0439 \u043a\u043e\u043c\u0430\u043d\u0434\u0435 \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c.',
-    ticketLink: (url) => `\u0412\u0430\u0448 \u0431\u0438\u043b\u0435\u0442: ${url}\n\u041f\u043e\u0436\u0430\u043b\u0443\u0439\u0441\u0442\u0430, \u0441\u043e\u0445\u0440\u0430\u043d\u0438\u0442\u0435 \u044d\u0442\u0443 \u0441\u0441\u044b\u043b\u043a\u0443 \u0438 \u043f\u043e\u043a\u0430\u0436\u0438\u0442\u0435 \u0435\u0451 \u043d\u0430 \u0440\u0435\u0441\u0435\u043f\u0448\u0435\u043d\u0435 \u043f\u043e \u043f\u0440\u0438\u0431\u044b\u0442\u0438\u0438, \u0430 \u0437\u0430\u0442\u0435\u043c \u043d\u0430 \u0431\u043e\u0440\u0442\u0443; \u043d\u0430 \u0441\u0442\u0440\u0430\u043d\u0438\u0446\u0435 \u0435\u0441\u0442\u044c \u0432\u0441\u0451, \u0447\u0442\u043e \u043d\u0443\u0436\u043d\u043e \u043d\u0430\u0448\u0435\u0439 \u043a\u043e\u043c\u0430\u043d\u0434\u0435 \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c.`,
-    phone: (phone) => `\u0415\u0441\u043b\u0438 \u0434\u043e \u043f\u043e\u0435\u0437\u0434\u043a\u0438 \u0447\u0442\u043e-\u0442\u043e \u0438\u0437\u043c\u0435\u043d\u0438\u0442\u0441\u044f \u0438\u043b\u0438 \u0432\u0430\u043c \u043f\u043e\u043d\u0430\u0434\u043e\u0431\u0438\u0442\u0441\u044f \u043f\u043e\u043c\u043e\u0449\u044c \u0432 \u044d\u0442\u043e\u0442 \u0434\u0435\u043d\u044c, \u043d\u0430\u043f\u0438\u0448\u0438\u0442\u0435 \u0446\u0435\u043d\u0442\u0440\u0443 \u0432 WhatsApp \u0432 \u043b\u044e\u0431\u043e\u0435 \u0432\u0440\u0435\u043c\u044f, \u0438 \u043c\u044b \u043e\u0442\u0432\u0435\u0442\u0438\u043c, \u043a\u0430\u043a \u0442\u043e\u043b\u044c\u043a\u043e \u0441\u043c\u043e\u0436\u0435\u043c \u2014 ${phone}.`,
-    closing: '\u041c\u044b \u0441 \u043d\u0435\u0442\u0435\u0440\u043f\u0435\u043d\u0438\u0435\u043c \u0436\u0434\u0451\u043c \u0432\u0441\u0442\u0440\u0435\u0447\u0438 \u0441 \u0432\u0430\u043c\u0438 \u043d\u0430 \u0431\u043e\u0440\u0442\u0443 \u0438 \u043f\u0440\u0435\u043a\u0440\u0430\u0441\u043d\u043e\u0433\u043e \u0434\u043d\u044f \u043d\u0430 \u0432\u043e\u0434\u0435.',
-  },
-};
-
-// The letter's pieces, kept apart so the same words can be laid out twice: as
-// plain lines for WhatsApp, and as a letter with its own paragraphs for email.
-function welcomeParts(b, centre = {}, url = '') {
-  const lang = welcomeLang(b);
-  const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
-  const name = String(centre.name || '').trim();
-  const phone = String(centre.phone || '').trim();
-  // The guest's own name opens the message. With no name on the ticket the
-  // message opens on the centre's line instead, so it never starts blank.
-  const guest = [b.firstName, b.lastName].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
-  return {
-    lang,
-    greet: guest ? T.greet(guest) : '',
-    // The centre's name is not inside the sentence any more: it reads in the
-    // subject, the sender line and the footer, and the sentence stays the one
-    // language the guest reads.
-    thanks: T.thanks,
-    trip: T.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang)),
-    // A link is what WhatsApp carries. The picture is what the letter carries.
-    // The same words either way, with only the line about the ticket changing.
-    ticket: url && T.ticketLink ? T.ticketLink(url) : T.ticket,
-    phone: phone ? T.phone(phone) : '',
-    closing: T.closing,
-  };
-}
-
-function welcomeMessage(b, centre = {}, url = '') {
-  const p = welcomeParts(b, centre, url);
-  return [p.greet, p.thanks, p.trip, p.ticket, p.phone, p.closing].filter(Boolean).join('\n');
-}
 
 // The letter as the guest receives it: the ticket sits above the line that
 // points at it, every paragraph has its own gap, and the footer is the centre's
@@ -7918,7 +7818,7 @@ async function guestPageUrl(b) {
 }
 
 function ticketCaption(b) {
-  return welcomeMessage(b, state.centre || {});
+  return whatsappMessage(b, state.centre || {});
 }
 
 // The link WhatsApp takes: the guest's number in international form, no plus,
@@ -7972,6 +7872,7 @@ async function boatListSetupSheet(pairs, onSave) {
   const blocks = [];
   for (const q of pairs) {
     const st = await tripSetupFor(q.date, q.boatName, q.tripName);
+    const ds = defaultSitesOf(q.tripName);
     const f = (name, label, value) => `<label><span class="lbl-row">${esc(label)}</span>
       <span class="input-wrap"><input name="${name}" value="${esc(value || '')}"></span></label>`;
     blocks.push(`<div class="card" data-bl="${esc(q.date)}|${esc(q.boatName)}|${esc(q.tripName)}">
@@ -7979,7 +7880,7 @@ async function boatListSetupSheet(pairs, onSave) {
       <div class="field-grid">
         ${f('guide1', 'Guide 1', st.guide1)}${f('guide2', 'Guide 2', st.guide2)}${f('guide3', 'Guide 3', st.guide3)}
         ${f('cameraMan', 'Camera man', st.cameraMan)}
-        ${f('site1', 'Site 1', st.site1)}${f('site2', 'Site 2', st.site2)}${f('site3', 'Site 3', st.site3)}
+        ${f('site1', 'Site 1', siteOr(st.site1, ds[0]))}${f('site2', 'Site 2', siteOr(st.site2, ds[1]))}${f('site3', 'Site 3', siteOr(st.site3, ds[2]))}
       </div>
     </div>`);
   }
@@ -8819,7 +8720,7 @@ function renderBooking(id) {
           // and the words say so.
           if (digits) {
             const url = await guestPageUrl(bk);
-            const text = welcomeMessage(bk, state.centre || {}, url);
+            const text = whatsappMessage(bk, state.centre || {}, url);
             const link = waComposeLink(digits, text);
             const win = window.open(link, '_blank');
             if (!win) location.href = link;
@@ -8875,13 +8776,13 @@ function renderBooking(id) {
         const c = bk.check || null;
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
-        // A diving booking prints the dive ticket SW-DT-01: two copies on one
+        // A diving booking prints the dive ticket DT-01: two copies on one
         // sheet, the guest's and the office's. A snorkel booking keeps the
         // sheet it always had.
         await lockSerial(bk, 'printed');
         if (!bk.snorkelOnly) {
           printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
-          logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+          logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
         printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
@@ -8890,14 +8791,14 @@ function renderBooking(id) {
     if (pds)
       pds.onclick = () => {
         printDailyBoatSheet({ centre: state.centre, date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency() });
-        logFormPrint('SW-DS-01', { date: bk.tripDate, boatName: '', tripName: '', count: visibleBookings().filter((b) => b.tripDate === bk.tripDate).length });
+        logFormPrint('DS-01', { date: bk.tripDate, boatName: '', tripName: '', count: visibleBookings().filter((b) => b.tripDate === bk.tripDate).length });
       };
     const pbl = $('#print-bl');
     if (pbl)
       pbl.onclick = async () => {
         const setup = await tripSetupFor(bk.tripDate, bk.boatName, bk.tripName);
         printBoatList({ centre: state.centre, date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, setup, rows: boatRows(sameTrip(bk)) });
-        logFormPrint('SW-BL-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
+        logFormPrint('BL-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: sameTrip(bk).length });
       };
   };
   paint(docTab);
@@ -9728,7 +9629,7 @@ function renderList(arg, query) {
               fresh.push({ setup, date: q.date, boatName: q.boatName, tripName: q.tripName, rows: boatRows(dated.filter((b) => b.tripDate === q.date && b.boatName === q.boatName && b.tripName === q.tripName)) });
             }
             printBoatLists({ centre: state.centre, sheets: fresh });
-            logFormPrint('SW-BL-01', { date: '', boatName: '', tripName: '', count: dated.length });
+            logFormPrint('BL-01', { date: '', boatName: '', tripName: '', count: dated.length });
             toast(`${t('قائمة المركب')}: ${fresh.length}`, 'ok');
           });
           return;
@@ -9740,7 +9641,7 @@ function renderList(arg, query) {
         boatListSetupSheet([{ date: d, boatName: bn, tripName: tn }], async () => {
           const setup = await tripSetupFor(d, bn, tn);
           printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: boatRows(rows.filter((r) => !r.cancelled)) });
-          logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
+          logFormPrint('BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
         });
       };
     const pds = $('#print-ds');
@@ -9755,7 +9656,7 @@ function renderList(arg, query) {
         const d = date || dated[0].tripDate || todayISO();
         const sheetRows = rows.filter((b) => b.tripDate === d);
         printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(sheetRows), currency: currency() });
-        logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: sheetRows.length });
+        logFormPrint('DS-01', { date: d, boatName: '', tripName: '', count: sheetRows.length });
         if (!date) toast(`${t('ورقة اليوم')}: ${fmtDate(d)}`, 'ok');
       };
   };
@@ -9866,7 +9767,6 @@ function renderReception() {
   // both stay out of the figure and out of the count.
   const owed = live.filter((b) => !b.writtenOff && dueOfBooking(b) > 0.004);
   const dueLine = moneyTotals(dueOf(owed), 'amountPaid');
-  const paidLine = revFigsOf(cashIn(live, 'amountPaid'));
   const allOwed = owedBookings();
   // The centre's own outstanding money, kept apart from the day's: the day's
   // figure above must never be read as what the whole centre still has to collect.
@@ -9877,13 +9777,12 @@ function renderReception() {
   const moneyCard = showMoney()
     ? `    <h2 class="section"${showMoney() ? '' : ' hidden'}>${esc(t('التحصيل'))}</h2>
     <div class="card"${showMoney() ? '' : ' hidden'}>
-      <div class="stat rev money inrow"><b class="rev-figs">${paidLine}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
       <p class="hint">${
         owed.length
           ? (getLang() === 'en'
               ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? 'with a balance' : 'with a balance')} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
               : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`)
-          : `${esc(t('مفيش باقي على حد'))} · ${esc(t('محصّل النهاردة'))}&nbsp;${paidLine}`
+          : `${esc(t('مفيش باقي على حد'))}`
       }</p>
       ${
         allOwed.length
@@ -9948,9 +9847,9 @@ function renderReception() {
 
     <h2 class="section">ورق اليوم</h2>
     <div class="stack">
-      <button class="primary" id="p-ds">${icon('print')} ورقة اليوم — SW-DS-01 (A4)</button>
+      <button class="primary" id="p-ds">${icon('print')} ${esc(t('ورقة اليوم'))} — ${esc(formNo(state.centre, 'DS-01'))} (A4)</button>
       <button class="primary" id="p-bl">${icon('print')} البوت لست (A4)</button>
-      <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست — SW-DL-01 (A4)'))}</button>
+      <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست'))} — ${esc(formNo(state.centre, 'DL-01'))} (A4)</button>
       <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي (A4)'))}</button>
     </div>
     <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
@@ -10012,7 +9911,7 @@ function renderReception() {
     dsBtn.onclick = () => {
       if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
       printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
-      logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: live.length });
+      logFormPrint('DS-01', { date, boatName: '', tripName: '', count: live.length });
     };
   const blBtn = $('#p-bl');
   if (blBtn)
@@ -10076,9 +9975,9 @@ async function boatListSheet({ date, groups }) {
     body.innerHTML = `<div class="card">
         <div class="field-grid">
           ${field('guide', 'Guide', st.guide1, false, true)}
-          ${field('site1', 'Site 1', st.site1)}
-          ${field('site2', 'Site 2', st.site2)}
-          ${field('site3', 'Site 3', st.site3)}
+          ${field('site1', 'Site 1', siteOr(st.site1, defaultSitesOf(g.tripName)[0]))}
+          ${field('site2', 'Site 2', siteOr(st.site2, defaultSitesOf(g.tripName)[1]))}
+          ${field('site3', 'Site 3', siteOr(st.site3, defaultSitesOf(g.tripName)[2]))}
           ${field('departure', 'Departure', st.departure, true)}
         </div>
       </div>
@@ -10108,7 +10007,7 @@ async function boatListSheet({ date, groups }) {
     const rows = boatRows(g.rows);
     sh.close();
     printBoatList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup, rows });
-    logFormPrint('SW-BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: rows.length, skipped: !save });
+    logFormPrint('BL-01', { date, boatName: g.boatName, tripName: g.tripName, count: rows.length, skipped: !save });
   };
   sh.el.querySelector('#bl-go').onclick = () => doPrint(true);
   sh.el.querySelector('#bl-skip').onclick = () => doPrint(false);
@@ -10205,9 +10104,9 @@ async function diveListSheet({ date, groups }) {
           ${field('diver1', 'Diver 1', st.guide1, false, true)}
           ${field('diver2', 'Diver 2', st.guide2)}
           ${field('diver3', 'Diver 3', st.guide3)}
-          ${field('site1', 'Site 1', st.site1)}
-          ${field('site2', 'Site 2', st.site2)}
-          ${field('site3', 'Site 3', st.site3)}
+          ${field('site1', 'Site 1', siteOr(st.site1, defaultSitesOf(g.tripName)[0]))}
+          ${field('site2', 'Site 2', siteOr(st.site2, defaultSitesOf(g.tripName)[1]))}
+          ${field('site3', 'Site 3', siteOr(st.site3, defaultSitesOf(g.tripName)[2]))}
         </div>
       </div>
       <div class="card dl-rows">
@@ -10248,7 +10147,7 @@ async function diveListSheet({ date, groups }) {
     sh.close();
     const saved = await tripSetupFor(date, g.boatName, g.tripName).catch(() => ({}));
     printDiveList({ centre: state.centre, date, boatName: g.boatName, tripName: g.tripName, setup: { ...setup, cameraMan: saved.cameraMan || '' }, rows });
-    logFormPrint('SW-DL-01', { date, boatName: g.boatName, tripName: g.tripName, count: rows.length });
+    logFormPrint('DL-01', { date, boatName: g.boatName, tripName: g.tripName, count: rows.length });
   };
   await paint();
 }
@@ -10284,8 +10183,8 @@ function medicalFormSheet({ date }) {
     const raw = Number(sh.el.querySelector('#md-copies').value);
     const n = Math.max(1, Math.min(40, Math.round(Number.isFinite(raw) && raw > 0 ? raw : 1)));
     sh.close();
-    printBlankPaper('SW-MD-01', { centre: state.centre, copies: n, lang });
-    logFormPrint('SW-MD-01', { date, boatName: '', tripName: '', count: n, lang });
+    printBlankPaper('MD-01', { centre: state.centre, copies: n, lang });
+    logFormPrint('MD-01', { date, boatName: '', tripName: '', count: n, lang });
   };
 }
 
@@ -10394,6 +10293,7 @@ async function renderSheets() {
     if (!groups.some((g) => g.key === selTrip)) selTrip = groups[0] ? groups[0].key : '';
     const sel = groups.find((g) => g.key === selTrip) || null;
     const setup = sel ? await tripSetupFor(date, sel.boatName, sel.tripName) : {};
+    const ds = defaultSitesOf(sel && sel.tripName);
 
     // Paid and rest are per currency: two bookings in two currencies are never
     // added into one number under one symbol.
@@ -10462,9 +10362,9 @@ async function renderSheets() {
           ${textField('t-g2', 'مرشد 2', setup.guide2 || '')}
           ${textField('t-g3', 'مرشد 3', setup.guide3 || '')}
           ${textField('t-cam', 'المصوّر', setup.cameraMan || '')}
-          ${textField('t-s1', 'موقع 1', setup.site1 || '')}
-          ${textField('t-s2', 'موقع 2', setup.site2 || '')}
-          ${textField('t-s3', 'موقع 3', setup.site3 || '')}
+          ${textField('t-s1', 'موقع 1', siteOr(setup.site1, ds[0]))}
+          ${textField('t-s2', 'موقع 2', siteOr(setup.site2, ds[1]))}
+          ${textField('t-s3', 'موقع 3', siteOr(setup.site3, ds[2]))}
         </div>
         <button class="primary" id="t-save">احفظ إعداد الرحلة واطبع البوت لست</button>
         ${
@@ -10484,7 +10384,7 @@ async function renderSheets() {
       <p class="hint">كله بيطلع في مرة واحدة، مستند واحد: ورقة اليوم، وبعدها قائمة كل مركب عليه ضيوف، وبعدها إشعار CDWS لكل مركب من دول — مش للمركب المختار بس.</p>
       <h2 class="section">الطباعة</h2>
       <div class="stack">
-        <button class="ghost" id="p-ds"> SW-DS-01 — ورقة اليوم لوحدها</button>
+        <button class="ghost" id="p-ds">${esc(formNo(state.centre, 'DS-01'))} — ${esc(t('ورقة اليوم'))} ${esc(t('لوحدها'))}</button>
       </div>
       <p class="hint center">ورقة اليوم بتطلع A4 طولي، وبتتملى لآخر الصفحة: لو المراكب أكتر من اللي الورقة تشيله، الباقي بيكمل على ورقة تانية بنفس رؤوس الأعمدة.<br>
         قائمة المركب بتطلع A4 عرضي، 20 سطر في الصفحة — وبتطلع من «إعداد الرحلة» فوق.</p>
@@ -10523,7 +10423,7 @@ async function renderSheets() {
       // press must never look like it printed something it did not save.
       toast('إعداد الرحلة اتحفظ ✓ — بيطبع البوت لست');
       printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup: saved, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
-      logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
+      logFormPrint('BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
     };
     // A day with nobody on it has no sheet to print. Pressing the button used to
     // do nothing at all, which left whatever was last in the print area as the
@@ -10547,7 +10447,7 @@ async function renderSheets() {
       // Whatever the filter is showing is what prints: one boat chosen means
       // that boat's sheet, even when it has no guests on it.
       printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
-      logFormPrint('SW-DS-01', { date, boatName: boatFilter, tripName: '', count: liveRows.length });
+      logFormPrint('DS-01', { date, boatName: boatFilter, tripName: '', count: liveRows.length });
     };
     // One button, one print job for the whole morning: the day sheet, a boat
     // list for every boat with guests, and a CDWS notice for every one of those
@@ -10588,8 +10488,8 @@ async function renderSheets() {
               setPackStatus(`اتطبع: ورقة اليوم + ${packCount(notices.length, 'notice')} + ${packCount(boats.length, 'list')}`);
             },
           });
-          logFormPrint('SW-DS-01', { date, boatName: '', tripName: '', count: liveRows.length });
-          for (const b of boats) logFormPrint('SW-BL-01', { date, boatName: b.boatName, tripName: b.tripName, count: b.rows.length });
+          logFormPrint('DS-01', { date, boatName: '', tripName: '', count: liveRows.length });
+          for (const b of boats) logFormPrint('BL-01', { date, boatName: b.boatName, tripName: b.tripName, count: b.rows.length });
         } catch (e) {
           packBtn.disabled = false;
           setPackStatus('الطبع وقف — مفيش ورقة اتطبع. جرّب تاني.');
@@ -10604,7 +10504,7 @@ async function renderSheets() {
       reprint.onclick = () => {
         if (!sel) return (clearPrintArea(), toast('مفيش رحلة مختارة', 'err'));
         printBoatList({ centre: state.centre, date, boatName: sel.boatName, tripName: sel.tripName, setup, rows: boatRows(sel.rows.filter((r) => !r.cancelled)) });
-        logFormPrint('SW-BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
+        logFormPrint('BL-01', { date, boatName: sel.boatName, tripName: sel.tripName, count: sel.rows.length });
       };
     // A trip card is the way into its own setup: the button under the trip opens
     // إعداد الرحلة for that trip, and the boat list prints when he saves it.
@@ -10716,6 +10616,23 @@ function closeData(date, sellerId) {
     cur: b.currency || currency(),
     method: methodOf(b),
   }));
+  // A balance the manager wrote off is money that never arrived. The record of
+  // the day has to carry it line by line, or the paper and the log say a €90
+  // ticket came to nothing for no stated reason.
+  const woRows = live
+    .filter((b) => b.writtenOff)
+    .map((b) => {
+      const w = b.writtenOff || {};
+      return {
+        serial: b.serial || '',
+        guest: partyLabel(b),
+        amount: Number(w.amount || 0),
+        cur: w.currency || b.currency || currency(),
+        by: w.byName || '',
+        reason: w.reason || '',
+        at: w.at || '',
+      };
+    });
   const cxlRows = dead.map((b) => {
     const c = b.cancelled || {};
     return {
@@ -10778,7 +10695,7 @@ function closeData(date, sellerId) {
     })(),
     total: totalsByCurrency(live, 'price').map((r) => ({ cur: r.cur, total: r.total })),
   };
-  return { rows, live, dead, liveRows, cxlRows, backRows, sums };
+  return { rows, live, dead, liveRows, cxlRows, backRows, woRows, sums };
 }
 
 // A figure per currency on its own line: two currencies are never added
@@ -10907,8 +10824,10 @@ function renderClose() {
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.paid)}</b><span>${esc(t('مدفوع على تكتات اليوم'))}</span></div>
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
+      ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
+    <p class="hint">${esc(t('الأرقام دي مش طرح بعض: المحصّل اللي اتاخد على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي الباقي بتاعه اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو كارت الكاش تحت.'))}</p>
     <p class="hint">${esc(t('التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.'))}</p>
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
@@ -11052,6 +10971,7 @@ function renderClose() {
       live: d.liveRows,
       cancelled: d.cxlRows,
       refunds: d.backRows,
+      writtenOff: d.woRows,
       sums: d.sums,
       // The drawer, on the paper he signs: today's cash only, for the same
       // seller the sheet is closed for.
@@ -11060,7 +10980,7 @@ function renderClose() {
       cash: cashMethods(date, sellerId),
       currency: currency(),
     });
-    logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
+    logFormPrint('DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
   };
   const saveBtn = $('#cl-save');
   if (saveBtn) saveBtn.onclick = async () => {
@@ -11094,10 +11014,14 @@ function renderClose() {
       guests: f.guests,
       paid: f.paid,
       refunded: f.back,
+      // Money that never arrived is part of the day's story: without it a saved
+      // close says a €90 ticket came to nothing and gives no reason.
+      written: f.wo || [],
+      writtenCount: d.woRows.length,
       due: f.due,
       at: new Date().toISOString(),
     });
-    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(f.paid)} محصّل · ${moneyLine(f.back)} رجع`, { kind: 'dayclose', targetId: date });
+    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(f.paid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
     await reload();
     syncNow();
     toast('اتحفظ في السجل');
@@ -11159,7 +11083,7 @@ function renderCloses() {
                 <span class="row-main">
                   <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
                   <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
-                  <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span><span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
+                  <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
                   <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}</span>
                 </span>
@@ -12090,7 +12014,6 @@ function cdwsPreview(f, centre = {}) {
         <div class="cdws-paper-title">${esc(W.title)}</div>
         <div class="cdws-paper-sub">${esc(String(centre.name || ''))}${centre.name ? ' · ' : ''}${esc(fmtDateEn(f.date))}</div>
       </div>
-      ${centre.licenceNo ? `<div class="cdws-paper-stamp" dir="ltr">${esc(String(centre.licenceNo))}</div>` : ''}
     </div>
     <div class="cdws-facts">
       <div><span>${esc(W.boat)}</span><b>${dash(boatPair(f.boatName) || f.boatName)}</b></div>
@@ -14140,7 +14063,9 @@ async function renderCentreInfo() {
       <label>عنوان السنتر — بيطلع تحت الاسم على كل ورقة
         <input id="ci-addr" dir="auto" placeholder="الشارع والمنطقة، مثال: شارع النصر، الغردقة" value="${esc(state.centre.address || '')}">
       </label>
-      <label>رقم الترخيص<input id="ci-lic" dir="ltr" style="text-align:left" placeholder="CDWS / licence no." value="${esc(state.centre.licenceNo || '')}"></label>
+      <label>كود الورق — ٤ حروف إنجليزي، بيطلع في رقم كل ورقة (مثال: MRZT-DS-01)
+        <input id="ci-formcode" dir="ltr" style="text-align:left" maxlength="4" autocapitalize="characters" spellcheck="false" value="${esc(state.centre.code || '')}">
+      </label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
       <div class="hint" id="ci-mail-state">${esc(
         mailBroken()
@@ -14163,7 +14088,7 @@ async function renderCentreInfo() {
       }
       <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
     </div>
-    <p class="hint">الاسم واللوجو والعنوان والتليفون والموقع ورقم الترخيص بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.</p>
+    <p class="hint">الاسم واللوجو والعنوان والتليفون والموقع بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.</p>
     <h2 class="section">المزامنة والكود</h2>
     <div class="set-list">
       <div class="card form">
@@ -14232,7 +14157,10 @@ async function renderCentreInfo() {
         // slash stripped. It prints the way he wrote it.
         website: $('#ci-site').value.trim(),
         address: $('#ci-addr').value.trim(),
-        licenceNo: $('#ci-lic').value.trim(),
+        // The four letters that go in front of every form number on the paper
+        // («MRZT-DS-01»). Left empty, the papers print the bare code («DS-01»)
+        // rather than anyone else's initials.
+        code: String($('#ci-formcode').value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4),
         // Kept for the guest's copy of the ticket and for the centre's own
         // records. Nothing sends mail from here: this is an address, not a
         // mail service.
@@ -14581,7 +14509,7 @@ function blankPaperBuild(paper) {
 
 const PAPERS = [
   {
-    code: 'SW-DS-01',
+    code: 'DS-01',
     group: 'day',
     name: 'ورقة اليوم',
     line: 'كل تكتات النهاردة على ورقة واحدة — كل مركب واسمه، والملاحظات، والفلوس اللي على كل ضيف.',
@@ -14594,12 +14522,12 @@ const PAPERS = [
         const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d);
         if (!rows.length) return toast(t('مفيش حجوزات في اليوم ده'), 'err');
         printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(rows), currency: currency() });
-        logFormPrint('SW-DS-01', { date: d, boatName: '', tripName: '', count: rows.length });
+        logFormPrint('DS-01', { date: d, boatName: '', tripName: '', count: rows.length });
       };
     },
   },
   {
-    code: 'SW-BL-01',
+    code: 'BL-01',
     group: 'day',
     name: 'البوت لست',
     line: 'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا.',
@@ -14623,12 +14551,12 @@ const PAPERS = [
         const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d && b.boatName === bn && b.tripName === tn);
         const setup = await tripSetupFor(d, bn, tn);
         printBoatList({ centre: state.centre, date: d, boatName: bn, tripName: tn, setup, rows: boatRows(rows) });
-        logFormPrint('SW-BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
+        logFormPrint('BL-01', { date: d, boatName: bn, tripName: tn, count: rows.length });
       };
     },
   },
   {
-    code: 'SW-DL-01',
+    code: 'DL-01',
     group: 'day',
     name: 'الدايف لست',
     line: 'أسماء الغطاسين وشهاداتهم، والجاز والنسبة والبوكس. الأوقات والأعماق بتتكتب بالقلم على المركب.',
@@ -14674,30 +14602,12 @@ const PAPERS = [
           setup: { diver1: setup.guide1, diver2: setup.guide2, diver3: setup.guide3, site1: setup.site1, site2: setup.site2, site3: setup.site3, cameraMan: setup.cameraMan },
           rows: printRows,
         });
-        logFormPrint('SW-DL-01', { date: d, boatName: bn, tripName: tn, count: printRows.length });
+        logFormPrint('DL-01', { date: d, boatName: bn, tripName: tn, count: printRows.length });
       };
     },
   },
   {
-    code: 'SW-RS-01',
-    group: 'day',
-    name: 'ورقة الرسابشن',
-    line: 'أسماء النهاردة على كل مركب، بالأوض والفنادق والباسبور، والعدة للغطاسين.',
-    needs: 'محتاجة اليوم بس.',
-    build(body) {
-      body.innerHTML = `${paperDateField('pw-rs-date')}
-        <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع ورقة الرسابشن'))}</button></div>`;
-      body.querySelector('#pw-go').onclick = () => {
-        const d = body.querySelector('#pw-rs-date').value || todayISO();
-        const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === d);
-        if (!rows.length) return toast(t('مفيش حجوزات في اليوم ده'), 'err');
-        printReceptionSheet({ centre: state.centre, date: d, groups: groupDayRows(rows), currency: currency() });
-        logFormPrint('SW-RS-01', { date: d, boatName: '', tripName: '', count: rows.length });
-      };
-    },
-  },
-  {
-    code: 'SW-DT-01',
+    code: 'DT-01',
     group: 'day',
     name: 'التكت',
     line: 'تكت الضيف — نسختين على ورقة واحدة: نسخة الضيف ونسخة المكتب.',
@@ -14721,16 +14631,16 @@ const PAPERS = [
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
           printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
-          logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+          logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
         printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
-        logFormPrint('SW-DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
+        logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
       };
     },
   },
   {
-    code: 'SW-DC-01',
+    code: 'DC-01',
     group: 'day',
     name: 'تقفيل اليوم',
     line: 'المحصّل والاسترجاع والكاش اللي في الإيد، على تكتات اليوم — الورقة اللي بتتقفل بيها الدرج.',
@@ -14756,16 +14666,17 @@ const PAPERS = [
           live: data.liveRows,
           cancelled: data.cxlRows,
           refunds: data.backRows,
+          writtenOff: data.woRows,
           sums: data.sums,
           cash: cashMethods(d, sellerId),
           currency: currency(),
         });
-        logFormPrint('SW-DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });
+        logFormPrint('DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });
       };
     },
   },
   {
-    code: 'SW-SR-01',
+    code: 'SR-01',
     group: 'day',
     name: 'تقرير مبيعات',
     line: 'من تاريخ لتاريخ: إيراد الرحلات، والمحصّل، والباقي، واللي اتشطب.',
@@ -14789,12 +14700,12 @@ const PAPERS = [
         if (!rows.length) return toast(t('مفيش حجوزات في المدى ده — التقرير فاضي'), 'err');
         const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'كل البائعين';
         printSalesReport({ centre: state.centre, sellerName: who, from, to, rows, currency: currency() });
-        logFormPrint('SW-SR-01', { date: to, boatName: '', tripName: '', count: rows.length });
+        logFormPrint('SR-01', { date: to, boatName: '', tripName: '', count: rows.length });
       };
     },
   },
   {
-    code: 'SW-MD-01',
+    code: 'MD-01',
     group: 'blank',
     name: 'الإقرار الطبي',
     line: 'أسئلة الصحة اللي الضيف بيجاوب عليها بنفسه قبل ما ينزل.',
@@ -14802,7 +14713,7 @@ const PAPERS = [
     langs: true,
   },
   {
-    code: 'SW-RL-01',
+    code: 'RL-01',
     group: 'blank',
     name: 'إخلاء المسؤولية',
     line: 'الورقة اللي الضيف بيوقّعها قبل أول غطسة في الرحلة.',
@@ -14810,14 +14721,14 @@ const PAPERS = [
     langs: true,
   },
   {
-    code: 'SW-DR-01',
+    code: 'DR-01',
     group: 'blank',
     name: 'تشيك إن الضيف',
     line: 'بيانات الضيف اللي الغرفة بتطلبها — ضيفين في الورقة.',
     needs: 'محتاج عدد النسخ.',
   },
   {
-    code: 'SW-NX-01',
+    code: 'NX-01',
     group: 'blank',
     name: 'سجل النيتروكس',
     line: 'كل أسطوانة بتتحلل وتتوقّع قبل ما تسيب المحطة.',
@@ -14861,7 +14772,7 @@ function paperCardHtml(p) {
 // keeps the day's working papers and loses the three that show what the centre
 // took; a seller has no papers hub at all, which is the same rule that keeps
 // «التحصيل» free of amounts on his screen.
-const MONEY_PAPERS = new Set(['SW-DS-01', 'SW-DC-01', 'SW-SR-01']);
+const MONEY_PAPERS = new Set(['DS-01', 'DC-01', 'SR-01']);
 function papersForRole() {
   if (!isManager() && !isAssistant()) return [];
   return PAPERS.filter((p) => isManager() || !MONEY_PAPERS.has(p.code));

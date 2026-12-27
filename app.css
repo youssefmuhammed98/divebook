@@ -493,6 +493,27 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .ticket-price .tlabel { font-size: 11px; color: #9dbdd4; display: block; }
 .ticket-price b { display: block; font-size: 26px; font-weight: 800; color: var(--amber); line-height: 1.2; }
 .ticket-serial { font-size: 11.5px; color: #a8c6da; margin-top: 2px; direction: ltr; text-align: end; }
+/* A left-to-right card reads its money the way it reads everything else: the
+   amount at the left edge with its label after it, in the same flow as the
+   values above, and the code at the right of the block. Pinned to the right the
+   figures read as another column's, which is what he saw. */
+.ticket-card[dir="ltr"] .ticket-foot { flex-direction: row-reverse; }
+.ticket-card[dir="ltr"] .ticket-price { text-align: start; }
+.ticket-card[dir="ltr"] .ticket-price .tp-row { justify-content: flex-start; gap: 6px; }
+.ticket-card[dir="ltr"] .ticket-price .tp-row b { order: -1; }
+.ticket-card[dir="ltr"] .ticket-serial { text-align: start; }
+/* The ticket is English only, so the card reads left to right whatever the app's
+   own language: the cancelled card was still mirrored (centre name on the right,
+   «CANCELLED» on the left, every label at the right edge of its cell) because it
+   inherited the page's direction. His rule: «في الانجليزي المفروض كل الكلام علي
+   الشمال». Both cards, and every field inside them, now start at the left. */
+.ticket-card, .ticket-card .ticket-head, .ticket-card .ticket-grid, .ticket-card .ticket-foot { direction: ltr; }
+.ticket-card .tcell, .ticket-card .tcell .tlabel, .ticket-card .tcell .tvalue,
+.ticket-card .ticket-centre, .ticket-card .ticket-price,
+.ticket-card .ticket-price .tp-row, .ticket-card .ticket-serial { text-align: left; }
+.ticket-card .ticket-price .tp-row { justify-content: flex-start; gap: 6px; }
+.ticket-card .ticket-price .tp-row b { order: -1; }
+.ticket-card .ticket-foot { flex-direction: row-reverse; }
 .ticket-preview { background: #fff; border-radius: var(--radius); padding: 10px; margin-bottom: 14px; }
 .ticket-preview canvas { width: 100%; height: auto; display: block; border-radius: 10px; }
 
@@ -961,7 +982,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .form-foot { break-before: avoid; break-inside: avoid; }
   .form-foot { margin-top: 1.1mm; font-size: 7pt; text-align: center; border-top: 1px solid #000; padding-top: 1mm; }
 
-  /* SW-DS-01 */
+  /* DS-01 */
   .ds-title { font-size: 12pt; margin-bottom: 1.5mm; }
   .ds-meta { width: 100%; border-collapse: collapse; margin-bottom: 2mm; font-size: 7pt; }
   .ds-meta td { border: 1px solid #000; padding: 1mm 1.5mm; }
@@ -1034,7 +1055,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      past the rule. */
   .ds-table .ds-wo { display: block; margin: .5mm auto 0; font-size: .8em; letter-spacing: 0; text-transform: none; color: #000; border: 0; padding: 0; border-radius: 0; white-space: nowrap; font-weight: 700; line-height: 1.2; }
 
-  /* SW-BL-01 */
+  /* BL-01 */
   /* The heading band is budgeted for the narrowest page box the app offers
      (28mm margins = 154mm of table): at 5.6pt "Geburtsdat." lost its full
      stop and "Zimmer" its last letter there. */
@@ -1097,7 +1118,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-bl .hdr i { font-size: 5.8pt; }
   .a4.page-bl .form-note { margin-top: 1.2mm; font-size: 6.4pt; }
   .a4.page-bl .form-foot { font-size: 6.4pt; }
-  /* SW-DL-01 — the diving list. The boat list's frame and the boat list's
+  /* DL-01 — the diving list. The boat list's frame and the boat list's
      type, with the two things this paper needs and that one does not: a second
      heading row over the three dive blocks, and three empty boxes per dive for
      the guide's own pen. Twenty divers to a sheet, a full boat runs on to a
@@ -1119,7 +1140,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   /* A field on the paper: a rule with room above it for a pen. */
   .dl-fill { display: inline-block; border-bottom: 1px solid #000; height: 3.2mm; vertical-align: baseline; }
 
-  /* SW-MD-01 — the blank medical declaration. Portrait, one page: the
+  /* MD-01 — the blank medical declaration. Portrait, one page: the
      questions are the wide column because the guest reads them, and the doctor's
      half gets the bottom of the sheet. Nothing is prefilled; every line is
      written by the guest, or by the doctor, in ink. */
@@ -1151,7 +1172,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      squeezed onto one. */
   .md-sheet + .md-sheet { break-before: page; page-break-before: always; }
 
-  /* SW-RL-01 — the release. Twelve numbered declarations, each with its own
+  /* RL-01 — the release. Twelve numbered declarations, each with its own
      initial box, and the signatures under them. The initials column is narrow
      because a box a pen has to land in is narrow. */
   .a4.page-rl .rl-grid th { font-size: 7.6pt; padding: 1mm .8mm; }
@@ -1163,7 +1184,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-rl .md-sign { margin-top: 4mm; }
   .a4.page-rl .md-sign tr { height: 8mm; }
 
-  /* SW-DR-01 — the guest check-in. Two guests to a portrait sheet with a cut
+  /* DR-01 — the guest check-in. Two guests to a portrait sheet with a cut
      line between them, so a family of four is two sheets rather than four: the
      desk fills the boxes by hand, and the boxes are the size a hand needs. */
   .a4.page-dr .dr-guest-head { display: flex; align-items: baseline; gap: 4mm; margin: 2mm 0 1.2mm; font-size: 9pt; }
@@ -1179,14 +1200,14 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-dr .dr-checked { display: flex; gap: 8mm; align-items: baseline; margin-top: 3mm; font-size: 8pt; }
   .a4.page-dr .dr-checked span:first-child { font-weight: 700; letter-spacing: .4px; }
 
-  /* SW-NX-01 — the nitrox log. Landscape like the boat list, twenty fills to a
+  /* NX-01 — the nitrox log. Landscape like the boat list, twenty fills to a
      sheet, and the two readings side by side so a disagreement is visible on
      the paper instead of remembered. */
   .a4.page-nx .nx-rule { margin: 1mm 0 1.6mm; font-size: 6.6pt; }
   .a4.page-nx .nx-grid th { font-size: 7pt; padding: .6mm .5mm; }
   .a4.page-nx .nx-grid td { height: 5.2mm; font-size: 11px; }
 
-  /* SW-DT-01 — the dive ticket. Two copies of the same ticket on one portrait
+  /* DT-01 — the dive ticket. Two copies of the same ticket on one portrait
      sheet: the guest's above the cut, the office's below. It is the only paper
      the guest keeps, so it says who he is, what he booked, what he dives with
      and what he still owes, and nothing else. */
@@ -2523,7 +2544,7 @@ input[type="file"]::file-selector-button {
    the clock and the wind belong to the app's day, not to a welcome. */
 body.no-nav .topstrip { display: none; }
 
-/* ---------- the physician's page (SW-MD-01, page 2) ----------
+/* ---------- the physician's page (MD-01, page 2) ----------
    The Chamber's boxes A to G. Its own sheet, so the guest's questionnaire stays
    one page and the doctor gets the follow-up questions on theirs. */
 .a4.page-md .md-page2 { page-break-before: always; }
@@ -2838,7 +2859,7 @@ body.no-nav .topstrip { display: none; }
   #print-area:not(.page-bl) .sf-table thead th { font-size: 8.5pt; padding: 1.2mm .9mm; }
 }
 
-/* --- SW-DS-01, the day sheet's own pass -------------------------------
+/* --- DS-01, the day sheet's own pass -------------------------------
    Three things the manager named on this sheet, and nothing else on any
    other paper: the date is on it once, in the head beside the title; every
    row of the grid is one size, the blank ones with the filled ones; and no
@@ -2853,6 +2874,13 @@ body.no-nav .topstrip { display: none; }
      reading heavier than the rest. A whole-pixel height gives every boundary the
      same offset, so every line is drawn the same. */
   #print-area.page-ds .ds-table tbody td { height: 43px; padding: 1.2mm 1.1mm; }
+  /* The hotel, the boat and the trip wrap to a second line inside their own
+     cell instead of being cut off at the row's 43px. The serial and the
+     arrival box keep their one line and stay cut. */
+  #print-area.page-ds .ds-table tbody td:nth-child(3),
+  #print-area.page-ds .ds-table tbody td:nth-child(5),
+  #print-area.page-ds .ds-table tbody td:nth-child(6),
+  #print-area.page-ds .ds-table tbody td:nth-child(7) { overflow: visible; height: auto; min-height: 43px; }
   /* Every cell breaks its own words instead of running into the next column:
      a boat called «Boat Four» printed on top of «DIV», and a long Arabic boat
      name («قارب النور») is wider still. The serial and the arrival box keep
@@ -2860,6 +2888,7 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-ds .ds-table th, #print-area.page-ds .ds-table td {
     overflow-wrap: break-word; word-break: keep-all; white-space: normal; overflow: hidden;
     hyphens: none;
+    line-height: 1.12;
   }
   /* The ticket number breaks inside its own column rather than printing over the
      guest's name: «HRG-261226-01Diver Four» was one unreadable word. */
@@ -2879,6 +2908,8 @@ body.no-nav .topstrip { display: none; }
     word-break: keep-all; overflow-wrap: break-word;
   }
   #print-area.page-ds .ds-table td.ds-arr { white-space: nowrap; }
+  /* The line number is one figure: ١٨ must not print as ١ over ٠ in a narrow column. */
+  #print-area.page-ds .ds-table td.ds-no { white-space: nowrap; }
   #print-area.page-ds .ds-table td.ds-arr .boarded { font-size: 7.4pt; font-weight: 400; }
 
   /* The air between the blocks. */
@@ -2903,11 +2934,23 @@ body.no-nav .topstrip { display: none; }
   /* A money column reads down its right edge, like a column of figures in a
      ledger, and its heading sits over the same edge. */
   #print-area.page-ds .ds-table .num { text-align: right; }
-  /* Hotel and boat are one line each: a wrapped name would make its row taller
-     than the rows around it, and the whole point of this grid is one height. */
+  /* Room and hotel wrap inside their own cell. Keeping them on one line made
+     every row one height, but a real hotel name («Sunrise Arabian Beach Resort
+     & Spa») then printed straight across the boat and the trip beside it, and
+     a two-room booking («114, 112») was cut. A taller row for a long name is
+     the lesser fault: nothing may leave its own cell. */
+  #print-area.page-ds .ds-table td:nth-child(3),
   #print-area.page-ds .ds-table td:nth-child(4),
-  #print-area.page-ds .ds-table td:nth-child(5) { white-space: nowrap; overflow: hidden; }
+  #print-area.page-ds .ds-table td:nth-child(5),
+  #print-area.page-ds .ds-table td:nth-child(6) { white-space: normal; overflow-wrap: anywhere; overflow: visible; }
   #print-area.page-ds .ds-table th { font-size: 8pt; }
+  /* Every head starts at its cell's own padding instead of sitting centred:
+     he reads the columns left to right, and a centred head sits over the middle
+     of the numbers instead of over the first of them. «In» stays centred over
+     its tick box. Logical alignment, so the Arabic sheet still reads from the
+     right. */
+  #print-area.page-ds .ds-table thead th { text-align: start !important; }
+  #print-area.page-ds .ds-table thead th:last-child { text-align: center !important; }
 }
 
 /* --- one day sheet: one table, one total ---------------------------------
@@ -3137,7 +3180,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   .a4.page-md .md-page2 .md-hdr b { min-height: 3mm !important; }
 }
 
-/* --- SW-DS-01, the day sheet he drew himself ------------------------------
+/* --- DS-01, the day sheet he drew himself ------------------------------
    He printed a sheet, sent it, and said: make it exactly like this one, only
    the Balance column smaller and the ticket-number column wider. So the grid's
    geometry is stated here once, last, measured off his own sheet: the widths
@@ -3188,16 +3231,30 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   /* A ticket number is two digits now, and it reads at the size of the rest of
      the row: the column is wide enough that it never crowds its neighbours. */
   #print-area.page-ds .ds-table tbody td.ds-serial { font-size: 8.6pt; padding-inline-end: 1.4mm; }
-  /* Hotel and boat are one line each on his sheet: a wrapped name makes its row
-     taller than the rows around it, and the grid is one height from the first
-     line to the last. */
+  /* Room, hotel, boat and trip wrap inside their own cell: a name that leaves
+     its cell lands on top of its neighbour, and the neighbour is a different
+     ticket's boat. */
+  #print-area.page-ds .ds-table tbody td:nth-child(3),
   #print-area.page-ds .ds-table tbody td:nth-child(4),
-  #print-area.page-ds .ds-table tbody td:nth-child(5) { white-space: nowrap !important; overflow: visible !important; }
+  #print-area.page-ds .ds-table tbody td:nth-child(5),
+  #print-area.page-ds .ds-table tbody td:nth-child(6) { white-space: normal !important; overflow-wrap: anywhere; overflow: visible !important; }
+  /* The hotel, the boat and the trip read a size smaller so each of them fits
+     in two lines: «Sunrise Arabian Beach Resort & Spa» in two, «Sea Wolf II»
+     in one, and the row keeps the 43px the grid was built on. */
+  #print-area.page-ds .ds-table tbody td:nth-child(4),
+  #print-area.page-ds .ds-table tbody td:nth-child(5),
+  #print-area.page-ds .ds-table tbody td:nth-child(6) { font-size: 8pt; line-height: 1.12; }
+  /* The heads wrap like the cells under them: «Type» sat on top of «Adl» and
+     «Balance» on «Arrived» while both were pinned to one line. */
+  #print-area.page-ds .ds-table th {
+    white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important;
+    hyphens: none; font-size: 6.4pt; line-height: 1.1; padding: 1.2mm .5mm; letter-spacing: -.15px;
+  }
   #print-area.page-ds .ds-table tbody td.ds-arr { font-size: 9.4pt; }
   #print-area.page-ds .ds-table tfoot td { border: .6pt solid #2f2f2f; background: #e9eef4; font-size: 8.4pt; }
 }
 
-/* --- SW-SR-01, the seller's report he drew himself ------------------------
+/* --- SR-01, the seller's report he drew himself ------------------------
    He sent the sheet he wants and said «عايز زي دي بالظبط». The widths in the
    colgroup are his, measured column by column; this block adds what a colgroup
    cannot say: one type size a step smaller than the sheet he was shown, one row
@@ -3231,7 +3288,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   #print-area.page-sr .report-lines .boat-cell { white-space: nowrap; word-break: normal; line-height: 1.15; }
 }
 
-/* --- SW-MD-01, the physician's page in one column -------------------------
+/* --- MD-01, the physician's page in one column -------------------------
    He sent his own sheet: A, B, C, D, E, F and G stacked down the paper, one
    question to a line, the YES and NO boxes hard right, and the box's own name
    in the same row as those two heads. The two-column layout put E, F and G in a
@@ -3299,7 +3356,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   .a4.page-md .md-page2.md-lang-ru .md-bsec { margin-bottom: 1mm !important; }
 }
 
-/* --- SW-SR-01 measured against his own sheet ------------------------------
+/* --- SR-01 measured against his own sheet ------------------------------
    Every number below was read off his PDF at 3.633 px/mm and off the render at
    4.297 px/mm, in millimetres from the page's top-left corner: table left edge
    11.84mm (ours 12.10), the serial column 31.37mm (ours 39.80 — the auto layout

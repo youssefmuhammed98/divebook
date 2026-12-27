@@ -291,6 +291,10 @@ async function reload() {
   const paidBy = new Map();
   for (const pay of state.payments) {
     if (!pay || !pay.bookingId) continue;
+    // The desk's own row is the ticket's amountPaid written out a second time,
+    // for the close and the drawer to count. Adding it here would make the
+    // ticket read as paid twice.
+    if (pay.desk) continue;
     paidBy.set(pay.bookingId, Math.round(((paidBy.get(pay.bookingId) || 0) + Number(pay.amount || 0)) * 100) / 100);
   }
   for (const b of state.bookings) {
@@ -5852,21 +5856,10 @@ function renderTrip() {
           ${textField('certNo', 'رقم الشهادة', '', { ltr: true })}
           ${textField('loggedDives', 'عدد الغطسات', '', { type: 'number', min: 0 })}
           ${textField('lastDiveDate', 'آخر غطسة', '', { type: 'date' })}
-          <div class="span2 field-block"><span class="lbl-row">الجاز</span>
-            <div class="seg s3" id="gas-seg">
-              <button type="button" class="seg-item on" data-gas="air">Air</button>
-              <button type="button" class="seg-item" data-gas="nx32">Nitrox 32</button>
-              <button type="button" class="seg-item" data-gas="nx36">Nitrox 36</button>
-            </div>
-            <input type="hidden" name="gas" id="gas-input" value="air">
-          </div>
-          <div class="span2 field-block"><span class="lbl-row">كارت النيتروكس اتشاف؟</span>
-            <div class="seg s2" id="nx-seg">
-              <button type="button" class="seg-item on" data-nx="no">لأ</button>
-              <button type="button" class="seg-item" data-nx="yes">أيوه — اتشاف</button>
-            </div>
-            <input type="hidden" name="nitroxCard" id="nx-input" value="no">
-          </div>
+          <!-- The gas and the nitrox card are not the seller's to enter: the gas is
+               decided at reception or at the gear area, on paper, by the people who
+               dive with the guest. Both came off this form at his answer, and the
+               record keeps a plain default so nothing already saved changes shape. -->
         </div>
       </div>
 
@@ -7501,8 +7494,8 @@ async function saveBooking(v, opts = {}) {
     // desk checked at the counter. Empty on a snorkel booking, because none of
     // it applies to a snorkeller.
     certNo: v.snorkelOnly ? '' : String(v.certNo || '').trim(),
-    gas: v.snorkelOnly ? '' : ['air', 'nx32', 'nx36'].includes(v.gas) ? v.gas : 'air',
-    nitroxCard: v.snorkelOnly ? false : v.nitroxCard === 'yes',
+    gas: 'air',
+    nitroxCard: false,
     kit: v.snorkelOnly ? [] : String(v.kit || '').split(',').map((x) => x.trim()).filter(Boolean),
     boxNo: v.snorkelOnly ? '' : String(v.boxNo || '').trim(),
     tankNo: v.snorkelOnly ? '' : String(v.tankNo || '').trim(),
@@ -7605,6 +7598,9 @@ async function saveBooking(v, opts = {}) {
       byName: (state.account && state.account.name) || '',
       day: todayISO(),
       method: record.payMethod || 'cash',
+      // The desk's money is already inside the ticket's own amountPaid, so the
+      // fold that adds collections on top of it must not add this row again.
+      desk: true,
     });
   }
   // The guest's own link, once per ticket, when the switch is on. The token is

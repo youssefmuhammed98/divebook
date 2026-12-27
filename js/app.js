@@ -1168,6 +1168,18 @@ export async function boot() {
       setTimeout(() => toast(restored), 1200);
     }
   } catch (e) {}
+  // A reload the update button asked for comes back to the ticket it was
+  // writing. The draft is read before the first screen is drawn, so the trip
+  // screen finds a ticket in progress instead of telling him there is none and
+  // dropping him on the list with the guest's name gone from the screen.
+  if (resumeAfterUpdate()) {
+    state.continueDraft = true;
+    const back = await readDraft().catch(() => null);
+    if (back && back.v) {
+      state.draft = back.passport || { noPassport: true, namesVerified: false };
+      state.tripDraft = back.v;
+    }
+  }
   const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
   route(start);
   // Whatever screen this is, the phone is told if it is behind. The front door

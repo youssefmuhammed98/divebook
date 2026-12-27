@@ -11011,7 +11011,12 @@ function renderClose() {
     } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
-      <button class="ghost" id="cl-save"> احفظ في السجل</button>
+      ${
+        // Saving the day close is the manager's act: it is the record the office
+        // keeps, and the seller's part is the paper he prints and signs. He
+        // keeps the print, he does not write the book.
+        isManager() ? '<button class="ghost" id="cl-save"> احفظ في السجل</button>' : ''
+      }
       <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
     { active: '', back: '#/home' },
@@ -11054,7 +11059,8 @@ function renderClose() {
     });
     logFormPrint('SW-DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
   };
-  $('#cl-save').onclick = async () => {
+  const saveBtn = $('#cl-save');
+  if (saveBtn) saveBtn.onclick = async () => {
     // Same rule for the record: a close saved mid-write is a wrong number in the
     // log that nobody can tell apart from a right one later.
     if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واحفظ', 'err');

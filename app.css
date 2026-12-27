@@ -3528,3 +3528,7 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 .notify-actions .primary { grid-column: 1 / -1; }
 .notify-actions .ghost { justify-content: center; }
 .nav-space { height: 10px; }
+
+.bk-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 0; }
+.bk-row .row-main { flex: none; }
+.bk-row .row-cancel { justify-content: flex-end; flex-wrap: wrap; }

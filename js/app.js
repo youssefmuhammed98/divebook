@@ -14238,7 +14238,7 @@ async function renderBackup() {
         list.length
           ? list
               .map(
-                (b) => `<div class="row stack" style="align-items:center">
+                (b) => `<div class="row bk-row">
           <span class="row-main">
             <span class="row-title">${esc(fmtDate(b.day))}</span>
             <span class="row-sub">${esc(countPhrase(b.live, 'record'))} · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</span>

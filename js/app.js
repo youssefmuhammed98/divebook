@@ -8959,7 +8959,17 @@ function renderBooking(id) {
       ${bk.paxType === 'child' ? kv('الفئة', t('طفل')) : ''}
       ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
       ${showMoney() ? kv('البائع', bk.sellerName) : ''}
-      ${kv('ضيوف / رضع', `\u2066${bk.pax || 1} / ${bk.infants || 0}\u2069`)}
+      ${kv('كبار / أطفال / رضع', `\u2066${(() => {
+        // Counted from the guest rows, the way the day sheet counts them: the
+        // ticket printed the party's size and called every one of them an adult,
+        // so a family with a child fare read as three full fares.
+        const g = Array.isArray(bk.guests) ? bk.guests : [];
+        const kids = g.filter((x) => x && x.paxType === 'child').length;
+        const inf = Number(bk.infants || 0);
+        const heads = Number(bk.pax || 1) || 1;
+        const adults = Math.max(0, heads - kids - inf);
+        return `${adults} / ${kids} / ${inf}`;
+      })()}\u2069`)}
       ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
     </div>
     <h2 class="section">بيانات الباسبور</h2>

@@ -2110,7 +2110,22 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
       ${cell(L.date, paperDate(b.tripDate))}
       ${cell(L.time, b.tripTime ? `${b.tripTime}` : '')}
       ${cell(L.hotelRoom, [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
-      ${cell(L.pax, `${Number(b.pax || 1) || 1} ${b.paxType === 'child' ? L.child : L.adult}${Number(b.infants || 0) ? ` + ${b.infants} ${L.infant}` : ''}${
+      ${cell(L.pax, `${(() => {
+        // The party as the day sheet counts it: the whole ticket was printed as
+        // «3 adult» because the count was read off the ticket's own type, which
+        // is the lead guest's. A family with one child fare on it read as three
+        // full fares on the paper the guest carries.
+        const g = Array.isArray(b.guests) ? b.guests : [];
+        const kids = g.filter((x) => x && x.paxType === 'child').length;
+        const inf = Number(b.infants || 0);
+        const heads = Number(b.pax || 1) || 1;
+        const adults = Math.max(0, heads - kids - inf);
+        const bits = [];
+        if (adults) bits.push(`${adults} ${L.adult}`);
+        if (kids) bits.push(`${kids} ${L.child}`);
+        if (inf) bits.push(`${inf} ${L.infant}`);
+        return bits.join(' \u00b7 ') || `${heads} ${L.adult}`;
+      })()}${
         // Every name the seller typed is on the ticket, not only the lead
         // guest's: a family of three with one name on the paper is a ticket the
         // desk has to guess at.

@@ -113,6 +113,17 @@ const ROTATE_GRACE_DAYS = 7;
 
 const DEFAULT_DEVICE_CAP = 8;
 
+// The owner's contact as the panel keeps it. One row, never more: the number is
+// the app's own, not a centre's.
+async function ownerOut(env) {
+  const r = await env.DB.prepare('SELECT contact, method, updated_at FROM owner_contact WHERE id = 1').first().catch(() => null);
+  return {
+    contact: (r && r.contact) || '',
+    method: (r && r.method) === 'whatsapp' ? 'whatsapp' : 'call',
+    updatedAt: (r && r.updated_at) || '',
+  };
+}
+
 async function countDevices(env, centre) {
   const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM devices WHERE centre = ?').bind(centre).first();
   return Number((r && r.n) || 0);
@@ -193,6 +204,18 @@ async function ensureSchema(env) {
   try {
     await env.DB.prepare(
       "CREATE TABLE IF NOT EXISTS centre_info (centre TEXT PRIMARY KEY, name TEXT NOT NULL DEFAULT '', logo TEXT NOT NULL DEFAULT '', phone TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL DEFAULT '')",
+    ).run();
+  } catch (e) {
+    /* already there */
+  }
+  // The number a centre calls when it cannot get in: the app owner's own, one
+  // row for the whole app, set in the panel and served with every licence. It
+  // lives here and not in the app so he can change it without a release, and it
+  // is empty until he fills it — the app shows no button rather than one that
+  // dials nothing.
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS owner_contact (id INTEGER PRIMARY KEY CHECK (id = 1), contact TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT 'call', updated_at TEXT NOT NULL DEFAULT '')",
     ).run();
   } catch (e) {
     /* already there */
@@ -309,7 +332,7 @@ export default {
         // removed stops recording instead of living on as an unknown id.
         const gone = await env.DB.prepare('SELECT name, deleted_at FROM deleted_centres WHERE centre = ?').bind(centre).first().catch(() => null);
         if (gone) {
-          return json({ centre, plan: '', startedAt: '', paidUntil: '', state: 'suspended', deleted: true, deletedAt: gone.deleted_at || '', name: gone.name || '', devices: 0 });
+          return json({ centre, plan: '', startedAt: '', paidUntil: '', state: 'suspended', deleted: true, deletedAt: gone.deleted_at || '', name: gone.name || '', devices: 0, owner: await ownerOut(env) });
         }
         return json({ error: 'no licence for this centre', centre }, 404);
       }
@@ -345,7 +368,7 @@ export default {
           await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE centre = ? AND device = ?').bind(now, centre, device).run();
         }
       }
-      return json({ ...lic, devices: await countDevices(env, centre) });
+      return json({ ...lic, devices: await countDevices(env, centre), owner: await ownerOut(env) });
     }
 
     // --- the centre introduces itself --------------------------------------
@@ -668,6 +691,7 @@ export default {
         return json({
           centre,
           licence: lic,
+          owner: await ownerOut(env),
           name: (info && info.name) || (lic && lic.name) || '',
           logo: (info && info.logo) || '',
           phone: (info && info.phone) || '',
@@ -697,6 +721,26 @@ export default {
         if (!res.meta || res.meta.changes === 0) return json({ error: 'no licence for this centre' }, 404);
         await logAction(env, centre, 'device cap', String((prev && prev.device_cap) || ''), String(cap));
         return json(await licenceFor(env, centre));
+      }
+
+      // The number a centre is told to call. Read and written from the panel;
+      // the app reads it with its licence, so a change reaches every phone on
+      // the next check with no release.
+      if (path === '/v1/admin/owner' && req.method === 'GET') {
+        return json(await ownerOut(env));
+      }
+      if (path === '/v1/admin/owner' && req.method === 'POST') {
+        const b = await readJson(req);
+        const contact = String((b && b.contact) || '').trim().slice(0, 40);
+        const method = b && b.method === 'whatsapp' ? 'whatsapp' : 'call';
+        // A number is digits, spaces, dashes and a plus: anything else is a
+        // typo that would dial nothing, and an empty contact is allowed — it
+        // means «show no button», not «call the empty string».
+        if (contact && !/^[+0-9][0-9 ()-]{4,39}$/.test(contact)) return json({ error: 'contact must be a phone number' }, 400);
+        await env.DB.prepare(
+          "INSERT INTO owner_contact (id, contact, method, updated_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET contact = excluded.contact, method = excluded.method, updated_at = excluded.updated_at",
+        ).bind(contact, method, new Date().toISOString()).run();
+        return json(await ownerOut(env));
       }
 
       if (path === '/v1/admin/devices' && req.method === 'GET') {

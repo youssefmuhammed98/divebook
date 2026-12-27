@@ -386,6 +386,20 @@ a.tap:active{opacity:.7}
   <div class="wrap">
     <section id="tab-centres">
       <div id="renew"></div>
+      <!-- One setting for the whole app, not per centre: the number a centre is
+           told to call when it cannot get in. It rides with the licence, so a
+           change reaches every phone on its next check with no release, and an
+           empty field means the app shows no button at all. -->
+      <div class="card" id="owner-card">
+        <h3>رقم التواصل اللي السنتر يلاقيه</h3>
+        <input id="own-num" dir="ltr" autocomplete="off" placeholder="+20 100 000 0000">
+        <select id="own-method">
+          <option value="call">اتصال</option>
+          <option value="whatsapp">واتساب</option>
+        </select>
+        <button class="ghost" id="own-save">حفظ الرقم</button>
+        <p class="hint">الرقم ده هو اللي التطبيق بيعرضه لما الاشتراك يقف أو اللينك يخلص: زرار «كلّم صاحب التطبيق». لو سيبته فاضي، مفيش زرار خالص.</p>
+      </div>
       <div class="filters">
         <input id="q" placeholder="دوّر بالاسم أو التليفون أو الكود" autocomplete="off">
         <div class="chips" id="chips">
@@ -651,6 +665,36 @@ function enterApp() {
 }
 $('lock').onclick = () => lock('');
 
+/* ---------------- the owner's contact number ---------------- */
+async function loadOwner() {
+  if (!$('own-num')) return;
+  try {
+    const r = await api('/v1/admin/owner');
+    if (!r.ok) return;
+    const o = await r.json();
+    $('own-num').value = o.contact || '';
+    $('own-method').value = o.method === 'whatsapp' ? 'whatsapp' : 'call';
+  } catch (e) {
+    /* the card keeps what it has; the list still loads */
+  }
+}
+$('own-save').onclick = async () => {
+  const contact = String($('own-num').value || '').trim();
+  const method = $('own-method').value === 'whatsapp' ? 'whatsapp' : 'call';
+  try {
+    const r = await api('/v1/admin/owner', { method: 'POST', body: JSON.stringify({ contact, method }) });
+    if (!r.ok) {
+      const e = await r.json().catch(() => ({}));
+      return toast(e.error === 'contact must be a phone number' ? 'الرقم مش مظبوط — اكتبه بالأرقام' : 'مش عارف أحفظ الرقم');
+    }
+    const o = await r.json();
+    $('own-num').value = o.contact || '';
+    toast(o.contact ? 'الرقم اتحفظ' : 'الرقم اتشال — التطبيق مش هيعرض زرار');
+  } catch (e) {
+    /* api() already said why */
+  }
+};
+
 let FILTER = 'all';
 let QUERY = '';
 let LISTFAIL = '';
@@ -666,6 +710,7 @@ const daysLeft = (iso) => {
 };
 
 async function load() {
+  loadOwner();
   $('listerr').textContent = '';
   LISTFAIL = '';
   let data;

@@ -2555,10 +2555,13 @@ async function renderJoin(arg, query) {
   // The link the manager sent opens the app here, on that one account, with the
   // PIN the only thing left. The parameters ride in the hash, so they never
   // reach the server's logs.
-  if (/(^|&)k=/.test(String(query || ''))) {
+  // Read from the address bar as well as from the route's own argument: the
+  // hash a link carries must open the account whatever called this screen.
+  const linkQuery = /(^|&)k=/.test(String(query || '')) ? String(query) : String(location.hash || '').split('?')[1] || '';
+  if (/(^|&)k=/.test(linkQuery)) {
     (async () => {
       say(t2('بيفتح بالكود…', 'Opening with the code…'), 'wait');
-      const r = await joinFromPayload(`#/join?${query}`);
+      const r = await joinFromPayload(`#/join?${linkQuery}`);
       if (r.error) {
         const why =
           r.error === 'used'

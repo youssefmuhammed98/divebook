@@ -146,8 +146,12 @@ export function fmtDate(iso, { lang } = {}) {
   // «Dec 2026 · 22:15 26», which reads as a wrong date rather than a formatting
   // quirk, so FSI/PDI keeps the day in front of the month wherever it lands.
   if (en) return `\u2066${Number(d)} ${MON_SHORT[mi - 1]} ${y}\u2069`;
-  // An Arabic date is already an RTL run: day, month, year, in that order.
-  return `${Number(d)} ${MON_SHORT_AR[mi - 1]} ${y}`;
+  // An Arabic date is day, month, year, read right to left. It goes out as one
+  // right-to-left isolate: the field it lands in may be marked dir="ltr" — the
+  // date echo over a date input is — and there the two number runs were laid
+  // out left to right around the month word, which put the year in the middle
+  // and read as «27 2026 ديسمبر».
+  return `\u2067${Number(d)} ${MON_SHORT_AR[mi - 1]} ${y}\u2069`;
 }
 
 // The papers' date: English whatever the screen is in.

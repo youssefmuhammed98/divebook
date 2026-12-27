@@ -1126,16 +1126,23 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-dl .dl-hdr td { padding: .7mm 1.4mm; }
   .a4.page-dl .dl-hdr b { min-height: 3.4mm; font-size: 9.4pt; }
   .a4.page-dl .dl-hdr .dl-hdr-gap { height: 2.8mm; padding: 0; }
-  .a4.page-dl .dl-grid td { height: 4.9mm; font-size: 11.2px; padding: .35mm .8mm; }
+  .a4.page-dl .dl-grid td { font-size: 11.2px; padding: .25mm .8mm; }
   .a4.page-dl .dl-grid th { font-size: 6.9pt; padding: .5mm .6mm; line-height: 1.1; }
   .a4.page-dl .dl-grid th.dl-grp { font-size: 7.2pt; letter-spacing: .2px; }
   /* The strip under the table: what the guide fills in at the end of the day,
      and the head count that has to agree with the rows above it. */
   .dl-strip, .dl-count {
-    display: flex; flex-wrap: wrap; align-items: baseline; gap: 1.2mm 6mm;
-    margin-top: 1.6mm; font-size: 7.6pt;
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 1mm 6mm;
+    margin-top: .8mm; font-size: 7.6pt;
   }
-  .dl-count { margin-top: 1.1mm; }
+  .dl-count { margin-top: .5mm; }
+  /* Twenty divers and the foot of the sheet are one page, not two: the note
+     under the table is tightened and the foot's own air is taken off, so the
+     guide's paper never comes out with a second sheet carrying only the
+     footer. Measured on a real A4 PDF, not on the screen. */
+  .a4.page-dl .form-note { margin-top: .5mm; line-height: 1.12; }
+  #print-area.page-dl .form-foot { margin-top: .8mm; padding-top: .6mm; }
+  #print-area.page-dl .sf-foot { margin-top: 0; padding-top: .5mm; }
   .dl-count .dl-count-lead { font-weight: 700; }
   /* A field on the paper: a rule with room above it for a pen. */
   .dl-fill { display: inline-block; border-bottom: 1px solid #000; height: 3.2mm; vertical-align: baseline; }
@@ -3600,3 +3607,38 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color: #ff6b5e; box-shadow: 0 0 0 2px rgba(255, 107, 94, .18); }
 
 .lic-strip.quiet { background: rgba(126, 159, 182, .12); color: #9fc0d6; border: 1px solid rgba(126, 159, 182, .3); font-weight: 500; }
+
+/* --- The subscription lock ------------------------------------------------
+   One screen for every account at the centre: the app's own colours, the mark
+   at the top, the sentence that says the app is stopped for now, the manager's
+   Excel download, and the red line at the bottom. Nothing here is a dead end:
+   the screen says the data is kept and the way back is a renewal. */
+.locked {
+  max-width: 420px; margin: 6vh auto 0; text-align: center;
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.locked-mark {
+  width: 64px; height: 64px; border-radius: 18px;
+  display: grid; place-items: center; font-size: 28px;
+  background: rgba(233, 185, 74, .14); color: #e9b94a;
+}
+.locked-title { font-size: 22px; margin: 4px 0 0; }
+.locked-body { font-size: 14px; line-height: 1.7; color: var(--muted, #9fb0bd); margin: 0; }
+.locked .primary { width: 100%; margin-top: 6px; }
+.locked-renew {
+  width: 100%; margin-top: 10px; padding: 12px 14px; border-radius: 12px;
+  background: #b3261e; color: #fff; font-weight: 700; font-size: 15px;
+}
+/* The build this phone is on, under the login screen: the one thing that
+   settles whether he is looking at the fix or at yesterday's copy. */
+.login-build { margin-top: 18px; font-size: 11px; color: var(--muted, #7d8f9c); opacity: .8; letter-spacing: .4px; }
+
+/* A line written under a closed day: what changed after the close, when, and by
+   whom. It sits under the day's own entry and never inside it, so the saved
+   close is still the number it was signed with and the two together add up. */
+.after-close {
+  color: #e9b94a;
+  border-inline-start: 2px solid rgba(233, 185, 74, .55);
+  padding-inline-start: 8px;
+  margin-top: 2px;
+}

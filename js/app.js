@@ -23,6 +23,7 @@ import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText,
 import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash } from './licence.js';
 import { welcomeParts, welcomeMessage, whatsappMessage } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
+import { MONEY_RULES } from './rules.js';
 import { DEFAULT_SYNC_URL } from './config.js';
 import { iso3 } from './iso.js';
 import { COUNTRIES, countryLabel } from './countries.js';
@@ -1025,6 +1026,7 @@ export async function boot() {
   }
   reportCentreInfo(state.centre || {}).catch(() => {});
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
+  state.serverRole = (await meta.get('serverRole')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
   // How long the phone has been waiting for its first pull. Without a clock on
   // it, the «fetching the centre's data» line sat on a phone whose first sync
@@ -1063,6 +1065,11 @@ export async function boot() {
       state.account = acc;
       setSession({ accountId: acc.id, accountKey: savedSession.accountKey });
       ensureSerialBlocks();
+      // And the staff list comes down with the same breath: a phone that joined
+      // yesterday never saw the seller added this morning, because accounts are
+      // not in the sync payload — only the join and the repair paths asked for
+      // them. One question per sync keeps the list current on every phone.
+      refreshAccountsFromServer().catch(() => null);
       checkForNewBuild();
     }
   }
@@ -1286,6 +1293,14 @@ if (typeof document !== 'undefined') {
 
 function onSyncStatus(r) {
   {
+    // The server's word on what this account is, kept so the app can say when
+    // it disagrees with the screen he is looking at. A phone the server scopes
+    // as a seller is handed its own tickets and nothing else: a manager reading
+    // that day would sign off on money the desk never took.
+    if (r && r.role && r.role !== state.serverRole) {
+      state.serverRole = r.role;
+      meta.set('serverRole', r.role).catch(() => null);
+    }
     state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     // A sync that came back clean means the server is reachable: any ticket
     // written with a provisional number takes a real one now.
@@ -1419,6 +1434,18 @@ function route(hash) {
   // A stopped account shows one screen and nothing else: no bookings, no
   // accounts, no selling into a phone the centre has switched off.
   if (state.account && accountStopped()) return renderStopped();
+  // The subscription has run out, or the owner has stopped the centre: every
+  // account at the centre stops on the same screen, manager and seller alike.
+  // Checked on every navigation, not only at boot, because a centre suspended
+  // at nine in the morning has to stop at nine, not tomorrow.
+  if (state.licence && state.licence.mode === 'locked') {
+    // The lock screen carries the manager's Excel download, so the way in has to
+    // stay open to the people on this phone: signing in lands on the lock, not
+    // on the app. Without this the gate closed before the login screen and no
+    // manager could ever reach his own centre's data.
+    if (!state.account) return renderLogin();
+    return renderLocked();
+  }
   // A licence that is switched off stops the pen, not the records. The answer
   // is asked again here, because a seller must not fill a guest's passport and
   // a price on a centre that was switched off this morning: the phone that
@@ -1505,6 +1532,49 @@ const goHome = () => (location.hash = '#/home');
 // work that was waiting here.
 const accountStopped = () => !!(state.account && (state.account.active === false || state.blockedByServer));
 
+// The lock the subscription ends on: one screen, in the app's own colours, for
+// every account at the centre. It says the app is stopped for now and not that
+// anything is lost, and the manager gets the whole centre out of the app as an
+// Excel file before he picks up the phone to renew. A seller gets the same
+// screen without that button: the file is the centre's data, not his.
+function renderLocked() {
+  const st = state.licence || {};
+  const manager = isManager();
+  const why =
+    st.reason === 'deleted' ? 'السنتر ده مقفول' : st.reason === 'suspended' ? 'الاشتراك موقوف' : 'الاشتراك خلص';
+  bare(`<div class="locked">
+    <div class="locked-mark">${icon('warn')}</div>
+    <h1 class="locked-title">التطبيق موقوف مؤقتًا</h1>
+    <p class="locked-body">${esc(why)} — التطبيق هيرجع زي ما هو أول ما الاشتراك يتجدد. كل اللي على التليفون محفوظ ومش متمسوح.</p>
+    ${
+      manager
+        ? `<button class="primary" id="locked-xlsx">${icon('chart')} نزّل بيانات السنتر Excel</button>
+    <p class="hint">الملف فيه الحجوزات والحسابات والقوايم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
+        : `<p class="hint">كلّم المدير عشان يجدد الاشتراك.</p>`
+    }
+    <div class="locked-renew">يرجى تجديد الاشتراك</div>
+    <div class="center" style="margin-top:18px">
+      <button class="link" id="locked-forgot">${esc(t('نسي الباسورد؟'))}</button>
+    </div>
+  </div>`);
+  // The lock is not a dead end: the way back to a forgotten PIN is the one that
+  // already exists on the login screen, put where a manager staring at a locked
+  // app can reach it.
+  const forgot = $('#locked-forgot');
+  if (forgot) forgot.onclick = forgotPinSheet;
+  const btn = $('#locked-xlsx');
+  if (btn)
+    btn.onclick = async () => {
+      btn.disabled = true;
+      try {
+        await exportHandover();
+      } catch (e) {
+        toast('مقدرتش أجهز الملف — جرّب تاني', 'err');
+      }
+      btn.disabled = false;
+    };
+}
+
 function renderStopped() {
   bare(`<div class="stopped">
     <h1 class="stopped-title">الحساب موقوف</h1>
@@ -1555,7 +1625,11 @@ function bare(html, { label = true } = {}) {
   // A welcome is not a screen of the app: no screen name under it, because
   // «تسجيل الدخول» under a first-run page points at something that is not there.
   const name = label ? screenName() : '';
-  app(`<div class="screen center">${licenceBanner(state.licence, { manager: isManager() })}${html}</div>`);
+  // A locked app does not also carry the licence strip: the lock screen is the
+  // whole message, and a strip above it saying what still works would contradict
+  // it. Every other screen keeps the strip it had.
+  const strip = state.licence && state.licence.mode === 'locked' ? '' : licenceBanner(state.licence, { manager: isManager() });
+  app(`<div class="screen center">${strip}${html}</div>`);
 }
 
 // The last line of every screen: who makes the app, and which build this phone
@@ -1570,7 +1644,7 @@ function screenFoot() {
 const SCREEN_NAMES = {
   '': 'تسجيل الدخول', login: 'تسجيل الدخول', setup: 'إعداد السنتر', join: 'دخول بكود',
   home: 'الرئيسية', new: 'تكت جديد', review: 'مراجعة الباسبور', trip: 'بيانات الرحلة',
-  booking: 'التكت', edit: 'تعديل تكت', list: 'البوت لست', sheets: 'أوراق الرسابشن',
+  booking: 'التكت', edit: 'تعديل تكت', list: 'الحجوزات', sheets: 'أوراق الرسابشن',
   reception: 'ورقة الرسابشن', close: 'تقفيل اليوم', mysales: 'مبيعاتي', manager: 'لوحة المدير',
   today: 'تكتات النهاردة', report: 'تقرير المبيعات', sellerreport: 'تقرير بائع', log: 'سجل الحركة',
   rank: 'ترتيب البائعين', owed: 'الباقي', search: 'دوّر على تكت', closes: 'سجل تقفيل الأيام',
@@ -2865,7 +2939,8 @@ function renderLogin() {
     </div>
     <div class="center" style="margin-top:22px">
       <button class="link" id="rec-open">${esc(t('نسي الباسورد؟'))}</button>
-    </div>`);
+    </div>
+    <div class="login-build" dir="ltr">${esc(String(BUILD || '').replace(/^divebook-/, ''))}</div>`);
   $('#app').onclick = (e) => {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
@@ -3121,6 +3196,7 @@ function pinSheet(account) {
               // never destroy the only PIN that opens this phone. The v540 hole
               // stays shut without it: a phone holding a guessed PIN still meets
               // the server's real verifier and is still refused.
+              await logEvent(`رفض دخول برقم سري مختلف عن السيرفر — ${String(fresh.name || "")}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
             }
           }
         }
@@ -3164,7 +3240,10 @@ function pinSheet(account) {
         pin = '';
         paint();
         await pinLockSet(account.id, null);
-        toast(t2('الرقم اتغيّر — خده من المدير', 'That PIN has changed — ask the manager for the new one'), 'err');
+        // The phone's copy and the server's disagree. The app cannot tell which
+        // of the two is behind, so it must not tell the man his PIN is wrong:
+        // it says what it knows — the two do not match — and who can settle it.
+        toast(t2('الرقم مش مطابق على السيرفر — كلّم المدير يظبطه', 'This PIN does not match the server — ask the manager to set it'), 'err');
         return;
       }
       await pinLockSet(account.id, null);
@@ -3242,10 +3321,68 @@ function managerNotOnServer() {
 // An account is written field by field for the same reason a booking is: a
 // screen that read the staff list an hour ago must not write its old copy of a
 // PIN or a verifier back over a change made since.
+// Pull the centre's staff list and merge it into this phone's. The server wins
+// for the name, the role and whether the account is active, because those are
+// the manager's decisions made on whichever phone he used; the PIN copy on this
+// phone is never touched, since it is what signs someone in here.
+async function refreshAccountsFromServer() {
+  const centreKey = await meta.get('centreKey').catch(() => null);
+  if (!centreKey) return;
+  const r = await fetchAccounts(centreKey).catch(() => null);
+  if (!r || r.error || !Array.isArray(r.accounts) || !r.accounts.length) return;
+  let changed = 0;
+  for (const a of r.accounts) {
+    if (!a || !a.id) continue;
+    const mine = state.accounts.find((x) => x.id === a.id);
+    state.savingFromServer = true;
+    if (!mine) {
+      await saveAccount(a.id, {
+        id: a.id,
+        name: a.name || '',
+        role: a.role || 'seller',
+        verifier: a.verifier || '',
+        pinv: a.pinv || '',
+        active: a.active !== false,
+      });
+      changed += 1;
+      continue;
+    }
+    const patch = {};
+    if (a.name && a.name !== mine.name) patch.name = a.name;
+    if (a.role && a.role !== mine.role) patch.role = a.role;
+    if ((a.active !== false) !== (mine.active !== false)) patch.active = a.active !== false;
+    if (Object.keys(patch).length) {
+      await saveAccount(mine.id, patch);
+      changed += 1;
+    }
+  }
+  state.savingFromServer = false;
+  if (changed) state.accounts = await store.list('account').catch(() => state.accounts);
+}
+
 async function saveAccount(id, fields) {
-  const done = await store.patch('account', id, fields);
-  if (done) return done;
-  return store.put('account', fields, id);
+  const done = (await store.patch('account', id, fields)) || (await store.put('account', fields, id));
+  // A staff account the server never hears about cannot sign in on another
+  // phone: the second phone lists what the server holds, not what this one
+  // knows. So an account the manager writes is pushed the moment it is written
+  // — created, PIN changed, deactivated — instead of waiting for the next
+  // manager sign-in, which is how «بائع T3» and «بائع T4» were invisible to the
+  // other phone while tickets travelled fine.
+  try {
+    if (done && done.role && isManager() && done.verifier && !state.savingFromServer) {
+      await pushAccountSafe({
+        accountId: done.id,
+        name: done.name,
+        role: done.role,
+        verifier: done.verifier,
+        pinv: done.pinv || '',
+        active: done.active !== false,
+      });
+    }
+  } catch (e) {
+    /* the local record stands; the next sync retries the push */
+  }
+  return done;
 }
 
 let managerPushTried = false;
@@ -3432,7 +3569,19 @@ function syncLine() {
 // rows, and short enough that a phone that will never pull stops looking busy.
 const FIRST_PULL_PATIENCE_MS = 20000;
 
+// What this phone is allowed to see, said out loud. A seller's list is shorter
+// on purpose; a manager whose list is shorter is a fault, and the app has to
+// say which of the two he is looking at instead of leaving him to guess.
+function scopeNote() {
+  if (state.serverRole === 'seller' && isManager())
+    return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. كلّم المدير يظبط صلاحية الحساب على السيرفر.</span></div>`;
+  if (state.serverRole === 'seller' && isSeller())
+    return `<div class="sync-note-row quiet" id="seller-scope"><span>بائع — بتشوف حجوزاتك بس</span></div>`;
+  return '';
+}
+
 function syncNote() {
+  const scope = scopeNote();
   // A phone that already has tickets on it is not still fetching them: the
   // waiting line outlived its own data and read as a broken app on the screen
   // he opens first.
@@ -3440,14 +3589,14 @@ function syncNote() {
   if (state.awaitingFirstPull && !hasData) {
     const waited = Date.now() - (state.firstPullSince || Date.now());
     if (waited < FIRST_PULL_PATIENCE_MS)
-      return `<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
-    return `<div class="sync-note-row quiet" id="first-pull-late"><span>لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+      return `${scope}<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
+    return `${scope}<div class="sync-note-row quiet" id="first-pull-late"><span>لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
   }
   const at = state.lastSyncAt ? new Date(state.lastSyncAt) : null;
-  if (!at || isNaN(at.getTime())) return '';
+  if (!at || isNaN(at.getTime())) return scope;
   const hh = String(at.getHours()).padStart(2, '0');
   const mm = String(at.getMinutes()).padStart(2, '0');
-  return `<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
+  return `${scope}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
 }
 
 // One sync state, one line. The home draws it in one place and a sync that
@@ -3807,9 +3956,34 @@ function bindCancelQueue(root = $('#app')) {
       const bk = state.bookings.find((x) => x.id === btn.dataset.cancelOk);
       if (!bk || !isManager()) return;
       if (isPastBooking(bk)) return toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
-      const go = await askOk({ title: 'إلغاء الحجز', body: `${bk.firstName || ''} ${bk.lastName || ''}`, ok: 'أيوه، الغيه' });
-      if (!go) return;
       const ask = bk.cancelAsk || {};
+      const paid = Math.round(Number(bk.amountPaid || 0) * 100) / 100;
+      const cur = bk.currency || currency();
+      // Approving a seller's request is a cancellation like any other: the day
+      // may be closed, and a paid ticket must be asked where the money went
+      // before it goes. This door used to skip all of it and leave «Refund €0»
+      // beside a guest who had paid €50.
+      const closedDay = dayClosedFor(bk.tripDate, bk.sellerId);
+      const afterClose = closedDay.length > 0;
+      if (afterClose && MONEY_RULES.cancelAfterClose === 'manager' && !isManager()) {
+        return toast(t('اليوم ده مقفول — المدير بس اللي يعدّل فيه'), 'err');
+      }
+      const go = await askOk({
+        title: 'إلغاء الحجز',
+        body: `${bk.firstName || ''} ${bk.lastName || ''}${afterClose ? ' — اليوم ده مقفول، والتقفيل المحفوظ مش هيتغير، والإلغاء هيتكتب تحته بعلامة «بعد التقفيل».' : ''}`,
+        ok: 'أيوه، الغيه',
+      });
+      if (!go) return;
+      let moneyKind = '';
+      let movedTo = '';
+      let refundMethod = '';
+      if (paid > 0) {
+        const answer = await askCancelMoney(paid, cur);
+        moneyKind = (answer && answer.kind) || '';
+        movedTo = (answer && answer.movedTo) || '';
+        refundMethod = (answer && answer.method) || '';
+        if (!moneyKind) return toast(t('الإلغاء ماتمّش — التكت زي ما هو'), 'err');
+      }
       await patchBk(bk.id, {
         cancelled: {
           at: stampLocal(),
@@ -3818,10 +3992,37 @@ function bindCancelQueue(root = $('#app')) {
           reasonCode: ask.reasonCode || '',
           reasonLabel: ask.reasonLabel || '',
           reason: ask.reason || '',
+          money: moneyKind,
+          moneyAmount: moneyKind ? paid : 0,
+          moneyCurrency: cur,
+          movedTo: moneyKind === 'credited' ? movedTo : '',
         },
         cancelAsk: null,
       });
+      // Money that went back is a row in the ledger, exactly as the manager's own
+      // cancel writes it, so the day close and the drawer both see it.
+      if (moneyKind === 'refunded' && paid > 0) {
+        await store.put('payment', {
+          id: uid(),
+          bookingId: bk.id,
+          serial: bk.serial || '',
+          amount: -paid,
+          currency: cur,
+          at: new Date().toISOString(),
+          byId: state.account.id,
+          byName: state.account.name,
+          day: todayISO(),
+          refund: true,
+          method: refundMethod,
+        });
+      }
       await logEvent(`${t('لغى حجز')} ${logWho(bk)}${reasonText(ask) ? ` — ${reasonText(ask)}` : ''}`, { kind: 'booking', targetId: bk.id, reasonCode: ask.reasonCode || '' });
+      if (afterClose) {
+        await logEvent(
+          `بعد التقفيل: ${moneyKind === 'refunded' && paid > 0 ? 'إلغاء ومرتجع' : 'إلغاء'} تكت ${bk.serial || ''} · ${money(paid, cur)} · ${state.account.name || ''} · ${fmtTime(stampLocal())}`,
+          { kind: 'afterclose', targetId: String(bk.tripDate || '').slice(0, 10), serial: bk.serial || '', amount: paid, currency: cur },
+        );
+      }
       // The guest's page keeps its link and loses the guest: a cancelled ticket
       // must not stay readable on a paper that may end up in a bin.
       if (QR_LINKS && bk.qrToken) publishGuestTicket(bk.qrToken, { cancelled: true, centreName: (state.centre && state.centre.name) || '', serial: bk.serial || '' }).catch(() => null);
@@ -3909,6 +4110,61 @@ function tripPricesSheet(item, done) {
       }${infant === '' ? '' : ` · رضيع ${money(readNumber(infant), c)}`}${fixed && price !== '' ? ' · سعر ثابت' : ''}`,
       { kind: 'list', targetId: item.id },
     );
+    await reload();
+    syncNow();
+    s.close();
+    toast('اتحفظت');
+    if (typeof done === 'function') done(patch);
+  };
+}
+
+// A trip used to be a name you could stop or delete and nothing else: a typo in
+// its name, or a site that moved, stayed for ever. This is the edit path, and it
+// keeps the one rule the delete already keeps: a trip's name is how every ticket
+// and every schedule entry points at it, so the name only changes while nothing
+// points at it. Prices and sites change whenever he likes.
+function tripEditSheet(item, done) {
+  if (!item) return;
+  if (!isManager()) {
+    toast('الرحلات عند المدير', 'warn');
+    return;
+  }
+  const used = (state.bookings || []).filter((b) => b.tripName === item.name).length +
+    (state.schedule || []).filter((x) => x.tripName === item.name).length;
+  const sites = item.sites || [];
+  const s = sheet(`<div class="pad form">
+    <h3>تعديل ${esc(item.name)}</h3>
+    <label>${esc(t('الاسم'))}<input id="te-name" value="${esc(item.name || '')}" ${used ? 'disabled' : ''}></label>
+    ${
+      used
+        ? `<p class="hint">${esc(`الاسم عليه ${used} ${used === 1 ? 'حاجة' : 'حاجات'} (تكت أو مدخل جدول) — مايتغيرش غير لما مفيش حاجة عليه. الأسعار والمواقع بتتغير عادي.`)}</p>`
+        : ''
+    }
+    <label>${esc(t('الاسم بالإنجليزي'))}<input id="te-nameen" dir="ltr" value="${esc(item.nameEn || '')}"></label>
+    <label>${esc(t('الموقع ١'))}<input id="te-s1" value="${esc(sites[0] || '')}"></label>
+    <label>${esc(t('الموقع ٢'))}<input id="te-s2" value="${esc(sites[1] || '')}"></label>
+    <label>${esc(t('الموقع ٣'))}<input id="te-s3" value="${esc(sites[2] || '')}"></label>
+    <button class="primary" id="te-save">احفظ</button>
+  </div>`);
+  $('#te-save', s.el).onclick = async () => {
+    const name = String($('#te-name', s.el).value || '').trim();
+    if (!name) return fieldError($('#te-name', s.el), t('اكتب الاسم'));
+    const nameEn = String($('#te-nameen', s.el).value || '').trim();
+    const nextSites = ['te-s1', 'te-s2', 'te-s3'].map((id) => String($(`#${id}`, s.el).value || '').trim());
+    const patch = { nameEn, sites: nextSites };
+    const renamed = !used && name !== item.name;
+    if (renamed) patch.name = name;
+    if (renamed) {
+      // The id is built from the name, so a rename moves the record: the new id
+      // carries the same prices, sites and state, and the old one goes.
+      const newId = listId('trip', name);
+      await store.put('list', { ...item, ...patch, id: newId }, newId, { revive: true });
+      await store.remove(item.id).catch(() => null);
+      await logEvent(`عدّل رحلة ${item.name} → ${name}`, { kind: 'list', targetId: newId });
+    } else {
+      await store.patch('list', item.id, patch);
+      await logEvent(`عدّل رحلة ${item.name}`, { kind: 'list', targetId: item.id });
+    }
     await reload();
     syncNow();
     s.close();
@@ -6018,13 +6274,29 @@ function renderTrip() {
       const t = e.target;
       if (!t || !t.name) return;
       if (t.name === 'amountPaid') paidTouched = true;
-      if (t.name === 'price' && !paidTouched) {
-        const paidBox = form.querySelector('[name="amountPaid"]');
-        if (paidBox) paidBox.value = t.value;
-      }
     },
     true,
   );
+  // The paid box is never filled by the app. A prefilled «مدفوع» recorded money
+  // nobody took: the ticket printed «Paid €180 / Balance €0» and the day close
+  // counted it as collected, when the desk had taken nothing. Empty means
+  // nothing taken, and the full-price case is one tap away.
+  const paidInput = form.querySelector('[name="amountPaid"]');
+  if (paidInput && !form.querySelector('#pay-full')) {
+    const full = document.createElement('button');
+    full.type = 'button';
+    full.id = 'pay-full';
+    full.className = 'ghost chip-btn';
+    full.textContent = t('دفع الكامل');
+    full.onclick = () => {
+      const priceBox = form.querySelector('[name="price"]');
+      const total = Number((priceBox && priceBox.value) || 0) || 0;
+      paidInput.value = total ? String(total) : '';
+      paidTouched = true;
+      paidInput.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    paidInput.insertAdjacentElement('afterend', full);
+  }
   paintPayCurrent = paintPay;
 
   const plusBtn = $('#pax-plus');
@@ -6404,6 +6676,18 @@ function renderTrip() {
       // lists it always had, because the ticket, the boat list, the coast-guard
       // notice, the sheets and the day totals all read them: the split happens
       // here, once, instead of on every paper.
+      // A counted guest row with no name is refused here, and the row is named.
+      // The record already drops a blank row rather than inventing a head, but
+      // that happened silently: a party of four went onto the boat list as one
+      // guest and nobody at the desk was told. On a boat list, silence is the
+      // dangerous answer, so the form stops and says which row is empty.
+      const blankRow = party.findIndex((g) => g && !String(g.firstName || '').trim() && !String(g.lastName || '').trim());
+      if (blankRow >= 0) {
+        toast(`الضيف ${arDigits(blankRow + 2)} فاضي — اكتب اسمه أو قلّل العدد`, 'err');
+        btn.disabled = false;
+        btn.textContent = 'إنشاء التكت ';
+        return;
+      }
       const saved = await saveBooking(
         {
           ...state.draft,
@@ -6819,6 +7103,11 @@ function moneyProblem(price, paid) {
   if (paid < 0) return 'المدفوع مش ممكن يكون بالسالب';
   if (price > MAX_TICKET_MONEY) return 'السعر أكبر من الحد الأقصى للتكت';
   if (paid > MAX_TICKET_MONEY) return 'المدفوع أكبر من الحد الأقصى للتكت';
+  // More paid than the price is not a rounding: it puts money in the drawer that
+  // the guest never handed over, and the day close then counts it. The form
+  // stops it here instead of capping it later, because a cap would undercount a
+  // real overpayment and nobody would see that it had.
+  if (paid > price) return 'المدفوع أكتر من السعر — عدّل السعر أو المدفوع';
   return '';
 }
 
@@ -6826,7 +7115,14 @@ function moneyProblem(price, paid) {
 // prices times the party. A number the seller typed himself says so, so nobody
 // later mistakes it for the app's own sum.
 function priceWorkLine(bk) {
-  if (bk.priceAdult == null) return '';
+  // A ticket written before the rule existed can still say it took more than its
+  // price. It is not corrected here and its money is not hidden: the line names
+  // it so a manager can fix the ticket instead of trusting the number.
+  const overPaid =
+    Number(bk.amountPaid || 0) - Number(bk.price || 0) > 0.004
+      ? `<div class="warn">المدفوع أكتر من السعر — عدّل السعر أو المدفوع</div>`
+      : '';
+  if (bk.priceAdult == null) return overPaid;
   const split = partySplit(bk);
   const bits = [`${split.adults} × ${money(bk.priceAdult, bk.currency)}`];
   if (split.children) bits.push(`${split.children} × ${money(bk.priceChild == null ? bk.priceAdult : bk.priceChild, bk.currency)}`);
@@ -8379,7 +8675,7 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `<p class="hint center sync-note" id="ticket-sync-note" hidden>${esc(t('التكت ده لسه على التليفون — مش على السيرفر لسه.'))}</p>
+    `<p class="hint center sync-note" id="ticket-sync-note" hidden>${esc(t('آخر تعديل على التكت ده لسه بيتبعت للسيرفر — التكت نفسه ممكن يكون موجود على الأجهزة التانية.'))}</p>
     ${
       bk.cancelled
         ? `<div class="warn cancelled-banner">${esc(t('الحجز ملغي'))}${
@@ -8919,6 +9215,25 @@ function renderBooking(id) {
       toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
       return;
     }
+    // A day that is already closed is the record of that moment: the cancel can
+    // still happen, but it is written as its own marked line under that day and
+    // the saved close is never touched. While MONEY_RULES.cancelAfterClose is
+    // 'manager', a seller or the assistant cannot do it at all.
+    const closedDay = dayClosedFor(bk.tripDate, bk.sellerId);
+    const afterClose = closedDay.length > 0;
+    if (afterClose && MONEY_RULES.cancelAfterClose === 'manager' && !isManager()) {
+      toast(t('اليوم ده مقفول — المدير بس اللي يعدّل فيه'), 'err');
+      return;
+    }
+    if (afterClose) {
+      const closedAt = closedDay.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
+      const goOn = await askOk({
+        title: 'اليوم ده مقفول',
+        body: `اليوم ${arabicDateLong(String(bk.tripDate || '').slice(0, 10))} اتقفل ${closedAt.allSellers ? 'لكل البائعين' : 'من ' + (closedAt.sellerName || '')} — التقفيل المحفوظ مش هيتغير، والإلغاء هيتكتب تحته بعلامة «بعد التقفيل»: السريل، والمبلغ، والساعة، واسمك.`,
+        ok: 'كمّل — هيتسجل بعد التقفيل',
+      });
+      if (!goOn) return;
+    }
     // Cancelling a ticket that has money on it is also a money decision: the
     // guest either gets it back, or the centre keeps it. Leaving it unrecorded
     // took the money off every piece of paper — the ticket left the day sheet,
@@ -9003,6 +9318,16 @@ function renderBooking(id) {
       }`,
       { kind: 'booking', targetId: bk.id },
     );
+    // The day's own record of what changed after it was closed. It sits under
+    // that day and never inside the saved close: the close stays the number it
+    // was signed with, and the drawer and the log still add up together.
+    if (afterClose) {
+      const acc = state.account || {};
+      await logEvent(
+        `بعد التقفيل: ${moneyKind === 'refunded' && paid > 0 ? 'إلغاء ومرتجع' : 'إلغاء'} تكت ${bk.serial || ''} · ${money(paid, cur)} · ${acc.name || ''} · ${fmtTime(stampLocal())}`,
+        { kind: 'afterclose', targetId: String(bk.tripDate || '').slice(0, 10), serial: bk.serial || '', amount: paid, currency: cur },
+      );
+    }
     await reload();
     // The write is in, but the phone's copy is not the whole story yet: the sync
     // that follows pulls the server's rows, and until that lands the screen can
@@ -9492,7 +9817,7 @@ function renderList(arg, query) {
   const startDate = listFilter.date || todayISO();
 
   page(
-    `<h2 class="section">البوت لست</h2>
+    `<h2 class="section">الحجوزات</h2>
     <div class="filters">
       <span class="date-shell f-date-shell">
         <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
@@ -9575,7 +9900,31 @@ function renderList(arg, query) {
             : `${t('كل الرحلات')} · ${fmtDate(date)}`,
       )} — ${countPhrase(rows.filter((r) => !r.cancelled).length, 'booking')}${
         showMoney()
-          ? ` <span class="nw">· ${esc(t('محصّل'))} ${esc(moneyTotals(rows, 'amountPaid'))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(rows, 'price'))}</span>`
+          ? // One currency per line. moneyTotals() joined two currencies into one
+            // string — «محصّل €900 · ج.م 0 · إجمالي €720 · ج.م 500» — and in an RTL
+            // line the second currency sat between the two labelled figures, so
+            // each number bound to the wrong label. The sums were right; the
+            // sentence was not.
+            (() => {
+              const m = new Map();
+              for (const r of rows) {
+                const cur = r.currency || currency();
+                const e = m.get(cur) || { cur, paid: 0, price: 0 };
+                e.paid = Math.round((e.paid + Number(r.amountPaid || 0)) * 100) / 100;
+                e.price = Math.round((e.price + Number(r.price || 0)) * 100) / 100;
+                m.set(cur, e);
+              }
+              return [...m.values()]
+                .filter((e) => e.paid || e.price)
+                .sort((a, b) => (a.cur < b.cur ? -1 : 1))
+                // One currency per line, each line a block of its own: the two
+                // currencies used to sit inside one sentence, and in an RTL line the
+                // second currency landed between the two labelled figures. The
+                // separator is written, not implied, because the pieces were glued
+                // together («حجوزاتمحصّل») when they were pasted without a space.
+                .map((e) => `<div class="nw list-sum-line">${esc(t('محصّل'))} ${esc(money(e.paid, e.cur))} · ${esc(t('إجمالي'))} ${esc(money(e.price, e.cur))}</div>`)
+                .join('');
+            })()
           : ''
       }</div>
       ${
@@ -9734,9 +10083,16 @@ const overOf = (rows) =>
 const dueOf = (rows) =>
   rows.map((r) => ({
     ...r,
-    // Still owed is never negative: a ticket that took in more than its price
-    // owes nothing, and a minus on a cash screen is a number nobody can act on.
-    amountPaid: Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100),
+    // A written-off balance is not owed by anyone: the manager has already said
+    // the centre will not collect it. Every paper zeroes it, and this function
+    // is what the screens behind those papers add up, so it zeroes it too —
+    // without this the day sheet said €180 where the close and the reception
+    // sheet both said €90, in the same minute.
+    // Still owed is never negative either: a ticket that took in more than its
+    // price owes nothing, and a minus on a cash screen is a number nobody can act on.
+    amountPaid: r.writtenOff
+      ? 0
+      : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100),
   }));
 
 // Heads on the boat, not rows on the screen: a ticket with three guests is
@@ -9801,7 +10157,7 @@ function renderReception() {
   // guests, trips and bookings, never a figure of money. The manager and the
   // seller keep the collection card as it was.
   const moneyCard = showMoney()
-    ? `    <h2 class="section"${showMoney() ? '' : ' hidden'}>${esc(t('التحصيل'))}</h2>
+    ? `    <h2 class="section"${showMoney() ? '' : ' hidden'}>${esc(t('الباقي على الضيوف'))}</h2>
     <div class="card"${showMoney() ? '' : ' hidden'}>
       <p class="hint">${
         owed.length
@@ -9821,7 +10177,7 @@ function renderReception() {
           : ''
       }
 `
-    : `<h2 class="section">${esc(t('التحصيل'))}</h2>
+    : `<h2 class="section">${esc(t('الباقي على الضيوف'))}</h2>
     <div class="card">
       <p class="hint">${
         owed.length
@@ -9874,9 +10230,9 @@ function renderReception() {
     <h2 class="section">ورق اليوم</h2>
     <div class="stack">
       <button class="primary" id="p-ds">${icon('print')} ${esc(t('ورقة اليوم'))} — ${esc(formNo(state.centre, 'DS-01'))} (A4)</button>
-      <button class="primary" id="p-bl">${icon('print')} البوت لست (A4)</button>
+      <button class="primary" id="p-bl">${icon('print')} ${esc(t2('البوت لست (A4)', 'Boat list (A4)'))}</button>
       <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست'))} — ${esc(formNo(state.centre, 'DL-01'))} (A4)</button>
-      <button class="primary" id="p-md">${icon('print')} ${esc(t('الإقرار الطبي فاضي (A4)'))}</button>
+      <button class="primary" id="p-md">${icon('print')} ${esc(t2('الإقرار الطبي فاضي (A4)', 'Medical declaration, blank (A4)'))}</button>
     </div>
     <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
 
@@ -10332,7 +10688,7 @@ async function renderSheets() {
       <div class="stat-grid">
         <div class="stat">${statCard(rows.filter((r) => !r.cancelled).length, 'booking')}</div>
         <div class="stat">${statCard(groups.filter((g) => g.rows.some((r) => !r.cancelled)).length, 'trip')}</div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>${esc(t('التحصيل'))}</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>${esc(t2('اتقبض على تكتات النهاردة', 'taken on this day’s tickets'))}</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="card sheet-rows">
@@ -10399,7 +10755,7 @@ async function renderSheets() {
             ? `<div class="btn-row" style="margin-top:8px"><button class="link" id="t-reprint">اطبع البوت لست تاني — الإعداد محفوظ</button></div>`
             : ''
         }
-        <div class="hint">${esc(t2('البيانات دي بتتطبع في هيدر البوت لست، وبتتحفظ للتاريخ والمركب والرحلة دول. أول ما تحفظ، البوت لست بيطلع على طول. زرار الطباعة التاني بيظهر بعد ما الإعداد يتحفظ بس — عشان محدش يطبع بإعداد لسه ما اتحفظش.', 'These details print in the boat list header and are kept for this date, boat and trip. Once you save, the boat list prints straight away. The second print button appears only after the setup is saved, so nobody prints with a setup that was never saved.'))}</div>
+        <div class="hint">${esc(t2('بتحفظ الإعداد لليوم ده، والطباعة بتحصل بعد الحفظ.', 'Saves the setup for this day. Printing happens after the save.'))}</div>
       </div>`
         : `<div class="card"><div class="empty">مفيش حجوزات في اليوم ده لسه.<br>
             اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
@@ -10625,6 +10981,15 @@ function closeData(date, sellerId) {
     const mine = payments.filter((p) => p.bookingId === b.id && !p.refund && p.method);
     return mine.length ? mine[mine.length - 1].method : b.payMethod || '';
   };
+  // Money belongs to the day it was received. The payment rows carry their own
+  // day, so a ticket dated 26 Dec and paid on the 27th shows nothing collected
+  // on the 26th's sheet; its money is in the 27th's close. A ticket written
+  // before the ledger existed has no rows at all, and keeps its own figure.
+  const paidOnDay = (b) => {
+    const mine = payments.filter((p) => p.bookingId === b.id && !p.refund);
+    if (!mine.length) return Number(b.amountPaid || 0);
+    return Math.round(mine.filter((p) => String(p.day || dayOf(p.at)) === date).reduce((n, p) => n + Number(p.amount || 0), 0) * 100) / 100;
+  };
   const liveRows = live.map((b) => ({
     serial: b.serial || '',
     guest: partyLabel(b),
@@ -10633,7 +10998,7 @@ function closeData(date, sellerId) {
     place: [b.hotel, b.room].filter(Boolean).join(' / '),
     pax: partySize(b),
     total: Number(b.price || 0),
-    paid: Number(b.amountPaid || 0),
+    paid: paidOnDay(b),
     // Still owed is never negative on the paper either: a ticket that took in
     // more than its price owes nothing, and the surplus has its own box. A
     // balance the manager wrote off is not owed at all: it carries no figure and
@@ -10696,6 +11061,33 @@ function closeData(date, sellerId) {
         reason,
       };
     });
+  // Cash that came in today on a ticket from another day: it is not on today's
+  // table, because that table is the day's own trips, and it is not on the other
+  // day's close either, because it was not received then. It gets its own line
+  // and its own place in the collected total.
+  const crossRows = payments
+    .filter((p) => !p.refund && String(p.day || dayOf(p.at)) === date)
+    .map((p) => ({ p, b: state.bookings.find((x) => x.id === p.bookingId) || null }))
+    .filter(({ b }) => b && String(b.tripDate || '').slice(0, 10) !== date)
+    .map(({ p, b }) => ({
+      serial: b.serial || p.serial || '',
+      guest: partyLabel(b),
+      tripDate: String(b.tripDate || '').slice(0, 10),
+      amount: Number(p.amount || 0),
+      cur: p.currency || b.currency || currency(),
+      method: p.method || '',
+    }));
+  const crossTotals = (() => {
+    const m = new Map();
+    for (const r of crossRows) m.set(r.cur, Math.round(((m.get(r.cur) || 0) + r.amount) * 100) / 100);
+    return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  })();
+  const addTotals = (a, b2) => {
+    const m = new Map();
+    for (const r of a) m.set(r.cur, (m.get(r.cur) || 0) + Number(r.total || 0));
+    for (const r of b2) m.set(r.cur, (m.get(r.cur) || 0) + Number(r.total || 0));
+    return [...m.entries()].map(([cur, total]) => ({ cur, total: Math.round(total * 100) / 100 })).sort(byCur);
+  };
   const sums = {
     bookings: live.length,
     guests: live.reduce((n, b) => n + partySize(b), 0),
@@ -10708,7 +11100,18 @@ function closeData(date, sellerId) {
     // ticket that was cancelled and refunded, so a table of one ticket paid
     // 1000 carried a total of 1600 under it. The day's gross has its own line
     // on the sheet and its own counter, so nothing is lost by this.
-    paid: totalsByCurrency(live, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
+    // The same function the cash card under this figure uses, so the headline and
+    // the card can never print two different numbers for the same money.
+    paid: cashOn(date, sellerId || null).map((r) => ({ cur: r.cur, total: r.total })),
+    // What was taken on this day's tickets: the Paid column of the table above,
+    // added up. It is a different question from what came into the box today,
+    // and the card that asks it printed the box figure, so the same paper said
+    // €225 at the top and €80 under the table.
+    taken: (() => {
+      const m = new Map();
+      for (const r of liveRows) m.set(r.cur, Math.round(((m.get(r.cur) || 0) + Number(r.paid || 0)) * 100) / 100);
+      return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+    })(),
     back: refundTotals(rows, date, sellerId || null),
     due: totalsByCurrency(dueOf(live.filter((b) => !b.writtenOff)), 'amountPaid').map((r) => ({ cur: r.cur, total: r.total })),
     wo: (() => {
@@ -10722,7 +11125,9 @@ function closeData(date, sellerId) {
     })(),
     total: totalsByCurrency(live, 'price').map((r) => ({ cur: r.cur, total: r.total })),
   };
-  return { rows, live, dead, liveRows, cxlRows, backRows, woRows, sums };
+  // On the sums as well, because the screen reads the sums object.
+  sums.cross = crossTotals;
+  return { rows, live, dead, liveRows, cxlRows, backRows, woRows, crossRows, crossTotals, sums };
 }
 
 // A figure per currency on its own line: two currencies are never added
@@ -10849,12 +11254,12 @@ function renderClose() {
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.paid)}</b><span>${esc(t('مدفوع على تكتات اليوم'))}</span></div>
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('تاخد على تكتات النهاردة'))}</span></div>
+            <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
       ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
-    <p class="hint">${esc(t('الأرقام دي مش طرح بعض: المحصّل اللي اتاخد على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي الباقي بتاعه اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو كارت الكاش تحت.'))}</p>
+    <p class="hint">${esc(t('الأرقام دي مش طرح بعض: اللي اتاخد على تكتات النهاردة، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.'))}</p>
     <p class="hint">${esc(t('التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.'))}</p>
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
@@ -10870,13 +11275,41 @@ function renderClose() {
       if (settling) {
         return `<div class="card cash-card"><div class="list-total">${esc(t('الصافي النهاردة على أي تكت'))}</div><div class="cash-figs"><span class="nw">…</span></div><p class="hint">${esc('بيتحدّث بعد ما الكتابة تخلص.')}</p></div>`;
       }
+      // One card, one number. «الصافي النهاردة على أي تكت» was the same cashOn
+      // the card above already prints, so the same figure appeared twice on one
+      // screen under two names. What is left is the question he actually asks at
+      // eight in the evening, in one sentence with its number in it.
       const cash = cashOn(date, sellerId);
-      if (!cash.length) return '';
+      const drawer = cashInDrawer(date, sellerId || null);
+      if (!cash.length && !drawer.length) return '';
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
       const older = cash.filter((r) => Number(r.old) > 0).map((r) => ({ cur: r.cur, total: r.old }));
+      if (!drawer.length) return '';
+      // The same three numbers the paper prints, in the same order: what came in,
+      // what went back, what is left. The screen and the A4 said different things
+      // about the same drawer because each did its own arithmetic.
+      const backMap = new Map();
+      for (const p of state.payments || []) {
+        if (!p || !p.refund) continue;
+        if ((p.day || dayOf(p.at)) !== date) continue;
+        const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
+        if (sellerId && bk && bk.sellerId !== sellerId) continue;
+        if ((p.method || (bk && bk.payMethod) || 'cash') !== 'cash') continue;
+        const cur = p.currency || (bk && bk.currency) || currency();
+        backMap.set(cur, Math.round(((backMap.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
+      }
+      const backList = [...backMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+      const grossList = drawer
+        .map((r) => ({ cur: r.cur, total: Math.round((Number(r.total || 0) + (backMap.get(r.cur) || 0)) * 100) / 100 }))
+        .sort(byCur);
       return `<div class="card cash-card">
-      <div class="list-total">الصافي النهاردة على أي تكت</div>
-      <div class="cash-figs">${figs(cash)}</div>
+      <div class="list-total">${
+        getLang() === 'en' ? `Cash in today, on any ticket: ${figs(grossList)}` : `كاش داخل النهاردة، على أي تكت: ${figs(grossList)}`
+      }</div>
+      ${backList.length ? `<p class="hint">${getLang() === 'en' ? 'Cash back to guests' : 'رجع للضيوف كاش'}: ${figs(backList)}</p>` : ''}
+      <div class="list-total">${
+        getLang() === 'en' ? `In the drawer today: ${figs(drawer)}` : `اللي في الدرج النهاردة: ${figs(drawer)}`
+      }</div>
       ${
         older.length
           ? `<p class="hint">${
@@ -11113,6 +11546,10 @@ function renderCloses() {
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
                   <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}</span>
+                  ${(state.logs || [])
+                    .filter((l) => l.kind === 'afterclose' && l.targetId === r.date)
+                    .map((l) => `<span class="row-sub after-close">${esc(l.text)}</span>`)
+                    .join('')}
                 </span>
               </div>`;
             })
@@ -11291,7 +11728,11 @@ function renderManager() {
   // currency on today's bookings, each with its own symbol, and no conversion.
   // A currency nobody used today gets no line. The euro total that used to sit
   // beside it is gone: it existed only to force the day into one number.
-  const revCards = totalsByCurrency(today, 'amountPaid');
+  // The same money the day close's cash card counts: what came in today, on any
+  // ticket, cancelled or not. Counting only today's live tickets' paid amounts
+  // dropped a cancelled ticket's money out of the drawer figure, so the panel
+  // said €0 while the cash box held the €50 the guest had paid.
+  const revCards = cashOn(todayISO(), isManager() ? null : (state.account && state.account.id) || null);
   // The card is an ordinary stat card in the row with the other two. Its main
   // figure is the euro total; when another currency was also paid today the
   // euro figure steps down and the others sit under it, smaller, one per line.
@@ -12387,6 +12828,7 @@ function scanResult(b, serial) {
       ${kv('السريل', b.serial || '—')}
     </div>
     ${ok && next >= 0 ? `<button class="primary" id="board-now" data-bid="${esc(b.id)}">${boardLabel}</button>` : ''}
+    ${ok && boarded ? `<button class="ghost" id="board-undo" data-bid="${esc(b.id)}">${esc(t('تراجع عن الصعود'))}</button>` : ''}
     ${ok && next < 0 && gs.length > 1 ? `<p class="hint">الكل على المركب. صعد ${gs.length} من ${gs.length}.</p>` : ''}
     ${ok && gs.length < 2 && b.boardedAt ? `<p class="hint">اتسجل قبل كده الساعة ${esc(boarded)}.</p>` : ''}
   </div>`;
@@ -12452,6 +12894,29 @@ function renderScan() {
   // The camera is one way in, not the only way. At the desk the camera fails,
   // or the phone has no camera at all, and the guest is standing there: the
   // same mark is one tap on his name in the list below.
+  // Boarding is a tap that changes a record, so it has to come off again: a
+  // thumb on the wrong row put a guest on the boat who is still at the hotel,
+  // and nothing on the screen could take it back. This is the same tap in
+  // reverse, on the last guest boarded, with its own line in the log.
+  const boardUndo = async (b) => {
+    const list = guestList(b);
+    let i = -1;
+    for (let k = list.length - 1; k >= 0; k--) if (list[k] && list[k].boardedAt) { i = k; break; }
+    if (i < 0) return false;
+    const patch = {};
+    if (i === 0) patch.boardedAt = null;
+    else {
+      const extras = (b.guests || []).map((g) => ({ ...g }));
+      if (extras[i - 1]) extras[i - 1].boardedAt = null;
+      patch.guests = extras;
+    }
+    await patchBk(b.id, patch);
+    await logEvent(`شال صعود ${logWho(b)}`, { kind: 'booking', targetId: b.id });
+    await reload();
+    syncNow();
+    return true;
+  };
+
   const boardNext = async (b) => {
     const list = guestList(b);
     const i = list.findIndex((g) => !g.boardedAt);
@@ -12479,8 +12944,13 @@ function renderScan() {
     el.innerHTML = rows.length
       ? rows
           .map((b) => {
+            // A row that has already put someone on the boat carries the way back:
+            // boarding from this list had no undo at all, only the scanned ticket
+            // did, so a thumb on the wrong row was final.
+            const someBoarded = !!b.boardedAt || (b.guests || []).some((g) => g.boardedAt);
             return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
               <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.serial ? ` · <span class="nw" dir="ltr">${esc(formatSerial(b.serial))}</span>` : ''}</span></div>
+              ${someBoarded ? `<button class="chip-btn" data-board-undo="${esc(b.id)}">${esc(t2('تراجع', 'Undo'))}</button>` : ''}
             </div>`;
           })
           .join('')
@@ -12489,6 +12959,16 @@ function renderScan() {
   paintBoardList();
 
   $('#scan-list').addEventListener('click', async (e) => {
+    const undoRow = e.target.closest('[data-board-undo]');
+    if (undoRow) {
+      const b = state.bookings.find((x) => x.id === undoRow.dataset.boardUndo);
+      if (!b) return;
+      if (await boardUndo(b)) {
+        paintBoardList();
+        toast('اتشال الصعود');
+      }
+      return;
+    }
     const row = e.target.closest('[data-board-bid]');
     if (!row) return;
     const b = state.bookings.find((x) => x.id === row.dataset.boardBid);
@@ -12499,6 +12979,17 @@ function renderScan() {
   });
 
   out.addEventListener('click', async (e) => {
+    const undoBtn = e.target.closest('#board-undo');
+    if (undoBtn) {
+      const b = state.bookings.find((x) => x.id === undoBtn.dataset.bid);
+      if (!b) return;
+      const ok = await boardUndo(b);
+      if (!ok) return;
+      paintBoardList();
+      out.innerHTML = scanResult(state.bookings.find((x) => x.id === b.id), b.serial);
+      toast('اتشال الصعود');
+      return;
+    }
     const btn = e.target.closest('#board-now');
     if (!btn) return;
     const b = state.bookings.find((x) => x.id === btn.dataset.bid);
@@ -13000,7 +13491,7 @@ function renderLists() {
               i.active === false
                 ? `<button class="chip-btn" data-list-on="${esc(i.id)}">رجّعه</button>`
                 : `<button class="chip-btn danger" data-list-off="${esc(i.id)}">إيقاف</button>`
-            }${type === 'trip' || type === 'boat' || type === 'hotel' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
+            }${type === 'trip' ? `<button class="chip-btn" data-trip-edit="${esc(i.id)}">تعديل</button>` : ''}${type === 'trip' || type === 'boat' || type === 'hotel' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
           </div>`,
           )
           .join('') || '<div class="empty">مفيش حاجة لسه</div>'}
@@ -13127,6 +13618,14 @@ function renderLists() {
   });
   }
 
+  for (const b of document.querySelectorAll('[data-trip-edit]')) {
+    b.onclick = () => {
+      const item = state.lists.find((l) => l.id === b.dataset.tripEdit);
+      if (!item || !isManager()) return;
+      tripEditSheet(item, () => renderLists());
+    };
+  }
+
   for (const b of document.querySelectorAll('[data-trip-prices]')) {
     b.onclick = () => {
       const item = state.lists.find((l) => l.id === b.dataset.tripPrices);
@@ -13173,6 +13672,16 @@ function renderLists() {
 // is deleted except old lines falling off the end.
 const LOG_MAX = 800;
 
+// Was this ticket's day closed already? A day belongs to the whole centre when
+// the manager closed «كل البائعين», and to one seller when he closed his own, so
+// a ticket is inside a closed day if either row covers it. Read from
+// state.daycloses, the same list the close log screen draws.
+function dayClosedFor(date, sellerId) {
+  const d = String(date || '').slice(0, 10);
+  if (!d) return [];
+  return (state.daycloses || []).filter((r) => r.date === d && (r.allSellers || (sellerId && r.sellerId === sellerId)));
+}
+
 async function logEvent(text, extra = {}) {
   try {
     const acc = state.account || {};
@@ -13206,6 +13715,7 @@ const logMoney = (b) => (b && b.price != null ? money(b.price, b.currency || cur
 const LOG_HEAD = [
   ['رفض طلب تعديل السعر في تكت', 'Refused the price change on the ticket of'],
   ['رفض طلب إلغاء حجز', 'Refused the cancellation request for'],
+  ['طلب إلغاء حجز', 'Cancellation requested for'],
   ['طلب إلغاء حجز', 'Cancellation requested for'],
   ['اتلغى شطب الباقي', 'Undid the written-off balance'],
   ['راجع رقم الباسبور من الباسبور', 'Checked the passport number against the passport'],
@@ -13540,6 +14050,42 @@ function cashToday(sellerId) {
 // whatever day the trip is. «تقفيل اليوم» and the reports read this, so a
 // remainder paid on trip day lands in the day it was paid — the day the cash
 // went into the box.
+// What is actually in the drawer at the end of a day: cash taken in, less cash
+// given back. Card money never touches the box, so a card refund does not come
+// out of it. This is a different question from «how much came in today», which
+// is why it is its own line and not a subtraction hidden inside that figure.
+function cashInDrawer(day, sellerId) {
+  const by = new Map();
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const byBooking = new Map(state.bookings.map((b) => [b.id, b]));
+  const recorded = new Map();
+  for (const p of state.payments || []) {
+    if (!p || !p.bookingId) continue;
+    if (String(p.day || String(p.at || '').slice(0, 10)) !== day) continue;
+    const bk = byBooking.get(p.bookingId);
+    if (sellerId && bk && bk.sellerId !== sellerId) continue;
+    const method = p.method || (bk && bk.payMethod) || 'cash';
+    if (method !== 'cash') continue;
+    const cur = p.currency || (bk && bk.currency) || currency();
+    // A refund row carries its amount already negative, so adding it is the
+    // subtraction: the drawer goes down by what went back to the guest.
+    const amount = Number(p.amount || 0);
+    by.set(cur, r2((by.get(cur) || 0) + amount));
+    if (!p.refund) recorded.set(p.bookingId, (recorded.get(p.bookingId) || 0) + amount);
+  }
+  for (const b of state.bookings || []) {
+    if (String(b.createdAt || '').slice(0, 10) !== day) continue;
+    if (sellerId && b.sellerId !== sellerId) continue;
+    if ((b.payMethod || 'cash') !== 'cash') continue;
+    const base = Math.round((Number(b.amountPaid || 0) - (recorded.get(b.id) || 0)) * 100) / 100;
+    if (base > 0) {
+      const cur = b.currency || currency();
+      by.set(cur, r2((by.get(cur) || 0) + base));
+    }
+  }
+  return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
+}
+
 function cashOn(day, sellerId) {
   return cashMethods(day, sellerId).map((r) => ({ cur: r.cur, total: r.total, old: r.old }));
 }
@@ -13568,6 +14114,10 @@ function cashMethods(day, sellerId) {
   const recorded = new Map();
   for (const pay of state.payments || []) {
     if (!pay || !pay.bookingId) continue;
+    // Money that came in, not money that went back: a refund subtracted here
+    // made a cancelled ticket read as if the desk still held its price, and the
+    // drawer figure counted the same euros twice.
+    if (pay.refund) continue;
     recorded.set(pay.bookingId, Math.round(((recorded.get(pay.bookingId) || 0) + Number(pay.amount || 0)) * 100) / 100);
   }
   // 1. Every collection stamped with this day, on any ticket, old or new. The
@@ -13732,6 +14282,17 @@ function collectSheet(bk) {
       collected: amount,
       balanceAfter: left,
     });
+    // Money taken on a ticket whose day is already closed: the cash belongs to
+    // today's close (the payment row above carries today's day), and the day it
+    // was sold on gets the marked line so its saved close stays the number it
+    // was signed with.
+    if (dayClosedFor(bk.tripDate, bk.sellerId).length) {
+      const acc = state.account || {};
+      await logEvent(
+        `بعد التقفيل: تحصيل تكت ${bk.serial || ''} · ${money(amount, cur)} · ${acc.name || ''} · ${fmtTime(stampLocal())}`,
+        { kind: 'afterclose', targetId: String(bk.tripDate || '').slice(0, 10), serial: bk.serial || '', amount, currency: cur },
+      );
+    }
     await reload();
     syncNow();
     s.close();
@@ -13883,6 +14444,15 @@ function writeOffSheet(bk) {
     // judgement about a guest. It lives on the ticket, where only the manager
     // sees it.
     await logEvent(`شطب الباقي ${money(due, cur)}`, { kind: 'booking', targetId: bk.id, writtenOff: due, reason });
+    // The same rule as a cancel: the day's saved close is never touched, and the
+    // write-off is written under that day as its own marked line.
+    if (dayClosedFor(bk.tripDate, bk.sellerId).length) {
+      const acc = state.account || {};
+      await logEvent(
+        `بعد التقفيل: شطب باقي تكت ${bk.serial || ''} · ${money(due, cur)} · ${acc.name || ''} · ${fmtTime(stampLocal())}`,
+        { kind: 'afterclose', targetId: String(bk.tripDate || '').slice(0, 10), serial: bk.serial || '', amount: due, currency: cur },
+      );
+    }
     await reload();
     syncNow();
     s.close();
@@ -14250,6 +14820,12 @@ function langPickerSheet() {
 async function renderBackup() {
   if (!isManager()) return goHome();
   const list = await autoBackupIndex();
+  // Each row says the size of the file that copy makes, so the number on the
+  // card and the number in his file manager are the same number.
+  for (const b of list) {
+    const text = await local.get('autobk:' + b.day).catch(() => null);
+    b.fileBytes = text ? sealedFileBytes(text, b.at) : b.bytes;
+  }
   const err = await meta.get('autoBackupError');
   const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} ${t('كيلوبايت')}`;
   page(
@@ -14274,11 +14850,10 @@ async function renderBackup() {
                 (b) => `<div class="row bk-row">
           <span class="row-main">
             <span class="row-title">${esc(fmtDate(b.day))}</span>
-            <span class="row-sub">${esc(countPhrase(b.live, 'record'))} · ${esc(kb(b.bytes))} · ${esc(fmtTime(b.at))}</span>
+            <span class="row-sub">${esc(countPhrase(b.live, 'record'))} · ${esc(t2('الملف', 'file'))} ${esc(kb(b.fileBytes || b.bytes))} · ${esc(fmtTime(b.at))}</span>
           </span>
           <span class="row-cancel">
             <button class="chip-btn" data-bk-restore="${esc(b.day)}">رجّع</button>
-            <button class="chip-btn" data-bk-dl="${esc(b.day)}">${esc(t2('نزّل (برقم سري)', 'Download (with a passcode)'))}</button>
           </span>
         </div>`,
               )
@@ -14286,8 +14861,11 @@ async function renderBackup() {
           : '<div class="empty">لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح في اليوم.</div>'
       }
     </div>
+    <button class="primary" id="bk-dl-now">${esc(t2('نزّل (برقم سري)', 'Download (with a passcode)'))}</button>
     <button class="primary" id="bk-restore-file">رجّع من ملف نزّلته</button>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
+    <button class="ghost" id="bk-pull-all">${esc(t2('نزّل كل البيانات من السيرفر من جديد', 'Download everything from the server again'))}</button>
+    <p class="hint" id="bk-pull-note" style="margin-top:6px">${esc(t2('بيمسح علامة آخر حاجة اتقرت من السيرفر، وبيرجع يجيب كل حاجة من الأول. ده اللي بيجيب التكتات اللي اتسجلت وقت ما التليفون كان داخل بحساب بائع. بياخد دقيقة أو اتنين حسب النت، ومش بيمسح حاجة من على التليفون.', 'It forgets how far it had read from the server and fetches everything again. This is what brings back tickets recorded while this phone was signed in as a seller. It takes a minute or two, and it deletes nothing on the phone.'))}</p>
     <button class="ghost" id="bk-push-all">${esc(t2('ارفع كل البيانات للسيرفر من جديد', 'Upload everything to the server again'))}</button>
     <p class="hint" id="bk-push-note" style="margin-top:6px">${esc(t2('لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.', 'If the server has lost something while the app believed it was in sync, this sends everything on the phone again.'))}</p>
     <p class="hint">${
@@ -14297,6 +14875,30 @@ async function renderBackup() {
     }</p>`,
     { active: 'settings', back: '#/settings' },
   );
+  const pullAll = $('#bk-pull-all');
+  if (pullAll)
+    pullAll.onclick = async () => {
+      const note = $('#bk-pull-note');
+      pullAll.disabled = true;
+      if (note) note.textContent = t2('بينزّل كل حاجة من السيرفر…', 'Fetching everything from the server…');
+      try {
+        await meta.set('syncCursors', {});
+        await meta.set('lastSeq', 0);
+        await meta.set('lastSeqId', null);
+        const r = await syncNowFresh({ force: true });
+        if (r && r.error) {
+          if (note) note.textContent = `ما نزلش (${r.error}). جرّب تاني لما النت يرجع.`;
+        } else {
+          const got = r && typeof r.pulled === 'number' ? r.pulled : 0;
+          if (note) note.textContent = `نزل ${got} سجل من السيرفر. لو السنتر كبير سيب التطبيق مفتوح شوية وهو بيكمّل.`;
+          toast(`نزل ${got} سجل`);
+          await loadAll();
+        }
+      } catch (e) {
+        if (note) note.textContent = 'ما نزلش — جرّب تاني.';
+      }
+      pullAll.disabled = false;
+    };
   const pushAll = $('#bk-push-all');
   if (pushAll)
     pushAll.onclick = async () => {
@@ -14334,9 +14936,13 @@ async function renderBackup() {
   document.querySelectorAll('[data-bk-restore]').forEach((btn) => {
     btn.onclick = () => restoreAutoBackup(btn.dataset.bkRestore);
   });
-  document.querySelectorAll('[data-bk-dl]').forEach((btn) => {
-    btn.onclick = async () => {
-      const text = await local.get('autobk:' + btn.dataset.bkDl);
+  // One download. It takes a copy at the moment he taps it and hands that one
+  // out, because a backup he has to remember to refresh first is not a backup:
+  // the screen used to offer him yesterday's snapshot beside today's and let him
+  // pick wrong. The rows keep «رجّع» — an old copy is for going back to.
+  const downloadSnapshot = async (day) => {
+    {
+      const text = await local.get('autobk:' + day);
       if (!text) return toast('النسخة دي مش موجودة على الجهاز', 'err');
       let payload = null;
       try {
@@ -14360,11 +14966,35 @@ async function renderBackup() {
       const blob = new Blob([JSON.stringify(sealed, null, 1)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = `divebook-backup-${btn.dataset.bkDl}.json`;
+      a.download = `divebook-backup-${day}.json`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      // The size he hears is the file's own size, counted off the blob he just
+      // got, and the count is the copy's count — the two things he can check.
+      const live = ((payload && payload.records) || []).filter((r) => !r.deleted).length;
+      toast(`نزل الملف — ${Math.max(1, Math.round(blob.size / 1024))} كيلوبايت · ${countPhrase(live, 'record')}`);
+      return { bytes: blob.size, live, at: (payload && payload.at) || null, day };
+    }
+  };
+  const fresh = $('#bk-dl-now');
+  if (fresh)
+    fresh.onclick = async () => {
+      fresh.disabled = true;
+      const r = await autoBackup(true).catch(() => null);
+      if (!r || r.error) {
+        fresh.disabled = false;
+        return toast(r && r.error === 'full' ? 'التليفون مليان — امسح حاجة وجرّب' : 'النسخة ما اتعملتش', 'err');
+      }
+      const list = await autoBackupIndex();
+      const newest = list && list[0];
+      if (!newest) {
+        fresh.disabled = false;
+        return toast('النسخة ما اتعملتش', 'err');
+      }
+      await downloadSnapshot(newest.day);
+      fresh.disabled = false;
+      renderBackup();
     };
-  });
 }
 
 // --- the papers -------------------------------------------------------
@@ -15315,6 +15945,21 @@ async function exportBackup() {
 const AUTO_BACKUP_KEEP = 7;
 const AUTO_BACKUP_KEY = 'autoBackups';
 
+// What this copy becomes when it leaves as a file: the payload is encrypted, so
+// the ciphertext is the payload plus the AES-GCM tag, base64'd, inside the
+// format-3 envelope. Counted here exactly rather than guessed, because the card
+// used to print the payload's size over a file that was a third larger.
+function sealedFileBytes(text, at) {
+  const plain = new TextEncoder().encode(String(text || '')).length;
+  const ctChars = 4 * Math.ceil((plain + 16) / 3);
+  const fake = { app: 'divebook', format: 3, sealed: true };
+  if (at) fake.at = at;
+  fake.kdf = { name: 'PBKDF2', hash: 'SHA-256', iterations: SEAL_ITERATIONS, salt: 'A'.repeat(24) };
+  fake.iv = 'A'.repeat(16);
+  fake.ct = 'A'.repeat(ctChars);
+  return new Blob([JSON.stringify(fake, null, 1)]).size;
+}
+
 async function autoBackupIndex() {
   return (await meta.get(AUTO_BACKUP_KEY)) || [];
 }
@@ -15644,7 +16289,12 @@ async function restoreBackup(file) {
       const pushed = await syncNowFresh({ force: true });
       // The cursor goes to the version this phone has just written, so nothing
       // older than the restore is ever replayed on it.
-      if (pushed && typeof pushed.cursor === 'number') await meta.set('lastSeq', pushed.cursor);
+      // Every account's pull cursor starts again: the file is the authority, and
+      // a cursor from before the restore describes a centre this phone no
+      // longer matches.
+      await meta.set('syncCursors', {}).catch(() => null);
+      await meta.set('lastSeq', 0).catch(() => null);
+      await meta.set('lastSeqId', null).catch(() => null);
     }
   } catch (e) {
     /* the file is on the device; the server catches up on the next sync */

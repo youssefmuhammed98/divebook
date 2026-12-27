@@ -6,19 +6,44 @@
 // boat, often with no signal, and stopping the counter because a router died
 // would cost him more than the licence does. So the phone keeps the last answer
 // it got and keeps working for a while; only a licence server that says
-// «suspended», or a long silence, takes the pen away.
-export const OFFLINE_GRACE_DAYS = 14;
-// Two numbers that were one by accident. How long the app keeps working after
-// paidUntil without a payment (grace), and how long before paidUntil the manager
-// starts hearing about it (warning). They move independently: he may want a
-// month of warning and a week of grace, or the reverse.
-export const EXPIRY_GRACE_DAYS = 10;
-export const EXPIRY_WARN_DAYS = 10;
-// After the grace, the app does not stop at once. For this long the seller keeps
-// recording exactly as before, and the manager's screens stop taking new work:
-// nothing is lost, and on renewal everything the centre did in the meantime
-// arrives at once. Past this line the app stops recording altogether.
-export const EXPIRY_BLIND_DAYS = 20;
+// «suspended», the owner deleting the centre, or a licence that has run out and
+// stayed unpaid takes the app away.
+//
+// The four states he described, in his order:
+//   1. before the paid date, a mark at the top saying it is about to end, with
+//      the end date written;
+//   2. after the paid date with no renewal, a bar reading «معاك ١٠ أيام» and the
+//      app works exactly as before for those ten days;
+//   3. after the ten days, the app locks for every account at the centre, with
+//      the manager able to download the centre's data as Excel from the lock
+//      screen;
+//   4. a centre the owner deletes or suspends lands on that same screen at once.
+
+// The one place the numbers and the switches live. Everything below reads them,
+// so a rule changes in one line and nowhere else.
+export const LICENCE_RULES = {
+  // How long before the paid date the manager starts hearing about it. He has
+  // not answered yet; 7 is what was proposed to him.
+  warnDays: 7,
+  // The ten days after the paid date: the app works, the bar counts down.
+  graceDays: 10,
+  // How long a phone may go without reaching the licence server before the pen
+  // stops. This used to be 14; he asked for 10, and the two now agree.
+  offlineDays: 10,
+  // The switch he must confirm. true = a suspended centre locks every account
+  // out completely, the way he described it. false = the older rule, where a
+  // suspended centre keeps showing, printing and collecting old balances and
+  // only the manager is told. Delete always locks: a deleted centre is gone.
+  lockOnSuspend: true,
+  lockOnDelete: true,
+};
+
+export const OFFLINE_GRACE_DAYS = LICENCE_RULES.offlineDays;
+export const EXPIRY_GRACE_DAYS = LICENCE_RULES.graceDays;
+export const EXPIRY_WARN_DAYS = LICENCE_RULES.warnDays;
+// Kept for the files that still import it. There is no blind window any more:
+// past the grace the app locks, it does not half-work for another twenty days.
+export const EXPIRY_BLIND_DAYS = 0;
 
 const DAY = 24 * 60 * 60 * 1000;
 const asDate = (iso) => {
@@ -35,8 +60,14 @@ const daysSince = (fromIso, now) => {
 //   off       the gate is not switched on in this build (no licence address)
 //   ok        licensed and in touch
 //   warn      still working, but he should hear about it
+//   held      past the grace, and the switch says a suspension only half-stops
+//             the app: the manager's screens stop taking new work, the seller
+//             keeps recording, nothing is lost
 //   readonly  the app keeps showing and printing what it has, and stops taking
 //             new bookings, payments and cancellations
+//   locked    the whole app is closed to every account at the centre until the
+//             subscription is renewed: one screen, in the app's own colours,
+//             with the manager's Excel download on it
 export function decideLicence({ licence, lastCheckAt, now = new Date(), configured = true } = {}) {
   if (!configured) return { mode: 'off', reason: 'off', paidUntil: '', daysLeft: null };
 
@@ -91,29 +122,46 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
   // manager will switch it back on: he deleted it, and that sentence would keep
   // a closed centre waiting instead of calling.
   if (licence.deleted === true || String(licence.state || '') === 'deleted') {
+    if (LICENCE_RULES.lockOnDelete) {
+      return { mode: 'locked', reason: 'deleted', paidUntil, daysLeft, detail: 'السنتر ده مقفول' };
+    }
     return { mode: 'readonly', reason: 'deleted', paidUntil, daysLeft, detail: 'السنتر ده مقفول' };
   }
 
   if (String(licence.state || 'active') === 'suspended') {
+    if (LICENCE_RULES.lockOnSuspend) {
+      return { mode: 'locked', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
+    }
     return { mode: 'readonly', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
   }
 
-  if (until && daysLeft < -EXPIRY_BLIND_DAYS) {
-    return { mode: 'readonly', reason: 'expired', paidUntil, daysLeft, detail: 'الاشتراك خلص' };
-  }
-
-  // The window he described: the paid date has gone by more than the grace, so
-  // the manager's screens stop receiving, and the seller carries on. The app is
-  // not stopped and nothing is deleted.
+  // The ten days are over with no payment: every account at the centre stops on
+  // the same screen. Nothing is deleted, and the manager can take the whole
+  // centre out of the app as Excel from that screen.
   if (until && daysLeft < -EXPIRY_GRACE_DAYS) {
-    return { mode: 'held', reason: 'lapsed', paidUntil, daysLeft, detail: 'الاشتراك خلص — البائع بيسجل، والمدير مش شايف لحد ما يتجدد' };
+    return {
+      mode: 'locked',
+      reason: 'expired',
+      paidUntil,
+      daysLeft,
+      daysOver: -daysLeft - EXPIRY_GRACE_DAYS,
+      detail: 'الاشتراك خلص',
+    };
   }
 
-  // Inside the grace: everything works and the manager is told how long he has.
+  // Inside the ten days: everything works exactly as before and the bar says how
+  // many are left. graceLeft is what the bar prints: ten on the day it lapses,
+  // one on the last working day.
   if (until && daysLeft < 0) {
-    return { mode: 'warn', reason: 'grace', paidUntil, daysLeft, detail: 'المهلة شغالة — جدد قبل ما تخلص' };
+    return {
+      mode: 'warn',
+      reason: 'grace',
+      paidUntil,
+      daysLeft,
+      graceLeft: Math.max(0, EXPIRY_GRACE_DAYS + daysLeft),
+      detail: 'المهلة شغالة — جدد قبل ما تخلص',
+    };
   }
-
 
   if (!until || daysLeft <= EXPIRY_WARN_DAYS) {
     return { mode: 'warn', reason: 'expiring', paidUntil, daysLeft, detail: 'الاشتراك هينتهي قريب' };

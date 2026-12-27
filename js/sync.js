@@ -337,7 +337,22 @@ async function run(force) {
   // since is the clock cursor the first builds used, kept so this phone still
   // works against a server that has not been updated: it re-reads the last five
   // minutes, and applyRemote keeps the newer copy of anything seen twice.
-  const lastSeq = Number((await meta.get('lastSeq')) || 0) || 0;
+  // The cursor belongs to the account, not to the phone. A phone that signs in
+  // as a seller for ten minutes and then goes back to the manager kept ONE
+  // cursor, so the seller's pull advanced it past a window the manager never
+  // received and no later manager sync ever asked for that window again: five
+  // tickets and an account row stayed missing while everything made afterwards
+  // arrived. Each account now has its own cursor, and each cursor carries the
+  // role that answered with it, so a role that changes under the same account
+  // starts again from zero instead of resuming on another role's scope.
+  const cursors = (await meta.get('syncCursors')) || {};
+  const cursorKey = (session && session.accountId) || 'centre';
+  const legacySeq = Number((await meta.get('lastSeq')) || 0) || 0;
+  const cur = cursors[cursorKey] || (legacySeq ? { seq: legacySeq, id: null, role: null } : { seq: 0, id: null, role: null });
+  const lastSeq = Number(cur.seq) || 0;
+  // The id that goes with the seq, so a batch cut at the page boundary is
+  // resumed exactly where it stopped instead of past its tail.
+  const lastSeqId = cur.id || null;
   const lastSync = (await meta.get('lastSync')) || '1970-01-01T00:00:00.000Z';
   const overlap = 5 * 60 * 1000;
   const since = new Date(new Date(lastSync).getTime() - overlap).toISOString();
@@ -355,6 +370,7 @@ async function run(force) {
     ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
     since,
     sinceSeq: lastSeq,
+    ...(lastSeqId ? { sinceId: lastSeqId } : {}),
     changes: chunk.map((r) => ({
       id: r.id,
       kind: r.kind,
@@ -391,14 +407,28 @@ async function run(force) {
   const ownCentre = await centreIdFor(centreKey).catch(() => null);
   const changed = await store.applyRemote(json.changes || [], ownCentre);
   // Only forward to a version we were actually handed rows for.
-  if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) await meta.set('lastSeq', json.cursor);
+  if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) {
+    const answeredRole = json.role || cur.role || null;
+    // A different role answering the same account is a different scope: the
+    // cursor that was right for the old one says nothing about what this one
+    // has seen, so it goes back to zero and the phone pulls its whole scope.
+    const roleChanged = !!(cur.role && answeredRole && cur.role !== answeredRole);
+    cursors[cursorKey] = roleChanged
+      ? { seq: 0, id: null, role: answeredRole }
+      : { seq: json.cursor, id: json.cursorId || null, role: answeredRole };
+    await meta.set('syncCursors', cursors);
+    // The old single cursor is still written for a phone that has not updated
+    // its code yet; nothing in this build reads it.
+    await meta.set('lastSeq', json.cursor);
+    await meta.set('lastSeqId', json.cursorId || null);
+  }
   await meta.set('lastSync', json.now || new Date().toISOString());
   await meta.set('lastSyncError', null);
   await meta.set('lastSyncAt', new Date().toISOString());
   const queued = Math.max(0, dirty.length - chunk.length);
   // More waiting: keep going rather than wait a whole tick for each batch.
   if (queued) setTimeout(() => { syncNow().catch(() => {}); }, 800);
-  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, queued };
+  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued };
 }
 
 let started = false;

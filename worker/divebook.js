@@ -215,6 +215,11 @@ async function syncRoute(request, env) {
   if (!body)
     return cors(new Response("bad json", { status: 400 }));
   const { centre, since, sinceSeq, changes } = body;
+  // The cursor is a pair, not a number. Every record written in one request
+  // shares one seq, so `seq > cursor` cannot say "the rest of that batch": a
+  // response cut at the 1000 boundary left rows below the cut unreachable
+  // forever. An id beside the seq makes the boundary exact.
+  const sinceId = typeof body.sinceId === "string" && body.sinceId ? body.sinceId : null;
   if (!isHex64(centre))
     return cors(new Response("unauthorized", { status: 401 }));
   if (changes != null && !Array.isArray(changes))
@@ -301,8 +306,13 @@ async function syncRoute(request, env) {
   let sql;
   let bind;
   if (bySeq) {
-    sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND seq > ?${ownFilter} ORDER BY seq LIMIT 1000`;
-    bind = [centre, sinceSeq, ...ownBind];
+    if (sinceId) {
+      sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND (seq > ? OR (seq = ? AND id > ?))${ownFilter} ORDER BY seq, id LIMIT 1000`;
+      bind = [centre, sinceSeq, sinceSeq, sinceId, ...ownBind];
+    } else {
+      sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND seq > ?${ownFilter} ORDER BY seq LIMIT 1000`;
+      bind = [centre, sinceSeq, ...ownBind];
+    }
   } else if (stale) {
     sql = `SELECT ${cols} FROM records WHERE centre_id = ? AND kind IN (${configList}) ORDER BY seq LIMIT 1000`;
     bind = [centre];
@@ -313,8 +323,11 @@ async function syncRoute(request, env) {
   const { results } = await env.DB.prepare(sql).bind(...bind).all();
   const rows = results || [];
   let cursor = null;
-  if (rows.length)
+  let cursorId = null;
+  if (rows.length) {
     cursor = Number(rows[rows.length - 1].seq);
+    cursorId = rows[rows.length - 1].id;
+  }
   else if (!bySeq) {
     const top = await env.DB.prepare("SELECT seq FROM centre_seq WHERE centre_id = ?").bind(centre).first();
     cursor = top && typeof top.seq === "number" ? top.seq : null;
@@ -324,6 +337,7 @@ async function syncRoute(request, env) {
       now,
       role: who.role || "centre",
       cursor,
+      cursorId,
       changes: rows.map((r) => ({
         id: r.id,
         kind: r.kind,

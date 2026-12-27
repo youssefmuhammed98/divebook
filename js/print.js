@@ -2827,14 +2827,46 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       return f.length ? `<span class="dc-cash-m"><i>${esc(lb)}</i> <span dir="ltr">${cashFigs(f)}</span></span>` : '';
     })
     .join('');
+  // The drawer is cash in minus cash out. A refund paid in cash leaves the box,
+  // so a line that promises «the drawer» and prints only what came in is €90
+  // out on a day with one cash refund, and the receptionist counting against it
+  // believes the shortfall is hers. Card refunds never touch the box.
+  const cashOutList = (() => {
+    const m = new Map();
+    for (const r of refunds || []) {
+      if (!r || (r.method || 'cash') !== 'cash') continue;
+      const cur = r.cur || currency;
+      m.set(cur, Math.round(((m.get(cur) || 0) + Number(r.amount || 0)) * 100) / 100);
+    }
+    return [...m.entries()].map(([cur, total]) => ({ cur, total })).filter((r) => r.total > 0);
+  })();
+  // The cash the day took in before anything went back. cashOnly is already net
+  // of the refunds (the collection rows carry them as minus amounts), so the
+  // gross is that net plus what went back, and the drawer is the net itself.
+  // Subtracting the refunds from the net as well is how this paper printed €170
+  // over a drawer holding €225.
+  const cashGrossList = (() => {
+    const m = new Map();
+    for (const r of cashOnly) m.set(r.cur, Number(r.total || 0));
+    for (const r of cashOutList) m.set(r.cur, Math.round(((m.get(r.cur) || 0) + Number(r.total || 0)) * 100) / 100);
+    return [...m.entries()].map(([cur, total]) => ({ cur, total })).filter((r) => r.total !== 0);
+  })();
+  const drawerList = cashOnly;
+  // Three numbers, in the order a man closes a drawer: what came in, what went
+  // back, what is left. The first is the gross (the collection rows are already
+  // net of the refunds, so the gross is the net plus what went back), the third
+  // is the first minus the second, and the note about other days qualifies the
+  // first, never the card.
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش في الدرج النهاردة، على أي تكت', 'Cash in the drawer today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
-        cashOnly.length ? cashFigs(cashOnly) : `<b dir="ltr">${esc(money1(0, currency))}</b>`
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش داخل النهاردة، على أي تكت', 'Cash in today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
+        cashGrossList.length ? cashFigs(cashGrossList) : `<b dir="ltr">${esc(money1(0, currency))}</b>`
       }</span>${
         cashOlder.length ? `<span class="dc-cash-old">${W('منها', 'of which')} <span dir="ltr">${cashFigs(cashOlder)}</span> ${W('على تكتات من أيام تانية', 'is on tickets from other days')}</span>` : ''
-      }${otherWays}${
-        otherWays ? `<span class="dc-cash-all">${W('اتحصّل النهاردة بكل الطرق', 'Collected today, all methods')} <span dir="ltr">${cashFigs(cash)}</span></span>` : ''
-      }</div>`
+      }${
+        cashOutList.length
+          ? `<span class="dc-cash-old">${W('رجع للضيوف كاش', 'Cash back to guests')} <span dir="ltr">${cashFigs(cashOutList)}</span></span>`
+          : ''
+      }<span class="dc-cash-old">${W('اللي في الدرج النهاردة', 'In the drawer today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
     : '';
   const centreName = String(centre.name || '');
   // The day close cuts its own pages. Left to the browser it printed twenty-one
@@ -2923,14 +2955,14 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.paid, money1(0, currency))}</b><span>${W('محصّل على تكتات اليوم', 'taken on this day\u2019s tickets')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, currency))}</b><span>${W('تاخد على تكتات النهاردة', 'taken on this day\u2019s tickets')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, currency))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, currency))}</b><span>${W('مشطوب', 'written off')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
     <div class="sr-note">${W(
       'الأرقام دي مش طرح بعض: المحصّل اللي اتاخد على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو سطر الكاش تحت.',
-      'These figures do not subtract into each other: what was taken on this day\u2019s tickets, what went back to guests, what was written off, and what is still owed. What is in the drawer is the cash line below.',
+      'These figures do not subtract into each other: what was taken on this day\u2019s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
     )}</div>
     ${(() => {
       // Only when it explains something: a cancelled ticket that had money on it

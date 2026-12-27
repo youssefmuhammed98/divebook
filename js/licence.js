@@ -97,6 +97,10 @@ async function licenceStateInner() {
   const st = decideLicence({
     licence: (c && c.row) || null,
     lastCheckAt: (c && c.lastCheckAt) || '',
+    // Whether this phone has ever finished a question to the licence server,
+    // answered or not. A strip that says «بيأكد الاشتراك…» for ever is a lie: a
+    // phone that cannot reach the server at all never writes lastCheckAt.
+    lastTryAt: (c && c.lastTryAt) || '',
     configured: licenceConfigured(),
   });
   rememberLicence(st);
@@ -336,10 +340,15 @@ export function licenceBanner(st, opts = {}) {
     if (last && last.mode === 'warn' && last.reason === 'expiring') return '';
     return `<div class="lic-strip warn">${t('بنأكد الاشتراك مع السرفر…')}</div>`;
   }
-    if (st.reason === 'unregistered') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
+    // Not registered means nothing reaches the server, whatever the app can do
+    // on this phone. Saying "works as usual" over that is the app telling a
+    // two-phone centre its tickets are syncing when they are not.
+    if (st.reason === 'unregistered')
+      return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال على التليفون ده بس، والبيانات مش بتوصل للسيرفر لحد ما الاشتراك يتسجل')}</div>`;
     // The same state as an unregistered centre, said the same way in both
     // languages: the server does not know it, and the app keeps working.
-    if (st.reason === 'unknown-centre') return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال عادي')}</div>`;
+    if (st.reason === 'unknown-centre')
+      return `<div class="lic-strip warn">${t('الاشتراك لسه متسجلش')} — ${t('التطبيق شغال على التليفون ده بس، والبيانات مش بتوصل للسيرفر لحد ما الاشتراك يتسجل')}</div>`;
     if (st.reason === 'expiring' && !manager) return '';
     // The subscription is the manager's business end to end: a seller cannot
     // renew it, cannot pay it, and cannot do anything with the warning. He

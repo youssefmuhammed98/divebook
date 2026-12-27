@@ -11322,13 +11322,13 @@ function renderManager() {
         .join('') || '<tr><td dir="auto" colspan="4">—</td></tr>'}
     </tbody></table></div>
     <div class="quick-row" style="margin-top:14px">
-      <button class="quick" data-go="#/today"> تكتات النهاردة</button>
-      <button class="quick" data-go="#/report"> تقرير مبيعات</button>
+      <button class="quick" data-go="#/today">${esc(t('تكتات النهاردة'))}</button>
+      <button class="quick" data-go="#/report">${esc(t('تقرير مبيعات'))}</button>
       <button class="quick" data-go="#/sellerreport">${esc(t('تقرير البائعين'))}</button>
       <button class="quick" data-go="#/log">${esc(t('السجل'))}</button>
       <button class="quick" data-go="#/rank">${esc(t('الترتيب'))}</button>
-      <button class="quick" data-go="#/sellers"> الحسابات</button>
-      <button class="quick" data-go="#/reception"> ورقة الرسابشن</button>
+      <button class="quick" data-go="#/sellers">${esc(t('الحسابات'))}</button>
+      <button class="quick" data-go="#/reception">${esc(t('ورقة الرسابشن'))}</button>
     </div>
     <p class="hint">المدير يقدر يعدّل تكت موجود، والتعديل بيتسجل في تاريخ التكت باسمه ووقته. مفيش حذف: التكت بيتلغي ويفضل في السجل.</p>`,
     { active: 'manager', back: '#/home' },

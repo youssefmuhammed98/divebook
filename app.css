@@ -1681,9 +1681,11 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 
 /* The month at a glance: one bar a day, as tall as the day was busy. */
 .chart-card { padding: 14px 14px 10px; }
-.chart { display: flex; align-items: flex-end; gap: 3px; height: 96px; }
+/* The month chart reads left to right in both languages: a day axis that
+   runs 31 → 1 because the page is Arabic is a chart nobody can read. */
+.chart { display: flex; align-items: flex-end; gap: 3px; height: 96px; direction: ltr; }
 .chart i { flex: 1; min-height: 2px; background: linear-gradient(180deg, #ffd166, #e0a52e); border-radius: 3px 3px 1px 1px; }
-.chart-axis { display: flex; justify-content: space-between; font-size: 11px; opacity: .55; margin-top: 6px; }
+.chart-axis { display: flex; justify-content: space-between; font-size: 11px; opacity: .55; margin-top: 6px; direction: ltr; }
 
 /* Two ordered lists: the number on the outside, the name, then the figure. */
 .rank-card { padding: 6px 14px; }

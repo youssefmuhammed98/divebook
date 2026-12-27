@@ -1465,10 +1465,14 @@ function route(hash) {
     invite: renderInvite,
   };
   const fn = routes[path] || renderLogin;
+  state.route = here;
   fn(arg, query || '');
 }
 
-window.addEventListener('hashchange', () => route(location.hash));
+window.addEventListener('hashchange', () => {
+  state.prevRoute = state.route || state.prevRoute || '';
+  route(location.hash);
+});
 
 const goHome = () => (location.hash = '#/home');
 
@@ -1913,6 +1917,17 @@ async function paintHealth() {
   }
   dot.hidden = false;
   dot.title = h.syncFailed ? 'آخر مزامنة فشلت' : `${h.waiting} سجل لسه ما وصلش للسيرفر`;
+}
+
+// Where a child screen returns to: the screen it was opened from, and only
+// when that is a real screen of the app. A settings entry opened from settings
+// goes back to settings, the same entry opened from the manager hub goes back
+// there, and a cold start on the child falls back to the parent it names.
+function parentBack(fallback) {
+  const prev = state.prevRoute || '';
+  if (!prev || prev === location.hash) return fallback;
+  if (/^#\/(login|setup|join|invite)/.test(prev)) return fallback;
+  return prev;
 }
 
 function topbar({ back = null, action = null } = {}) {
@@ -11530,7 +11545,7 @@ async function renderSellers() {
     </div>
     <p class="hint">الرقم السري بيتحفظ مشفّر ومش بيظهر تاني. لو نسيه، اعمله رقم جديد من فوق.</p>
     <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>`,
-    { active: 'manager', back: '#/manager' },
+    { active: 'settings', back: parentBack('#/settings') },
   );
 
   // Same cause as the lists: bound once, or every render adds another handler.
@@ -12881,7 +12896,7 @@ function renderLists() {
     ${anyList ? '' : `<p class="hint">${esc(t('السنتر بيبدأ فاضي — ضيف مراكبك ورحلاتك وفنادقك من هنا، والبائع هيختار منها.'))}</p>`}
     ${LIST_TYPES.map(section).join('')}
     <p class="hint">البائع بيختار من القوايم دي بس ومش بيضيف فيها. لو وقفت حاجة، بتختفي من الاختيار وكل التكتات القديمة بتفضل زي ما هي.</p>`,
-    { active: '', back: '#/home' },
+    { active: 'settings', back: parentBack('#/settings') },
   );
 
   // Bound once, not once per render: a handler added on every render fires once
@@ -14680,7 +14695,7 @@ function renderPapers() {
     <h3 class="section">${esc(t('أوراق النهاردة'))}</h3>
     <div class="set-list">${day.map(paperCardHtml).join('')}</div>
     <div class="set-list">${blank.map(paperCardHtml).join('')}</div>`,
-    { active: 'manager', back: '#/settings' },
+    { active: 'settings', back: parentBack('#/settings') },
   );
   for (const card of $$('.paper-card')) {
     const paper = PAPERS.find((p) => p.code === card.dataset.paper);
@@ -14691,7 +14706,11 @@ function renderPapers() {
     // card that is mostly empty space under the title reads as dead, and it was
     // reported as a card that does nothing.
     card.onclick = (e) => {
-      if (e.target.closest('.paper-body')) return;
+      // A tap on the head already fires the head's own handler; forwarding it
+      // again made every tap toggle twice — open, then shut — so the card looked
+      // dead on a phone while a click from a test opened it fine. Only the empty
+      // part of the card forwards.
+      if (e.target.closest('.paper-body') || e.target.closest('.paper-head')) return;
       head.click();
     };
     head.onclick = () => {

@@ -1748,7 +1748,10 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 }
 .acc-main { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .acc-main b { font-size: 17px; font-weight: 700; color: var(--text); }
-.acc-main .role { font-size: 12.5px; color: var(--muted); }
+/* The role sits under its name. An old rule pushed a role to the far end of
+   the row with margin-inline-start:auto; inside the name block that shoved it
+   to the chevron and left the two halves of one person at opposite edges. */
+.acc-main .role { font-size: 12.5px; color: var(--muted); margin-inline-start: 0; }
 .account .chev { margin-inline-start: auto; color: var(--muted-2); font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center; min-width: 22px; }
 /* The row keeps its own flex order — mark, name and role as one block, the way
    on at the far end — and the block takes the room between them so the role

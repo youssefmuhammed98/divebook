@@ -15072,21 +15072,31 @@ async function renderCentreInfo() {
     };
   // The centre code is a key to every record on the centre's server, and this
   // screen is one anyone can be handed. It stays hidden until he asks for it.
-  const showCode = $('#s-code-show');
-  if (showCode)
-    showCode.onclick = () => {
+  // Bound once, on the app container, not on the button of this render: the
+  // screen redraws itself as the centre's details arrive, and a tap that landed
+  // on the button from the previous draw did nothing at all — the manager
+  // pressed «اعرض كود السنتر» and the first press was swallowed. Delegation
+  // survives every redraw, and the code is read at the moment of the tap.
+  if (!codeShowBound) {
+    codeShowBound = true;
+    on($('#app'), 'click', '#s-code-show', async () => {
       const wrap = $('#s-code-wrap');
-      wrap.innerHTML = `<div class="recovery-code small-code">${esc(centreCode)}</div>
+      if (!wrap) return;
+      const code = displayCode(await meta.get('centreKey').catch(() => null));
+      wrap.innerHTML = `<div class="recovery-code small-code">${esc(code)}</div>
         <button class="ghost" id="s-copy" type="button">${esc(t('انسخ الكود'))}</button>`;
-      $('#s-copy').onclick = async () => {
-        try {
-          await navigator.clipboard.writeText(centreCode);
-          toast('اتنسخ');
-        } catch (e) {
-          toast('انسخه باليد', 'warn');
-        }
-      };
-    };
+      const copy = $('#s-copy');
+      if (copy)
+        copy.onclick = async () => {
+          try {
+            await navigator.clipboard.writeText(code);
+            toast('اتنسخ');
+          } catch (e) {
+            toast('انسخه باليد', 'warn');
+          }
+        };
+    });
+  }
   storageEstimate().then((est) => {
     if (!est) return;
     const el = $('#s-storage');
@@ -16446,6 +16456,9 @@ async function exportHandover() {
 // back on. Then one screen says exactly what goes and what stays. Then the
 // records are deleted the way the app deletes any record (a tombstone that
 // syncs), so the server drops them and the next sync cannot bring them back.
+// One delegated binding for the centre-code button: see renderCentreInfo.
+let codeShowBound = false;
+
 const RESET_KINDS = ['booking', 'payment', 'capture', 'formprint', 'dayclose', 'log'];
 const RESET_KEEP = 'الحسابات، الفنادق، الرحلات، المراكب، اسم السنتر ولوجو، كود السنتر، الاشتراك';
 

@@ -2754,7 +2754,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   const rowList = live
     .map(
       (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}${r.after ? ` <span class="dc-after">${W('بعد التقفيل', 'after the close')}</span>` : ''}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td>${esc(r.trip || '—')}</td>
         <td class="dc-boat">${esc(softBreak(r.boat) || '—')}</td>
@@ -2771,7 +2771,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     ? cancelled
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}${r.after ? ` <span class="dc-after">${W('بعد التقفيل', 'after the close')}</span>` : ''}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
@@ -2790,7 +2790,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     ? writtenOff
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}${r.after ? ` <span class="dc-after">${W('بعد التقفيل', 'after the close')}</span>` : ''}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
@@ -2803,7 +2803,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
     ? refunds
         .map(
           (r) => `<tr>
-        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}</td>
+        <td class="dc-ser" dir="ltr" style="white-space:nowrap">${esc(padSerial(r.serial) || '—')}${r.after ? ` <span class="dc-after">${W('بعد التقفيل', 'after the close')}</span>` : ''}</td>
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || W('مش مسجل', 'not recorded'))}</td>

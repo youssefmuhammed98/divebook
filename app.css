@@ -3652,3 +3652,10 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
 
 /* A cancel request is a decision waiting on the manager, not history. */
 .notif-dot.cancelask { background: var(--warn, #e9b94a); }
+
+/* A row decided after the day was closed: the screen marks it, so the paper
+   that goes to the owner carries the same mark. */
+.dc-after {
+  display: inline-block; font-size: 7px; letter-spacing: 0.2px; padding: 0 3px;
+  border: 0.5px solid currentColor; border-radius: 3px; vertical-align: middle;
+}

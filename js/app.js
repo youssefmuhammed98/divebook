@@ -1993,6 +1993,21 @@ function notifItems() {
         sub: `${who(b)} · ${b.tripName || '—'}${b.cancelled.byName ? ` · ${b.cancelled.byName}` : ''}`,
       });
     }
+    // A seller's cancel request is a decision waiting on the manager, and it was
+    // invisible: the bell showed a new booking and an approved cancellation, so a
+    // guest stood at the desk while the request sat in a list nobody opened.
+    if (b.cancelAsk && b.cancelAsk.at && !b.cancelled) {
+      out.push({
+        at: b.cancelAsk.at,
+        when: b.cancelAsk.at,
+        kind: 'cancelask',
+        id: b.id,
+        title: 'طلب إلغاء — محتاج قرارك',
+        sub: `${who(b)} · ${b.tripName || '—'} · ${money(b.price, b.currency)}${
+          b.cancelAsk.byName ? ` · من ${b.cancelAsk.byName}` : ''
+        }`,
+      });
+    }
     if (b.priceAsk && b.priceAsk.at && !b.cancelled) {
       out.push({
         at: b.priceAsk.at,
@@ -11526,6 +11541,23 @@ function renderClose() {
       const drawer = cashInDrawer(date, sellerId || null);
       if (!cash.length && !drawer.length) return '';
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+      // Card and transfer money is named on its own line in both branches: a day
+      // that took €35 by card and gave it back by card has no cash in it at all,
+      // and with the card line only on the empty-drawer branch a refund day read
+      // as if the €35 had gone into the box.
+      const notCash = cashMethods(date, sellerId)
+        .map((r) => ({
+          cur: r.cur,
+          total: Math.round((Number((r.m || {}).card || 0) + Number((r.m || {}).transfer || 0)) * 100) / 100,
+        }))
+        .filter((r) => r.total);
+      const notCashLine = notCash.length
+        ? `<p class="hint">${
+            getLang() === 'en'
+              ? `Card and transfer today: ${figs(notCash)} — none of it was cash, so it never went into the box.`
+              : `ماكينة وتحويل النهاردة: ${figs(notCash)} — مفيش كاش، فمش دخل الدرج.`
+          }</p>`
+        : '';
       // The sentence qualifies the cash line above it, so it names cash only:
       // card and transfer money from another day's ticket is not in that figure
       // and was never in the drawer, and naming it here read as if the box held
@@ -11541,14 +11573,6 @@ function renderClose() {
         const zero = (cash.length ? cash : [{ cur: currency(), total: 0 }]).map((r) => ({ cur: r.cur, total: 0 }));
         // The lines have to reconcile: cash in is cash, the drawer is cash, and
         // the card money that made the day worth closing is named as itself.
-        // «Cash in today: €5» over a drawer of €0 was a label counting every
-        // method while the figure under it counted one.
-        const notCash = cashMethods(date, sellerId)
-          .map((r) => ({
-            cur: r.cur,
-            total: Math.round((Number((r.m || {}).card || 0) + Number((r.m || {}).transfer || 0)) * 100) / 100,
-          }))
-          .filter((r) => r.total);
         return `<div class="card cash-card">
       <div class="list-total">${
         getLang() === 'en' ? `Cash in today, on any ticket: ${figs(zero)}` : `كاش داخل النهاردة، على أي تكت: ${figs(zero)}`
@@ -11556,15 +11580,7 @@ function renderClose() {
       <div class="list-total">${
         getLang() === 'en' ? `In the drawer today: ${figs(zero)}` : `اللي في الدرج النهاردة: ${figs(zero)}`
       }</div>
-      ${
-        notCash.length
-          ? `<p class="hint">${
-              getLang() === 'en'
-                ? `Card and transfer today: ${figs(notCash)} — none of it was cash, so the box holds nothing.`
-                : `ماكينة وتحويل النهاردة: ${figs(notCash)} — مفيش كاش، فالدرج فاضي.`
-            }</p>`
-          : ''
-      }
+      ${notCashLine}
     </div>`;
       }
       // The same three numbers the paper prints, in the same order: what came in,
@@ -11601,6 +11617,7 @@ function renderClose() {
             }</p>`
           : ''
       }
+      ${notCashLine}
     </div>`;
     })()}
     ${(() => {

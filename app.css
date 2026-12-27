@@ -3649,3 +3649,6 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
   font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; direction: ltr; text-align: left;
   word-break: break-all; letter-spacing: 0.5px; color: var(--muted); min-height: 14px; margin: 6px 0 0;
 }
+
+/* A cancel request is a decision waiting on the manager, not history. */
+.notif-dot.cancelask { background: var(--warn, #e9b94a); }

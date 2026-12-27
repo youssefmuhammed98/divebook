@@ -74,6 +74,10 @@ const state = {
   attachTo: null,
   syncStatus: '',
   listPrefilter: null,
+  // The paper the person has open on أوراق السنتر. The screen is redrawn when a
+  // sync lands or data refreshes, and the open card used to shut itself under
+  // his hand; the open paper is screen state, so the redraw puts it back.
+  openPaper: '',
   // Set the moment somebody types into a form on the current screen. A sync
   // that lands while he is typing must not redraw the screen under him.
   formTouched: false,
@@ -1465,6 +1469,8 @@ function route(hash) {
     invite: renderInvite,
   };
   const fn = routes[path] || renderLogin;
+  // The open paper belongs to that screen only.
+  if (path !== 'papers') state.openPaper = '';
   state.route = here;
   fn(arg, query || '');
   setTimeout(() => alignInputs(document.getElementById('app')), 0);
@@ -14815,6 +14821,12 @@ function renderPapers() {
       head.click();
     };
     head.onclick = () => {
+      // One tap, one toggle. A phone can deliver the click twice — the touch and
+      // the click it synthesises — and two toggles shut the card the person just
+      // opened, which is how it looked like it closed by itself.
+      const now = Date.now();
+      if (now - (head._tapAt || 0) < 350) return;
+      head._tapAt = now;
       const wasOpen = !body.hidden;
       // One card open at a time: two papers half-filled on one screen is how the
       // desk prints the wrong day on the right boat.
@@ -14823,7 +14835,11 @@ function renderPapers() {
         other.querySelector('.paper-body').hidden = true;
         other.querySelector('.paper-head').setAttribute('aria-expanded', 'false');
       }
-      if (wasOpen) return;
+      if (wasOpen) {
+        state.openPaper = '';
+        return;
+      }
+      state.openPaper = paper.code;
       card.classList.add('open');
       head.setAttribute('aria-expanded', 'true');
       body.hidden = false;
@@ -14835,6 +14851,26 @@ function renderPapers() {
       bindDates(body);
       for (const pid of ['pw-bl-pick', 'pw-dl-pick', 'pw-dc-seller', 'pw-sr-seller']) bindPaperPick(pid);
     };
+  }
+  // The list was just rebuilt. If a paper was open when that happened, open it
+  // again instead of dropping it: a card that shuts itself while the person is
+  // filling it is the defect he reported, and it only showed up sometimes —
+  // when a sync or a refresh landed in the second after the tap.
+  if (state.openPaper) {
+    const open = $$('.paper-card').find((c) => c.dataset.paper === state.openPaper);
+    const head = open && open.querySelector('.paper-head');
+    // A redraw that follows a redraw is not a reason to rebuild the card again:
+    // after a handful of restores in a row the screen is being redrawn for some
+    // other reason and the paper stays shut until the next tap.
+    const at = Date.now();
+    if (!state.paperRestore || at - state.paperRestore.at > 5000) state.paperRestore = { n: 0, at };
+    if (head && state.paperRestore.n < 6) {
+      state.paperRestore.n++;
+      head._tapAt = 0;
+      head.click();
+    } else if (!head) {
+      state.openPaper = '';
+    }
   }
 }
 

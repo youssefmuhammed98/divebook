@@ -5620,6 +5620,28 @@ async function dropDraft() {
     await meta.set(draftKey(), null);
   } catch (e) {}
 }
+// The button on a form that says «حدّث وكمّل التكت» applies the new build and
+// comes back to the same ticket. A reload loses what the page was holding, so
+// the intent is written down before the reload and read by the form, which then
+// fills itself from the draft exactly as «كمّل المسودة» does. Without it the
+// button broke its own promise: the seller came back to a form with the boat
+// and the trip and no guest in it, and the draft was only offered on the
+// passport screen behind him.
+const RESUME_KEY = 'resume-draft';
+function markResumeDraft() {
+  try {
+    sessionStorage.setItem(RESUME_KEY, '1');
+  } catch (e) {}
+}
+function resumeAfterUpdate() {
+  try {
+    if (sessionStorage.getItem(RESUME_KEY) !== '1') return false;
+    sessionStorage.removeItem(RESUME_KEY);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
 
 // The guest's WhatsApp: a dialling code box and the number, kept in the one
 // field the rest of the app already reads. The code starts from the passport's
@@ -6543,10 +6565,16 @@ function renderTrip() {
   // thing this screen can do quietly.
   const SESSION_KEEP = new Set(['tripName', 'boatName']);
   const fillDraft = async () => {
+    // A reload that the update button asked for carries the intent with it, and
+    // it stays for the rest of this ticket the way «كمّل المسودة» does.
+    if (resumeAfterUpdate()) state.continueDraft = true;
     const continuing = !!state.continueDraft;
     const stored = state.tripDraft || (await readDraft());
     const v = stored && (stored.v || stored);
     if (!v) return;
+    // The passport block comes back with the rest: without it the ticket was
+    // written as if a passport had been checked when nobody had seen one.
+    if (continuing && stored && stored.passport) state.draft = stored.passport;
     for (const [k, val] of Object.entries(v)) {
       if (k.startsWith('__')) continue;
       if (touched.has(k)) continue;
@@ -6810,6 +6838,7 @@ function renderTrip() {
         go.className = 'primary update-now';
         go.textContent = t('حدّث وكمّل التكت');
         go.onclick = () => {
+          markResumeDraft();
           if (window.__swApplyUpdate) window.__swApplyUpdate();
           else updateToNewest();
         };

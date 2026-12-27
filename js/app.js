@@ -3106,20 +3106,21 @@ function pinSheet(account) {
               const rec = await newPinRecord(String(pin));
               await saveAccount(fresh.id, { ...rec, pinv: mine });
             } else if (r.known === false) {
-              // The server holds no verifier for this account. Either this is a
-              // centre that has never reached the server — the phone is the
-              // origin of the PIN and its copy is all there is — or this phone
-              // has synced before, and then a copy the server never confirmed
-              // does not sign anyone in.
+              // The server holds no verifier for this account: it has nothing to
+              // say about these digits, so the phone's own copy decides, exactly
+              // as it did before v542. Refusing here locked a manager out of a
+              // correct PIN on a centre whose accounts had never reached the
+              // server — a server that cannot answer is not a refusal.
               serverSays = 'unknown';
-              const everSynced = !!(await meta.get('lastSync'));
-              ok = localMatched && !everSynced;
+              ok = localMatched;
             } else {
               serverSays = 'mismatch';
               ok = false;
-              // Not this account's PIN any more. The copy goes, so it can never
-              // sign anyone in again, and the manager's reset is what stands.
-              await saveAccount(fresh.id, { pinHash: null, pinSalt: null, pinv: null });
+              // The server holds a different verifier: this attempt is refused.
+              // The phone's copy is NOT deleted — a stale row on the server must
+              // never destroy the only PIN that opens this phone. The v540 hole
+              // stays shut without it: a phone holding a guessed PIN still meets
+              // the server's real verifier and is still refused.
             }
           }
         }

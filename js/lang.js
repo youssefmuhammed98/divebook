@@ -1447,6 +1447,7 @@ export const DICT = {
   "جارٍ…": "Working…",
   "لسه ما اتأكدش من الاشتراك — شغال عادي": "The subscription has not been checked yet — working as usual",
   "بنأكد الاشتراك مع السرفر…": "Checking the subscription with the server…",
+  "مش قادرين نوصل لسرفر الاشتراك — شغالين على آخر رد من {}": "Cannot reach the licence server — running on the last answer from {}",
   "لسه ما اتأكدش من الاشتراك": "The subscription is not confirmed yet",
   "جرّب لما النت يرجع": "try again when the internet is back",
   "مفيش اتصال بسرفر الاشتراك بقاله {} يوم": "No contact with the subscription server for {} days",

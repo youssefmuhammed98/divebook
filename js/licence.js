@@ -87,7 +87,7 @@ function rememberLicence(st) {
   } catch (e) {}
 }
 
-export async function licenceState() {
+async function licenceStateInner() {
   const c = await cached();
   // A phone the cap turned away, and that has no licence of its own to fall
   // back on: it says so plainly instead of pretending the centre has none.
@@ -134,6 +134,27 @@ export async function licenceState() {
   if (c.row && c.unknown && st.mode === 'ok') {
     return { ...st, mode: 'warn', reason: 'unknown-centre', detail: 'السيرفر مش عارف السنتر ده' };
   }
+  return st;
+}
+
+// The phone's answer, plus one fact the screens need: when the server has not
+// been reachable since the last good answer. A phone that cannot ask is not
+// lying about the licence — it is running on what it was last told — and the
+// screen has to say which of the two it is looking at instead of showing a
+// verdict it cannot vouch for.
+export async function licenceState() {
+  const st = await licenceStateInner();
+  try {
+    const c = await cached();
+    const last = Date.parse(String((c && c.lastCheckAt) || ''));
+    const tried = Date.parse(String((c && c.lastTryAt) || ''));
+    // A day of failed questions, not one bad minute: a lift shaft and a dead
+    // battery are not news, and a line that appears every time the network
+    // hiccups is a line nobody reads.
+    if (Number.isFinite(last) && Number.isFinite(tried) && tried - last > 24 * 60 * 60 * 1000) {
+      return { ...st, staleFrom: String(c.lastCheckAt) };
+    }
+  } catch (e) {}
   return st;
 }
 
@@ -273,7 +294,14 @@ export function licenceBanner(st, opts = {}) {
   // reading «باقي 3 أيام» on the home screen is noise he cannot act on, and it
   // reads as a threat about his own job. Only the manager sees the warning.
   const manager = opts.manager !== false;
-  if (!st || st.mode === 'off' || st.mode === 'ok') return '';
+  if (!st || st.mode === 'off') return '';
+  // Everything is fine, but the phone has not reached the server in a day: the
+  // app keeps working on the last answer, and says so rather than pretending
+  // the answer is today's.
+  const stale = st.staleFrom
+    ? `<div class="lic-strip quiet">${t('مش قادرين نوصل لسرفر الاشتراك — شغالين على آخر رد من {}').replace('{}', String(st.staleFrom).slice(0, 10))}</div>`
+    : '';
+  if (st.mode === 'ok') return manager ? stale : '';
   const days = st.daysLeft == null ? '' : String(Math.abs(st.daysLeft));
   const left = st.daysLeft == null
     ? ''

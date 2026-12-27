@@ -17,7 +17,7 @@ import { BUILD } from './version.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v595';
+export const APP_BUILD = 'divebook-v596';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1052,6 +1052,16 @@ export async function boot() {
     if (tried !== BUILD) {
       try {
         sessionStorage.setItem('mixed-build', BUILD);
+      } catch (e) {}
+      // Dropping the worker's caches is not enough on its own: the update put
+      // the new shell and the new number in the HTTP cache while this script
+      // still came from the old one, so the next load can be mixed again. The
+      // three that decide what runs are asked for again, past the cache, before
+      // the reload.
+      try {
+        await fetch('index.html', { cache: 'reload' });
+        await fetch('js/version.js', { cache: 'reload' });
+        await fetch('js/app.js', { cache: 'reload' });
       } catch (e) {}
       try {
         for (const k of await caches.keys()) await caches.delete(k).catch(() => {});

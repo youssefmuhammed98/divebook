@@ -803,8 +803,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     return `<tr>
         <td class="c ds-no">${arD(n)}</td>
         <td class="c ltr ds-fullserial" style="white-space:nowrap">${esc(r.serial || '')}</td>
-        <td class="c">${esc(r.room || '')}</td>
-        <td>${esc(r.hotel || '')}</td>
+        <td class="c">${esc(r.room || '\u2014')}</td>
+        <td>${esc(r.hotel || '\u2014')}</td>
         <td>${esc((x.g && x.g.boatName) || '')}</td>
         <td>${esc((x.g && x.g.tripName) || '')}</td>
         <td class="c">${x.kind === 'snorkel' ? P('سنركل', 'SNK') : P('غطس', 'DIV')}</td>
@@ -2438,7 +2438,9 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
   const unnamed = Math.max(0, heads - rows.length);
   const sites = [setup.site1, setup.site2, setup.site3].filter(Boolean).join(' / ');
   const guides = [setup.guide1, setup.guide2, setup.guide3].filter(Boolean).join(' / ');
-  const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '';
+  // A departure with no hour used to print «AM»: the slot was read as the time.
+  // A slot alone is not a time, and an empty time prints nothing.
+  const time = timeText(rows.map((r) => r.tripTime).filter(Boolean)[0] || '', '');
   const blank = '<span class="sf-blank"></span>';
   const cell = (v) => (String(v == null ? '' : v).trim() ? esc(String(v).trim()) : blank);
   const rowHtml = (r, i) => {

@@ -11214,6 +11214,19 @@ function closeFigHtml(list) {
 }
 
 function closeTableHtml(d) {
+  // The total row of the table above it: the same three figures, summed over the
+  // same rows. It printed the pax count and then three empty cells, so a money
+  // table ended in a total that was not a total.
+  const closeTableSum = (key) => {
+    const m = new Map();
+    for (const r of d.liveRows) {
+      const cur = r.cur || currency();
+      m.set(cur, Math.round(((m.get(cur) || 0) + Number(r[key] || 0)) * 100) / 100);
+    }
+    const list = [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCur);
+    if (!list.length) return esc(money(0, currency()));
+    return list.map((r) => esc(money(r.total, r.cur))).join(' · ');
+  };
   const body = d.liveRows
     .map(
       (r) => `<tr>
@@ -11239,9 +11252,9 @@ function closeTableHtml(d) {
     <tfoot><tr>
       <td colspan="5">${esc(t('الإجمالي'))} — ${esc(countPhrase(d.liveRows.length, 'ticket'))}</td>
       <td class="ct-num" dir="ltr">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
-      <td class="ct-money"></td>
-      <td class="ct-money"></td>
-      <td class="ct-money"></td>
+      <td class="ct-money" dir="ltr">${closeTableSum('total')}</td>
+      <td class="ct-money" dir="ltr">${closeTableSum('paid')}</td>
+      <td class="ct-money" dir="ltr">${closeTableSum('due')}</td>
       <td></td>
     </tr></tfoot>
   </table></div>`;

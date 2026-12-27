@@ -505,6 +505,63 @@ export async function reserveSerials({ day, size = 1, floor = 0 }) {
 // is already past them: every sync then sends nothing, pulls nothing, and comes
 // back a clean 200 while the server stays empty. This puts the whole store back
 // in the queue and rewinds the cursors, so the next sync is a full upload.
+// The ids the server holds as deleted.
+//
+// A restore is the one moment this matters. The file it puts back may have been
+// written before somebody deleted a ticket, and the file cannot know about a
+// delete made after it: the row in the file is live, the restore pushes it, and
+// the server's tombstone — the one thing that keeps that ticket off every other
+// phone — is overwritten by a copy that is newer only because the restore
+// stamped it. So the phone asks the server which ids it has as deleted, and
+// those stay deleted here. It is the same rule the pull already applies: a
+// delete always wins over a live copy.
+//
+// Asking deletes nothing: the answer is a list of ids and the caller decides.
+// Null means the server could not be asked, and the restore carries on as it
+// always did rather than stopping a manager who needs his data back.
+export async function serverDeletedIds() {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey) return null;
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return null;
+  const centre = await centreIdFor(centreKey);
+  const auth = await authFor(centreKey);
+  const gone = [];
+  let sinceSeq = 0;
+  let sinceId = null;
+  for (let page = 0; page < 60; page++) {
+    let json = null;
+    try {
+      const res = await fetchT(url + '/v1/sync', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          centre,
+          auth,
+          ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
+          since: '1970-01-01T00:00:00.000Z',
+          sinceSeq,
+          ...(sinceId ? { sinceId } : {}),
+          changes: [],
+        }),
+      });
+      if (!res.ok) return page === 0 ? null : gone;
+      json = await res.json();
+    } catch (e) {
+      return page === 0 ? null : gone;
+    }
+    const rows = (json && json.changes) || [];
+    for (const r of rows) if (r && r.deleted && r.id) gone.push(r.id);
+    const cursor = json && typeof json.cursor === 'number' ? json.cursor : null;
+    // Nothing came back, or the server did not move its cursor: the whole set
+    // has been read, and asking again would loop for ever.
+    if (!rows.length || cursor === null || cursor <= sinceSeq) break;
+    sinceSeq = cursor;
+    sinceId = json.cursorId || null;
+  }
+  return gone;
+}
+
 export async function reuploadEverything() {
   const n = await markAllDirty();
   await meta.set('lastSeq', 0);

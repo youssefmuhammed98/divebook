@@ -117,8 +117,14 @@ export const DICT = {
   'مش مسجّل': 'Not recorded',
   'التحصيل': 'Collected',
   'الباقي على الضيوف': 'Owed by guests',
-  'تاخد على تكتات النهاردة': 'taken on this day’s tickets',
-  'الأرقام دي مش طرح بعض: اللي اتاخد على تكتات النهاردة، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.': 'These figures do not subtract into each other: what was taken on this day’s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
+  // Two figures about one day, and each one says which figure it is: the close
+  // counts the money that came in on that date on that date's tickets, the day
+  // sheet counts everything paid on that date's tickets whenever it was paid.
+  // They read the same words once — «taken on this day's tickets» — over two
+  // different numbers, which is how a seller hands over the wrong envelope.
+  'اتقبض في اليوم ده على تكتات اليوم': 'collected on this day, on this day’s tickets',
+  'إجمالي المدفوع على تكتات اليوم': 'paid in total on this day’s tickets',
+  'الأرقام دي مش طرح بعض: اللي اتقبض في اليوم ده على تكتات اليوم، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.': 'These figures do not subtract into each other: what was collected on this day on this day’s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
   'مبيعات النهاردة': "Today's sales",
   'زيادة': 'Overpaid',
   'تقفيل اليوم': 'Day close',

@@ -564,6 +564,36 @@ export const store = {
     });
   },
 
+  // The ids the server holds as deleted, written back onto the rows a restore
+  // has just put on this phone. A file is the authority on what a ticket says,
+  // but it is not the authority on whether that ticket still exists: a delete
+  // made after the file was written leaves no trace in it, and the live row it
+  // carries would overwrite the server's tombstone on the next push. Those rows
+  // become tombstones here and go up as tombstones, so the delete stays deleted
+  // on every phone. Returns how many rows it changed.
+  async markDeletedIds(ids) {
+    if (!ids || !ids.length) return 0;
+    const db = await openDb();
+    let n = 0;
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      for (const id of ids) {
+        const g = s.get(id);
+        g.onsuccess = () => {
+          const row = g.result;
+          if (!row || row.deleted) return;
+          s.put({ ...row, deleted: 1, dirty: 1, updatedAt: new Date().toISOString(), iv: null, ct: null });
+          n += 1;
+        };
+      }
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+    for (const id of ids) await rememberDeleted(id);
+    return n;
+  },
+
   async markClean(ids) {
     const db = await openDb();
     await new Promise((resolve, reject) => {

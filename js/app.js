@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds } from './sync.js';
 import { BUILD } from './version.js';
 
 // Which build this page is actually running. The settings screen prints it, and
@@ -3133,6 +3133,27 @@ function pinSheet(account) {
     if (pad && pad.parentNode) pad.parentNode.insertBefore(box, pad);
     const go = document.getElementById('pin-go');
     if (go) go.disabled = true;
+    // The locked pad is not a dead end. A man who has forgotten the PIN tries
+    // three times, gets this box, and used to have nothing on the screen but
+    // the keypad and a five-minute wait he could not shorten: the way back
+    // existed one tap behind him on the account list, where he could not see
+    // it. It sits under the sentence now, and it opens the same sheet the
+    // login screen opens — the manager's recovery code, and for a seller the
+    // sentence that says the PIN is the manager's to reset.
+    if (!document.getElementById('pin-forgot')) {
+      const wrap = document.createElement('div');
+      wrap.className = 'center';
+      wrap.id = 'pin-forgot';
+      wrap.style.marginTop = '10px';
+      const link = document.createElement('button');
+      link.type = 'button';
+      link.className = 'link';
+      link.id = 'pin-forgot-btn';
+      link.textContent = t('نسي الباسورد؟');
+      link.onclick = () => forgotPinSheet();
+      wrap.appendChild(link);
+      if (box.parentNode) box.parentNode.insertBefore(wrap, box.nextSibling);
+    }
     return true;
   };
   lockNow();
@@ -10265,9 +10286,23 @@ function renderReception() {
       live.length
         ? `<div class="card sheet-rows" id="board-list">
       ${live
-        .map((b) => `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
-            <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.tripName ? ' · ' + esc(b.tripName) : ''}</span></div>
-          </div>`)
+        .map((b) => {
+          // Two guests with the same name are two different people on the boat,
+          // and this is the screen the assistant boards them from. Every row
+          // printed the boat and the trip, which are the same words on every
+          // line of one departure, so two «Ahmed»s read as one row repeated.
+          // The serial is the number printed on the ticket the guest is holding,
+          // so the man at the gangway can match the paper in his hand to the
+          // row under his thumb; the room only means something at reception,
+          // where nobody is boarding. The room is kept beside it, after the
+          // serial, when the ticket has one.
+          const sub = [b.serial || b.boatName || '', b.room ? `${t('غرفة')} ${b.room}` : '', b.tripName || '']
+            .filter(Boolean)
+            .join(' · ');
+          return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+            <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(sub)}</span></div>
+          </div>`;
+        })
         .join('')}
     </div>`
         : ''
@@ -10705,7 +10740,7 @@ async function renderSheets() {
       <div class="stat-grid">
         <div class="stat">${statCard(rows.filter((r) => !r.cancelled).length, 'booking')}</div>
         <div class="stat">${statCard(groups.filter((g) => g.rows.some((r) => !r.cancelled)).length, 'trip')}</div>
-        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>${esc(t2('اتقبض على تكتات النهاردة', 'taken on this day’s tickets'))}</span></div>
+        <div class="stat rev money inrow"><b class="rev-figs">${revFigsOf(cashIn(rows, 'amountPaid'))}</b><span>${esc(t2('إجمالي المدفوع على تكتات اليوم', 'paid in total on this day’s tickets'))}</span></div>
       </div>
       ${moneySummary(rows)}
       <div class="card sheet-rows">
@@ -11271,12 +11306,12 @@ function renderClose() {
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('تاخد على تكتات النهاردة'))}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض في اليوم ده على تكتات اليوم'))}</span></div>
             <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
       ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
     </div>
-    <p class="hint">${esc(t('الأرقام دي مش طرح بعض: اللي اتاخد على تكتات النهاردة، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.'))}</p>
+    <p class="hint">${esc(t('الأرقام دي مش طرح بعض: اللي اتقبض في اليوم ده على تكتات اليوم، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.'))}</p>
     <p class="hint">${esc(t('التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.'))}</p>
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
@@ -16314,6 +16349,23 @@ async function restoreBackup(file) {
   // Which rows are the file's, and from when. A patch older than this is not
   // applied to them, on this phone or on any phone that pulls them.
   await store.markRestored(records.map((r) => r.id), stamp).catch(() => {});
+  // A delete made after the file was written is still a delete. The file holds
+  // that ticket as a live row and knows nothing about the delete, so pushing it
+  // would overwrite the server's tombstone — the one thing that keeps the
+  // ticket off every other phone — and the ticket would come back everywhere on
+  // the next pull. The server is asked which ids it holds as deleted, and those
+  // rows are written back as deletes here before anything is pushed. A server
+  // that cannot be asked leaves the restore exactly as it was.
+  const stayDeleted = new Set();
+  try {
+    const gone = await serverDeletedIds();
+    if (gone && gone.length) {
+      const kept = await store.markDeletedIds(gone);
+      if (kept) for (const id of gone) stayDeleted.add(id);
+    }
+  } catch (e) {
+    /* the restore goes ahead; the pull still carries any delete it hears about */
+  }
   // The session comes back only for the push, then it is gone: the restored
   // accounts are the file's, and the phone has to sign in against them.
   try {
@@ -16342,26 +16394,26 @@ async function restoreBackup(file) {
   let putBack = 0;
   let unreadable = 0;
   try {
-    const wantIds = records.filter((r) => r && !r.deleted).map((r) => r.id);
+    const wantIds = records.filter((r) => r && !r.deleted && !stayDeleted.has(r.id)).map((r) => r.id);
     await forgetDeletedMany(wantIds);
     const now = await snapshotRecords();
     const have = new Map(now.map((r) => [r.id, r]));
-    const missing = records.filter((r) => r && !r.deleted && (!have.has(r.id) || have.get(r.id).deleted));
+    const missing = records.filter((r) => r && !r.deleted && !stayDeleted.has(r.id) && (!have.has(r.id) || have.get(r.id).deleted));
     if (missing.length) {
       await putRecords(missing.map((r) => ({ ...r, deleted: 0, dirty: 1, updatedAt: stamp })));
       putBack = missing.length;
       await syncNowFresh({ force: true }).catch(() => null);
     }
-    const wantLive = records.filter((r) => r && !r.deleted).length;
+    const wantLive = records.filter((r) => r && !r.deleted && !stayDeleted.has(r.id)).length;
     const rowsNow = await snapshotRecords();
     unreadable = Math.max(0, wantLive - rowsNow.filter((r) => r && !r.deleted).length);
   } catch (e) {
     /* the rows are on the device; the next sync carries them */
   }
   await logEvent(
-    putBack
-      ? `رجّع نسخة احتياطية (${live} سجل من ${when}) — واتصلّح ${putBack} سجل كان ناقص`
-      : `رجّع نسخة احتياطية (${live} سجل من ${when})`,
+    `رجّع نسخة احتياطية (${live} سجل من ${when})${putBack ? ` — واتصلّح ${putBack} سجل كان ناقص` : ''}${
+      stayDeleted.size ? ` — و${stayDeleted.size} حاجة كانت متمسوحة فضلت متمسوحة` : ''
+    }`,
     { kind: 'backup' },
   ).catch(() => {});
   // What happened, in his own words, on the screen after the reload: the

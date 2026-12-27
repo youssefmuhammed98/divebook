@@ -7363,6 +7363,34 @@ function partyLabel(b) {
   return gs.length > 1 ? `${first} +${gs.length - 1}` : first;
 }
 
+// A message about a field goes under that field, in the flow, so the layout
+// moves and the control the person has to use next is never covered. The
+// floating chip stays for things that are not about a field — saved, printed,
+// the server is down. It clears itself the moment the field is edited.
+function fieldError(input, msg) {
+  if (!input) return toast(msg, 'err');
+  const label = input.closest('label') || input.closest('.field') || input.parentElement;
+  if (!label) return toast(msg, 'err');
+  let err = label.nextElementSibling;
+  if (!err || !err.classList || !err.classList.contains('field-err')) {
+    err = document.createElement('div');
+    err.className = 'field-err';
+    label.after(err);
+  }
+  err.textContent = msg;
+  label.classList.add('has-err');
+  input.setAttribute('aria-invalid', 'true');
+  const clear = () => {
+    err.remove();
+    label.classList.remove('has-err');
+    input.removeAttribute('aria-invalid');
+    input.removeEventListener('input', clear);
+  };
+  input.addEventListener('input', clear);
+  try { input.focus({ preventScroll: false }); } catch (e) {}
+  try { err.scrollIntoView({ block: 'nearest' }); } catch (e) {}
+}
+
 function parseParty(json) {
   try {
     const rows = JSON.parse(json || '[]');
@@ -11652,8 +11680,8 @@ async function renderSellers() {
     const name = $('[name="n-name"]').value.trim();
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
-    if (!name) return toast('اكتب الاسم', 'err');
-    if (!isPin(pin)) return toast(t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'), 'err');
+    if (!name) return fieldError($('[name="n-name"]'), t2('اكتب الاسم', 'Write the name'));
+    if (!isPin(pin)) return fieldError($('[name="n-pin"]'), t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'));
     const rec = await newPinRecord(String(pin));
     const id = uid();
     const centreKey = await meta.get('centreKey');
@@ -13127,8 +13155,9 @@ function renderLists() {
     const btn = document.querySelector(`[data-list-add="${type}"]`);
     if (!btn) continue;
     btn.onclick = async () => {
-      const name = String(document.querySelector(`[name="l-name-${type}"]`).value || '').trim();
-      if (!name) return toast('اكتب الاسم', 'err');
+      const nameEl = document.querySelector(`[name="l-name-${type}"]`);
+      const name = String((nameEl && nameEl.value) || '').trim();
+      if (!name) return fieldError(nameEl, t2('اكتب الاسم', 'Write the name'));
       const rec = { id: listId(type, name), type, name, active: true, createdAt: new Date().toISOString() };
       if (type === 'trip') {
         const price = String(document.querySelector(`[name="l-price-${type}"]`).value || '').trim();

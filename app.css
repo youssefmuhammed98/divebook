@@ -3536,3 +3536,8 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 .bk-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; padding: 10px 0; }
 .bk-row .row-main { flex: none; }
 .bk-row .row-cancel { justify-content: flex-end; flex-wrap: wrap; }
+
+/* A message about a field sits under that field and pushes the rest down, so it
+   never covers the control the person has to touch next. */
+.field-err { color: #ff9b8f; font-size: 12.5px; line-height: 1.4; margin: 6px 2px 0; font-weight: 600; }
+label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color: #ff6b5e; box-shadow: 0 0 0 2px rgba(255, 107, 94, .18); }

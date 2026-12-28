@@ -17,7 +17,7 @@ import { BUILD } from './version.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v598';
+export const APP_BUILD = 'divebook-v599';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3813,8 +3813,6 @@ const FIRST_PULL_PATIENCE_MS = 20000;
 function scopeNote() {
   if (state.serverRole === 'seller' && isManager())
     return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. كلّم المدير يظبط صلاحية الحساب على السيرفر.</span></div>`;
-  if (state.serverRole === 'seller' && isSeller())
-    return `<div class="sync-note-row quiet" id="seller-scope"><span>بائع — بتشوف حجوزاتك بس</span></div>`;
   return '';
 }
 

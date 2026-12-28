@@ -1574,11 +1574,11 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    control on every screen — a card that is not inside .form used to fall back
    to the browser's own white box with its little calendar in the corner. */
 .date-shell input[type="date"] {
-  /* The browser's calendar button follows the input's own direction, so the
-     input is pinned to ltr and the button always lands on the right edge. The
-     right padding is the button's own room; the text never enters it. */
+  /* The browser draws its calendar button just inside the input's right
+     padding, so that padding stays small: the button then sits at the field's
+     right edge instead of being pushed into the middle of the date. */
   direction: ltr;
-  width: 100%; margin-top: 6px; padding: 13px 44px 13px 14px; font-size: 16px;
+  width: 100%; margin-top: 6px; padding: 13px 14px; font-size: 16px;
   border: 1px solid var(--line); border-radius: 13px; background: var(--field);
   color: transparent; font-family: inherit;
 }
@@ -1591,7 +1591,7 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
      logical inset resolved to the wrong edge and the day number ended up under
      the calendar button. The text starts 14px from the left and stops 44px
      short of the right edge, which is the button's room. */
-  left: 14px; right: 44px; text-align: left; white-space: nowrap;
+  left: 14px; right: 42px; text-align: left; white-space: nowrap;
   pointer-events: none; direction: ltr; font-variant-numeric: tabular-nums;
 }
 .date-shell .date-echo.empty { opacity: .5; }

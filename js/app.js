@@ -11529,7 +11529,12 @@ function renderReception() {
     const gDue = moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid');
     // The time is its own Latin run: in an Arabic line «08:30 AM» otherwise
     // comes out «AM 08:30», which is a different time to a guide.
-    const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
+    // A group with no departure time is not the same trip twice: it is the tickets
+    // written before that departure existed, and it has to say so, or the
+    // receptionist reads two identical trips with two different balances.
+    const when = g.time
+      ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>`
+      : ` · <span class="nw">${esc(t('حجوزات من غير ميعاد'))}</span>`;
     return `<div class="sheet-row">
       <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${when}</span></div>
       <div class="sr-nums">

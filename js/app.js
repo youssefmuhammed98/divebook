@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v605';
+export const APP_BUILD = 'divebook-v606';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4030,6 +4030,26 @@ function paintSync() {
     };
 }
 
+// What a seller hands over at the end of the day, and what the machine took:
+// two lines, never one number with two kinds of money in it. The close prints
+// the same cash figure, so the screen he reads at eight and the paper he signs
+// cannot disagree.
+function drawerCard(sellerId) {
+  const day = todayISO();
+  const cash = cashInDrawer(day, sellerId || null);
+  const card = cardOn(day, sellerId || null);
+  const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+  if (!cash.length && !card.length) return '';
+  const rows = [];
+  if (cash.length) rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}</span><b dir="ltr">${figs(cash)}</b></div>`);
+  if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}</span><b dir="ltr">${figs(card)}</b></div>`);
+  // Two bases on one card, said once: the counts are today's trips, the money is
+  // what came in today on any ticket — which is why a day with no trips can
+  // still have money in it.
+  rows.push(`<p class="hint center" style="margin:6px 0 0">${esc(t('الرحلات والضيوف على رحلات النهاردة · والفلوس اللي دخلت النهاردة على أي تكت'))}</p>`);
+  return rows.join('');
+}
+
 function renderHome() {
   if (!state.account) return renderLogin();
   const mine = visibleBookings();
@@ -4184,21 +4204,13 @@ function renderHome() {
       <div class="stat">${statCard(myTrips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
-    </div>${refundLine}${(() => {
-      // The number he is asked for at the end of the day: what is in his hand
-      // right now, on any ticket, after anything he gave back.
-      const drawer = cashToday(state.account && state.account.id);
-      if (!drawer.length) return '';
-      return `<div class="home-cash"><span>هتسلّم النهاردة</span><b dir="ltr">${drawer
-        .map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`)
-        .join(' · ')}</b></div>`;
-    })()}` : ''}
+    </div>${refundLine}${drawerCard(state.account && state.account.id)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
-    </div>${refundLine}` : ''}
+    </div>${refundLine}${drawerCard(null)}` : ''}
     <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
@@ -14808,6 +14820,26 @@ function cashToday(sellerId) {
 // given back. Card money never touches the box, so a card refund does not come
 // out of it. This is a different question from «how much came in today», which
 // is why it is its own line and not a subtraction hidden inside that figure.
+// What the machine took on a day, less what it gave back: card and transfer
+// rows only, the same way the drawer counts cash only. Named on its own line so
+// a seller never reads money that is not in his hand as money he hands over.
+function cardOn(day, sellerId) {
+  const by = new Map();
+  const r2 = (v) => Math.round(v * 100) / 100;
+  const byBooking = new Map((state.bookings || []).map((b) => [b.id, b]));
+  for (const p of state.payments || []) {
+    if (!p || !p.bookingId) continue;
+    if (String(p.day || dayOf(p.at) || '') !== day) continue;
+    const bk = byBooking.get(p.bookingId);
+    if (sellerId && bk && bk.sellerId !== sellerId) continue;
+    const method = p.method || (bk && bk.payMethod) || '';
+    if (method !== 'card' && method !== 'transfer') continue;
+    const cur = p.currency || (bk && bk.currency) || currency();
+    by.set(cur, r2((by.get(cur) || 0) + Number(p.amount || 0)));
+  }
+  return [...by.entries()].filter(([, v]) => Math.abs(v) > 0.004).map(([cur, total]) => ({ cur, total })).sort(byCur);
+}
+
 function cashInDrawer(day, sellerId) {
   const by = new Map();
   const r2 = (v) => Math.round(v * 100) / 100;

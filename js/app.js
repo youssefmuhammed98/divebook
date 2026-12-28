@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v643';
+export const APP_BUILD = 'divebook-v644';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6742,6 +6742,11 @@ function renderTrip() {
   const countKind = (k) => party.filter((g) => g && g.paxType === k).length;
   const partyJson = $('#party-json');
   const syncParty = () => {
+    // The guest list's card is only the rows for extra guests. With no extra
+    // guest it has nothing in it, and an empty rounded box reads as a broken
+    // field: the card leaves the page until there is a row to put in it.
+    const partyCard = partyBox && partyBox.closest('.card');
+    if (partyCard) partyCard.hidden = party.length === 0;
     partyJson.value = JSON.stringify(party);
     const paxEl = form.querySelector('[name="pax"]');
     if (paxEl) paxEl.value = String(party.length + 1);

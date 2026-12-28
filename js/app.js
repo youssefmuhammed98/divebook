@@ -12044,6 +12044,9 @@ function closeTableHtml(d) {
 }
 
 function closeMiniHtml(title, head, rows, empty) {
+  // A table with nothing in it is not a table: «الاسترجاع — 0» followed by «مفيش
+  // استرجاع في اليوم ده» takes a card's height on the screen to say nothing.
+  if (!rows) return '';
   return `<div class="card close-mini">
     <h3 class="close-mini-head">${esc(title)}</h3>
     <div class="close-scroll"><table class="close-table close-mini-table">

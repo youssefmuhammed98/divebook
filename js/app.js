@@ -14719,7 +14719,7 @@ function renderLists() {
             }${type === 'trip' ? `<button class="chip-btn" data-trip-edit="${esc(i.id)}">تعديل</button>` : ''}${type === 'trip' || type === 'boat' || type === 'hotel' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
           </div>`,
           )
-          .join('') || '<div class="empty">مفيش حاجة لسه</div>'}
+          .join('')}
       </div>
       <div class="card form">
         ${addForm}

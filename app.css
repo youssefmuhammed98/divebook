@@ -485,6 +485,9 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .filters > * { min-height: 46px; }
 .filters > .chip-btn { display: flex; align-items: center; justify-content: center; height: 46px; margin: 0; }
 .filters > select { height: 46px; }
+/* An odd number of filters: the last one takes the whole row instead of sitting
+   alone in a half-width cell with a gap beside it. */
+.filters > *:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .filters input, .filters select { padding: 12px; border-radius: 13px; border: 1px solid var(--line); font-size: 15px; background: var(--field); color: var(--text); width: 100%; margin: 0; }
 
 /* --- steps, segmented tabs, capture box ------------------------------- */

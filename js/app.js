@@ -4575,14 +4575,44 @@ function bindCancelQueue(root = $('#app')) {
 
 // --- new booking, step 1: the passport ---------------------------------
 
+// The three steps of one ticket, in one order on every screen, and each of them
+// a real step: «مسح» takes a passport, «رحلة» is the form, «تكت» is the ticket
+// that was written. They used to be drawn with no handler at all, so tapping a
+// step did nothing and the same three words appeared in a different order on
+// three screens.
 function stepTabs(step) {
   const tab = (key, label, icon) =>
-    `<button class="seg-item ${step === key ? 'on' : step === 'ticket' && key !== 'ticket' ? 'done' : ''}">${icon} ${label}</button>`;
-  return `<div class="seg s3">
+    `<button type="button" class="seg-item ${step === key ? 'on' : step === 'ticket' && key !== 'ticket' ? 'done' : ''}" data-step="${key}">${icon} ${label}</button>`;
+  return `<div class="seg s3" id="step-tabs">
     ${tab('scan', 'مسح', '')}
     ${tab('trip', 'رحلة', '')}
     ${tab('ticket', 'تكت', '')}
   </div>`;
+}
+
+// One handler for the three steps, bound once on the app container so a redraw
+// never leaves it behind.
+let stepTabsBound = false;
+function bindStepTabs() {
+  if (stepTabsBound) return;
+  stepTabsBound = true;
+  on($('#app'), 'click', '#step-tabs [data-step]', (e, el) => {
+    const step = el.dataset.step;
+    if (step === 'scan') {
+      state.scan = null;
+      location.hash = '#/new';
+      return;
+    }
+    if (step === 'trip') {
+      location.hash = '#/trip';
+      return;
+    }
+    // «تكت» is the ticket that was written: the one this screen is about, or the
+    // last one written, or the list of them when there is none.
+    const here = String(location.hash || '').match(/#\/booking\/([^/?]+)/);
+    const id = (here && here[1]) || state.lastTicketId || '';
+    location.hash = id ? `#/booking/${id}` : '#/list';
+  });
 }
 
 // The two prices on a trip. The seller sets them from the booking form, where
@@ -4756,6 +4786,7 @@ function renderNew() {
     { active: 'new', back: '#/home' },
   );
 
+  bindStepTabs();
   $('#cam-btn').onclick = openCamera;
   $('#file-btn').onclick = () => $('#file-input').click();
   $('#file-input').onchange = async (e) => {
@@ -5244,6 +5275,7 @@ function renderReview() {
     { active: 'new', back: '#/new' },
   );
 
+  bindStepTabs();
   const form = $('#review-form');
   $('#rescan').onclick = () => {
     state.scan = null;
@@ -6448,6 +6480,7 @@ function renderTrip() {
     { active: 'new', back: '#/review' },
   );
 
+  bindStepTabs();
   const form = $('#trip-form');
   bindListPickers();
   bindGuestPhone(form);
@@ -7389,6 +7422,8 @@ function renderTrip() {
         toast(why, 'err');
         return;
       }
+      // The ticket just written is where the «تكت» step goes from here.
+      state.lastTicketId = (saved && (saved.id || saved)) || '';
       await ensureHotel(v.hotel);
       // The booking has to be readable back before the screen says it is done:
       // a save that silently went nowhere is the one thing worse than an error.

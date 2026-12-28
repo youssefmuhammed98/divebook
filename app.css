@@ -3848,3 +3848,9 @@ input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; 
 
 /* The login screen's first pull: a spinner and words, never an empty list. */
 .pull-wait { display: flex; align-items: center; justify-content: center; gap: 8px; }
+
+/* A checkbox label is one row: the box, then its words. A plain `label` rule
+   set display:block and beat the .check class, so the box sat at the edge and
+   the words wrapped under it. */
+label.check, label.check.mini { display: flex; align-items: flex-start; gap: 10px; }
+label.check input { flex: 0 0 auto; }

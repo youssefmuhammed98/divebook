@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v626';
+export const APP_BUILD = 'divebook-v627';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -9162,6 +9162,55 @@ const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);
 // The app's own yes/no. An installed app has no browser dialog: confirm()
 // returns at once, so a button that asked it did nothing at all — no sheet, no
 // error, no navigation. Everything that needs a yes asks here instead.
+// A confirm that ends in nothing is the one answer a screen must never give.
+// This watches the tap on the sheet itself, not the button's own handler: if the
+// sheet is still open a moment later, no press has been taken, and nothing has
+// happened, the sheet says so in place, under the button, and stays usable. It
+// is the only way to catch the case where the handler never ran at all, which is
+// the case nobody on the desk can see.
+function watchConfirm(s, sel, done, text) {
+  let last = 0;
+  s.el.addEventListener(
+    'click',
+    (e) => {
+      if (!e.target.closest(sel)) return;
+      // A new press wipes the line from the last one: it described a press that
+      // produced nothing, and this is a different press.
+      const before = s.el.querySelector('.confirm-stuck');
+      if (before) before.remove();
+      last = Date.now();
+      setTimeout(() => {
+        if (!s.el.isConnected) return;
+        if (Date.now() - last < 1100) return;
+        let ok = false;
+        try {
+          ok = !!done();
+        } catch (err) {
+          ok = false;
+        }
+        // A press that is being worked on is not a press that did nothing, and
+        // the sheet moving on is the answer arriving: the line goes with it and
+        // is never left standing over a button that did its job.
+        if (ok) {
+          const stale = s.el.querySelector('.confirm-stuck');
+          if (stale) stale.remove();
+          return;
+        }
+        let line = s.el.querySelector('.confirm-stuck');
+        if (!line) {
+          line = document.createElement('p');
+          line.className = 'hint confirm-stuck';
+          const host = s.el.querySelector(sel);
+          if (host && host.parentNode) host.parentNode.insertBefore(line, host.nextSibling);
+          else s.el.appendChild(line);
+        }
+        line.textContent = t(text || 'الزرار مش بيستجيب — دوس تاني');
+      }, 1200);
+    },
+    true,
+  );
+}
+
 function askOk({ title, body = '', ok = 'أيوه', cancel = 'رجوع', danger = false }) {
   return new Promise((resolve) => {
     let answered = false;
@@ -9175,6 +9224,7 @@ function askOk({ title, body = '', ok = 'أيوه', cancel = 'رجوع', danger 
       { onClose: () => { if (!answered) { answered = true; resolve(false); } } },
     );
     s.el.querySelector('#ok-yes').onclick = () => { answered = true; s.close(); resolve(true); };
+    watchConfirm(s, '#ok-yes', () => answered);
   });
 }
 
@@ -9227,6 +9277,10 @@ function cancelOneSheet(bk) {
   const cur = bk.currency || currency();
   return new Promise((resolve) => {
     let answered = false;
+    // Set the moment the confirm is pressed, before any await: a press that is
+    // being worked on is not a press that did nothing, and the licence question
+    // behind a write can take seconds.
+    let pressed = false;
     let code = '';
     let kind = '';
     let movedTo = '';
@@ -9306,11 +9360,13 @@ function cancelOneSheet(bk) {
       });
     }
     refresh();
+    watchConfirm(s, '#cx-go', () => answered || pressed, 'الزرار مردش — دوس تاني. لو فضل كده، اقفل الشيت وافتحه من الأول.');
     // Delegated on the sheet, not bound to the button element: a redraw of the
     // sheet replaced the button and left the old handler on a node nobody could
     // tap, which is a confirm that looks alive and does nothing. The ticket is
     // read again here, at the moment of the tap.
     on(s.el, 'click', '#cx-go', () => {
+      pressed = true;
       const live = (state.bookings || []).find((x) => x && x.id === bk.id) || bk;
       if (live.cancelled) {
         s.close();
@@ -9318,8 +9374,18 @@ function cancelOneSheet(bk) {
         toast(t('التكت ده ملغي خلاص'), 'warn');
         return;
       }
-      if (!answered && go && go.disabled) {
-        toast(t('اختار السبب' + (kind ? '' : '')), 'warn');
+      const liveGo = s.el.querySelector('#cx-go') || go;
+      if (!answered && liveGo && liveGo.disabled) {
+        // The line under the button names what is missing, and the press says
+        // the same thing: a greyed button that answers with silence reads as a
+        // broken screen, which is exactly what a seller reported.
+        const miss = !code ? 'سبب الإلغاء' : paid > 0 && !kind ? 'الفلوس راحت فين' : 'الفلوس رجعت إزاي';
+        if (needLine) {
+          needLine.hidden = false;
+          needLine.textContent = `${t('ناقص')}: ${t(miss)}`;
+        }
+        toast(`${t('كمّل اللي ناقص')}: ${t(miss)}`, 'warn');
+        pressed = false;
         return;
       }
       const noteEl = s.el.querySelector('#cx-note');
@@ -10122,10 +10188,13 @@ function renderBooking(id) {
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {
     const a = ask || {};
-    if (await licenceLock('الإلغاء مقفول')) return;
+    // Every way out of this returns a verdict: true when the ticket is really
+    // cancelled, false when it is not. The caller used to be told nothing, so a
+    // refused write and a cancelled ticket looked the same on the screen.
+    if (await licenceLock('الإلغاء مقفول')) return false;
     if (isPastBooking(bk)) {
       toast(t('التكت ده فات — الإلغاء مقفول'), 'err');
-      return;
+      return false;
     }
     // A day that is already closed is the record of that moment: the cancel can
     // still happen, but it is written as its own marked line under that day and
@@ -10135,7 +10204,7 @@ function renderBooking(id) {
     const afterClose = closedDay.length > 0;
     if (afterClose && MONEY_RULES.cancelAfterClose === 'manager' && !isManager()) {
       toast(t('اليوم ده مقفول — المدير بس اللي يعدّل فيه'), 'err');
-      return;
+      return false;
     }
     if (afterClose) {
       const closedAt = closedDay.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
@@ -10144,7 +10213,7 @@ function renderBooking(id) {
         body: `اليوم ${arabicDateLong(String(bk.tripDate || '').slice(0, 10))} اتقفل ${closedAt.allSellers ? 'لكل البائعين' : 'من ' + (closedAt.sellerName || '')} — التقفيل المحفوظ مش هيتغير، والإلغاء هيتكتب تحته بعلامة «بعد التقفيل»: السريل، والمبلغ، والساعة، واسمك.`,
         ok: 'كمّل — هيتسجل بعد التقفيل',
       });
-      if (!goOn) return;
+      if (!goOn) return false;
     }
     // Cancelling a ticket that has money on it is also a money decision: the
     // guest either gets it back, or the centre keeps it. Leaving it unrecorded
@@ -10175,13 +10244,14 @@ function renderBooking(id) {
         // He backed out: nothing is cancelled, and he is told so. A silent
         // return left him looking at a live ticket wondering whether it worked.
         toast(t('الإلغاء ماتمّش — التكت زي ما هو'), 'err');
-        return;
+        return false;
       }
     }
     state.moneyWrite = true;
     state.moneyPending = true;
+    let savedId = null;
     try {
-      await patchBk(bk.id, {
+      savedId = await patchBk(bk.id, {
         cancelled: {
           at: stampLocal(),
           byId: by.id,
@@ -10224,6 +10294,14 @@ function renderBooking(id) {
         state.moneyPending = false;
       }, 6000);
     }
+    // The write itself is the cancellation. A patch the one gate refused — a
+    // read-only licence, a record this phone no longer holds — leaves the
+    // ticket exactly as it was, and saying «اتلغى» over it is the screen lying.
+    if (!savedId) {
+      toast(t('الإلغاء ما اتسجلش — التكت زي ما هو. جرّب تاني'), 'err');
+      state.moneyPending = false;
+      return false;
+    }
     await logEvent(
       `${t('لغى حجز')} ${logWho(bk)}${reasonText(a) ? ` — ${reasonText(a)}` : ''}${
         paid > 0 ? ` · ${t('الفلوس:')} ${moneyWord(moneyKind)}${movedTo ? ' — ' + movedTo : ''}` : ''
@@ -10255,6 +10333,7 @@ function renderBooking(id) {
     syncNow();
     toast('اتلغى');
     renderBooking(bk.id);
+    return true;
   };
   const askCancel = $('#ask-cancel');
   if (askCancel)
@@ -10436,7 +10515,10 @@ function renderBooking(id) {
       // anything in here throws, he is told, and the reason is kept in the log
       // rather than dying inside an unhandled promise.
       try {
-        await cancelBooking(state.account, ask);
+        const cancelled = await cancelBooking(state.account, ask);
+        // Nothing moves off this screen unless the record really changed: a
+        // cancel that did not save says why on the ticket, where he is standing.
+        if (!cancelled) return;
         await reload();
         syncNow();
         location.hash = '#/list';
@@ -15662,6 +15744,8 @@ function collectSheet(bk) {
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
   const input = s.el.querySelector('#col-amount');
+  let pressed = false;
+  watchConfirm(s, '#col-go', () => pressed || !s.el.isConnected, 'الزرار مردش — دوس تاني. لو فضل كده، اقفل الشيت وافتحه من الأول.');
   setTimeout(() => input.focus(), 120);
   let method = (PAY_METHODS[0] || ['cash'])[0];
   s.el.querySelectorAll('[data-method]').forEach((b) => {
@@ -15671,6 +15755,7 @@ function collectSheet(bk) {
     };
   });
   on(s.el, 'click', '#col-go', async () => {
+    pressed = true;
     if (await licenceLock('التحصيل مقفول')) return;
     const amount = Math.round(readNumber(input.value) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return fieldError(input, t('اكتب مبلغ أكبر من صفر'));
@@ -15679,7 +15764,7 @@ function collectSheet(bk) {
     // Its own record, with its own id: two phones collecting at the same time
     // write two rows and both are kept. The booking itself is not touched, so
     // nothing here can overwrite a payment made somewhere else.
-    await store.put('payment', {
+    const payId = await store.put('payment', {
       id: uid(),
       bookingId: bk.id,
       serial: bk.serial || '',
@@ -15691,6 +15776,15 @@ function collectSheet(bk) {
       day: todayISO(),
       method,
     });
+    // A collection that was refused is not a collection: the gate on the write
+    // (a read-only licence, a build not trusted to write) used to be answered
+    // with «اتسجل التحصيل» over a row that never landed, which is the worst
+    // sentence a money screen can say.
+    if (!payId) {
+      toast(t('التحصيل ما اتسجلش — الحفظ مقفول دلوقتي. مفيش فلوس اتسجلت.'), 'err');
+      pressed = false;
+      return;
+    }
     await logEvent(`تحصيل ${money(amount, cur)} — الباقي ${money(left, cur)}`, {
       kind: 'booking',
       targetId: bk.id,
@@ -15841,6 +15935,7 @@ function writeOffSheet(bk) {
   if (!bk || !isManager()) return;
   const due = dueOfBooking(bk);
   const cur = bk.currency || currency();
+  let pressed = false;
   const s = sheet(`<div class="pad form">
     <h3>${esc(t('شطب'))}</h3>
     <p class="hint">${esc(partyLabel(bk))} · ${esc(bk.tripName || '—')} · ${esc(money(due, cur))}</p>
@@ -15848,12 +15943,14 @@ function writeOffSheet(bk) {
     <button class="primary" id="wo-go" type="button">${esc(t('اشطب الباقي'))}</button>
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
+  watchConfirm(s, '#wo-go', () => pressed || !s.el.isConnected, 'الزرار مردش — دوس تاني. لو فضل كده، اقفل الشيت وافتحه من الأول.');
   // Delegated on the sheet: a redraw cannot leave this on a node nobody taps.
   on(s.el, 'click', '#wo-go', async () => {
+    pressed = true;
     if (await licenceLock(t('الشطب مقفول'))) return;
     const reason = String((s.el.querySelector('#wo-reason') || {}).value || '').trim();
     if (!reason) return fieldError(s.el.querySelector('#wo-reason'), t('اكتب سبب الشطب'));
-    await patchBk(bk.id, {
+    const woSaved = await patchBk(bk.id, {
       writtenOff: {
         at: stampLocal(),
         byId: (state.account && state.account.id) || '',
@@ -15863,6 +15960,11 @@ function writeOffSheet(bk) {
         currency: cur,
       },
     });
+    if (!woSaved) {
+      toast(t('الشطب ما اتسجلش — الباقي زي ما هو. جرّب تاني'), 'err');
+      pressed = false;
+      return;
+    }
     // The money is in the log because it happened; the reason is not, because
     // the seller reads his own ticket's history and the reason is the manager's
     // judgement about a guest. It lives on the ticket, where only the manager

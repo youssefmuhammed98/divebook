@@ -3854,3 +3854,12 @@ input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; 
    the words wrapped under it. */
 label.check, label.check.mini { display: flex; align-items: flex-start; gap: 10px; }
 label.check input { flex: 0 0 auto; }
+
+/* A confirm whose press produced nothing says so under the button, in the
+   screen, instead of leaving the desk looking at a button that did nothing. */
+.hint.confirm-stuck {
+  color: var(--bad);
+  font-weight: 700;
+  text-align: center;
+  margin-top: 10px;
+}

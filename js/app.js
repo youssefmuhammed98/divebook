@@ -391,6 +391,16 @@ async function reload() {
   }
   registerBoats(state.lists.filter((l) => l.type === 'boat'));
   registerHotels(state.lists.filter((l) => l.type === 'hotel'));
+
+  // The state on the phone has just been read again, so whatever screen is open
+  // is drawing figures from before that read. Repainting here is what makes the
+  // hand-over tile, the collected line and the refund line live on the home
+  // screen instead of waiting for a full reload.
+  if (!reload.booting) {
+    try {
+      repaintNow();
+    } catch (e) {}
+  }
 }
 
 // One order for money everywhere: EUR first, then USD, then the rest. Two
@@ -4116,6 +4126,18 @@ const Q_LINES = {
 };
 function qmark(key) {
   return `<span class="qwrap"><span class="qmark" data-q="${esc(key)}" role="button" tabindex="0" aria-label="${esc(t('إيه معنى الرقم ده؟'))}">؟</span><span class="qtip">${esc(t(Q_LINES[key] || ''))}</span></span>`;
+}
+
+// Draw the screen that is open, from the state as it is now. A refund lands in
+// the ledger after the screen was built, and the home tile that says what to
+// hand over must be the number he is holding, not the one from before.
+function repaintNow() {
+  try {
+    if (state.moneyPending || state.moneySettling) return;
+    const app = document.querySelector('#app');
+    if (!state.account || !app || app.classList.contains('hidden')) return;
+    route(location.hash || '#/home');
+  } catch (e) {}
 }
 
 function drawerCard(sellerId) {
@@ -10034,7 +10056,7 @@ function renderBooking(id) {
     clearTimeout(state.moneyPendingTimer);
     state.moneyPendingTimer = setTimeout(() => {
       state.moneyPending = false;
-      if ((location.hash || '').startsWith('#/close')) renderClose();
+      repaintNow();
     }, 20000);
     syncNow();
     toast('اتلغى');
@@ -12330,14 +12352,6 @@ function renderClose() {
     } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
-      ${
-        // Saving the day close is the manager's act: it is the record the office
-        // keeps, and the seller's part is the paper he prints and signs. He
-        // keeps the print, he does not write the book.
-        // The man with the cash in his hand is the man who counts it: a seller
-        // saves his own close, and only his own — the screen has already locked
-        // him to his own id, so there is no other seller's day for him to reach.
-      }
       <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
     { active: '', back: '#/home' },

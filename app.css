@@ -1574,7 +1574,7 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    control on every screen — a card that is not inside .form used to fall back
    to the browser's own white box with its little calendar in the corner. */
 .date-shell input[type="date"] {
-  width: 100%; margin-top: 6px; padding: 13px 14px; font-size: 16px;
+  width: 100%; margin-top: 6px; padding: 13px 14px; padding-inline-end: 42px; font-size: 16px;
   border: 1px solid var(--line); border-radius: 13px; background: var(--field);
   color: transparent; font-family: inherit;
 }
@@ -1583,6 +1583,12 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .date-shell input[type="date"]::-webkit-datetime-edit { color: transparent; }
 .date-shell .date-echo {
   position: absolute; inset-inline-start: 14px; top: 50%; transform: translateY(-50%);
+  /* The browser draws its calendar button at the field's end edge, and the echo
+     is anchored at the start edge and grows back towards it. Without this
+     inset the day number ran under the button and the button's outline cut
+     through it. The end inset is wider than the button, so the text stops
+     clear of it on both sides of the field. */
+  inset-inline-end: 38px; white-space: nowrap;
   pointer-events: none; direction: ltr; font-variant-numeric: tabular-nums;
 }
 .date-shell .date-echo.empty { opacity: .5; }

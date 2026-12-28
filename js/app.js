@@ -9734,8 +9734,13 @@ function renderBooking(id) {
       const card = document.querySelector('#doc-panel .ticket-card');
       if (card) card.setAttribute('dir', getLang() === 'en' ? 'ltr' : 'rtl');
     }
+    // The ticket is read at the moment of the tap, not from the copy this panel
+    // was drawn with. A collection re-renders the ticket, and a button bound to
+    // the older record either opened a sheet for a balance that was already
+    // gone or refused without a word.
     const collect = $('#collect');
-    if (collect) collect.onclick = () => collectSheet(bk);
+    if (collect)
+      collect.onclick = () => collectSheet((state.bookings || []).find((x) => x && x.id === bk.id) || bk);
     const woUndo = $('#wo-undo');
     if (woUndo)
       woUndo.onclick = async () => {
@@ -15588,8 +15593,14 @@ function canCollect(b) {
 
 function collectSheet(bk) {
   // Taking money is a write: it asks the same question the button asks, so a
-  // future screen cannot open it for a role that may not collect.
-  if (!canCollect(bk)) return;
+  // future screen cannot open it for a role that may not collect. When the
+  // answer is no, it says why: a button that does nothing is a desk that cannot
+  // take the rest of a guest's money.
+  if (!canCollect(bk)) {
+    if (bk && (bk.cancelled || bk.writtenOff)) return toast(t('التكت ده مقفول — مفيش عليه تحصيل'), 'err');
+    if (bk && dueOfBooking(bk) <= 0.004) return toast(t('مفيش باقي على التكت ده'), 'warn');
+    return toast(t('التحصيل مقفول على التكت ده'), 'err');
+  }
   const due = dueOfBooking(bk);
   const cur = bk.currency || currency();
   const s = sheet(`<div class="pad form">

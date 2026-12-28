@@ -1418,6 +1418,9 @@ input[type="date"] { color-scheme: dark; }
    so it carries the same box as the app's other fields and reads dd/mm/yyyy
    like the heading above it: one date, one order, never two. */
 .hub-date { display: block; margin-top: 12px; }
+/* The date on the reception sheet is a filter, not one of the day's figures: it
+   sits above the counts card, on a line of its own. */
+.hub-date-top { margin: 0 0 10px; }
 .hub-date .lbl-row { display: block; font-size: 12.5px; color: var(--muted-2); margin-bottom: 6px; }
 .hub-date .date-shell { position: relative; display: block; }
 .hub-date input[type="date"] {
@@ -1600,12 +1603,31 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 }
 .date-shell .date-echo.empty { opacity: .5; }
 
+/* Two date fields side by side are half the card wide each, and «28 ديسمبر
+   2026» at the field's own size ran under the calendar button. Inside a
+   .field-grid the echo steps down and the field gives the button less room, so
+   the last digit always stops short of the icon. */
+.field-grid .date-shell input[type="date"] { padding-inline: 11px; }
+.field-grid .date-shell .date-echo { font-size: 13.5px; left: 11px; right: 38px; }
+
 /* The report table: a long hotel name wraps between words under the trip, never
    inside a word. */
 .mini.report-table td .cell-main { display: block; }
 .mini.report-table td .cell-sub { display: block; font-size: 11px; opacity: .7; margin-top: 2px; }
 .mini.report-table td { word-break: normal; overflow-wrap: normal; hyphens: none; }
 .mini.report-table td.nowrap { white-space: nowrap; }
+/* Three columns, not four: the room rides under the trip beside the hotel, so
+   the money column sits inside the card instead of being cut at its edge. */
+.mini.report-table { table-layout: fixed; width: 100%; }
+.mini.report-table th:nth-child(1), .mini.report-table td:nth-child(1) { width: 34%; }
+.mini.report-table th:nth-child(3), .mini.report-table td:nth-child(3) { width: 24%; }
+
+/* A refund and an overpayment are figures, not loose lines: each one carries
+   its label and its amount in the same box, so the label is read first. */
+.money-notes { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.money-notes .mn { display: flex; align-items: baseline; gap: 8px; background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 7px 12px; }
+.money-notes .mn-l { font-size: 12.5px; color: var(--muted-2); }
+.money-notes .mn-v { font-size: 15px; font-weight: 700; color: #eaf4fb; }
 
 /* The ticket's three amounts, one under the other so they can be compared at a
    glance, with the balance the strongest of the three. */

@@ -13054,9 +13054,9 @@ function renderReport() {
     $('#r-preview').innerHTML = `
       <div class="stat-grid">
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}${qmark('revenue')}</span></div>
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}${qmark('collected')}</span></div>
         <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}${qmark('due')}</span></div>
       </div>
       ${reportCashNote(rows)}
       ${(() => {

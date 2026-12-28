@@ -7,6 +7,21 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'عليك للدرج': 'You owe the drawer',
+  'هل سلمت المبلغ ده للدرج؟': 'Have you handed this amount to the drawer?',
+  'نعم': 'Yes',
+  'هل سلمت فلوس التكت للدرج؟': 'Did you hand this ticket’s money to the drawer?',
+  'أيوه': 'Yes',
+  'لأ': 'No',
+  'اتسجل — المبلغ اتسلّم للدرج': 'Saved — the amount is with the drawer',
+  'تحصيل': 'Collected',
+  'حجز = عدد التكتات اللي على اليوم ده.': 'Booking = the number of tickets on that day.',
+  'ضيف = عدد الضيوف على التكتات دي، كبار وأطفال ورضّع.': 'Guest = the people on those tickets, adults, children and infants.',
+  'رحلة = عدد الرحلات اللي بتمشي النهاردة.': 'Trip = how many trips go out today.',
+  'ملغي = حجوزات اتلغت ومش هتطلع الرحلة.': 'Cancelled = bookings that were cancelled and will not sail.',
+  'مجاش = ضيوف حجزوا ومجابوش.': 'No-show = guests who booked and did not come.',
+  'تحصيل = فلوس تكتات النهاردة اللي اتحصّلت. التكتات والضيوف بتاريخ الرحلة، والفلوس بتاريخ الاستلام.': 'Collected = money taken today on today’s tickets. Tickets and guests go by the trip date, money goes by the date it was received.',
+  'اتحصّل': 'collected',
   'حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.': 'Your account has not reached the server yet, so the other phones will not find your name.',
   'حاول تاني': 'Try again',
   'مفيش إيميل للسنتر — ضيفه في «بيانات السنتر» عشان التكت يتبعت.': 'The centre has no email address — add it in the centre details so the ticket can be sent.',
@@ -122,7 +137,7 @@ export const DICT = {
   // sheet counts everything paid on that date's tickets whenever it was paid.
   // They read the same words once — «taken on this day's tickets» — over two
   // different numbers, which is how a seller hands over the wrong envelope.
-  'اتقبض في اليوم ده على تكتات اليوم': 'collected on this day, on this day’s tickets',
+  'اتحصّل في اليوم ده على تكتات اليوم': 'collected on this day, on this day’s tickets',
   'إجمالي المدفوع على تكتات اليوم': 'paid in total on this day’s tickets',
   'الدرج المتوقع': 'Expected drawer',
   'الفرق': 'Difference',
@@ -142,7 +157,7 @@ export const DICT = {
   'الدرج تحت: كاش داخل ناقص رجع.': 'The drawer below: cash in less cash back.',
   'التكتات والضيوف بتاريخ الرحلة.': 'Tickets and guests are the trip date.',
   'الفلوس بتاريخ الاستلام.': 'Money is the received date.',
-  'الأرقام دي مش طرح بعض: اللي اتقبض في اليوم ده على تكتات اليوم، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.': 'These figures do not subtract into each other: what was collected on this day on this day’s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
+  'الأرقام دي مش طرح بعض: اللي اتحصّل في اليوم ده على تكتات اليوم، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.': 'These figures do not subtract into each other: what was collected on this day on this day’s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
   'مبيعات النهاردة': "Today's sales",
   'زيادة': 'Overpaid',
   'تقفيل اليوم': 'Day close',

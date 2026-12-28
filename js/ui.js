@@ -24,7 +24,10 @@ const CURRENCY_EN = { EGP: 'EGP' };
 
 export function money(amount, currency = 'EUR') {
   const n = Number(amount || 0);
-  const s = n % 1 === 0 ? String(n) : n.toFixed(2);
+  // Grouped from a thousand up: «€ 86,800» is read at a glance, «€ 86800» is
+  // counted digit by digit. Same separator the count cards use, so a big day
+  // never shows «1,240 ضيف» beside an ungrouped figure.
+  const s = n % 1 === 0 ? (Math.abs(n) >= 1000 ? n.toLocaleString('en-US') : String(n)) : n.toFixed(2);
   // Symbol first: the same string on the screen, in the QR image and on the
   // paper, so a price cannot read two ways.
   // The whole amount is isolated left-to-right (LRI … PDI) so the symbol stays

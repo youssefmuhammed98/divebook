@@ -3022,13 +3022,13 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, currency))}</b><span>${W('اتقبض في اليوم ده على تكتات اليوم', 'collected on this day, on this day\u2019s tickets')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, currency))}</b><span>${W('اتحصّل في اليوم ده على تكتات اليوم', 'collected on this day, on this day\u2019s tickets')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, currency))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, currency))}</b><span>${W('مشطوب', 'written off')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
     <div class="sr-note">${W(
-      'الأرقام دي مش طرح بعض: المحصّل اللي اتقبض في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو سطر الكاش تحت.',
+      'الأرقام دي مش طرح بعض: المحصّل اللي اتحصّل في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو سطر الكاش تحت.',
       'These figures do not subtract into each other: what was collected on this day on this day\u2019s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
     )}</div>
     ${(() => {

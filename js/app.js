@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v635';
+export const APP_BUILD = 'divebook-v636';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2064,15 +2064,20 @@ function statCard(n, kind) {
   const v = Math.abs(Number(n) || 0);
   const forms = COUNT_NOUNS[kind];
   if (!forms) throw new Error('no count noun for: ' + kind);
-  // Every tile in a row reserves the marker's width, whether or not it carries
-  // one: a tile with a marker must not push its label up while its neighbours
-  // stay put.
-  if (getLang() === 'en') return `<b>${v}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}<i class="qmark-slot"></i></span>`;
+  // Every card carries its own «؟», pinned inside the card and out of the
+  // label's row: a marker that sits in the line drags the word off the card's
+  // centre, and the number above it then looks misplaced. The marker explains
+  // the word in one line and takes no space from it.
+  const mark = qmark(kind);
+  // A count reads like a money figure: grouped from a thousand up, so «1,240
+  // ضيف» is read as twelve hundred, not as a wall of digits.
+  const shown = v >= 1000 ? v.toLocaleString('en-US') : String(v);
+  if (getLang() === 'en') return `${mark}<b>${shown}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}</span>`;
   // This card prints the digit itself, so the word beside it must be one that
   // takes a digit in front: «2 رحلة», never «2 رحلتان», which says two twice.
   const f = forms.card;
   const noun = v >= 3 && v <= 10 ? f[2] : f[0];
-  return `<b>${v}</b><span>${esc(noun)}<i class="qmark-slot"></i></span>`;
+  return `${mark}<b>${shown}</b><span>${esc(noun)}</span>`;
 }
 
 // Who counts as a seller, for every screen that picks one: a seller account, an
@@ -4264,13 +4269,18 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(
 // card — a marker is not a button and must not make a row taller.
 const Q_LINES = {
   paid: 'محصّل النهاردة = فلوس التكتات اللي اتعملت النهاردة.',
+  booking: 'حجز = عدد التكتات اللي على اليوم ده.',
+  guest: 'ضيف = عدد الضيوف على التكتات دي، كبار وأطفال ورضّع.',
+  trip: 'رحلة = عدد الرحلات اللي بتمشي النهاردة.',
+  cancel: 'ملغي = حجوزات اتلغت ومش هتطلع الرحلة.',
+  noshow: 'مجاش = ضيوف حجزوا ومجابوش.',
   refund: 'رجع للضيوف = فلوس رجعت للضيوف النهاردة، كاش أو فيزا.',
-  handover: 'هتسلّم النهاردة = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.',
+  handover: 'اللي هيتسلّم = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.',
   machine: 'الماكينة النهاردة = فلوس الفيزا والتحويل اللي دخلت النهاردة، ناقص اللي رجع منها.',
   cashin: 'كاش داخل النهاردة = كل كاش دخل النهاردة على أي تكت، قبل ما ننقص اللي رجع.',
   drawer: 'اللي في الدرج النهاردة = كاش داخل ناقص كاش رجع: اللي في إيده بالظبط.',
   counted: 'اللي عدّيته وسلّمته = الرقم اللي عدّيته في إيدك وسلّمته.',
-  collected: 'اتقبض في اليوم ده = فلوس اتقبضت النهاردة على تكتات رحلات النهاردة بس.',
+  collected: 'تحصيل = فلوس تكتات النهاردة اللي اتحصّلت. التكتات والضيوف بتاريخ الرحلة، والفلوس بتاريخ الاستلام.',
   refunded: 'استرجاع = فلوس رجعت للضيوف النهاردة، كاش وفيزا.',
   due: 'الباقي = اللي لسه على الضيوف ومحدش دفعه.',
   ticketdue: 'الباقي = اللي لسه على الضيف.',
@@ -4279,12 +4289,12 @@ const Q_LINES = {
   diff: 'الفرق = عدّيت أقل أو أكتر من اللي في الدرج بكام.',
   closediff: 'الفرق عن أول تقفيل = لو اليوم اتقفل أكتر من مرة، الرقم ده بيقول اتغيّر بكام.',
   repaired: 'اتظبط من الدفعات = الأرقام اتحدّثت لوحدها من الدفعات بعد ما اليوم اتقفل.',
-  overpaid: 'دفع زيادة = فلوس اتقبضت أكتر من سعر التكت، وبتترجع أو بتتحوّل لتكت تاني.',
+  overpaid: 'دفع زيادة = فلوس اتحصّلت أكتر من سعر التكت، وبتترجع أو بتتحوّل لتكت تاني.',
   written: 'مشطوب = الباقي اللي المدير شطبه، مش هيترجع.',
   role: 'الدور = المدير بيشوف كل حاجة، والبائع بيشوف حجوزاته بس.',
   stop: 'إيقاف = الحساب بيتقفل من الدخول، وحجوزاته بتفضل مكانها.',
   backup: 'النسخة الاحتياطية = ملف فيه كل حاجة، بيتقرأ تاني لو التطبيق اتمسح.',
-  revenue: 'إيراد الرحلات = سعر التكتات نفسها، مش اللي اتقبض.',
+  revenue: 'إيراد الرحلات = سعر التكتات نفسها، مش اللي اتحصّل.',
 };
 // A centre code is read out and typed by hand, group by group. A plain string
 // broke in the middle of a group («-8BZR» starting a line), so every hyphen is
@@ -4309,36 +4319,107 @@ function repaintNow() {
     if (state.moneyPending || state.moneySettling) return;
     const app = document.querySelector('#app');
     if (!state.account || !app || app.classList.contains('hidden')) return;
-    route(location.hash || '#/home');
+    // Never over a form he is typing in. This repaint runs after every sync, and
+    // a form's values live in its boxes: redrawing it from the state emptied it
+    // under his hands, which is how a name he had just typed disappeared with
+    // nothing tapped. The form also keeps its own copy now, but the shortest
+    // road is not to touch it at all.
+    const here = String(location.hash || '#/home');
+    if (/^#\/(trip|review|new|edit)(\/|\?|$)/.test(here)) return;
+    route(here);
   } catch (e) {}
 }
 
-function drawerCard(sellerId) {
+// The card machine's money, and nothing else. The hand-over figure that used to
+// sit above it is gone: a seller does not hand money over on a screen that
+// works it out for him, and the manager never hands anything over at all. The
+// cash question lives where he put it — one answer per ticket, and one carried
+// amount on the seller's own screen.
+function machineCard(sellerId) {
   const day = todayISO();
-  const cash = cashInDrawer(day, sellerId || null);
   const card = cardOn(day, sellerId || null);
+  if (!card.length) return '';
   const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
-  // The hand-over line is today's money on any ticket, so it can be more than
-  // the trips above collected today. The close spells out how much of it is on
-  // other days' tickets; without the same half-line here the two numbers on the
-  // card read as a mistake. Same figure, same words, both screens.
-  const older = cashMethods(day, sellerId || null)
-    .filter((r) => Number((r.oldM || {}).cash) > 0)
-    .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
-  // A day with nothing in the box is still a day he counts and closes: the line
-  // prints €0 rather than vanishing, because a hidden zero reads as «nothing to
-  // do» to the one man who has to do it.
-  const cashList = cash.length ? cash : [{ cur: currency(), total: 0 }];
-  const rows = [];
-  // The hand-over tile is the one figure a seller acts on, so it is a door and
-  // not a number: the whole row opens the close screen, and it says «تقفيل» so
-  // nobody has to guess that the number is tappable.
-  rows.push(`<a class="home-cash door" href="#/close"><span>${esc(t('هتسلّم النهاردة'))}${qmark('handover')}</span><b dir="ltr">${figs(cashList)}</b><i class="door-go">${esc(t('تقفيل'))} ‹</i></a>`);
-  if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
-  if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}${qmark('machine')}</span><b dir="ltr">${figs(card)}</b></div>`);
-  // Every figure on this card carries its own «؟»; the card itself carries none,
-  // so there is one behaviour on the screen and no second block of wording.
-  return rows.join('');
+  return `<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}${qmark('machine')}</span><b dir="ltr">${figs(card)}</b></div>`;
+}
+
+// What a seller still owes the drawer: the cash he took on his own tickets and
+// has not said he handed over. Cash only — the drawer holds cash — and a cash
+// refund he paid back comes off it, because it came out of the same money. It
+// carries across days: every day starts fresh except this one number.
+function ticketHanded(b) {
+  return !!(b && b.handover && b.handover.at);
+}
+function ticketCash(b) {
+  if (!b) return 0;
+  const recorded = (state.payments || []).filter((p) => p && p.bookingId === b.id && !p.refund).reduce((n, p) => n + Number(p.amount || 0), 0);
+  const base = (b.payMethod || 'cash') === 'cash' ? Math.round((Number(b.amountPaid || 0) - recorded) * 100) / 100 : 0;
+  const rows = (state.payments || [])
+    .filter((p) => p && p.bookingId === b.id)
+    .filter((p) => (p.refund ? p.method || '' : p.method || b.payMethod || 'cash') === 'cash')
+    .reduce((n, p) => n + Number(p.amount || 0), 0);
+  return Math.round((base + rows) * 100) / 100;
+}
+function handoverDue(sellerId) {
+  const by = new Map();
+  for (const b of state.bookings || []) {
+    if (!b || b.sellerId !== sellerId) continue;
+    if (ticketHanded(b)) continue;
+    const cash = ticketCash(b);
+    if (Math.round(cash * 100) === 0) continue;
+    const cur = b.currency || currency();
+    by.set(cur, Math.round(((by.get(cur) || 0) + cash) * 100) / 100);
+  }
+  return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
+}
+
+function handoverCard() {
+  if (!isSeller()) return '';
+  const due = handoverDue(state.account && state.account.id);
+  if (!due.length) return '';
+  const figs = due.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+  return `<div class="card handover-due">
+    <div class="drawer-big"><span>${esc(t('عليك للدرج'))}</span><b dir="ltr">${figs}</b></div>
+    <p class="hint" style="margin:8px 0 10px">${esc(t('هل سلمت المبلغ ده للدرج؟'))}</p>
+    <button class="primary" id="handover-yes" type="button">${esc(t('نعم'))}</button>
+  </div>`;
+}
+
+// One question per ticket, and nothing else: the money on that ticket has gone
+// into the drawer or it has not.
+function handBox(b) {
+  if (!isSeller() || !state.account || b.sellerId !== state.account.id) return '';
+  if (Math.round(ticketCash(b) * 100) === 0) return '';
+  const on = ticketHanded(b);
+  return `<div class="hand-box">
+    <span class="hand-q">${esc(t('هل سلمت فلوس التكت للدرج؟'))}</span>
+    <button class="chip-btn${on ? ' on' : ''}" type="button" data-hand="yes" data-id="${esc(b.id)}">${esc(t('أيوه'))}</button>
+    <button class="chip-btn${!on ? ' on' : ''}" type="button" data-hand="no" data-id="${esc(b.id)}">${esc(t('لأ'))}</button>
+  </div>`;
+}
+
+function bindHandover(root = $('#app')) {
+  for (const btn of root.querySelectorAll('[data-hand]')) {
+    btn.onclick = async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const bk = state.bookings.find((x) => x.id === btn.dataset.id);
+      if (!bk || !isSeller() || !state.account || bk.sellerId !== state.account.id) return;
+      const yes = btn.dataset.hand === 'yes';
+      if (yes === ticketHanded(bk)) return;
+      await patchBk(bk.id, { handover: yes ? { at: stampLocal(), byId: state.account.id, byName: state.account.name } : null });
+      route(location.hash || '#/home');
+    };
+  }
+  const yes = $('#handover-yes');
+  if (yes)
+    yes.onclick = async () => {
+      const mine = (state.bookings || []).filter((b) => b.sellerId === (state.account && state.account.id) && !ticketHanded(b) && Math.round(ticketCash(b) * 100) !== 0);
+      if (!mine.length) return;
+      for (const b of mine) await patchBk(b.id, { handover: { at: stampLocal(), byId: state.account.id, byName: state.account.name } });
+      toast(t('اتسجل — المبلغ اتسلّم للدرج'), 'ok');
+      route(location.hash || '#/home');
+    };
 }
 
 function renderHome() {
@@ -4374,7 +4455,7 @@ function renderHome() {
   // that came in today — including a remainder paid today on a ticket written
   // last week. Two different bases, each on its own line, so the drawer and the
   // boat list can both be true at once.
-  // What today's tickets have taken, the figure the day close prints as «اتقبض
+  // What today's tickets have taken, the figure the day close prints as «تحصيل
   // في اليوم ده على تكتات اليوم». The home tile used to subtract every refund of
   // the day from it — two different bases — and printed «€ -55» at the top of
   // the screen for a day whose drawer held €105.
@@ -4494,14 +4575,14 @@ function renderHome() {
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}${qmark('paid')}</span></div>
-    </div>${refundLine}${drawerCard(state.account && state.account.id)}` : ''}
+      <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+    </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}${qmark('paid')}</span></div>
-    </div>${refundLine}${drawerCard(null)}` : ''}
+      <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+    </div>${refundLine}${machineCard(null)}` : ''}
     <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
@@ -4525,6 +4606,7 @@ function renderHome() {
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
   );
   paintSync();
+  bindHandover($('#app'));
   const again = $('#push-again');
   if (again)
     again.onclick = async () => {
@@ -4581,7 +4663,10 @@ function bookingRow(b, { withSeller = false } = {}) {
           : st === 'due'
             ? ''
             : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
-  return `<a class="row stack st-${st}" href="#/booking/${esc(b.id)}">
+  // The seller's own question sits under his ticket row, outside the link: a
+  // button inside an anchor opens the ticket instead of answering.
+  const hbox = handBox(b);
+  const rowHtml = `<a class="row stack st-${st}" href="#/booking/${esc(b.id)}">
     <span class="row-main">
       <span class="row-title">${esc(partyLabel(b))} ${stChip}</span>
       <span class="row-sub serial-line" dir="ltr">${esc(b.serial)}</span>
@@ -4591,6 +4676,7 @@ function bookingRow(b, { withSeller = false } = {}) {
     ${amount}
     ${cancelBtns}
   </a>`;
+  return hbox ? `<div class="hand-item">${rowHtml}${hbox}</div>` : rowHtml;
 }
 
 // Approving or refusing a cancellation from the list, without opening the
@@ -4891,7 +4977,10 @@ document.addEventListener('click', (e) => {
 
 function renderNew() {
   if (!canSell()) return goHome();
-  state.draft = null;
+  // The ticket in his hand is not thrown away by walking back to the scanner:
+  // the step tabs sit on every screen, and tapping «مسح» used to leave him with
+  // no ticket to return to. The draft is cleared where a ticket ends, not where
+  // he looks at a camera.
   page(
     `${stepTabs('scan')}
     <div class="capture-box">
@@ -4953,6 +5042,10 @@ function renderNew() {
   // It is a link under the buttons, not a third button beside them.
   $('#nid-btn').onclick = nationalIdSheet;
   $('#no-pp-btn').onclick = () => {
+    // A ticket already in progress keeps what he typed: this button starts a
+    // no-passport ticket, it does not throw away the one behind him. Only a
+    // screen with nothing on it is reset.
+    if (ticketInProgress()) return (location.hash = '#/trip');
     state.scan = null;
     state.continueDraft = false;
     state.tripDraft = null;
@@ -4987,11 +5080,14 @@ async function runRead(reader) {
       skipped = true;
       readInFlight = false;
       handle.done();
-      // The road a guest without a passport already takes, not a dead end.
+      // The road a guest without a passport already takes, not a dead end —
+      // and a ticket already typed keeps its fields.
       state.scan = null;
-      state.continueDraft = false;
-      state.tripDraft = null;
-      state.draft = { noPassport: true, namesVerified: false };
+      if (!ticketInProgress()) {
+        state.continueDraft = false;
+        state.tripDraft = null;
+        state.draft = { noPassport: true, namesVerified: false };
+      }
       location.hash = '#/trip';
     },
   });
@@ -6078,6 +6174,15 @@ function installLock() {
 // phone never sees it. It is dropped when the ticket is saved, or when he says
 // so.
 const draftKey = () => `draft:${(state.account && state.account.id) || 'none'}`;
+// Is there a ticket on the screen right now? The fields a guest cannot be
+// without, not the ones that always carry a default: the trip, the boat, the
+// currency and the payment method are on a form nobody has typed into.
+const TICKET_FIELDS = ['firstName', 'lastName', 'price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber'];
+function ticketInProgress() {
+  const d = state.tripDraft;
+  if (!d) return false;
+  return TICKET_FIELDS.some((k) => String(d[k] == null ? '' : d[k]).trim() !== '');
+}
 async function saveDraft(values) {
   try {
     await meta.set(draftKey(), values ? { v: values, passport: state.draft || null, at: new Date().toISOString() } : null);
@@ -6476,7 +6581,7 @@ function renderTrip() {
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'مدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          ${textField('amountPaid', 'سعر دفع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
             <div class="counter">
@@ -6973,26 +7078,12 @@ function renderTrip() {
     },
     true,
   );
-  // The paid box is never filled by the app. A prefilled «مدفوع» recorded money
+  // The paid box is never filled by the app. A prefilled «سعر دفع» recorded money
   // nobody took: the ticket printed «Paid €180 / Balance €0» and the day close
   // counted it as collected, when the desk had taken nothing. Empty means
-  // nothing taken, and the full-price case is one tap away.
-  const paidInput = form.querySelector('[name="amountPaid"]');
-  if (paidInput && !form.querySelector('#pay-full')) {
-    const full = document.createElement('button');
-    full.type = 'button';
-    full.id = 'pay-full';
-    full.className = 'ghost chip-btn';
-    full.textContent = t('دفع الكامل');
-    full.onclick = () => {
-      const priceBox = form.querySelector('[name="price"]');
-      const total = Number((priceBox && priceBox.value) || 0) || 0;
-      paidInput.value = total ? String(total) : '';
-      paidTouched = true;
-      paidInput.dispatchEvent(new Event('input', { bubbles: true }));
-    };
-    paidInput.insertAdjacentElement('afterend', full);
-  }
+  // nothing taken, and the box is typed by hand — the one-tap «دفع الكامل» that
+  // sat beside it is gone: he asked for it out, and it is a second way to write
+  // the same number.
   paintPayCurrent = paintPay;
 
   const plusBtn = $('#pax-plus');
@@ -7055,6 +7146,11 @@ function renderTrip() {
     // it stays for the rest of this ticket the way «كمّل المسودة» does.
     if (resumeAfterUpdate()) state.continueDraft = true;
     const continuing = !!state.continueDraft;
+    // This session's own typing is what a redraw has to put back. A draft read
+    // off the disk is a draft from an earlier visit and stays behind «كمّل
+    // المسودة»; what he typed a keystroke ago is his, and the form was losing
+    // it on every redraw because only the disk case was allowed through.
+    const live = !!state.tripDraft;
     const stored = state.tripDraft || (await readDraft());
     const v = stored && (stored.v || stored);
     if (!v) return;
@@ -7064,7 +7160,7 @@ function renderTrip() {
     for (const [k, val] of Object.entries(v)) {
       if (k.startsWith('__')) continue;
       if (touched.has(k)) continue;
-      if (!continuing && !SESSION_KEEP.has(k)) continue;
+      if (!continuing && !live && !SESSION_KEEP.has(k)) continue;
       for (const el of form.querySelectorAll(`[name="${k}"]`)) {
         if (el.type === 'checkbox') el.checked = val === 'on' || val === 'true' || val === true;
         else el.value = val == null ? '' : String(val);
@@ -10805,7 +10901,7 @@ function renderEditBooking(id) {
     if (next.price < alreadyPaid - 0.004) {
       const over = Math.round((alreadyPaid - next.price) * 100) / 100;
       return toast(
-        `${t('السعر أقل من المدفوع')} — ${t('اتقبض')} ${money(alreadyPaid, bk.currency)} · ${t('زيادة')} ${money(over, bk.currency)} — ${t('رجّع الزيادة الأول أو سيب السعر زي ما هو.')}`,
+        `${t('السعر أقل من المدفوع')} — ${t('اتحصّل')} ${money(alreadyPaid, bk.currency)} · ${t('زيادة')} ${money(over, bk.currency)} — ${t('رجّع الزيادة الأول أو سيب السعر زي ما هو.')}`,
         'err',
       );
     }
@@ -11056,6 +11152,7 @@ function renderList(arg, query) {
         : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
       <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
     bindCancelQueue($('#list-body'));
+    bindHandover($('#list-body'));
     const owedBtn = $('#f-owed');
     if (owedBtn) {
       owedBtn.classList.toggle('on', onlyOwed);
@@ -12487,17 +12584,12 @@ function renderClose() {
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض'))}</span></div>
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.back)}</b><span>${esc(t('استرجاع'))}</span></div>
-      ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
+      <div class="cf cf-money">${qmark('collected')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('تحصيل'))}</span></div>
+      <div class="cf cf-money">${qmark('due')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
+      <div class="cf cf-money">${qmark('refunded')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.back)}</b><span>${esc(t('استرجاع'))}</span></div>
+      ${f.wo && f.wo.length ? `<div class="cf cf-money">${qmark('written')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
     </div>
-    <div class="expl">
-      <p class="expl-l"><b>${esc(t('اتقبض'))}</b> ${esc(t('فلوس تكتات النهاردة اللي اتقبضت.'))}</p>
-      <p class="expl-l"><b>${esc(t('الباقي'))}</b> ${esc(t('اللي لسه على الضيوف.'))}</p>
-      <p class="expl-l"><b>${esc(t('استرجاع'))}</b> ${esc(t('فلوس رجعت للضيوف، وبتتخصم من الدرج.'))}</p>
-      <p class="expl-l">${esc(t('التكتات والضيوف بتاريخ الرحلة، والفلوس بتاريخ الاستلام.'))}</p>
-    </div>
+    ${''}
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
       // ticket never touched it, so a seller could hand over cash the screen
@@ -13385,9 +13477,9 @@ function renderReport() {
       (list.length ? list : [{ cur: currency(), total: 0 }]).map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
     $('#r-preview').innerHTML = `
       <div class="stat-grid">
-        <div class="stat rev money"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}${qmark('revenue')}</span></div>
-        <div class="stat rev money"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}${qmark('collected')}</span></div>
-        <div class="stat rev money"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}${qmark('due')}</span></div>
+        <div class="stat rev money">${qmark('revenue')}<b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}</span></div>
+        <div class="stat rev money">${qmark('collected')}<b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
+        <div class="stat rev money">${qmark('due')}<b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
         <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
       </div>
       ${reportCashNote(rows)}

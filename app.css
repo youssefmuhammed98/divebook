@@ -208,7 +208,7 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .card.tight { padding: 6px 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
-.stat { background: var(--card); border-radius: 16px; padding: 14px 8px; text-align: center; }
+.stat { position: relative; background: var(--card); border-radius: 16px; padding: 27px 8px 14px; text-align: center; }
 .stat b { display: block; font-size: 26px; font-weight: 800; color: var(--amber); line-height: 1.25; }
 .stat.rev b { color: var(--amber); }
 .stat span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
@@ -2711,6 +2711,18 @@ body.no-nav .topstrip { display: none; }
 #print-area.page-md .md-page2-last.md-one { min-height: 0; }
 #print-area.page-md .md-page2-last.md-one .sf-foot { position: static; margin-top: 2mm; }
 #print-area.page-md .md-page2-last .sf-foot { position: absolute; inset-inline: 0; bottom: 0; }
+/* A sheet of the physician's pages fills its paper. The boxes took only the
+   height their own lines needed, and the rest of the page stood empty under
+   them — half a sheet of white on pages 3 and 4 of the medical declaration. The
+   sheet is a full-height column now: the head at the top, the foot at the
+   bottom, and the tables in between grow into whatever is left, so the last row
+   ends just above the foot whatever the number of boxes and whatever the
+   language. Nothing is added to the paper and no row is dropped. */
+#print-area.page-md .md-page2 { display: flex; flex-direction: column; min-height: 246mm; }
+#print-area.page-md .md-page2 .md-bcols { flex: 1 1 auto; display: flex; flex-direction: column; column-count: 1 !important; column-gap: 0 !important; }
+#print-area.page-md .md-page2 .md-bsec { flex: 1 1 auto; display: flex; flex-direction: column; }
+#print-area.page-md .md-page2 .md-bgrid { height: 100%; }
+#print-area.page-md .md-page2 .sf-foot { position: static; margin-top: 4mm; }
 .a4.page-md .md-bsec { break-inside: avoid; }
 /* The physician's page is one sheet now: seven boxes in two columns, at a type
    a doctor can still read across a desk. Every box keeps its yes/no pair. */
@@ -3840,9 +3852,9 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
 /* The marker has one home: right after the label, on the same line. A tile with
    no marker keeps an empty slot of the same width, so every label in a row sits
    at the same height. */
-.qmark-slot { display: inline-block; width: 18px; height: 1px; margin-inline-start: 6px; }
+.qmark-slot { display: none; }
 .stat span, .close-band .cf span { position: relative; }
-.close-band .cf .qwrap { align-self: auto; margin: 0 0 0 6px; }
+.close-band .cf .qwrap { align-self: auto; margin: 0; }
 
 /* A figure still being written shows a turning mark, not three dots that read
    as a broken screen. */
@@ -3876,6 +3888,10 @@ input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; 
    heights. */
 .stat span { display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
 .stat span .qwrap { margin: 0; flex: 0 0 auto; }
+/* The «؟» on a stat card is pinned inside the card, out of the label's row: in
+   the row it drags the word off the card's centre line and the number above it
+   reads as misplaced. Every card carries one, so the row stays even. */
+.stat .qwrap { position: absolute; top: 6px; inset-inline-start: 6px; margin: 0; }
 
 /* One quiet add per list, not three yellow blocks down the page. */
 .list-add { width: 100%; margin-top: 10px; }
@@ -3949,3 +3965,19 @@ label.check input { flex: 0 0 auto; }
    by the shorter cards above it and never left sitting on the tab bar. */
 .close-band { margin-bottom: 8px; }
 .expl { margin-bottom: 10px; }
+
+/* --- the seller's drawer question, one answer per ticket ---------------- */
+/* The question sits under his own ticket row and outside the link: a button
+   inside an anchor opens the ticket instead of answering. Two answers, nothing
+   else — no amount, no date, no second question. */
+.hand-item { margin-bottom: 9px; }
+.hand-item .row { margin-bottom: 0; border-end-start-radius: 0; border-end-end-radius: 0; }
+.hand-box { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 9px 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.07); border-top: 0; border-radius: 0 0 16px 16px; }
+.hand-q { flex: 1 1 auto; min-width: 55%; font-size: 12px; color: var(--muted); }
+.hand-box .chip-btn { flex: 0 0 auto; }
+/* What he still owes the drawer, carried from day to day: one amount, one
+   question, one answer. */
+.handover-due { margin-top: 12px; }
+.handover-due .drawer-big { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.handover-due .drawer-big span { font-size: 13px; color: var(--muted); }
+.handover-due .drawer-big b { font-size: 26px; font-weight: 800; color: var(--amber); white-space: nowrap; }

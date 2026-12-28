@@ -166,7 +166,9 @@ const canEdit = (b) => isSeller() && !!b && b.sellerId === state.account.id;
 // Two words for a screen that has no entry in the language table: the front
 // door and the recovery sheet talk before anything else is loaded.
 const t2 = (ar, en) => (getLang() === 'en' ? en : ar);
-const showMoney = () => !isAssistant();
+// The assistant manager reads money: his seat covers the manager's day off, and a
+// screen that hides the figures from him made him the weakest seat in the app.
+const showMoney = () => true;
 const currency = () => state.centre.currency || 'EUR';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
@@ -4417,7 +4419,7 @@ function handoverCard() {
     : '';
   if (!due.length) return pendingBlock;
   return `${pendingBlock}<div class="card handover-due">
-    <div class="drawer-big"><span>${esc(t('عليك تسلّم'))}</span><b dir="ltr">${figList(due)}</b></div>
+    <div class="drawer-big"><span>${esc(t('عليك تسلّم — كل الأيام'))}</span><b dir="ltr">${figList(due)}</b></div>
     <p class="hint" style="margin:8px 0 10px">${esc(t('سلّم المبلغ ده للمحاسب أو المدير. هو اللي بيأكّد الاستلام من حسابه، والورقة بتتطبع بعدها.'))}</p>
     <button class="primary" id="handover-yes" type="button">${esc(t('سلّمت'))}</button>
   </div>`;
@@ -4589,6 +4591,10 @@ function renderHome() {
     );
   if (isAssistant())
     job.push(
+      ['#/close', ' ' + t('تقفيل اليوم')],
+      ['#/report', ' ' + t('تقرير مبيعات')],
+      ['#/excel', ' تصدير Excel'],
+      ['#/owed', ' ' + t('الباقي')],
       ['#/reception', ' ' + t('ورقة الرسابشن')],
       ['#/list', ' ' + t('الحجوزات')],
       ['#/scan', ' ' + t('تسجيل وصول الضيف')],
@@ -4647,12 +4653,12 @@ function renderHome() {
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
-    ${isManager() || isAccountant() ? `<div class="stat-grid home-band">
+    ${isManager() || isAccountant() || isAssistant() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(null)}` : ''}
-    <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
+    ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
       // screen read as two jobs, and he asked for everything under the heading
@@ -12626,7 +12632,7 @@ function renderClose() {
     }, 800);
   }
   state.moneySettling = settling;
-  if (!(isSeller() || isManager() || isAccountant())) return goHome();
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
   const date = closeDate || todayISO();
   const me = state.account;
   // A seller closes his own day and only his own. The manager closes whoever he
@@ -12635,7 +12641,10 @@ function renderClose() {
   const sellers = sellerChoices();
   // The accountant closes the day, not one seller's share of it: his scope is
   // always the whole centre, and he is not offered a seller to pick.
-  const picked = isSeller() ? me.id : isAccountant() ? 'all' : closeSeller;
+  // The assistant manager closes the day, the whole day, exactly like the
+  // accountant: the seat that covers the manager's day off cannot be weaker than
+  // the seller's, which was the finding on live v645.
+  const picked = isSeller() ? me.id : isAccountant() || isAssistant() ? 'all' : closeSeller;
   const sellerId = picked === 'all' ? null : picked;
   const ckey = `${date}|${picked}`;
   if (ckey !== closeCountedKey) {
@@ -12748,7 +12757,7 @@ function renderClose() {
         <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>`
         }
         ${
-          isManager() || isAccountant()
+          isManager() || isAccountant() || isAssistant()
             ? locked
               ? `<p class="hint lockline">${esc(t('الحفظ مقفول — الاشتراك موقوف. التقفيل مش هيتسجل غير لما الاشتراك يرجع.'))}</p>`
               : closedRow
@@ -13290,7 +13299,7 @@ function renderCloses() {
                 <span class="row-main">
                   <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
                   <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(dayTickets))} تكت · ${esc(arDigits(dayGuests))} ضيف</span>
-                  <span class="row-sub hist-money"><span class="nw">${esc(t('محصّل وقت التقفيل'))} ${figsHtml(r.paid)}</span><span class="nw">${esc(t('رجع وقت التقفيل'))} ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}${Number((Array.isArray(r.due) ? r.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span>` : ''}</span>
+                  <span class="row-sub hist-money"><span class="nw">${esc(t('محصّل وقت التقفيل'))} ${figsHtml(r.paid)}</span><span class="nw">${esc(t('رجع وقت التقفيل'))} ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}${Number((Array.isArray(r.due) ? r.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<span class="nw">${esc(t('الباقي وقت التقفيل'))} ${figsHtml(r.due)}</span>` : ''}</span>
                   ${
                     r.counted !== null && r.counted !== undefined && r.counted !== ''
                       ? `<span class="row-sub hist-money"><span class="nw">${esc(t('المتوقع في إيدك'))} ${figsHtml(r.expected)}</span><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
@@ -13604,7 +13613,9 @@ function revenueSheet(today) {
 // --- sales report (manager only) --------------------------------------
 
 function renderReport() {
-  if (!isManager()) return goHome();
+  // The assistant manager runs the desk when the manager is away: the report is
+  // the day's numbers, and a desk that cannot read them is not running anything.
+  if (!(isManager() || isAssistant())) return goHome();
   // The picker is the staff list, not the bookings: a seller he added this
   // morning shows up before he has sold anything, and a seller with no sales
   // still gets his own (empty) report.
@@ -15421,10 +15432,10 @@ function renderAccountSeller(arg, query) {
 }
 
 function renderExcel() {
-  // The assistant reads and prints; the seller exports his own month and the
-  // The manager exports everything, and only the manager: a file of bookings is
-  // his to take, not something the seller side offers.
-  if (!isManager()) return goHome();
+  // The manager and the assistant manager take the file; the seller has his own
+  // month. The assistant runs the desk when the manager is away, and a desk that
+  // cannot export its own day is not running anything.
+  if (!(isManager() || isAssistant())) return goHome();
   const canAll = isManager();
   page(
     `<h2 class="section">تصدير Excel</h2>
@@ -15586,7 +15597,7 @@ function dayLabel(iso) {
 }
 
 function renderSchedule() {
-  if (!isManager()) return goHome();
+  if (!(isManager() || isAssistant())) return goHome();
   const date = state.scheduleDate || todayISO();
   const entries = scheduleOn(date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const boats = itemsOf('boat');
@@ -16070,7 +16081,7 @@ function logText(raw) {
 }
 
 function renderLog() {
-  if (!isManager()) return goHome();
+  if (!(isManager() || isAssistant())) return goHome();
   const rows = state.logs.slice(0, 300);
   const groups = [];
   for (const r of rows) {
@@ -16094,7 +16105,7 @@ function renderLog() {
         .map(
           (r) => `<div class="log-row">
         <span class="log-time" dir="ltr">${esc(fmtTime(r.at))}</span>
-        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(logTextFor(r.text))}</span>
+        <span class="log-body"><b>${esc(r.byName || '—')}</b> ${esc(logBodyText(r))}</span>
       </div>`,
         )
         .join('')}
@@ -16541,6 +16552,19 @@ function histStamp(at) {
 // as written; anybody else sees the same line with the figure taken out, because
 // a line that quotes the amount undoes every guard on the screen above it.
 const MONEY_IN_TEXT = /(?:€|\$|£|ج\.م)\s?\d[\d.,]*/g;
+// One actor and one time per row. Some log sentences were written with the name
+// and the clock inside them as well as beside them, so the same row said who and
+// when twice. The sentence keeps the action; the row keeps the who and when.
+function logBodyText(r) {
+  let txt = String((r && r.text) || '');
+  const name = String((r && r.byName) || '');
+  const time = fmtTime(r && r.at);
+  const withName = ` · ${name} · ${time}`;
+  if (name && txt.endsWith(withName)) txt = txt.slice(0, -withName.length);
+  else if (txt.endsWith(` · ${time}`)) txt = txt.slice(0, -` · ${time}`.length);
+  return logTextFor(txt);
+}
+
 function logTextFor(text) {
   const t = logText(text);
   return showMoney() ? t : t.replace(MONEY_IN_TEXT, '—');
@@ -16669,6 +16693,17 @@ function owedBookings() {
     .sort((a, b) => String(b.tripDate || '').localeCompare(String(a.tripDate || '')) || String(b.serial || '').localeCompare(String(a.serial || '')));
 }
 
+// How long a balance has been waiting, in words. «0 يوم» under a date read as
+// neither «due today» nor «nothing overdue», and a bare number under a date makes
+// the reader work out which. Three phrases, and none of them needs decoding.
+function owedAgeWords(b) {
+  const age = Number(ageOf(b) || 0);
+  if (age <= 0) return t('مستحق النهاردة');
+  if (age === 1) return t('متأخر يوم');
+  if (age === 2) return t('متأخر يومين');
+  return `${arDigits(age)} ${t('أيام متأخرة')}`;
+}
+
 function renderOwed() {
   if (!state.account) return goHome();
   // The reception desk is where the balances are collected, so the assistant
@@ -16710,7 +16745,7 @@ function renderOwed() {
   const rowHtml = (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
       <span class="row-main">
         <span class="row-title">${esc(partyLabel(b))}</span>
-        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc(arDigits(ageOf(b)))} ${esc(t('يوم'))}</span>
+        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc(owedAgeWords(b))}</span>
       </span>
       <span class="row-amount">${esc(money(dueOfBooking(b), b.currency))}</span>
       ${isManager() ? `<span class="row-cancel"><button class="chip-btn" type="button" data-wo="${esc(b.id)}">${esc(t('شطب'))}</button></span>` : ''}

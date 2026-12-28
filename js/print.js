@@ -27,10 +27,13 @@ import { getLang } from './lang.js';
 // and «handed over» are different numbers without asking anyone. Same words on
 // every paper, so the explanation is learned once.
 export function defsFoot(W) {
-  return `<div class="doc-defs">${W(
-    '«محصّل النهاردة»: فلوس تكتات النهاردة. «هتسلّم النهاردة»: كل كاش دخل النهاردة على أي تكت، ناقص اللي رجع للضيوف.',
-    '“Collected today”: money on today’s tickets. “To hand over today”: all cash that came in today on any ticket, less what went back to guests.',
-  )}</div>`;
+  return `<div class="doc-defs"><div>${W(
+    '«محصّل النهاردة» = فلوس التكتات اللي اتعملت النهاردة.',
+    '“Collected today” = money on the tickets written today.',
+  )}</div><div>${W(
+    '«هتسلّم النهاردة» = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.',
+    '“To hand over today” = all cash that came in today, even on an old ticket, less what went back to guests.',
+  )}</div></div>`;
 }
 
 // A paper that follows the app's language asks this: the Arabic and the English

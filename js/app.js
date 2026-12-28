@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v609';
+export const APP_BUILD = 'divebook-v610';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4048,8 +4048,8 @@ document.addEventListener('click', (e) => {
 function moneyDefs(where) {
   return `<button type="button" class="defs-q" data-defs="${esc(where)}" aria-label="${esc(t('إيه معنى الأرقام دي؟'))}">؟</button>
     <div class="defs-box" id="defs-${esc(where)}" hidden>
-      <p>${esc(t('«محصّل النهاردة»: فلوس تكتات النهاردة.'))}</p>
-      <p>${esc(t('«هتسلّم النهاردة»: كل كاش دخل النهاردة على أي تكت، ناقص اللي رجع للضيوف.'))}</p>
+      <p>${esc(t('«محصّل النهاردة» = فلوس التكتات اللي اتعملت النهاردة.'))}</p>
+      <p>${esc(t('«هتسلّم النهاردة» = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.'))}</p>
     </div>`;
 }
 

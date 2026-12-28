@@ -12168,7 +12168,21 @@ function renderClose() {
         ${kv('وقت الطباعة', fmtTime(new Date().toISOString()))}
       </div>
     </div>
-    <div class="close-band">
+    ${(() => {
+      // A day with nothing in it is one sentence, not six tiles that all say
+      // zero and then three that say € 0. The drawer and the save stay, because
+      // an empty day is still a day somebody counts and closes.
+      const quiet =
+        !f.bookings && !f.guests && !f.cancelled && !f.noShows &&
+        !(f.taken && f.taken.length) && !(f.paid && f.paid.length) && !(f.back && f.back.length) && !(f.due && f.due.length);
+      return quiet ? `<div class="card quiet-day"><div class="empty">${esc(t('مفيش تكتات ولا فلوس في اليوم ده لسه — الدرج تحت زي ما هو.'))}</div></div>` : '';
+    })()}
+    <div class="close-band"${(() => {
+      const quiet =
+        !f.bookings && !f.guests && !f.cancelled && !f.noShows &&
+        !(f.taken && f.taken.length) && !(f.paid && f.paid.length) && !(f.back && f.back.length) && !(f.due && f.due.length);
+      return quiet ? ' hidden' : '';
+    })()}>
       <div class="cf">${statCard(f.bookings, 'booking')}</div>
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>

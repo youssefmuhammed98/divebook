@@ -2837,7 +2837,8 @@ async function renderJoin(arg, query) {
       <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
     </div>
     <form id="join-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>${esc(en ? 'Centre code' : 'كود السنتر')}<input name="code" dir="ltr" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX"></label>
+      <label>${esc(en ? 'Centre code' : 'كود السنتر')}<input name="code" class="code-input" dir="ltr" required autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="OCTODE-XXXX-XXXX-…"></label>
+      <div class="recovery-code small-code" id="join-code-view" hidden></div>
       <button class="primary" type="submit" id="join-go">${esc(en ? 'Open the centre' : 'افتح السنتر')}</button>
       <button class="ghost" type="button" id="join-qr">${esc(en ? 'Have a code on the manager\'s phone? Scan it' : 'عندك كود على تليفون المدير؟ امسحه')}</button>
       <p class="hint" id="join-where">${esc(
@@ -2859,6 +2860,18 @@ async function renderJoin(arg, query) {
     };
   const form = $('#join-form');
   const go = $('#join-go');
+  // A real code is nine groups and forty-six characters. The field shows about
+  // thirty-two of them, so the last groups were invisible: what he pasted is
+  // printed under the field, in full, broken between groups.
+  const codeInput = form && form.querySelector('[name="code"]');
+  const codeView = $('#join-code-view');
+  const paintCode = () => {
+    if (!codeView || !codeInput) return;
+    const v = String(codeInput.value || '').trim();
+    codeView.hidden = !v;
+    codeView.innerHTML = v ? codeHtml(v) : '';
+  };
+  if (codeInput) codeInput.addEventListener('input', paintCode);
   const msgEl = $('#join-msg');
   const qrBtn = $('#join-qr');
   // The centre a second tap on «افتح السنتر» would switch to.
@@ -2871,7 +2884,9 @@ async function renderJoin(arg, query) {
       msgEl.textContent = text;
       msgEl.dataset.kind = kind || '';
     }
-    if (kind === 'err') toast(text, 'err');
+    // Said once, in the card he is looking at. A toast at the foot of the screen
+    // repeated the same sentence in a red bar, and on this screen the two
+    // together read like two different faults.
   };
   // A dead end on this screen — a code already used — offers the one way
   // forward when the owner has left a number: call him. No number, nothing.

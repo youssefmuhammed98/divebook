@@ -3825,3 +3825,7 @@ input.bad, .bad { border-color: #e05a5a !important; box-shadow: 0 0 0 2px rgba(2
   background-repeat: no-repeat;
   padding-left: 30px;
 }
+
+/* A code field holds forty-six characters: a smaller face fits the whole code,
+   and what he pasted is printed under it anyway. */
+input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: .4px; }

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v625';
+export const APP_BUILD = 'divebook-v626';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -9306,7 +9306,22 @@ function cancelOneSheet(bk) {
       });
     }
     refresh();
-    go.onclick = () => {
+    // Delegated on the sheet, not bound to the button element: a redraw of the
+    // sheet replaced the button and left the old handler on a node nobody could
+    // tap, which is a confirm that looks alive and does nothing. The ticket is
+    // read again here, at the moment of the tap.
+    on(s.el, 'click', '#cx-go', () => {
+      const live = (state.bookings || []).find((x) => x && x.id === bk.id) || bk;
+      if (live.cancelled) {
+        s.close();
+        resolve(null);
+        toast(t('التكت ده ملغي خلاص'), 'warn');
+        return;
+      }
+      if (!answered && go && go.disabled) {
+        toast(t('اختار السبب' + (kind ? '' : '')), 'warn');
+        return;
+      }
       const noteEl = s.el.querySelector('#cx-note');
       const serialEl = s.el.querySelector('#cx-serial');
       movedTo = serialEl ? String(serialEl.value || '').trim().toUpperCase() : '';
@@ -9314,7 +9329,7 @@ function cancelOneSheet(bk) {
       answered = true;
       s.close();
       resolve({ reasonCode: code, reasonLabel: label, reason: String((noteEl || {}).value || '').trim(), kind, movedTo, method });
-    };
+    });
   });
 }
 
@@ -15655,7 +15670,7 @@ function collectSheet(bk) {
       s.el.querySelectorAll('[data-method]').forEach((x) => x.classList.toggle('on', x === b));
     };
   });
-  s.el.querySelector('#col-go').onclick = async () => {
+  on(s.el, 'click', '#col-go', async () => {
     if (await licenceLock('التحصيل مقفول')) return;
     const amount = Math.round(readNumber(input.value) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return fieldError(input, t('اكتب مبلغ أكبر من صفر'));
@@ -15698,7 +15713,7 @@ function collectSheet(bk) {
     s.close();
     toast(t('اتسجل التحصيل'));
     renderBooking(bk.id);
-  };
+  });
 }
 
 // --- what is still owed, before he closes the day -------------------------
@@ -15833,7 +15848,8 @@ function writeOffSheet(bk) {
     <button class="primary" id="wo-go" type="button">${esc(t('اشطب الباقي'))}</button>
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
-  s.el.querySelector('#wo-go').onclick = async () => {
+  // Delegated on the sheet: a redraw cannot leave this on a node nobody taps.
+  on(s.el, 'click', '#wo-go', async () => {
     if (await licenceLock(t('الشطب مقفول'))) return;
     const reason = String((s.el.querySelector('#wo-reason') || {}).value || '').trim();
     if (!reason) return fieldError(s.el.querySelector('#wo-reason'), t('اكتب سبب الشطب'));
@@ -15866,7 +15882,7 @@ function writeOffSheet(bk) {
     s.close();
     toast(t('اتشطب'));
     renderOwed();
-  };
+  });
 }
 
 // --- one search over every ticket, not just today's ----------------------

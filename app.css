@@ -80,7 +80,7 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
    padding on the body only, which any screen that sizes itself to the viewport
    (or a fill screen) could out-run: the last row then sat under the bar on every
    screen in the app. One place, one reservation. */
-.screen { max-width: 520px; margin: 0 auto; padding: 0 var(--gutter) calc(var(--nav-h, 96px) + var(--safe-b, 0px) + 28px); }
+.screen { max-width: 520px; margin: 0 auto; padding: 0 var(--gutter); }
 /* The bar's height is reserved once, here, at the level that owns the layout:
    the document itself. Reserving it per screen meant every screen could slide
    its last line under the bar again the moment its content ended near the

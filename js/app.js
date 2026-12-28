@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v624';
+export const APP_BUILD = 'divebook-v625';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3266,6 +3266,28 @@ function wireLangPill(rerender) {
   };
 }
 
+// The staff list on a phone that has just joined a centre. The server answers
+// POST /v1/join with it; a call that fails is retried, and a call that keeps
+// failing turns the spinner into a sentence and a button rather than an empty
+// list that reads as «this centre has nobody».
+async function pullStaffList() {
+  try {
+    const key = await meta.get('centreKey').catch(() => null);
+    if (!key) return false;
+    const r = await fetchAccounts(key).catch(() => null);
+    if (!r || r.error || !Array.isArray(r.accounts)) return false;
+    if (!r.accounts.length) return false;
+    await reload().catch(() => null);
+    if ((state.accounts || []).some((a) => a && a.active !== false)) {
+      renderLogin();
+      return true;
+    }
+    return false;
+  } catch (e) {
+    return false;
+  }
+}
+
 function renderLogin() {
   if (state.account) return goHome();
   const live = state.accounts.filter((a) => a.active !== false);
@@ -3314,28 +3336,35 @@ function renderLogin() {
   if (retry)
     retry.onclick = async () => {
       retry.disabled = true;
-      await syncNowFresh().catch(() => null);
-      await reload().catch(() => null);
+      retry.textContent = t('بيحاول…');
+      const spin = $('#login-pull');
+      const fail = $('#login-pull-fail');
+      if (fail) fail.hidden = true;
+      if (spin) spin.hidden = false;
+      // The staff list comes from POST /v1/join. It is the same call the join
+      // screen makes, so a device that has joined a centre has everything it
+      // needs — and a centre on the other side of a failing call must never be
+      // left at a spinner that never resolves.
+      for (const wait of [0, 2000, 4000]) {
+        await new Promise((r) => setTimeout(r, wait));
+        const got = await pullStaffList();
+        if (got) return;
+      }
+      if (spin) spin.hidden = true;
+      if (fail) fail.hidden = false;
       retry.disabled = false;
-      renderLogin();
+      retry.textContent = t('حاول تاني');
     };
   if (people.length === 0) {
     (async () => {
-      for (const wait of [2500, 4000, 6000, 8000]) {
+      for (const wait of [2000, 3000, 5000, 8000, 10000]) {
         await new Promise((r) => setTimeout(r, wait));
         if ((location.hash || '#/login') !== '#/login' || state.account) return;
-        await syncNowFresh().catch(() => null);
-        await reload().catch(() => null);
-        if ((state.accounts || []).some((a) => a.active !== false)) {
-          renderLogin();
-          return;
-        }
-        const fail = $('#login-pull-fail');
-        if (fail && Date.now() - (state.firstPullSince || Date.now()) > 20000) fail.hidden = false;
+        if (await pullStaffList()) return;
       }
       const fail = $('#login-pull-fail');
-      if (fail) fail.hidden = false;
       const spin = $('#login-pull');
+      if (fail) fail.hidden = false;
       if (spin) spin.hidden = true;
     })();
   }

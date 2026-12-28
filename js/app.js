@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v636';
+export const APP_BUILD = 'divebook-v637';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1696,7 +1696,11 @@ function route(hash) {
 }
 
 window.addEventListener('hashchange', () => {
-  state.prevRoute = state.route || state.prevRoute || '';
+  const was = state.route || state.prevRoute || '';
+  state.prevRoute = was;
+  // Walking out of the booking form on purpose — «مسح», the «تكت» tab, or a
+  // saved ticket — turns the draft into an abandoned one.
+  if (/^#\/trip(\/|\?|$)/.test(was) && !/^#\/trip(\/|\?|$)/.test(location.hash)) closeDraftMark();
   route(location.hash);
 });
 
@@ -6185,7 +6189,7 @@ function ticketInProgress() {
 }
 async function saveDraft(values) {
   try {
-    await meta.set(draftKey(), values ? { v: values, passport: state.draft || null, at: new Date().toISOString() } : null);
+    await meta.set(draftKey(), values ? { v: values, passport: state.draft || null, at: new Date().toISOString(), open: state.draftOpen !== false } : null);
   } catch (e) {
     /* a full disk is not a reason to stop selling */
   }
@@ -6200,6 +6204,21 @@ async function readDraft() {
 async function dropDraft() {
   try {
     await meta.set(draftKey(), null);
+  } catch (e) {}
+}
+// «مفتوحة» means this screen is the one the seller is working in right now.
+// It is stored with the draft, not held in memory, so a reload, a cold start, a
+// kill and a locked phone all come back to a draft that says it is still open.
+// Leaving the form on purpose clears the mark: from then on the draft is an
+// abandoned one and waits behind «كمّل المسودة», because the name and passport
+// in it belong to the guest who walked away, not to the next one.
+async function closeDraftMark() {
+  if (state.draftOpen === false) return;
+  state.draftOpen = false;
+  try {
+    const cur = await readDraft();
+    if (!cur) return;
+    await meta.set(draftKey(), { ...cur, open: false });
   } catch (e) {}
 }
 // The button on a form that says «حدّث وكمّل التكت» applies the new build and
@@ -7150,8 +7169,11 @@ function renderTrip() {
     // off the disk is a draft from an earlier visit and stays behind «كمّل
     // المسودة»; what he typed a keystroke ago is his, and the form was losing
     // it on every redraw because only the disk case was allowed through.
-    const live = !!state.tripDraft;
     const stored = state.tripDraft || (await readDraft());
+    // A draft marked open is the form he is standing in: it comes back whole
+    // after a reload, a cold start or a locked phone. A draft without the mark
+    // is an abandoned one and stays behind «كمّل المسودة».
+    const live = !!state.tripDraft || !!(stored && stored.open);
     const v = stored && (stored.v || stored);
     if (!v) return;
     // The passport block comes back with the rest: without it the ticket was
@@ -7203,14 +7225,17 @@ function renderTrip() {
     // A guest's name counts. It did not, so a seller who typed a name and was
     // called away came back to an empty form: the draft only saved when a price,
     // a room or a passport number was filled.
-    const MEANINGFUL = ['firstName', 'lastName', 'price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber', 'priceAskPrice', 'priceAskReason'];
+    state.draftOpen = true;
+  let draftWrite = Promise.resolve();
+  const MEANINGFUL = ['firstName', 'lastName', 'price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber', 'priceAskPrice', 'priceAskReason'];
     const filled = MEANINGFUL.some((k) => String(state.tripDraft[k] == null ? '' : state.tripDraft[k]).trim() !== '');
     if (!state.continueDraft && !filled) return;
     clearTimeout(keepT);
-    // A picker choice is a finished decision, so it is written at once. Typing
-    // stays debounced, because every keystroke is not a decision.
-    if (now) saveDraft(state.tripDraft);
-    else keepT = setTimeout(() => saveDraft(state.tripDraft), 250);
+    // Written on every keystroke, not on a timer. A 250 ms debounce meant the
+    // last letters of a name lived only in the screen: lock the phone inside
+    // that window and they were gone. Writes are chained so they land in the
+    // order he typed them, whatever the storage takes.
+    draftWrite = draftWrite.then(() => saveDraft(state.tripDraft)).catch(() => {});
   };
   const noteTouch = (e) => {
     const n = e.target && e.target.name;

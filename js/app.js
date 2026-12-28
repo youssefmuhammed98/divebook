@@ -9383,10 +9383,10 @@ function renderBooking(id) {
   }
   const editable = canEdit(bk);
   page(
-    `<p class="hint center sync-note" id="ticket-sync-note" hidden>${esc(t('آخر تعديل على التكت ده لسه بيتبعت للسيرفر — التكت نفسه ممكن يكون موجود على الأجهزة التانية.'))}</p>
+    `${bk.cancelled ? '' : `<p class="hint center sync-note" id="ticket-sync-note" hidden>${esc(t('آخر تعديل على التكت ده لسه بيتبعت للسيرفر — التكت نفسه ممكن يكون موجود على الأجهزة التانية.'))}</p>`}
     ${
       bk.cancelled
-        ? `<div class="warn cancelled-banner">${esc(t('الحجز ملغي'))}${
+        ? `<div class="warn cancelled-banner stop-top">${esc(t('الحجز ملغي'))}${
             bk.cancelled.byName ? ' — ' + esc(bk.cancelled.byName) : ''
           } ${esc(fmtDate(dayOf(bk.cancelled.at)))}. ${esc(t('الضيف مش على المركب.'))} ${esc(
             bk.cancelled.money === 'kept'
@@ -9565,7 +9565,12 @@ function renderBooking(id) {
     if (!el) return;
     try {
       const rows = await store.dirty();
-      if (rows.some((r) => r.id === bk.id)) el.hidden = false;
+      // A ticket that was written a moment ago is simply on its way up. The
+      // line appears only when the row has been waiting long enough for the
+      // desk to wonder, so the first thing after a sale is not a warning.
+      const waiting = rows.find((r) => r.id === bk.id);
+      const since = waiting ? Date.parse(waiting.updatedAt || '') : NaN;
+      if (waiting && Number.isFinite(since) && Date.now() - since > 60000) el.hidden = false;
     } catch (e) {
       /* the line stays hidden: not knowing is not the same as claiming */
     }

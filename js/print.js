@@ -2100,8 +2100,15 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
   const paid = Number(b.amountPaid || 0);
   const price = Number(b.price || 0);
   const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
-  const cell = (label, value, cls = '') =>
-    `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(value || '\u2014')}</b></div>`;
+  // A field with nothing in it is not printed. A first-day snorkel ticket used
+  // to hand the guest a form of seven dashes — date of birth, passport, level,
+  // certified by, dives, last dive, box — every one of them a blank line on a
+  // paper he paid for. What the centre knows is what the paper says.
+  const cell = (label, value, cls = '') => {
+    const v = value == null ? '' : String(value).trim();
+    if (!v || v === '\u2014') return '';
+    return `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(v)}</b></div>`;
+  };
   // The ticket is English on a paper that is read left to right: inside the
   // app's right-to-left page a full stop at the end of a line jumped to the
   // front of it («.Box no», «.Show this ticket»).
@@ -2114,7 +2121,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
         }</div>
         <div class="dt-contact">${esc([centre.phone, centre.website || centre.location, centre.email].filter(Boolean).join(' \u00b7 '))}</div>
       </div>
-      <div class="dt-kind"><b>${esc(L.kind)}</b><span>${esc(copy === 'office' ? L.officeCopy : L.guestCopy)}</span></div>
+      <div class="dt-kind"><b>${esc(b.snorkelOnly ? (lang === 'de' ? 'SCHNORCHELN' : lang === 'ru' ? 'СНОРКЛИНГ' : 'SNORKEL') : L.kind)}</b><span>${esc(copy === 'office' ? L.officeCopy : L.guestCopy)}</span></div>
     </div>
     <div class="dt-lead">${cell(L.guest, stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}</div>
     ${b.notes ? `<div class="dt-note" dir="auto">${esc(stripEmoji(String(b.notes)).slice(0, 160))}</div>` : ''}
@@ -2151,14 +2158,16 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
       ${cell(L.passport, String(b.passportNumber || '').trim())}
       ${cell(L.seller, b.sellerName)}
     </div>
-    <div class="dt-dive">
-      ${cell(L.level, b.certLevel)}
-      ${cell(L.certifiedBy, b.certOrg)}
-      ${cell(L.divesSoFar, b.loggedDives == null ? '' : String(b.loggedDives))}
-      ${cell(L.lastDive, b.lastDiveDate ? paperDate(b.lastDiveDate) : '')}
-      ${cell(L.gas, gasLabel(b, lang), 'dt-wide')}
-      ${cell(L.boxNo, b.boxNo)}
-    </div>
+    ${(() => {
+      const diveCells =
+        cell(L.level, b.certLevel) +
+        cell(L.certifiedBy, b.certOrg) +
+        cell(L.divesSoFar, b.loggedDives == null ? '' : String(b.loggedDives)) +
+        cell(L.lastDive, b.lastDiveDate ? paperDate(b.lastDiveDate) : '') +
+        cell(L.gas, b.snorkelOnly ? '' : gasLabel(b, lang), 'dt-wide') +
+        cell(L.boxNo, b.boxNo);
+      return diveCells.trim() ? `<div class="dt-dive">${diveCells}</div>` : '';
+    })()}
     <div class="dt-money">
       <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>
       <div class="dt-figs">

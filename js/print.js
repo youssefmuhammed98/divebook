@@ -2714,7 +2714,7 @@ function ppCell(r) {
   return esc(num);
 }
 
-export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
@@ -2895,6 +2895,23 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
           : ''
       }<span class="dc-cash-old">${W('اللي في الدرج النهاردة', 'In the drawer today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
     : '';
+  // The count he wrote down, on the same paper the drawer figure is on: the
+  // sheet he hands over carries what the box should hold and what he counted,
+  // and if the two differ, the gap and the line he gave for it. A close printed
+  // before he counted prints the drawer alone — never a zero standing in for a
+  // number nobody wrote.
+  const countLine =
+    counted !== null && counted !== undefined && isFinite(Number(counted))
+      ? `<div class="dc-countline"><span class="dc-cash-lb">${W('اللي عدّيته وسلّمته', 'Counted and handed over')}</span><span class="dc-cash-figs" dir="ltr"><b>${esc(
+          money1(Number(counted), countCur || currency),
+        )}</b></span>${
+          diff !== null && diff !== undefined && Math.abs(Number(diff)) >= 0.005
+            ? `<span class="dc-cash-old">${W('فرق', 'Difference')} <span dir="ltr">${esc(
+                (Number(diff) > 0 ? '+' : '−') + money1(Math.abs(Number(diff)), countCur || currency),
+              )}</span></span><span class="dc-cash-old">${W('ليه الفرق؟', 'Why the difference?')} ${esc(reason || '—')}</span>`
+            : ''
+        }</div>`
+      : '';
   const centreName = String(centre.name || '');
   // The day close cuts its own pages. Left to the browser it printed twenty-one
   // rows on page 1 while its total row said twenty-six, and repeated four
@@ -3005,7 +3022,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       const figs = [...by.entries()].map(([cur, v]) => `<b dir="ltr">${esc(money1(v, cur))}</b>`).join(' + ');
       return `<div class="sr-note">${W('تكتات ملغية', 'Cancelled tickets')}: ${figs} ${W('اتاخد منها وهي في المدفوع. التكت الملغي مش بيع، فمش في الإجماليات', 'was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals')}.</div>`;
     })()}
-` + cashLine : ''}
+` + cashLine + countLine : ''}
           <table class="dc-table">
             <colgroup>
               <col style="width:14%"><col style="width:14.5%"><col style="width:11.5%"><col style="width:10.5%"><col style="width:10.5%">

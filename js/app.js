@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v607';
+export const APP_BUILD = 'divebook-v608';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11527,6 +11527,13 @@ let closeDate = '';
 // Whose day the manager is closing: 'all' or a seller's id. A seller always
 // sees his own and never this picker.
 let closeSeller = 'all';
+// What he counted in his hand and why it differs, as he typed it. Kept across
+// redraws of the close screen (a sync landing mid-count rebuilds the page) and
+// dropped the moment he moves to another day or another seller: a count belongs
+// to one drawer on one day.
+let closeCounted = '';
+let closeReason = '';
+let closeCountedKey = '';
 
 // The date as he reads it, with its weekday: «الأربعاء 16 ديسمبر 2026». The
 // paper is Arabic whatever the app language is set to, so this does not follow
@@ -11842,6 +11849,12 @@ function renderClose() {
   const sellers = sellerChoices();
   const picked = isSeller() ? me.id : closeSeller;
   const sellerId = picked === 'all' ? null : picked;
+  const ckey = `${date}|${picked}`;
+  if (ckey !== closeCountedKey) {
+    closeCountedKey = ckey;
+    closeCounted = '';
+    closeReason = '';
+  }
   const pickedName = picked === 'all' ? 'كل البائعين' : (sellers.find((a) => a.id === picked) || {}).name || me.name;
   const d = closeData(date, sellerId);
   const f = d.sums;
@@ -11947,6 +11960,16 @@ function renderClose() {
       const older = cashMethods(date, sellerId)
         .filter((r) => Number((r.oldM || {}).cash) > 0)
         .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
+      // The count: what he actually has in his hand, typed by him. Never
+      // prefilled — a prefilled count is not a count, it is the app agreeing
+      // with itself. The difference and its reason appear only when the two
+      // numbers disagree, so a day that balances asks him for one thing.
+      const cntRow = drawer.find((r) => r.cur === currency()) || drawer[0] || { cur: currency(), total: 0 };
+      const countedBlock = `<div class="form close-count" style="margin-top:12px">
+        <label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
+        <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
+        <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>
+      </div>`;
       if (!drawer.length) {
         // A day that took card money and no cash printed nothing here at all,
         // so the close looked as if the drawer had never been asked about. It
@@ -11962,6 +11985,7 @@ function renderClose() {
       <div class="list-total">${
         getLang() === 'en' ? `In the drawer today: ${figs(zero)}` : `اللي في الدرج النهاردة: ${figs(zero)}`
       }</div>
+      ${countedBlock}
       ${notCashLine}
     </div>`;
       }
@@ -12003,6 +12027,7 @@ function renderClose() {
             }</p>`
           : ''
       }
+      ${countedBlock}
       ${notCashLine}
     </div>`;
     })()}
@@ -12082,7 +12107,10 @@ function renderClose() {
         // Saving the day close is the manager's act: it is the record the office
         // keeps, and the seller's part is the paper he prints and signs. He
         // keeps the print, he does not write the book.
-        isManager() ? '<button class="ghost" id="cl-save"> احفظ في السجل</button>' : ''
+        // The man with the cash in his hand is the man who counts it: a seller
+        // saves his own close, and only his own — the screen has already locked
+        // him to his own id, so there is no other seller's day for him to reach.
+        isManager() || isSeller() ? '<button class="ghost" id="cl-save"> احفظ في السجل</button>' : ''
       }
       <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
@@ -12100,6 +12128,42 @@ function renderClose() {
       closeSeller = e.target.value || 'all';
       renderClose();
     };
+  // The count on the screen: what he typed, the difference it makes, and the
+  // reason the difference asks for. All three read off the same expected figure
+  // the drawer line above prints, so the gap he sees is the gap that gets saved.
+  const countedInput = $('#cl-counted');
+  const diffLine = $('#cl-diff');
+  const reasonWrap = $('#cl-reason-wrap');
+  const reasonInput = $('#cl-reason');
+  const expTotal = diffLine ? Number(diffLine.dataset.exp || 0) : 0;
+  const expCur = diffLine ? diffLine.dataset.cur || currency() : currency();
+  const countedNow = () => {
+    const raw = String((countedInput && countedInput.value) || '').trim();
+    if (raw === '' || !isFinite(Number(raw))) return null;
+    return Math.round(Number(raw) * 100) / 100;
+  };
+  const diffNow = () => {
+    const c = countedNow();
+    return c === null ? null : Math.round((c - expTotal) * 100) / 100;
+  };
+  const drawDiff = () => {
+    if (!diffLine) return;
+    const d = diffNow();
+    if (d === null || Math.abs(d) < 0.005) {
+      diffLine.textContent = '';
+      if (reasonWrap) reasonWrap.style.display = 'none';
+      return;
+    }
+    diffLine.innerHTML = `${esc(t('فرق'))}: <b dir="ltr">${esc((d > 0 ? '+' : '−') + money(Math.abs(d), expCur))}</b>`;
+    if (reasonWrap) reasonWrap.style.display = '';
+  };
+  if (countedInput)
+    countedInput.oninput = () => {
+      closeCounted = countedInput.value;
+      drawDiff();
+    };
+  if (reasonInput) reasonInput.oninput = () => (closeReason = reasonInput.value);
+  drawDiff();
   $('#cl-print').onclick = () => {
     // A sheet that leaves the building with a figure that was still being
     // written is worse than a sheet that waits: the paper is signed, and the
@@ -12123,6 +12187,12 @@ function renderClose() {
       // The buckets, not the total: the paper names cash, card, transfer and
       // «no method written» apart, because the line he signs is a cash count.
       cash: cashMethods(date, sellerId),
+      // The paper he hands over carries the same two numbers the screen asked
+      // him for: what the drawer should hold, and what he counted.
+      counted: countedNow(),
+      countCur: expCur,
+      diff: diffNow(),
+      reason: String((reasonInput && reasonInput.value) || '').trim(),
       currency: currency(),
     });
     logFormPrint('DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
@@ -12132,6 +12202,22 @@ function renderClose() {
     // Same rule for the record: a close saved mid-write is a wrong number in the
     // log that nobody can tell apart from a right one later.
     if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واحفظ', 'err');
+    // The count is the point of the record: a close saved without it is the
+    // app's own figure written down twice. It is asked for here, not in a
+    // warning that can be dismissed.
+    const counted = countedNow();
+    if (counted === null) {
+      toast('اكتب اللي عدّيته وسلّمته الأول — الرقم اللي في إيدك هو اللي بيتحفظ', 'err');
+      if (countedInput) countedInput.focus();
+      return;
+    }
+    const gap = Math.round((counted - expTotal) * 100) / 100;
+    const why = String((reasonInput && reasonInput.value) || '').trim();
+    if (Math.abs(gap) >= 0.005 && !why) {
+      toast('اكتب ليه الفرق — كلمة واحدة تكفي', 'err');
+      if (reasonInput) reasonInput.focus();
+      return;
+    }
     // Closing the same seller's same day twice is allowed, but never silently:
     // two rows for one day is how the cash box stops reconciling with the paper.
     const allSellers = !sellerId;
@@ -12167,6 +12253,15 @@ function renderClose() {
       written: f.wo || [],
       writtenCount: d.woRows.length,
       due: f.due,
+      // The count and the drawer it was counted against, with the gap and its
+      // reason: the log answers «did he hand over the drawer» without the
+      // manager re-adding the day. A row written before this field existed has
+      // no counted figure, and the log says so rather than inventing one.
+      expected: [{ cur: expCur, total: expTotal }],
+      counted,
+      countCur: expCur,
+      diff: gap,
+      reason: Math.abs(gap) >= 0.005 ? why : '',
       at: new Date().toISOString(),
     });
     const keptPaid = f.taken && f.taken.length ? f.taken : f.paid;
@@ -12291,6 +12386,15 @@ function renderCloses() {
                   <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
                   <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
                   <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
+                  ${
+                    r.counted !== null && r.counted !== undefined && r.counted !== ''
+                      ? `<span class="row-sub hist-money"><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
+                          Math.abs(Number(r.diff || 0)) >= 0.005
+                            ? `<span class="nw">${esc(t('فرق'))} ${esc(signed(Number(r.diff), r.countCur || cur))}</span>`
+                            : `<span class="nw">${esc(t('مطابق'))}</span>`
+                        }${r.reason ? `<span class="nw">${esc(t('ليه الفرق؟'))} ${esc(r.reason)}</span>` : ''}</span>`
+                      : ''
+                  }
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
                   <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}${r.repairedAt ? ` · ${esc(t('اتظبط من الدفعات'))}` : ''}</span>
                   ${(state.logs || [])

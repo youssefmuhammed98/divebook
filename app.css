@@ -1953,6 +1953,12 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-cash-figs b { font-size: 9.4pt; color: #0d2b47; }
 .dc-cash-old { font-size: 7pt; color: #55636e; }
 .dc-cash-old b { font-size: 7.6pt; color: #0d2b47; }
+/* The count he wrote down, on its own line under the drawer: the same box as the
+   cash line above it, so the paper reads as one story — what should be in the
+   box, what he counted, and the gap if there is one. */
+.dc-countline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2.4mm; border: .5pt solid #c3cdd4; border-right: 2pt solid #0d2b47; border-radius: 1.2mm; padding: 1.3mm 2mm; margin: 0 0 3mm; background: #fff; break-inside: avoid; page-break-inside: avoid; }
+.close-count label { display: block; margin-top: 6px; }
+.close-count input { width: 100%; }
 .dc-cash-m { font-size: 7pt; color: #55636e; }
 .dc-cash-m i { font-style: normal; font-weight: 700; color: #0d2b47; }
 .dc-cash-m b { font-size: 8pt; color: #0d2b47; }

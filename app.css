@@ -86,7 +86,11 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      screen — the build number — sits at the bottom instead of leaving a dead
      band under it. The bar's own height is reserved by the document. */
   display: flex; flex-direction: column;
-  min-height: calc(100dvh - max(var(--nav-clear, 0px), calc(var(--nav-h, 96px) + var(--safe-b, 0px) + 20px)));
+  /* A screen is as tall as what is on it. It used to be at least a viewport
+     tall, and the document also reserved the bar: on a short screen the two
+     together left a dead band a hundred and fifty pixels deep under the last
+     line, and on a full one the last action was pushed to the bar's edge. */
+  min-height: 0;
 }
 .screen > * { flex: 0 0 auto; }
 .screen-foot { margin-top: auto; }
@@ -95,7 +99,7 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
    its last line under the bar again the moment its content ended near the
    bottom of the viewport. --nav-clear is the bar measured from the page, so a
    device with a taller gesture bar reserves more. */
-@media screen { body:not(.no-nav) { padding-bottom: calc(max(var(--nav-clear, 0px), calc(var(--nav-h) + var(--safe-b) + 20px)) + 8px); } }
+@media screen { body:not(.no-nav) { padding-bottom: calc(max(var(--nav-clear, 72px), 72px) + 12px); } }
 .screen.center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   /* «safe»: a first-run form taller than the screen is not clipped at the top
@@ -147,7 +151,11 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .topbar {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
   padding: 14px 0 10px; position: sticky; top: 0; z-index: 5;
-  background: linear-gradient(var(--bg) 78%, rgba(6, 24, 44, 0));
+  /* Solid, not a fade: a card scrolling under the bar used to read through the
+     bottom of the gradient — a reason, a centre name and an amount showing
+     behind the title, with the bell sitting on top of them. */
+  background: var(--bg);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .05);
 }
 .topbar .brand { text-align: start; margin: 0; }
 .brand-name { font-size: 19px; font-weight: 800; letter-spacing: .2px; }
@@ -996,6 +1004,13 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
 .staff-actions .chip-btn .qmark { margin-inline-start: 2px; }
 /* A thumb on a wet boat, not a mouse pointer: every small action keeps a
    forty-pixel target even when its label is two words. */
+.chip-btn.danger-strong {
+  /* Deleting a hotel, a boat or a trip destroys a record; pausing one does not.
+     They were the same red chip side by side, so the heavier action looked
+     exactly like the lighter one. */
+  background: #7d2320; border-color: #b3403a; color: #ffe9e7; font-weight: 800;
+  box-shadow: 0 0 0 1px rgba(179, 64, 58, .45);
+}
 .chip-btn {
   background: #12304c; border: 1px solid var(--line); color: #cfe6f2; border-radius: 999px;
   padding: 10px 14px; font-size: 12.5px; font-weight: 600; font-family: inherit;
@@ -1628,10 +1643,10 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    enough not to compete with the last card, and always the same shape. */
 .screen-foot {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
+  margin-top: 14px;
   /* The document reserves the bar's height once, so the foot does not reserve it
      again: doing both left a dead band under the last line of every short
      screen. It sits at the bottom of the screen it belongs to. */
-  margin: auto 0 0;
   color: #5d7f97; font-size: 11.5px; line-height: 1.45;
   letter-spacing: .2px; user-select: none;
 }
@@ -3906,3 +3921,10 @@ label.check input { flex: 0 0 auto; }
   body.print-close .screen { display: block !important; }
   @page { size: A4; margin: 10mm; }
 }
+
+/* Three figures side by side on a report, not three stacked cards: on a phone
+   the third one used to sit under the tab bar until he scrolled, so the report
+   read as two numbers. Each figure stays whole inside its own card. */
+.stat-grid .stat.rev.money b.rev-figs { font-size: 15px; }
+.stat-grid .stat.rev.money b.rev-figs .nw,
+.stat-grid .stat.rev.money b.rev-figs .rev-fig { display: block; }

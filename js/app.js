@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v629';
+export const APP_BUILD = 'divebook-v630';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13358,10 +13358,10 @@ function renderReport() {
       (list.length ? list : [{ cur: currency(), total: 0 }]).map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
     $('#r-preview').innerHTML = `
       <div class="stat-grid">
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}${qmark('revenue')}</span></div>
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}${qmark('collected')}</span></div>
+        <div class="stat rev money"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}${qmark('revenue')}</span></div>
+        <div class="stat rev money"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}${qmark('collected')}</span></div>
+        <div class="stat rev money"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}${qmark('due')}</span></div>
         <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}${qmark('due')}</span></div>
       </div>
       ${reportCashNote(rows)}
       ${(() => {
@@ -14957,7 +14957,7 @@ function renderLists() {
               i.active === false
                 ? `<button class="chip-btn" data-list-on="${esc(i.id)}">رجّعه</button>`
                 : `<button class="chip-btn danger" data-list-off="${esc(i.id)}">إيقاف</button>`
-            }${type === 'trip' ? `<button class="chip-btn" data-trip-edit="${esc(i.id)}">تعديل</button>` : ''}${type === 'trip' || type === 'boat' || type === 'hotel' ? `<button class="chip-btn danger" data-list-del="${esc(i.id)}">حذف</button>` : ''}</div>
+            }${type === 'trip' ? `<button class="chip-btn" data-trip-edit="${esc(i.id)}">تعديل</button>` : ''}${type === 'trip' || type === 'boat' || type === 'hotel' ? `<button class="chip-btn danger-strong" data-list-del="${esc(i.id)}">${esc(t('حذف'))}</button>` : ''}</div>
           </div>`,
           )
           .join('')}
@@ -16278,7 +16278,12 @@ async function renderCentreInfo() {
         <div class="btn-row">
           <button class="ghost" id="s-sync-save">احفظ العنوان</button>
         </div>
-        <div class="hint" id="s-sync-out">${esc(state.syncStatus || '')}</div>
+        <div class="hint" id="s-sync-out">${esc(
+          // Read at the moment the screen is drawn, from the licence, not from
+          // whatever the last round trip said: a centre whose subscription has
+          // lapsed must never see «متزامن» under the sync address.
+          syncStopped() ? t('المزامنة متوقفة لحد ما الاشتراك يتسجل') : state.syncStatus || ''
+        )}</div>
       </div>
       <div class="card form">
         <div class="muted">كود فتح البيانات على جهاز تاني</div>

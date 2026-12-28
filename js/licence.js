@@ -107,6 +107,28 @@ export function ownerContactNow() {
   };
 }
 
+// A centre writing to the owner when the app has stopped for it. One message,
+// composed on the phone and sent as it stands; the centre id is the same hash
+// the licence question uses, so the worker knows this is a real centre without
+// any account and cannot be talked into anything else by it.
+export async function sendCentreMessage(text) {
+  try {
+    const centreKey = await meta.get('centreKey').catch(() => null);
+    if (!centreKey) return { ok: false, error: 'no centre' };
+    const centre = await centreHash(centreKey);
+    if (!centre) return { ok: false, error: 'no centre' };
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/centre/message`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ centre, text: String(text || '').slice(0, 1000) }),
+    });
+    const body = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, ...body };
+  } catch (e) {
+    return { ok: false, error: 'offline' };
+  }
+}
+
 async function licenceStateInner() {
   const c = await cached();
   ownerNow = (c && c.row && c.row.owner) || null;

@@ -311,6 +311,13 @@ a.tap:active{opacity:.7}
 .touch a{flex:1 1 45%;display:flex;align-items:center;justify-content:center;gap:6px;padding:10px;border-radius:12px;border:1px solid var(--line2);color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;background:rgba(255,255,255,.02)}
 .touch a svg{width:15px;height:15px;stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .sheet button[disabled]{opacity:.4}
+
+  .inbox-row{border-top:1px solid #ffffff14;padding:12px 0}
+  .inbox-row.unread{background:#19c3d20f;border-radius:10px;padding:12px 10px}
+  .inbox-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+  .inbox-text{margin:0 0 8px;line-height:1.6}
+  .inbox-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .inbox-acts input{flex:1;min-width:140px}
 </style>
 </head><body>
 
@@ -386,19 +393,13 @@ a.tap:active{opacity:.7}
   <div class="wrap">
     <section id="tab-centres">
       <div id="renew"></div>
-      <!-- One setting for the whole app, not per centre: the number a centre is
-           told to call when it cannot get in. It rides with the licence, so a
-           change reaches every phone on its next check with no release, and an
-           empty field means the app shows no button at all. -->
-      <div class="card" id="owner-card">
-        <h3>رقم التواصل اللي السنتر يلاقيه</h3>
-        <input id="own-num" dir="ltr" autocomplete="off" placeholder="+20 100 000 0000">
-        <select id="own-method">
-          <option value="call">اتصال</option>
-          <option value="whatsapp">واتساب</option>
-        </select>
-        <button class="ghost" id="own-save">حفظ الرقم</button>
-        <p class="hint">الرقم ده هو اللي التطبيق بيعرضه لما الاشتراك يقف أو اللينك يخلص: زرار «كلّم صاحب التطبيق». لو سيبته فاضي، مفيش زرار خالص.</p>
+      <!-- What a centre sends when the app has stopped for it. The message is
+           written on the centre's phone and arrives here as it was sent, with the
+           centre's own name and code on it. Newest first. -->
+      <div class="card" id="inbox-card">
+        <h3>رسايل السناتر <span id="inbox-count" class="pill" hidden></span></h3>
+        <div id="inbox"><p class="hint">بتتحدّث لوحدها كل دقيقة.</p></div>
+        <button class="ghost" id="inbox-refresh">حدّث</button>
       </div>
       <div class="filters">
         <input id="q" placeholder="دوّر بالاسم أو التليفون أو الكود" autocomplete="off">
@@ -665,35 +666,86 @@ function enterApp() {
 }
 $('lock').onclick = () => lock('');
 
-/* ---------------- the owner's contact number ---------------- */
-async function loadOwner() {
-  if (!$('own-num')) return;
+/* ---------------- the owner's inbox ---------------- */
+// A row is a letter: who, when, what, and the two things he can do about it.
+// A centre that cannot get in writes one message from its lock screen. It lands
+// here as it was sent, newest first, and this is where it is answered: mark it
+// read, and reply on the centre's own WhatsApp if the panel has its number.
+function inboxWhen(iso) {
+  const d = new Date(String(iso || ''));
+  if (!Number.isFinite(d.getTime())) return '';
+  const mins = Math.round((Date.now() - d.getTime()) / 60000);
+  if (mins < 1) return 'دلوقتي';
+  if (mins < 60) return `من ${mins} دقيقة`;
+  if (mins < 60 * 24) return `من ${Math.round(mins / 60)} ساعة`;
+  return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+}
+async function loadInbox() {
+  const box = $('inbox');
+  if (!box) return;
   try {
-    const r = await api('/v1/admin/owner');
+    const r = await api('/v1/admin/messages?limit=50');
     if (!r.ok) return;
-    const o = await r.json();
-    $('own-num').value = o.contact || '';
-    $('own-method').value = o.method === 'whatsapp' ? 'whatsapp' : 'call';
+    const d = await r.json();
+    const count = $('inbox-count');
+    if (count) {
+      count.textContent = d.unread ? `${d.unread} جديد` : '';
+      count.hidden = !d.unread;
+    }
+    if (!d.rows || !d.rows.length) {
+      box.innerHTML = '<p class="hint">مفيش رسايل لسه.</p>';
+      return;
+    }
+    box.innerHTML = d.rows
+      .map(
+        (m) => `<div class="inbox-row${m.read_at ? '' : ' unread'}" data-id="${m.id}">
+          <div class="inbox-head"><b>${esc(m.name || 'سنتر')}</b>
+            ${m.code ? `<span class="muted" dir="ltr">${esc(m.code)}</span>` : ''}
+            <span class="muted">${esc(inboxWhen(m.at))}</span></div>
+          <p class="inbox-text">${esc(m.text)}</p>
+          ${m.reply ? `<p class="hint">ردّك: ${esc(m.reply)}</p>` : ''}
+          <div class="inbox-acts">
+            ${m.read_at ? '' : `<button class="link" data-read="${m.id}">علّمه مقروء</button>`}
+            <input data-reply-in="${m.id}" placeholder="رد قصير…">
+            <button class="ghost" data-reply="${m.id}" data-phone="${esc(m.phone || '')}">ابعت الرد</button>
+          </div>
+        </div>`,
+      )
+      .join('');
   } catch (e) {
     /* the card keeps what it has; the list still loads */
   }
 }
-$('own-save').onclick = async () => {
-  const contact = String($('own-num').value || '').trim();
-  const method = $('own-method').value === 'whatsapp' ? 'whatsapp' : 'call';
-  try {
-    const r = await api('/v1/admin/owner', { method: 'POST', body: JSON.stringify({ contact, method }) });
-    if (!r.ok) {
-      const e = await r.json().catch(() => ({}));
-      return toast(e.error === 'contact must be a phone number' ? 'الرقم مش مظبوط — اكتبه بالأرقام' : 'مش عارف أحفظ الرقم');
-    }
-    const o = await r.json();
-    $('own-num').value = o.contact || '';
-    toast(o.contact ? 'الرقم اتحفظ' : 'الرقم اتشال — التطبيق مش هيعرض زرار');
-  } catch (e) {
-    /* api() already said why */
+$('inbox-refresh').onclick = () => loadInbox();
+$('inbox').addEventListener('click', async (e) => {
+  const readBtn = e.target.closest('[data-read]');
+  if (readBtn) {
+    try {
+      const r = await api('/v1/admin/messages/read', { method: 'POST', body: JSON.stringify({ id: Number(readBtn.dataset.read) }) });
+      if (!r.ok) return toast('مش عارف أعلّمه مقروء');
+      await loadInbox();
+    } catch (err) {}
+    return;
+  }
+  const replyBtn = e.target.closest('[data-reply]');
+  if (replyBtn) {
+    const id = Number(replyBtn.dataset.reply);
+    const input = document.querySelector(`[data-reply-in="${id}"]`);
+    const text = String((input && input.value) || '').trim();
+    if (!text) return toast('اكتب الرد الأول');
+    try {
+      const r = await api('/v1/admin/messages/reply', { method: 'POST', body: JSON.stringify({ id, text }) });
+      if (!r.ok) return toast('مش عارف أحفظ الرد');
+      // The reply has to reach the centre, not only the record: it goes out on
+      // the centre's own WhatsApp when the panel has a number for it.
+      const digits = String(replyBtn.dataset.phone || '').replace(/[^0-9]/g, '');
+      if (digits) window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+      else toast('اتحفظ الرد — السنتر ملوش رقم في البانل');
+      await loadInbox();
+    } catch (err) {}
   }
 };
+setInterval(() => loadInbox(), 60000);
 
 let FILTER = 'all';
 let QUERY = '';
@@ -710,7 +762,7 @@ const daysLeft = (iso) => {
 };
 
 async function load() {
-  loadOwner();
+  loadInbox();
   $('listerr').textContent = '';
   LISTFAIL = '';
   let data;

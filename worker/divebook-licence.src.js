@@ -113,15 +113,15 @@ const ROTATE_GRACE_DAYS = 7;
 
 const DEFAULT_DEVICE_CAP = 8;
 
-// The owner's contact as the panel keeps it. One row, never more: the number is
-// the app's own, not a centre's.
-async function ownerOut(env) {
-  const r = await env.DB.prepare('SELECT contact, method, updated_at FROM owner_contact WHERE id = 1').first().catch(() => null);
-  return {
-    contact: (r && r.contact) || '',
-    method: (r && r.method) === 'whatsapp' ? 'whatsapp' : 'call',
-    updatedAt: (r && r.updated_at) || '',
-  };
+// The owner's inbox: what centres sent him, newest first. A read-only shape, so
+// a watcher can poll it without touching anything.
+async function messagesOut(env, limit = 50) {
+  const { results } = await env.DB.prepare(
+    'SELECT m.id, m.centre, m.name, m.code, m.text, m.at, m.read_at, m.reply, m.replied_at, (SELECT phone FROM centre_info WHERE centre = m.centre) AS phone FROM centre_messages m ORDER BY m.id DESC LIMIT ?',
+  ).bind(Math.max(1, Math.min(200, Number(limit) || 50))).all();
+  const rows = results || [];
+  const unread = await env.DB.prepare("SELECT COUNT(*) AS n FROM centre_messages WHERE read_at = ''").first().catch(() => null);
+  return { count: rows.length, unread: Number((unread && unread.n) || 0), rows };
 }
 
 async function countDevices(env, centre) {
@@ -208,14 +208,13 @@ async function ensureSchema(env) {
   } catch (e) {
     /* already there */
   }
-  // The number a centre calls when it cannot get in: the app owner's own, one
-  // row for the whole app, set in the panel and served with every licence. It
-  // lives here and not in the app so he can change it without a release, and it
-  // is empty until he fills it — the app shows no button rather than one that
-  // dials nothing.
+  // What a centre sends the owner when the app has stopped for it: one row per
+  // message, with the centre's own name and code written into it so the inbox
+  // reads like a letter and not like a hex id. No phone number anywhere: the
+  // centre writes, the owner reads, and the panel answers.
   try {
     await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS owner_contact (id INTEGER PRIMARY KEY CHECK (id = 1), contact TEXT NOT NULL DEFAULT '', method TEXT NOT NULL DEFAULT 'call', updated_at TEXT NOT NULL DEFAULT '')",
+      "CREATE TABLE IF NOT EXISTS centre_messages (id INTEGER PRIMARY KEY AUTOINCREMENT, centre TEXT NOT NULL, name TEXT NOT NULL DEFAULT '', code TEXT NOT NULL DEFAULT '', text TEXT NOT NULL DEFAULT '', at TEXT NOT NULL DEFAULT '', read_at TEXT NOT NULL DEFAULT '', reply TEXT NOT NULL DEFAULT '', replied_at TEXT NOT NULL DEFAULT '')",
     ).run();
   } catch (e) {
     /* already there */
@@ -332,7 +331,7 @@ export default {
         // removed stops recording instead of living on as an unknown id.
         const gone = await env.DB.prepare('SELECT name, deleted_at FROM deleted_centres WHERE centre = ?').bind(centre).first().catch(() => null);
         if (gone) {
-          return json({ centre, plan: '', startedAt: '', paidUntil: '', state: 'suspended', deleted: true, deletedAt: gone.deleted_at || '', name: gone.name || '', devices: 0, owner: await ownerOut(env) });
+          return json({ centre, plan: '', startedAt: '', paidUntil: '', state: 'suspended', deleted: true, deletedAt: gone.deleted_at || '', name: gone.name || '', devices: 0 });
         }
         return json({ error: 'no licence for this centre', centre }, 404);
       }
@@ -368,7 +367,34 @@ export default {
           await env.DB.prepare('UPDATE devices SET last_seen = ? WHERE centre = ? AND device = ?').bind(now, centre, device).run();
         }
       }
-      return json({ ...lic, devices: await countDevices(env, centre), owner: await ownerOut(env) });
+      return json({ ...lic, devices: await countDevices(env, centre) });
+    }
+
+    // --- a centre writing to the owner -------------------------------------
+    // The lock screen's one action: the message is composed on the phone from
+    // the centre's own name and code, so it can be sent as it stands. The proof
+    // it is a real centre is its own id, which only a phone holding that
+    // centre's key can produce; a message is one row and cannot change a
+    // licence. One a minute, so a stuck phone cannot fill the inbox.
+    if (path === '/v1/centre/message' && req.method === 'POST') {
+      await ensureSchema(env);
+      const b = await readJson(req);
+      const centre = String((b && b.centre) || '').toLowerCase();
+      const text = String((b && b.text) || '').trim().slice(0, 1000);
+      if (!isCentreId(centre)) return json({ error: 'bad centre id' }, 400);
+      if (!text) return json({ error: 'empty message' }, 400);
+      const now = new Date().toISOString();
+      const last = await env.DB.prepare('SELECT at FROM centre_messages WHERE centre = ? ORDER BY id DESC LIMIT 1').bind(centre).first().catch(() => null);
+      if (last && last.at && Date.now() - new Date(last.at).getTime() < 60 * 1000) {
+        return json({ error: 'just sent', at: last.at }, 429);
+      }
+      const lic = await licenceFor(env, centre).catch(() => null);
+      const info = await env.DB.prepare('SELECT name, phone FROM centre_info WHERE centre = ?').bind(centre).first().catch(() => null);
+      const code = (lic && lic.code) || '';
+      const name = (lic && lic.name) || (info && info.name) || '';
+      await env.DB.prepare('INSERT INTO centre_messages (centre, name, code, text, at) VALUES (?, ?, ?, ?, ?)')
+        .bind(centre, name, code, text, now).run();
+      return json({ ok: true, at: now });
     }
 
     // --- the centre introduces itself --------------------------------------
@@ -691,7 +717,6 @@ export default {
         return json({
           centre,
           licence: lic,
-          owner: await ownerOut(env),
           name: (info && info.name) || (lic && lic.name) || '',
           logo: (info && info.logo) || '',
           phone: (info && info.phone) || '',
@@ -723,24 +748,34 @@ export default {
         return json(await licenceFor(env, centre));
       }
 
-      // The number a centre is told to call. Read and written from the panel;
-      // the app reads it with its licence, so a change reaches every phone on
-      // the next check with no release.
-      if (path === '/v1/admin/owner' && req.method === 'GET') {
-        return json(await ownerOut(env));
+      // The inbox. GET is read-only and is what a watcher polls; marking read
+      // and replying are separate writes, so nothing that reads can change it.
+      if (path === '/v1/admin/messages' && req.method === 'GET') {
+        return json(await messagesOut(env, url.searchParams.get('limit')));
       }
-      if (path === '/v1/admin/owner' && req.method === 'POST') {
+      if (path === '/v1/admin/messages/read' && req.method === 'POST') {
         const b = await readJson(req);
-        const contact = String((b && b.contact) || '').trim().slice(0, 40);
-        const method = b && b.method === 'whatsapp' ? 'whatsapp' : 'call';
-        // A number is digits, spaces, dashes and a plus: anything else is a
-        // typo that would dial nothing, and an empty contact is allowed — it
-        // means «show no button», not «call the empty string».
-        if (contact && !/^[+0-9][0-9 ()-]{4,39}$/.test(contact)) return json({ error: 'contact must be a phone number' }, 400);
-        await env.DB.prepare(
-          "INSERT INTO owner_contact (id, contact, method, updated_at) VALUES (1, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET contact = excluded.contact, method = excluded.method, updated_at = excluded.updated_at",
-        ).bind(contact, method, new Date().toISOString()).run();
-        return json(await ownerOut(env));
+        const id = Number(b && b.id);
+        if (!Number.isInteger(id) || id < 1) return json({ error: 'bad message id' }, 400);
+        const now = new Date().toISOString();
+        const res = await env.DB.prepare("UPDATE centre_messages SET read_at = ? WHERE id = ? AND read_at = ''").bind(now, id).run();
+        if (!res.meta || res.meta.changes === 0) {
+          const seen = await env.DB.prepare('SELECT id FROM centre_messages WHERE id = ?').bind(id).first();
+          if (!seen) return json({ error: 'no such message' }, 404);
+        }
+        return json(await messagesOut(env, 50));
+      }
+      if (path === '/v1/admin/messages/reply' && req.method === 'POST') {
+        const b = await readJson(req);
+        const id = Number(b && b.id);
+        const text = String((b && b.text) || '').trim().slice(0, 1000);
+        if (!Number.isInteger(id) || id < 1) return json({ error: 'bad message id' }, 400);
+        if (!text) return json({ error: 'empty reply' }, 400);
+        const now = new Date().toISOString();
+        const res = await env.DB.prepare("UPDATE centre_messages SET reply = ?, replied_at = ?, read_at = CASE WHEN read_at = '' THEN ? ELSE read_at END WHERE id = ?")
+          .bind(text, now, now, id).run();
+        if (!res.meta || res.meta.changes === 0) return json({ error: 'no such message' }, 404);
+        return json(await messagesOut(env, 50));
       }
 
       if (path === '/v1/admin/devices' && req.method === 'GET') {

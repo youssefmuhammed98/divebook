@@ -17,7 +17,7 @@ import { BUILD } from './version.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v601';
+export const APP_BUILD = 'divebook-v602';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -25,7 +25,7 @@ export const APP_BUILD = 'divebook-v601';
 if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
-import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow } from './licence.js';
+import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow, sendCentreMessage } from './licence.js';
 import { welcomeParts, welcomeMessage, whatsappMessage } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { MONEY_RULES } from './rules.js';
@@ -1209,6 +1209,9 @@ export async function boot() {
       setTimeout(() => toast(restored), 1200);
     }
   } catch (e) {}
+  // Whether this phone already wrote to the owner, so the lock screen says so
+  // instead of offering the same button again on every open.
+  state.ownerMsgAt = (await meta.get('ownerMsgAt').catch(() => null)) || '';
   // A reload the update button asked for comes back to the ticket it was
   // writing. The draft is read before the first screen is drawn, so the trip
   // screen finds a ticket in progress instead of telling him there is none and
@@ -1705,6 +1708,60 @@ function ownerCallHtml(cls) {
   }>${esc(label)}</a>`;
 }
 
+// A stopped centre's one way out is a message to the owner, already written:
+// the centre's own name and code are in it, so it can be sent as it stands with
+// nothing to fill in. No phone number is shown anywhere — the centre writes, the
+// owner reads it in the panel and answers.
+function ownerMsgHtml() {
+  const sentAt = String(state.ownerMsgAt || '');
+  if (sentAt) {
+    return `<p class="hint">${esc(t('اتبعتت رسالة لصاحب التطبيق'))} · ${esc(fmtTime(sentAt))}</p>
+      <button class="link" id="owner-msg-again">${esc(t('ابعت تاني'))}</button>`;
+  }
+  return `<button class="primary" id="owner-msg">${esc(t('كلّم صاحب التطبيق'))}</button>`;
+}
+
+async function ownerMessageSheet() {
+  const name = (state.centre && state.centre.name) || '';
+  const code = displayCode(await meta.get('centreKey').catch(() => null)) || '';
+  const lines = [`${t('السلام عليكم، أنا سنتر')} ${name || '—'}${code ? ` (${code})` : ''}.`, t('اشتراك التطبيق وقف عندنا وعايزين نجدده.')];
+  const s = sheet(`<div class="pad form">
+    <h3>${esc(t('رسالة لصاحب التطبيق'))}</h3>
+    <p class="hint">${esc(t('الرسالة جاهزة — زوّد سطر لو عايز، وابعت.'))}</p>
+    <textarea id="own-msg-text" rows="5" dir="auto">${esc(lines.join('\n'))}</textarea>
+    <button class="primary" id="own-msg-send" type="button">${esc(t('ابعت الرسالة'))}</button>
+    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+  </div>`);
+  const box = s.el.querySelector('#own-msg-text');
+  const go = s.el.querySelector('#own-msg-send');
+  go.onclick = async () => {
+    const text = String(box.value || '').trim();
+    if (!text) return toast(t('اكتب الرسالة الأول'), 'err');
+    go.disabled = true;
+    go.textContent = t('بيتبعت…');
+    const r = await sendCentreMessage(text);
+    go.disabled = false;
+    go.textContent = t('ابعت الرسالة');
+    if (!r.ok) {
+      // The worker refuses a second message inside a minute; that is not an
+      // error the centre has to act on, so it is said as what it is.
+      if (r.status === 429) {
+        state.ownerMsgAt = r.at || new Date().toISOString();
+        await meta.set('ownerMsgAt', state.ownerMsgAt).catch(() => null);
+        s.close();
+        toast(t('اتبعتت رسالة لصاحب التطبيق'));
+        return route(location.hash || '#/home');
+      }
+      return toast(t('مقدرتش أبعت — جرّب تاني لما النت يرجع'), 'err');
+    }
+    state.ownerMsgAt = r.at || new Date().toISOString();
+    await meta.set('ownerMsgAt', state.ownerMsgAt).catch(() => null);
+    s.close();
+    toast(t('اتبعتت رسالة لصاحب التطبيق'));
+    route(location.hash || '#/home');
+  };
+}
+
 function renderLocked() {
   const st = state.licence || {};
   const manager = isManager();
@@ -1720,11 +1777,15 @@ function renderLocked() {
     <p class="hint">الملف فيه الحجوزات والحسابات والقوائم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
         : `<p class="hint">كلّم المدير عشان يجدد الاشتراك.</p>`
     }
-    ${ownerCallHtml('primary') || `<p class="hint">${esc(t('الاشتراك بيتجدد من صاحب التطبيق.'))}</p>`}
+    ${ownerMsgHtml()}
     <div class="center" style="margin-top:18px">
       <button class="link" id="locked-forgot">${esc(t('نسي الباسورد؟'))}</button>
     </div>
   </div>`);
+  const msgBtn = $('#owner-msg');
+  if (msgBtn) msgBtn.onclick = () => ownerMessageSheet();
+  const againBtn = $('#owner-msg-again');
+  if (againBtn) againBtn.onclick = () => ownerMessageSheet();
   // The lock is not a dead end: the way back to a forgotten PIN is the one that
   // already exists on the login screen, put where a manager staring at a locked
   // app can reach it.

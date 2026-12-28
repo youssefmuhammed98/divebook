@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v633';
+export const APP_BUILD = 'divebook-v634';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12482,9 +12482,9 @@ function renderClose() {
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض'))}${qmark('collected')}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض'))}</span></div>
       <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.back)}</b><span>استرجاع${qmark('refunded')}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.back)}</b><span>${esc(t('استرجاع'))}</span></div>
       ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
     </div>
     <div class="expl">

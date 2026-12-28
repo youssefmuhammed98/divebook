@@ -2155,11 +2155,20 @@ p.money-line .ml-fig { white-space: nowrap; }
   .close-card .close-table .ct-method { display: none; }
   /* Four columns, fixed widths that add to 100% of the card: the row can wrap to
      a second line but it can never be wider than the screen. */
-  .close-card .close-table { width: 100% !important; table-layout: fixed; }
+  .close-card .close-table { width: 100% !important; table-layout: fixed; min-width: 0 !important; }
   .close-card .close-table col { width: auto !important; }
   .close-card .close-table th, .close-card .close-table td { padding: 6px 5px; white-space: normal; overflow-wrap: anywhere; }
-  .close-card .close-table .ct-ser { width: 34%; font-size: 11px; }
-  .close-card .close-table .ct-guest { width: 28%; }
+  /* Four columns sharing the card: the serial gets the most because it is one
+     unbroken string, and the two name columns share the rest. Equal quarters
+     made «المركب» wrap its own heading onto two lines. */
+  /* Four visible columns adding to exactly 100%, headings never break inside a
+     word, and each heading's own width is bigger than the word it holds. */
+  .close-card .close-table th, .close-card .close-table td { white-space: normal; padding: 6px 4px; }
+  .close-card .close-table th { font-size: 11px; overflow-wrap: normal; }
+  .close-card .close-table .ct-ser, .close-card .close-table th:nth-child(1), .close-card .close-table td:nth-child(1) { width: 26% !important; font-size: 10px; }
+  .close-card .close-table th:nth-child(2), .close-card .close-table td:nth-child(2) { width: 24% !important; }
+  .close-card .close-table th:nth-child(3), .close-card .close-table td:nth-child(3) { width: 25% !important; }
+  .close-card .close-table th:nth-child(4), .close-card .close-table td:nth-child(4) { width: 25% !important; }
 }
 .close-mini { padding: 10px 0 4px; }
 .close-mini-head { font-size: 12.5px; color: var(--muted); margin: 0 12px 8px; font-weight: 600; }

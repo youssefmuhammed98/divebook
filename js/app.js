@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v604';
+export const APP_BUILD = 'divebook-v605';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6990,6 +6990,11 @@ function renderTrip() {
       return;
     }
     if (form._normalizePhone) form._normalizePhone();
+    // The price comes from the trip, and it is written a moment after the trip
+    // and the boat are picked. A seller who taps create in that moment was told
+    // «السعر ناقص» for a field that was about to fill itself: the prefill is
+    // finished here first, so the button never refuses a number it already has.
+    await prefillPrice().catch(() => {});
     const v = Object.fromEntries(new FormData(form).entries());
     const problems = [];
     // A booking with no name is not a booking: it would save a nameless row and

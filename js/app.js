@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v621';
+export const APP_BUILD = 'divebook-v622';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7338,7 +7338,17 @@ function renderTrip() {
     // The guest's ticket says when the boat leaves. A trip with two departures
     // on the day's schedule was ticketed with no time at all, and the paper
     // printed «Time —» in the guest's hand.
-    if (!String(merged.tripTime || '').trim()) problems.push(getLang() === 'en' ? 'Departure time is missing' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام');
+    // The departure time is asked for and printed, but it is only required when
+    // the day's schedule actually has departures for this trip and boat. A trip
+    // with nothing on the schedule has no time to choose, and demanding one
+    // stopped the ticket being written at all — a centre that had never filled
+    // the schedule could not sell a single ticket.
+    const schedTimes = [...new Set(
+      scheduleOn(String(merged.tripDate || '')).filter((x) => x.tripName === String(merged.tripName || '').trim() && x.boatName === String(merged.boatName || '').trim() && String(x.time || '').trim()).map((x) => String(x.time).trim()),
+    )];
+    if (!String(merged.tripTime || '').trim() && schedTimes.length) {
+      problems.push(getLang() === 'en' ? 'Departure time is missing — the guest has to know when the boat leaves' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام');
+    }
     // Which kind of ticket it is decides the paper the guest holds and the
     // fields the desk fills. It is asked, never assumed.
     if (snorkelOnly === null) {

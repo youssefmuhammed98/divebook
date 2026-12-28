@@ -17,7 +17,7 @@ import { BUILD } from './version.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v597';
+export const APP_BUILD = 'divebook-v598';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7002,6 +7002,14 @@ function renderTrip() {
         problems.map((p) => `<div>• ${esc(p)}</div>`).join('') +
         (gaps.length ? `<div>${gaps.map((g) => esc(g)).join(' · ')}</div><div><a class="link" href="#/lists">${esc(t('افتح القوائم'))}</a></div>` : '');
       toast(`${t('لسه فيه حاجات ناقصة')} — ${problems[0]}`, 'err');
+      // The line and the button are not always on the same screenful: the form
+      // is three pages tall on a phone, and a seller standing at the bottom
+      // pressing «إنشاء التكت» saw the button refuse with nothing beside it.
+      // The screen is brought to the line that says what is missing.
+      try {
+        const box = $('#trip-err');
+        if (box && box.scrollIntoView) box.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      } catch (e) {}
       return;
     }
     // A date in the past is allowed — he may be writing up yesterday's paper —

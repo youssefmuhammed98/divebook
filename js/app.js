@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v612';
+export const APP_BUILD = 'divebook-v613';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4065,9 +4065,12 @@ function drawerCard(sellerId) {
   const older = cashMethods(day, sellerId || null)
     .filter((r) => Number((r.oldM || {}).cash) > 0)
     .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
-  if (!cash.length && !card.length) return '';
+  // A day with nothing in the box is still a day he counts and closes: the line
+  // prints €0 rather than vanishing, because a hidden zero reads as «nothing to
+  // do» to the one man who has to do it.
+  const cashList = cash.length ? cash : [{ cur: currency(), total: 0 }];
   const rows = [];
-  if (cash.length) rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}</span><b dir="ltr">${figs(cash)}</b></div>`);
+  rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}</span><b dir="ltr">${figs(cashList)}</b></div>`);
   if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
   if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}</span><b dir="ltr">${figs(card)}</b></div>`);
   // The wording that used to sit here said the same thing as the two definitions

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v613';
+export const APP_BUILD = 'divebook-v614';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11932,6 +11932,7 @@ function renderClose() {
       // eight in the evening, in one sentence with its number in it.
       const cash = cashOn(date, sellerId);
       const drawer = cashInDrawer(date, sellerId || null);
+      const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
       // The count: what he actually has in his hand, typed by him. Never
       // prefilled — a prefilled count is not a count, it is the app agreeing
       // with itself. The difference and its reason appear only when the two
@@ -11953,7 +11954,6 @@ function renderClose() {
       ${countedBlock}
     </div>`;
       }
-      const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
       // Card and transfer money is named on its own line in both branches: a day
       // that took €35 by card and gave it back by card has no cash in it at all,
       // and with the card line only on the empty-drawer branch a refund day read

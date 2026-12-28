@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v647';
+export const APP_BUILD = 'divebook-v648';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4093,7 +4093,12 @@ const FIRST_PULL_PATIENCE_MS = 20000;
 // say which of the two he is looking at instead of leaving him to guess.
 function scopeNote() {
   if (state.serverRole === 'seller' && isManager())
-    return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. كلّم المدير يظبط صلاحية الحساب على السيرفر.</span></div>`;
+    // The reader here IS the manager, so the old line told him to go and ask
+    // himself. The role on the server is written from the account row the
+    // manager's own phone pushes, and only a manager or the centre's first
+    // registration can write it — so the fix is in the Octode panel, not on this
+    // phone, and the line says that instead.
+    return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. صلاحية الحساب على السيرفر بتتظبط من لوحة أوكتود، أو من اللي عملّك الاشتراك.</span></div>`;
   return '';
 }
 
@@ -11488,8 +11493,8 @@ function renderReception() {
       <p class="hint">${
         owed.length
           ? (getLang() === 'en'
-              ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? 'with a balance' : 'with a balance')} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`
-              : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} · ${esc(t('الباقي على الضيوف'))}&nbsp;${dueLine}`)
+              ? `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance`
+              : `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))}`)
           : `${esc(t('مفيش باقي على حد'))}`
       }</p>
       ${
@@ -11547,13 +11552,13 @@ function renderReception() {
     `<h2 class="section">${esc(isToday ? t('النهارده') : t(`يوم — ${fmtDate(date)}`))}${
       isToday ? ' — ' + esc(fmtDate(date)) : ''
     }</h2>
+    <label class="hub-date hub-date-top"><span class="lbl-row">التاريخ</span><span class="date-shell"><input type="date" id="r-date" value="${esc(date)}"><span class="date-echo" dir="ltr">${esc(fmtDate(date))}</span></span></label>
     <div class="card">
       <div class="stat-grid">
         <div class="stat">${statCard(groups.length, 'trip')}</div>
         <div class="stat">${statCard(guests, 'guest')}</div>
         <div class="stat">${statCard(live.length, 'booking')}</div>
       </div>
-      <label class="hub-date"><span class="lbl-row">التاريخ</span><span class="date-shell"><input type="date" id="r-date" value="${esc(date)}"><span class="date-echo" dir="ltr">${esc(fmtDate(date))}</span></span></label>
     </div>
 
     ${moneyCard}
@@ -13227,15 +13232,18 @@ function renderClose() {
       return;
     }
     const keptPaid = f.taken && f.taken.length ? f.taken : f.paid;
-    // The copy follows the close: the day's record is the thing a manager cannot
-      // rebuild by hand, so it goes into a copy the moment it is saved.
-      autoBackup(true).catch(() => {});
-      await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
-    // The confirmation comes before the redraw: after it, the screen is rebuilt
-    // and the toast was going with it, so the button read as if it had done
-    // nothing and a receptionist pressed it again.
-    toast(`${t('اتحفظ التقفيل')} — ${countPhrase(f.bookings, 'ticket')} · ${moneyLine(keptPaid)}`);
+    // The copy follows the close, and it is taken after the close row and its
+    // log line are written and the state is re-read: a copy written beside them
+    // carried the day but its fingerprint came from a state that had not caught
+    // up, so the backup screen said «مش فيها آخر تعديل» for up to three minutes
+    // over a copy that did hold the close. Row first, then the reload, then the
+    // copy, so the screen's own line is true the moment he looks at it.
+    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
     await reload();
+    await autoBackup(true).catch(() => {});
+    // The confirmation comes after the redraw: it is its own box, so it stays on
+    // the screen instead of going with the page the redraw replaced.
+    toast(`${t('اتحفظ التقفيل')} — ${countPhrase(f.bookings, 'ticket')} · ${moneyLine(keptPaid)}`);
     syncNow();
   };
 }
@@ -13349,7 +13357,11 @@ function renderCloses() {
               </div>`;
             })
             .join('')}</div>`
-        : `<div class="card"><div class="empty">لسه مفيش يوم اتقفل</div></div>`
+        : `<div class="card"><div class="empty">${
+            isSeller()
+              ? esc(t('مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.'))
+              : esc(t('مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.'))
+          }</div></div>`
     }`,
     { active: '', back: '#/close' },
   );
@@ -13740,13 +13752,13 @@ function renderReport() {
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
-      <div class="table-wrap"><table class="mini report-table"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>الغرفة</th><th>المبلغ</th></tr></thead><tbody>
+      <div class="table-wrap"><table class="mini report-table"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>المبلغ</th></tr></thead><tbody>
         ${rows
           .map(
             (r) =>
-              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc(r.hotel)}</span></td><td dir="auto" class="nowrap">${esc(r.room)}</td><td dir="auto" class="nowrap">${r.cancelled ? esc(t('ملغي')) : esc(money(r.price, r.currency))}</td></tr>`,
+              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc([r.hotel, r.room ? `${t('غرفة')} ${r.room}` : ''].filter(Boolean).join(' · '))}</span></td><td dir="auto" class="nowrap">${r.cancelled ? esc(t('ملغي')) : esc(money(r.price, r.currency))}</td></tr>`,
           )
-          .join('') || '<tr><td dir="auto" colspan="4">مفيش حجوزات</td></tr>'}
+          .join('') || '<tr><td dir="auto" colspan="3">مفيش حجوزات</td></tr>'}
       </tbody></table></div>`;
     $('#r-print').onclick = () => {
       // An empty preview has nothing to print: printing it used to send
@@ -16318,9 +16330,9 @@ function reportCashNote(rows) {
   // «رجع (نقدي)» said cash on a line that carries every refund whatever the
   // method: the close names the method per row, and this screen has no cash
   // question in it at all. The word goes.
-  if (back.length) bits.push(`<span class="nw">${esc(t('رجع'))} ${esc(moneyLine(back))}</span>`);
-  if (over.length) bits.push(`<span class="nw">${esc(t('زيادة'))} ${esc(moneyLine(over))}</span>`);
-  return bits.length ? `<p class="hint money-note">${bits.join(' · ')}</p>` : '';
+  if (back.length) bits.push(`<span class="mn"><span class="mn-l">${esc(t('رجع'))}</span><b class="mn-v">${esc(moneyLine(back))}</b></span>`);
+  if (over.length) bits.push(`<span class="mn"><span class="mn-l">${esc(t('زيادة'))}</span><b class="mn-v">${esc(moneyLine(over))}</b></span>`);
+  return bits.length ? `<div class="money-notes">${bits.join('')}</div>` : '';
 }
 function netTotals(rows) {
   const paid = cashIn(rows, 'amountPaid').map((r) => ({ cur: r.cur, total: r.total }));
@@ -16778,9 +16790,9 @@ function renderOwed() {
       ${isManager() ? `<span class="row-cancel"><button class="chip-btn" type="button" data-wo="${esc(b.id)}">${esc(t('شطب'))}</button></span>` : ''}
     </a>`;
   page(
-    `<h2 class="section">${esc(t('الباقي'))}</h2>
+    `<h2 class="section">${esc(isSeller() ? t('الباقي على تكتاتك') : t('الباقي'))}</h2>
     <div class="card"><div class="list-total">${
-      rows.length ? `${countPhrase(rows.length, 'booking')} · ${esc(t('الباقي'))} ${esc(totalLine)}` : esc(t('مفيش حد عليه باقي'))
+      rows.length ? `${countPhrase(rows.length, 'booking')} · ${esc(t('الباقي'))} ${esc(totalLine)}` : esc(isSeller() ? t('مفيش باقي على حد في تكتاتك') : t('مفيش حد عليه باقي'))
     }</div>
     ${
       groups.length > 1
@@ -18429,16 +18441,19 @@ function sealedFileBytes(text, at) {
   return new Blob([JSON.stringify(fake, null, 1)]).size;
 }
 
-// How long ago a copy was taken, in words a manager reads: minutes, then hours.
+// How long ago a copy was taken, in words a manager reads, true at every
+// distance: a copy taken seconds ago is not «قبل دقيقة», and one taken two
+// minutes ago is not «دقيقة» either. Minutes, then hours, then days.
 function backupAgo(at) {
   const ms = Date.now() - Date.parse(String(at || ''));
-  if (!Number.isFinite(ms) || ms < 0) return t('لسه');
-  const min = Math.floor(ms / 60000);
-  if (min < 1) return t('دقيقة');
-  if (min < 60) return `${arDigits(min)} ${t('دقيقة')}`;
-  const hrs = Math.floor(min / 60);
-  if (hrs < 24) return `${arDigits(hrs)} ${t('ساعة')}`;
-  return `${arDigits(Math.floor(hrs / 24))} ${t('يوم')}`;
+  if (!Number.isFinite(ms) || ms < 45000) return t('لحظة');
+  const min = Math.round(ms / 60000);
+  if (min < 2) return t('دقيقة');
+  if (min < 60) return min === 2 ? t('دقيقتين') : `${arDigits(min)} ${t('دقايق')}`;
+  const hrs = Math.round(min / 60);
+  if (hrs < 24) return hrs === 1 ? t('ساعة') : hrs === 2 ? t('ساعتين') : `${arDigits(hrs)} ${t('ساعات')}`;
+  const days = Math.round(hrs / 24);
+  return days === 1 ? t('يوم') : days === 2 ? t('يومين') : `${arDigits(days)} ${t('أيام')}`;
 }
 
 async function autoBackupIndex() {

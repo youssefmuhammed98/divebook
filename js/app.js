@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v646';
+export const APP_BUILD = 'divebook-v647';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -161,8 +161,12 @@ const receiverList = () => (state.accounts || []).filter(isReceiver);
 // enough that sending him home from «مسح باسبور» was a hole he would find on his
 // first walk-in. He keeps every manager power and gains the seller's flow; his
 // tickets carry his own name and land in the reports and the close like anyone's.
-const canSell = () => isSeller() || isManager();
-const canEdit = (b) => isSeller() && !!b && b.sellerId === state.account.id;
+// Who stands at the desk and writes a ticket. The difference between roles is
+// money visibility and account management, never the ability to serve a guest:
+// the assistant manager takes bookings and payments, and the seller prints and
+// checks a guest in.
+const canSell = () => isSeller() || isManager() || isAssistant();
+const canEdit = (b) => !!b && (isSeller() || isAssistant()) && b.sellerId === state.account.id;
 // Two words for a screen that has no entry in the language table: the front
 // door and the recovery sheet talk before anything else is loaded.
 const t2 = (ar, en) => (getLang() === 'en' ? en : ar);
@@ -1200,10 +1204,13 @@ export async function boot() {
   await reload();
   await latiniseHotels().catch(() => null);
   await ensureCentreLogo().catch(() => 0);
-  // The daily copy of everything, taken on its own the first time the app opens
-  // that day. Never awaited: the app opens at full speed and the copy lands
-  // behind it.
+  // The copy follows the work, not the clock: it is taken when the app opens if
+  // the work changed since the newest copy, again after every close, and on this
+  // slow tick while the app stays open. autoBackup() decides for itself whether
+  // anything changed and whether the last copy is too fresh to rewrite.
+  // Never awaited: the app opens at full speed and the copy lands behind it.
   autoBackup().catch(() => {});
+  setInterval(() => autoBackup().catch(() => {}), 3 * 60 * 1000);
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
   // The same handle for the add path: it refuses by itself when this account is
@@ -4092,9 +4099,19 @@ function scopeNote() {
 
 // True when the subscription is not one the server accepts: the phone still
 // works, but nothing it does reaches the server, and no line may say otherwise.
+// One answer to «is this phone's data reaching the server», used by every screen
+// that says something about syncing. The licence banner already treats an
+// unknown centre and an unregistered one as the same state; this function did
+// not, so the settings line could read «متزامن» under a banner that said the
+// data never leaves the phone. Same fact, one place.
 function syncStopped() {
   const lic = state.licence || {};
-  return lic.mode === 'readonly' || lic.reason === 'unregistered' || lic.reason === 'no-licence';
+  return (
+    lic.mode === 'readonly' ||
+    lic.reason === 'unregistered' ||
+    lic.reason === 'unknown-centre' ||
+    lic.reason === 'no-licence'
+  );
 }
 
 function syncNote() {
@@ -4652,12 +4669,12 @@ function renderHome() {
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
-    ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isManager() || isAccountant() || isAssistant() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(null)}` : ''}
+    ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
@@ -11512,7 +11529,12 @@ function renderReception() {
     const gDue = moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid');
     // The time is its own Latin run: in an Arabic line «08:30 AM» otherwise
     // comes out «AM 08:30», which is a different time to a guide.
-    const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
+    // A group with no departure time is not the same trip twice: it is the tickets
+    // written before that departure existed, and it has to say so, or the
+    // receptionist reads two identical trips with two different balances.
+    const when = g.time
+      ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>`
+      : ` · <span class="nw">${esc(t('حجوزات من غير ميعاد'))}</span>`;
     return `<div class="sheet-row">
       <div class="sr-main"><b dir="auto">${esc(g.boatName || '—')}</b><span dir="auto">${esc(g.tripName || '—')}${when}</span></div>
       <div class="sr-nums">
@@ -13205,7 +13227,10 @@ function renderClose() {
       return;
     }
     const keptPaid = f.taken && f.taken.length ? f.taken : f.paid;
-    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
+    // The copy follows the close: the day's record is the thing a manager cannot
+      // rebuild by hand, so it goes into a copy the moment it is saved.
+      autoBackup(true).catch(() => {});
+      await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
     // The confirmation comes before the redraw: after it, the screen is rebuilt
     // and the toast was going with it, so the button read as if it had done
     // nothing and a receptionist pressed it again.
@@ -14628,9 +14653,11 @@ function scanResult(b, serial) {
 }
 
 function renderScan() {
-  // Boarding is the assistant's job at reception, with the manager beside him.
-  // The screen had no role check at all, so a seller could open it by address.
-  if (!(isAssistant() || isManager())) return goHome();
+  // Boarding is the desk's job: the assistant at reception, the manager beside
+  // him, and the seller who wrote the ticket and has to put his guest on the
+  // boat. The screen had no role check at all once, then a check that locked the
+  // seller out of his own guest's boarding.
+  if (!(isAssistant() || isManager() || isSeller())) return goHome();
   page(
     `<h2 class="section">مسح QR عند الصعود</h2>
     <div class="card">
@@ -16885,6 +16912,20 @@ function renderSearch() {
   );
   const input = $('#q');
   const box = $('#q-results');
+  // The row carried the price and nothing else, so «€65» at a desk read as the
+  // ticket's price when it was the balance on it. The state says which: what is
+  // owed, that it is paid, or that it was cancelled and refunded.
+  const searchRowState = (b) => {
+    const cur = b.currency || currency();
+    if (b.cancelled) {
+      const back = Number((b.cancelled && b.cancelled.moneyAmount) || 0);
+      return back ? `${t('ملغي — اترجّع')} ${money(back, (b.cancelled && b.cancelled.moneyCurrency) || cur)}` : t('ملغي');
+    }
+    if (b.writtenOff) return t('مشطوب — مش مستحق');
+    const due = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+    if (due > 0.004) return `${t('عليه باقي')} ${money(due, cur)}`;
+    return t('مدفوع');
+  };
   const rowHtml = (b) => {
     // The name and the party size are two pieces, never one string: «+2» glued
     // to an Arabic name came out as the number sitting inside the name.
@@ -16897,6 +16938,7 @@ function renderSearch() {
           pax > 1 ? ` <span class="chip nw" dir="ltr">+${esc(pax - 1)}</span>` : ''
         }</span>
         <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || b.boatName || '—')}</span>
+        <span class="row-sub">${esc(searchRowState(b))}</span>
       </span>
       <span class="row-amount">${esc(money(b.price, b.currency))}</span>
     </a>`;
@@ -17242,12 +17284,23 @@ async function renderBackup() {
   }
   const err = await meta.get('autoBackupError');
   const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} ${t('كيلوبايت')}`;
+  // Does the newest copy hold the work on this phone right now? The screen said
+  // «نسخة كل يوم» and a manager read it as «today is covered» while the newest
+  // copy predated every booking he had made. It says what it actually holds.
+  const newest = list[0] || null;
+  const fpNow = backupFp();
+  const bkFreshLine = !newest
+    ? t('لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح.')
+    : newest.fp === fpNow
+      ? `${t('آخر نسخة فيها كل شغل التليفون لحد دلوقتي')} — ${fmtTime(newest.at)}.`
+      : `${t('آخر نسخة مش فيها آخر تعديل')} — ${t('آخر نسخة قبل')} ${backupAgo(newest.at)}. ${t('اعمل نسخة دلوقتي قبل ما تقفل التطبيق.')}`;
   page(
     `<h2 class="section">النسخ الاحتياطي</h2>
     <div class="card">
-      <p class="hint" style="margin:0">التطبيق بيعمل نسخة لوحده مرة كل يوم على التليفون ده، من غير ما تعمل حاجة.
-      بيحتفظ بآخر ${AUTO_BACKUP_KEEP} أيام، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
+      <p class="hint" style="margin:0">التطبيق بياخد نسخة لوحده على التليفون ده: بعد كل تقفيل، وأثناء الشغل كل شوية لو فيه حاجة اتغيرت.
+      بيحتفظ بآخر ${AUTO_BACKUP_KEEP} نسخ، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
       النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.</p>
+      <p class="hint" style="margin:8px 0 0">${esc(bkFreshLine)}</p>
     </div>
     ${
       err
@@ -17278,7 +17331,9 @@ async function renderBackup() {
     <button class="primary" id="bk-dl-now">${esc(t2('نزّل (برقم سري)', 'Download (with a passcode)'))}</button>
     <button class="primary" id="bk-restore-file">رجّع من ملف نزّلته</button>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
-    <button class="ghost" id="bk-pull-all">${esc(t2('نزّل كل البيانات من السيرفر من جديد', 'Download everything from the server again'))}</button>
+    ${syncStopped()
+      ? `<p class="hint">${esc(t('السيرفر مش عارف السنتر ده لسه، فمفيش حاجة تتنزّل منه. اللي على التليفون هو اللي شغال، ولما الاشتراك يتسجل التنزيل يرجع.'))}</p>`
+      : `<button class="ghost" id="bk-pull-all">${esc(t2('نزّل كل البيانات من السيرفر من جديد', 'Download everything from the server again'))}</button>`}
     <p class="hint" id="bk-pull-note" style="margin-top:6px">${esc(t2('بيمسح علامة آخر حاجة اتقرت من السيرفر، وبيرجع يجيب كل حاجة من الأول. ده اللي بيجيب التكتات اللي اتسجلت وقت ما التليفون كان داخل بحساب بائع. بياخد دقيقة أو اتنين حسب النت، ومش بيمسح حاجة من على التليفون.', 'It forgets how far it had read from the server and fetches everything again. This is what brings back tickets recorded while this phone was signed in as a seller. It takes a minute or two, and it deletes nothing on the phone.'))}</p>
     <button class="ghost" id="bk-push-all">${esc(t2('ارفع كل البيانات للسيرفر من جديد', 'Upload everything to the server again'))}</button>
     <p class="hint" id="bk-push-note" style="margin-top:6px">${esc(t2('لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.', 'If the server has lost something while the app believed it was in sync, this sends everything on the phone again.'))}</p>
@@ -18374,15 +18429,47 @@ function sealedFileBytes(text, at) {
   return new Blob([JSON.stringify(fake, null, 1)]).size;
 }
 
+// How long ago a copy was taken, in words a manager reads: minutes, then hours.
+function backupAgo(at) {
+  const ms = Date.now() - Date.parse(String(at || ''));
+  if (!Number.isFinite(ms) || ms < 0) return t('لسه');
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return t('دقيقة');
+  if (min < 60) return `${arDigits(min)} ${t('دقيقة')}`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${arDigits(hrs)} ${t('ساعة')}`;
+  return `${arDigits(Math.floor(hrs / 24))} ${t('يوم')}`;
+}
+
 async function autoBackupIndex() {
   return (await meta.get(AUTO_BACKUP_KEY)) || [];
 }
+
+// What the copy must hold to be worth anything: the shape of the work on this
+// phone right now. A copy taken at midnight does not hold the day's bookings,
+// and the screen used to call it today's copy because the date matched.
+function backupFp() {
+  const n = (a) => (Array.isArray(a) ? a.length : 0);
+  const newest = (state.logs || []).reduce((m, l) => Math.max(m, Date.parse(l.at) || 0), 0);
+  return [n(state.bookings), n(state.payments), n(state.daycloses), n(state.accounts), n(state.handovers), newest].join(':');
+}
+// How often the automatic copy may rewrite itself while the app is open. Short
+// enough that a day's work is never more than a couple of minutes from a copy,
+// long enough that a busy morning does not rewrite the whole payload per tap.
+const AUTO_BACKUP_MIN_GAP_MIN = 2;
 
 async function autoBackup(force = false) {
   if (!(await meta.get('centreKey'))) return { skipped: 'no-centre' };
   const day = todayISO();
   const index = await autoBackupIndex();
-  if (!force && index.some((b) => b.day === day)) return { skipped: 'done-today', day };
+  const fp = backupFp();
+  const todayCopy = index.find((b) => b.day === day);
+  const lastAt = await meta.get('autoBackupAt');
+  const ageMin = lastAt ? (Date.now() - Date.parse(lastAt)) / 60000 : Infinity;
+  // Unchanged since the newest copy: nothing to write.
+  if (!force && todayCopy && todayCopy.fp === fp) return { skipped: 'unchanged', day };
+  // Changed, but the last copy is too fresh to rewrite yet.
+  if (!force && todayCopy && ageMin < AUTO_BACKUP_MIN_GAP_MIN) return { skipped: 'too-soon', day };
   let payload = null;
   try {
     payload = await buildBackupPayload();
@@ -18392,7 +18479,7 @@ async function autoBackup(force = false) {
   }
   const text = JSON.stringify(payload);
   const live = (payload.records || []).filter((r) => !r.deleted).length;
-  const entry = { day, at: new Date().toISOString(), live, bytes: text.length };
+  const entry = { day, at: new Date().toISOString(), live, bytes: text.length, fp };
   const write = () => local.put('autobk:' + day, text);
   try {
     await write();
@@ -18410,6 +18497,8 @@ async function autoBackup(force = false) {
   const keep = next.slice(0, AUTO_BACKUP_KEEP);
   for (const gone of next.slice(AUTO_BACKUP_KEEP)) await local.remove('autobk:' + gone.day).catch(() => {});
   await meta.set(AUTO_BACKUP_KEY, keep);
+  await meta.set('autoBackupAt', entry.at);
+  await meta.set('autoBackupFp', fp);
   await meta.set('autoBackupError', null);
   return { day, live, bytes: text.length, kept: keep.length };
 }

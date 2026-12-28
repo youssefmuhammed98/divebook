@@ -3835,3 +3835,6 @@ input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; 
    heights. */
 .stat span { display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
 .stat span .qwrap { margin: 0; flex: 0 0 auto; }
+
+/* One quiet add per list, not three yellow blocks down the page. */
+.list-add { width: 100%; margin-top: 10px; }

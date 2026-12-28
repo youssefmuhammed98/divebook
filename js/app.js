@@ -14720,7 +14720,7 @@ function renderLists() {
       </div>
       <div class="card form">
         ${addForm}
-        <button class="primary" data-list-add="${type}">＋ أضف</button>
+        <button class="ghost list-add" data-list-add="${type}">＋ ${esc(type === 'hotel' ? 'أضف فندق' : type === 'boat' ? 'أضف مركب' : 'أضف رحلة')}</button>
       </div>`;
   };
 

@@ -21,4 +21,9 @@ export const LEGACY_SYNC_URL = 'https://divebook.youssef-muhammed.workers.dev';
 // Before turning it on again after any change here, check the table has a row
 // for the centre you are testing with: GET /v1/licence?centre=<id> must answer
 // 200, not 404.
-export const LICENCE_URL = 'https://divebook-licence.youssef-muhammed.workers.dev';
+// Served from the product's own host, not from workers.dev: some networks block
+// or reset the workers.dev domain, and a licence check that never answers leaves
+// a centre reading yesterday's date. sync.octode.net proxies the licence paths
+// to the licence worker, and the old workers.dev address still answers for a
+// phone that is running a build from before this change.
+export const LICENCE_URL = 'https://sync.octode.net';

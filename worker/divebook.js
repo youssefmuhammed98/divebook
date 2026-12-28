@@ -5,6 +5,21 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 var __defProp2 = Object.defineProperty;
 var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
 var CONFIG_KINDS = ["list", "trip", "centre"];
+// The licence server runs on its own worker. It is served from this host as
+// well, so a phone never has to reach a workers.dev address: some networks
+// block or reset that domain, and a licence check that never answers leaves a
+// centre reading yesterday's date. Same paths, same answers, one hop.
+var LICENCE_UPSTREAM = "https://divebook-licence.youssef-muhammed.workers.dev";
+var LICENCE_PATHS = ["/v1/licence", "/v1/centre", "/v1/invite", "/v1/health", "/v1/admin"];
+async function licenceProxy(request) {
+  const u = new URL(request.url);
+  const init = { method: request.method, headers: request.headers };
+  if (request.method !== "GET" && request.method !== "HEAD") init.body = request.body;
+  const res = await fetch(LICENCE_UPSTREAM + u.pathname + u.search, init);
+  const out = new Response(res.body, { status: res.status, headers: res.headers });
+  out.headers.set("access-control-allow-origin", "*");
+  return out;
+}
 var cloudflare_worker_default = {
   async fetch(request, env) {
     const url = new URL(request.url);
@@ -12,6 +27,8 @@ var cloudflare_worker_default = {
       return cors(new Response(null, { status: 204 }));
     if (url.pathname === "/health")
       return cors(new Response("ok"));
+    if (LICENCE_PATHS.some((p) => url.pathname === p || url.pathname.startsWith(p + "/")))
+      return await licenceProxy(request);
     try {
       if (url.pathname === "/v1/accounts" && request.method === "POST")
         return await accountsRoute(request, env);

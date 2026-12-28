@@ -15,7 +15,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v618';
+export const LICENCE_BUILD = 'divebook-v619';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -300,8 +300,11 @@ export async function refreshLicence() {
     const device = await deviceId();
     // A question that hangs must not hold up a ticket: the server answers in
     // milliseconds, and three and a half seconds is already a bad network.
+    // A slow answer is better than a false «no answer»: nine seconds here, and
+    // only here. A ticket action keeps its own shorter timeout, so the desk is
+    // never slowed down by a licence question.
     const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
-    const timer = abort ? setTimeout(() => abort.abort(), 3500) : null;
+    const timer = abort ? setTimeout(() => abort.abort(), 9000) : null;
     const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}`, {
       cache: 'no-store',
       headers: { accept: 'application/json' },

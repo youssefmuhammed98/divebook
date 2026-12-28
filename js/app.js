@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v634';
+export const APP_BUILD = 'divebook-v635';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4110,6 +4110,11 @@ function measureNav() {
   if (!r.height) return;
   const below = Math.max(0, window.innerHeight - r.bottom);
   root.style.setProperty('--nav-clear', Math.ceil(r.height + below + 20) + 'px');
+  // The distance from the bottom of the window to the bar's top edge, which is
+  // the exact room a screen has to keep clear. The other figure carries slack
+  // for older rules; this one is the number the layout is measured against, so
+  // the last line lands on the bar's edge instead of a hand's width above it.
+  root.style.setProperty('--nav-top', Math.ceil(window.innerHeight - r.top) + 'px');
 }
 window.addEventListener('resize', () => measureNav());
 window.addEventListener('orientationchange', () => measureNav());

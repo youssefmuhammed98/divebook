@@ -86,11 +86,9 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      screen — the build number — sits at the bottom instead of leaving a dead
      band under it. The bar's own height is reserved by the document. */
   display: flex; flex-direction: column;
-  /* A screen is as tall as what is on it. It used to be at least a viewport
-     tall, and the document also reserved the bar: on a short screen the two
-     together left a dead band a hundred and fifty pixels deep under the last
-     line, and on a full one the last action was pushed to the bar's edge. */
-  min-height: 0;
+  /* A screen is exactly the space above the bar, never less and never more:
+     the same clearance the document reserves, subtracted from the viewport. */
+  min-height: calc(100dvh - 28px - (var(--nav-top, 92px) + 10px));
 }
 .screen > * { flex: 0 0 auto; }
 .screen-foot { margin-top: auto; }
@@ -99,7 +97,13 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
    its last line under the bar again the moment its content ended near the
    bottom of the viewport. --nav-clear is the bar measured from the page, so a
    device with a taller gesture bar reserves more. */
-@media screen { body:not(.no-nav) { padding-bottom: calc(max(var(--nav-clear, 72px), 72px) + 12px); } }
+/* One clearance, in one place, used by the document and by every screen: the
+   bar's measured height plus a ten-pixel gap. A screen fills exactly the space
+   above the bar, so its last line — the build number — sits on the bar's own
+   edge when the content is short, and directly after the content when it is
+   long. Two reserves of different sizes was the void: a hundred and fifty
+   pixels of nothing under «Octode» on the screens that did not fill. */
+@media screen { body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 10px); } }
 .screen.center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   /* «safe»: a first-run form taller than the screen is not clipped at the top
@@ -1398,7 +1402,11 @@ input[type="time"] { direction: ltr; text-align: right; }
 /* The bar's measured footprint, less the page's own bottom margin, plus the
    phone's safe area: the last line ends a short gap above the bar instead of a
    third of a screen under it. */
-.screen { padding-bottom: 24px; }
+/* The screen keeps no bottom padding of its own: the clearance above the bar
+   is reserved once, by the document and by the screen's own height. A padding
+   here was a second reserve, and it is what left the last line a hand's width
+   above the bar on every screen. */
+.screen { padding-bottom: 0; }
 .empty { padding: 18px 4px calc(var(--nav-h) + 24px); }
 /* Inside a card the screen already keeps clear of the nav, so the empty line
    does not need the nav padding again: it just made a big hollow box. */
@@ -1643,7 +1651,7 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    enough not to compete with the last card, and always the same shape. */
 .screen-foot {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  margin-top: 14px;
+  margin-top: auto;
   /* The document reserves the bar's height once, so the foot does not reserve it
      again: doing both left a dead band under the last line of every short
      screen. It sits at the bottom of the screen it belongs to. */
@@ -3818,10 +3826,8 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
    block sits at its foot; a long screen is unaffected. */
 .screen.fill { display: flex; flex-direction: column; }
 .screen.fill > *:last-child { margin-top: auto; }
-/* The build line follows the content on every screen, filled or not: pushed to
-   the foot of a fill screen it left the scan page with a hundred and sixty
-   pixels of nothing under its last button. */
-.screen.fill > .screen-foot, .screen > .screen-foot { margin-top: 14px; }
+/* The build line sits at the foot of its screen on every screen, filled or not:
+   the screen is the space above the bar, so its foot is the bar's edge. */
 
 /* The money summary: one row per currency, the same three figures in the same
    order every time, so the eye compares like with like down the block. */

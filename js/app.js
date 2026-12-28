@@ -4095,9 +4095,19 @@ function scopeNote() {
 
 // True when the subscription is not one the server accepts: the phone still
 // works, but nothing it does reaches the server, and no line may say otherwise.
+// One answer to «is this phone's data reaching the server», used by every screen
+// that says something about syncing. The licence banner already treats an
+// unknown centre and an unregistered one as the same state; this function did
+// not, so the settings line could read «متزامن» under a banner that said the
+// data never leaves the phone. Same fact, one place.
 function syncStopped() {
   const lic = state.licence || {};
-  return lic.mode === 'readonly' || lic.reason === 'unregistered' || lic.reason === 'no-licence';
+  return (
+    lic.mode === 'readonly' ||
+    lic.reason === 'unregistered' ||
+    lic.reason === 'unknown-centre' ||
+    lic.reason === 'no-licence'
+  );
 }
 
 function syncNote() {
@@ -17257,7 +17267,7 @@ async function renderBackup() {
     ? t('لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح.')
     : newest.fp === fpNow
       ? `${t('آخر نسخة فيها كل شغل التليفون لحد دلوقتي')} — ${fmtTime(newest.at)}.`
-      : `${t('آخر نسخة مش فيها آخر تعديل')} — ${fmtTime(newest.at)}. ${t('اعمل نسخة دلوقتي قبل ما تقفل التطبيق.')}`;
+      : `${t('آخر نسخة مش فيها آخر تعديل')} — ${t('آخر نسخة قبل')} ${backupAgo(newest.at)}. ${t('اعمل نسخة دلوقتي قبل ما تقفل التطبيق.')}`;
   page(
     `<h2 class="section">النسخ الاحتياطي</h2>
     <div class="card">
@@ -17295,7 +17305,9 @@ async function renderBackup() {
     <button class="primary" id="bk-dl-now">${esc(t2('نزّل (برقم سري)', 'Download (with a passcode)'))}</button>
     <button class="primary" id="bk-restore-file">رجّع من ملف نزّلته</button>
     <button class="ghost" id="bk-now">اعمل نسخة دلوقتي</button>
-    <button class="ghost" id="bk-pull-all">${esc(t2('نزّل كل البيانات من السيرفر من جديد', 'Download everything from the server again'))}</button>
+    ${syncStopped()
+      ? `<p class="hint">${esc(t('السيرفر مش عارف السنتر ده لسه، فمفيش حاجة تتنزّل منه. اللي على التليفون هو اللي شغال، ولما الاشتراك يتسجل التنزيل يرجع.'))}</p>`
+      : `<button class="ghost" id="bk-pull-all">${esc(t2('نزّل كل البيانات من السيرفر من جديد', 'Download everything from the server again'))}</button>`}
     <p class="hint" id="bk-pull-note" style="margin-top:6px">${esc(t2('بيمسح علامة آخر حاجة اتقرت من السيرفر، وبيرجع يجيب كل حاجة من الأول. ده اللي بيجيب التكتات اللي اتسجلت وقت ما التليفون كان داخل بحساب بائع. بياخد دقيقة أو اتنين حسب النت، ومش بيمسح حاجة من على التليفون.', 'It forgets how far it had read from the server and fetches everything again. This is what brings back tickets recorded while this phone was signed in as a seller. It takes a minute or two, and it deletes nothing on the phone.'))}</p>
     <button class="ghost" id="bk-push-all">${esc(t2('ارفع كل البيانات للسيرفر من جديد', 'Upload everything to the server again'))}</button>
     <p class="hint" id="bk-push-note" style="margin-top:6px">${esc(t2('لو السيرفر ضاع منه حاجة والتطبيق فاكر إنه مزامن، الزرار ده يبعت كل اللي على التليفون تاني.', 'If the server has lost something while the app believed it was in sync, this sends everything on the phone again.'))}</p>
@@ -18389,6 +18401,18 @@ function sealedFileBytes(text, at) {
   fake.iv = 'A'.repeat(16);
   fake.ct = 'A'.repeat(ctChars);
   return new Blob([JSON.stringify(fake, null, 1)]).size;
+}
+
+// How long ago a copy was taken, in words a manager reads: minutes, then hours.
+function backupAgo(at) {
+  const ms = Date.now() - Date.parse(String(at || ''));
+  if (!Number.isFinite(ms) || ms < 0) return t('لسه');
+  const min = Math.floor(ms / 60000);
+  if (min < 1) return t('دقيقة');
+  if (min < 60) return `${arDigits(min)} ${t('دقيقة')}`;
+  const hrs = Math.floor(min / 60);
+  if (hrs < 24) return `${arDigits(hrs)} ${t('ساعة')}`;
+  return `${arDigits(Math.floor(hrs / 24))} ${t('يوم')}`;
 }
 
 async function autoBackupIndex() {

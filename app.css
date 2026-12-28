@@ -3838,3 +3838,7 @@ input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; 
 
 /* One quiet add per list, not three yellow blocks down the page. */
 .list-add { width: 100%; margin-top: 10px; }
+
+/* Two guests with the same name are two people: the boat list carries the
+   ticket's own number beside the name, small, under the certificate. */
+.bl-ser { font-size: 10.5px; opacity: .75; margin-inline-start: 4px; }

@@ -11252,7 +11252,7 @@ async function boatListSheet({ date, groups }) {
           rows
             .map(
               (r) => `<div class="bl-row"><span class="bl-who"><b dir="auto">${esc(`${r.firstName || ''} ${r.lastName || ''}`.trim() || '—')}</b>
-                <i>${r.snorkelOnly ? 'SN' : esc(diveCertOf(r) || '—')}</i></span>
+                <i>${r.snorkelOnly ? 'SN' : esc(diveCertOf(r) || '—')}</i> <i class="bl-ser" dir="ltr">${esc(padSerial(r.serial) || '')}</i></span>
                 <span class="bl-room">${esc(r.room || '—')}</span></div>`,
             )
             .join('') || `<p class="hint">${esc(t('مفيش حد على المركب ده.'))}</p>`

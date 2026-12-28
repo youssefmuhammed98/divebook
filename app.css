@@ -1592,6 +1592,10 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
      the calendar button. The text starts 14px from the left and stops 44px
      short of the right edge, which is the button's room. */
   left: 14px; right: 42px; text-align: left; white-space: nowrap;
+  /* The date is wider than the half-width field at the field's own 16px, and an
+     echo that overflows its box slides under the calendar button. One step down
+     keeps «28 ديسمبر 2026» inside the box and clear of the button. */
+  font-size: 15px;
   pointer-events: none; direction: ltr; font-variant-numeric: tabular-nums;
 }
 .date-shell .date-echo.empty { opacity: .5; }

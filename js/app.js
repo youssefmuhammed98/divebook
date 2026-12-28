@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v615';
+export const APP_BUILD = 'divebook-v616';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4035,11 +4035,50 @@ function paintSync() {
 // the same cash figure, so the screen he reads at eight and the paper he signs
 // cannot disagree.
 document.addEventListener('click', (e) => {
+  const q = e.target && e.target.closest ? e.target.closest('.qmark') : null;
+  if (q) {
+    const wrap = q.parentElement;
+    const wasOpen = wrap && wrap.classList.contains('open');
+    document.querySelectorAll('.qwrap.open').forEach((w) => w.classList.remove('open'));
+    if (wrap && !wasOpen) wrap.classList.add('open');
+    return;
+  }
   const btn = e.target && e.target.closest ? e.target.closest('.defs-q') : null;
   if (!btn) return;
   const box = btn.parentElement && btn.parentElement.querySelector('.defs-box');
   if (box) box.hidden = !box.hidden;
 });
+
+// A «؟» on the figure itself: each number explains itself, in one line, in his
+// words. Small and quiet, the same weight as the marker that was already on the
+// card — a marker is not a button and must not make a row taller.
+const Q_LINES = {
+  paid: 'محصّل النهاردة = فلوس التكتات اللي اتعملت النهاردة.',
+  refund: 'رجع للضيوف = فلوس رجعت للضيوف النهاردة، كاش أو فيزا.',
+  handover: 'هتسلّم النهاردة = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.',
+  machine: 'الماكينة النهاردة = فلوس الفيزا والتحويل اللي دخلت النهاردة، ناقص اللي رجع منها.',
+  cashin: 'كاش داخل النهاردة = كل كاش دخل النهاردة على أي تكت، قبل ما ننقص اللي رجع.',
+  drawer: 'اللي في الدرج النهاردة = كاش داخل ناقص كاش رجع: اللي في إيده بالظبط.',
+  counted: 'اللي عدّيته وسلّمته = الرقم اللي عدّيته في إيدك وسلّمته.',
+  collected: 'اتقبض في اليوم ده = فلوس اتقبضت النهاردة على تكتات رحلات النهاردة بس.',
+  refunded: 'استرجاع = فلوس رجعت للضيوف النهاردة، كاش وفيزا.',
+  due: 'الباقي = اللي لسه على الضيوف ومحدش دفعه.',
+  ticketdue: 'الباقي = اللي لسه على الضيف.',
+  cashback: 'رجع للضيوف كاش = كاش بس رجع للضيوف؛ الفيزا ليها سطرها.',
+  machine2: 'ماكينة وتحويل = الفيزا والتحويل: اللي دخل واللي رجع؛ مش كاش فمش في الدرج.',
+  diff: 'الفرق = عدّيت أقل أو أكتر من اللي في الدرج بكام.',
+  closediff: 'الفرق عن أول تقفيل = لو اليوم اتقفل أكتر من مرة، الرقم ده بيقول اتغيّر بكام.',
+  repaired: 'اتظبط من الدفعات = الأرقام اتحدّثت لوحدها من الدفعات بعد ما اليوم اتقفل.',
+  overpaid: 'دفع زيادة = فلوس اتقبضت أكتر من سعر التكت، وبتترجع أو بتتحوّل لتكت تاني.',
+  written: 'مشطوب = الباقي اللي المدير شطبه، مش هيترجع.',
+  role: 'الدور = المدير بيشوف كل حاجة، والبائع بيشوف حجوزاته بس.',
+  stop: 'إيقاف = الحساب بيتقفل من الدخول، وحجوزاته بتفضل مكانها.',
+  backup: 'النسخة الاحتياطية = ملف فيه كل حاجة، بيتقرأ تاني لو التطبيق اتمسح.',
+  revenue: 'إيراد الرحلات = سعر التكتات نفسها، مش اللي اتقبض.',
+};
+function qmark(key) {
+  return `<span class="qwrap"><span class="qmark" data-q="${esc(key)}" role="button" tabindex="0" aria-label="${esc(t('إيه معنى الرقم ده؟'))}">؟</span><span class="qtip">${esc(t(Q_LINES[key] || ''))}</span></span>`;
+}
 
 // The two money words, in his words, behind one small «؟»: the card already
 // carries four figures and a line of wording, and a paragraph of explanation on
@@ -4070,9 +4109,9 @@ function drawerCard(sellerId) {
   // do» to the one man who has to do it.
   const cashList = cash.length ? cash : [{ cur: currency(), total: 0 }];
   const rows = [];
-  rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}</span><b dir="ltr">${figs(cashList)}</b></div>`);
+  rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}${qmark('handover')}</span><b dir="ltr">${figs(cashList)}</b></div>`);
   if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
-  if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}</span><b dir="ltr">${figs(card)}</b></div>`);
+  if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}${qmark('machine')}</span><b dir="ltr">${figs(card)}</b></div>`);
   // The wording that used to sit here said the same thing as the two definitions
   // in other words. He asked for one voice on the card, so the «؟» carries it and
   // the card keeps the figures alone.
@@ -4143,7 +4182,7 @@ function renderHome() {
       .sort(byCur)
       .map(([cur, total]) => money(total, cur));
     if (!figs.length) return '';
-    return `<div class="home-cash"><span>${esc(t('رجع للضيوف النهاردة'))}</span><b dir="ltr">${figs
+    return `<div class="home-cash"><span>${esc(t('رجع للضيوف النهاردة'))}${qmark('refund')}</span><b dir="ltr">${figs
       .map((f) => `<span class="nw">${esc(f)}</span>`)
       .join(' · ')}</b></div>`;
   })();
@@ -4233,13 +4272,13 @@ function renderHome() {
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}${qmark('paid')}</span></div>
     </div>${refundLine}${drawerCard(state.account && state.account.id)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isManager() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}${qmark('paid')}</span></div>
     </div>${refundLine}${drawerCard(null)}` : ''}
     <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
     ${(() => {
@@ -4314,7 +4353,7 @@ function bookingRow(b, { withSeller = false } = {}) {
       : st === 'noshow'
         ? `<span class="chip st-chip off">${esc(t('مجاش'))}</span>`
         : st === 'written'
-          ? `<span class="chip st-chip">${esc(t('مشطوب'))}</span>`
+          ? `<span class="chip st-chip">${esc(t('مشطوب'))}${qmark('written')}</span>`
           : st === 'due'
             ? ''
             : `<span class="chip st-chip ok">${esc(t('مدفوع'))}</span>`;
@@ -8450,7 +8489,7 @@ function ticketPanel(bk) {
             // fact, not a warning, so it reads in the ticket's own ink.
             bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">Balance</span><b>${esc(cash(due))}</b></div>`
           }
-          ${overpaid > 0 ? `<div class="tp-row"><span class="tlabel">${esc(t('دفع زيادة'))}</span><b>${esc(cash(overpaid))}</b></div>` : ''}
+          ${overpaid > 0 ? `<div class="tp-row"><span class="tlabel">${esc(t('دفع زيادة'))}${qmark('overpaid')}</span><b>${esc(cash(overpaid))}</b></div>` : ''}
           <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
             bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
@@ -11916,10 +11955,10 @@ function renderClose() {
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض في اليوم ده على تكتات اليوم'))}</span></div>
-            <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض في اليوم ده على تكتات اليوم'))}${qmark('collected')}</span></div>
+            <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع${qmark('refunded')}</span></div>
       ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}${qmark('due')}</span></div>
     </div>
     <p class="hint">${esc(t('الأرقام دي مش طرح بعض: اللي اتقبض في اليوم ده على تكتات اليوم، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.'))}</p>
     <p class="hint">${esc(t('التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.'))}</p>
@@ -11951,7 +11990,7 @@ function renderClose() {
       const cntRow = drawer.find((r) => r.cur === currency()) || drawer[0] || { cur: currency(), total: 0 };
       const countedBlock = `<div class="defs-row">${moneyDefs('close')}</div>
       <div class="form close-count" style="margin-top:12px">
-        <label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
+        <label>${esc(t('اللي عدّيته وسلّمته'))}${qmark('counted')}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
         <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
         <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>
       </div>`;
@@ -12004,7 +12043,7 @@ function renderClose() {
       const notCashLine = `<p class="hint">${
         getLang() === 'en'
           ? `Card and transfer today: in ${figs(zeroOf(notCashIn))} · back ${figs(zeroOf(notCashOut))} — none of it was cash, so it never went into the box.`
-          : `ماكينة وتحويل النهاردة: داخل ${figs(zeroOf(notCashIn))} · رجع ${figs(zeroOf(notCashOut))} — مفيش كاش، فمش دخل الدرج.`
+          : `ماكينة وتحويل النهاردة: داخل ${figs(zeroOf(notCashIn))} · رجع ${figs(zeroOf(notCashOut))} — مفيش كاش، فمش دخل الدرج.${qmark('machine2')}`
       }</p>`;
       // The sentence qualifies the cash line above it, so it names cash only:
       // card and transfer money from another day's ticket is not in that figure
@@ -12056,11 +12095,11 @@ function renderClose() {
       return `<div class="card cash-card">
       <div class="list-total">${
         getLang() === 'en' ? `Cash in today, on any ticket: ${figs(grossList)}` : `كاش داخل النهاردة، على أي تكت: ${figs(grossList)}`
-      }</div>
-      ${backList.length ? `<p class="hint">${getLang() === 'en' ? 'Cash back to guests' : 'رجع للضيوف كاش'}: ${figs(backList)}</p>` : ''}
+      }${qmark('cashin')}</div>
+      ${backList.length ? `<p class="hint">${getLang() === 'en' ? 'Cash back to guests' : 'رجع للضيوف كاش'}${qmark('cashback')}: ${figs(backList)}</p>` : ''}
       <div class="list-total">${
         getLang() === 'en' ? `In the drawer today: ${figs(drawer)}` : `اللي في الدرج النهاردة: ${figs(drawer)}`
-      }</div>
+      }${qmark('drawer')}</div>
       ${
         older.length
           ? `<p class="hint">${
@@ -12197,7 +12236,7 @@ function renderClose() {
       if (reasonWrap) reasonWrap.style.display = 'none';
       return;
     }
-    diffLine.innerHTML = `${esc(t('فرق'))}: <b dir="ltr">${esc((d > 0 ? '+' : '−') + money(Math.abs(d), expCur))}</b>`;
+    diffLine.innerHTML = `${esc(t('فرق'))}${qmark('diff')}: <b dir="ltr">${esc((d > 0 ? '+' : '−') + money(Math.abs(d), expCur))}</b>`;
     if (reasonWrap) reasonWrap.style.display = '';
   };
   if (countedInput)
@@ -12438,8 +12477,8 @@ function renderCloses() {
                         }${r.reason ? `<span class="nw">${esc(t('ليه الفرق؟'))} ${esc(r.reason)}</span>` : ''}</span>`
                       : ''
                   }
-                  ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
-                  <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}${r.repairedAt ? ` · ${esc(t('اتظبط من الدفعات'))}` : ''}</span>
+                  ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}${qmark('closediff')}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
+                  <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}${r.repairedAt ? ` · ${esc(t('اتظبط من الدفعات'))}${qmark('repaired')}` : ''}</span>
                   ${(state.logs || [])
                     .filter((l) => l.kind === 'afterclose' && l.targetId === r.date)
                     .map((l) => `<span class="row-sub after-close">${esc(l.text)}</span>`)
@@ -12814,7 +12853,7 @@ function renderReport() {
       (list.length ? list : [{ cur: currency(), total: 0 }]).map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
     $('#r-preview').innerHTML = `
       <div class="stat-grid">
-        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}</span></div>
+        <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}${qmark('revenue')}</span></div>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
         <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
         <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
@@ -12832,7 +12871,7 @@ function renderReport() {
         }
         const list = [...wo.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
         if (!list.length) return '';
-        return `<p class="hint money-note"><span class="nw">${esc(t('مشطوب'))} ${esc(moneyLine(list))}</span></p>`;
+        return `<p class="hint money-note"><span class="nw">${esc(t('مشطوب'))}${qmark('written')} ${esc(moneyLine(list))}</span></p>`;
       })()}
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
@@ -12930,7 +12969,7 @@ async function renderSellers() {
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''
-                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>`
+                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف${qmark('stop')}</button>`
             }
           </div>
         </div>`,
@@ -12957,7 +12996,7 @@ async function renderSellers() {
     <div class="card form">
       <div class="field-grid">
         ${textField('n-name', 'الاسم', '', { span2: true })}
-        ${selectField('n-role', 'الدور', 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
+        ${selectField('n-role', `الدور`, 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
         ${textField('n-pin', t('الرقم السري (4 أرقام)'), '', { span2: true, type: 'password', pin: true })}
       </div>
       <button class="primary" id="n-add">＋ أضف الموظف</button>

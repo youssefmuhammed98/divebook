@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v644';
+export const APP_BUILD = 'divebook-v645';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1700,7 +1700,17 @@ window.addEventListener('hashchange', () => {
   state.prevRoute = was;
   // Walking out of the booking form on purpose — «مسح», the «تكت» tab, or a
   // saved ticket — turns the draft into an abandoned one.
-  if (/^#\/trip(\/|\?|$)/.test(was) && !/^#\/trip(\/|\?|$)/.test(location.hash)) closeDraftMark();
+  if (/^#\/trip(\/|\?|$)/.test(was) && !/^#\/trip(\/|\?|$)/.test(location.hash)) {
+    closeDraftMark();
+    // Walking out to the scan step or home also drops this session's copy of
+    // the draft. The stored one stays (behind «كمّل المسودة»), but the copy in
+    // memory was filling the next guest's form with the last guest's name.
+    // «رجوع للباسبور» is the same ticket, so it keeps the copy.
+    if (/^#\/(new|home)(\/|\?|$)/.test(location.hash)) {
+      state.tripDraft = null;
+      state.continueDraft = false;
+    }
+  }
   route(location.hash);
 });
 

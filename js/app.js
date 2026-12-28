@@ -7030,7 +7030,9 @@ function renderTrip() {
       const tn = form.querySelector('[name="tripName"]').value.trim();
       const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
       const p = trip && trip.price != null && String(trip.price).trim() !== '' ? Number(trip.price) : null;
-      line.textContent = !trip
+      // A line that has nothing to say is not printed: before a trip was chosen
+    // «أسعار الرحلة» sat under the picker on its own, reading like a dead link.
+    line.textContent = !trip
         ? ''
         : p
           ? `${t('سعر الرحلة')}: ${money(p, trip.currency || currency())}${trip.fixed ? ` — ${t('سعر ثابت من المدير')}` : ''}`
@@ -7039,6 +7041,7 @@ function renderTrip() {
     // The number itself is the trip's own prices for the party on the ticket,
     // which autoPrice() already writes; the lock only takes the keys away.
     if (on) autoPrice();
+    if (line) line.hidden = !String(line.textContent || '').trim();
   };
   const priceAskBtn = form.querySelector('#price-ask-btn');
   if (priceAskBtn)

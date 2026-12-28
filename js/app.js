@@ -13266,6 +13266,15 @@ async function renderSellers() {
     const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, pinv, active: true });
     if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, pinv, verifierPushed: true, joinToken }, id);
     await reload();
+    // The row he just wrote must be on the screen at once. reload() reads the
+    // phone's copy and the server's list, and the server does not know this
+    // account until the push lands: the first press cleared the form and showed
+    // nothing, and the row turned up a press later. The account is added to the
+    // list here if the read came back without it, so the screen agrees with the
+    // record the moment it is written.
+    if (!state.accounts.some((a) => a && a.id === id)) {
+      state.accounts = state.accounts.concat([{ id, name, role, active: true, createdAt: new Date().toISOString() }]);
+    }
     // If the server did not know this manager's token yet, the bulk push is what
     // makes the new account reachable from another phone.
     if (!pushed || pushed.error) flushVerifiers().catch(() => {});

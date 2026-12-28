@@ -2581,12 +2581,10 @@ details.more[open] > summary::after { content: '−'; }
   background: var(--bg);
   padding: 8px 0 10px;
   margin: 0;
-  /* The last control on a ticket is the one that sends it. It rides just above
-     the tab bar instead of ending up half under it at the fold, which is how a
-     primary button reads as cut off. */
-  position: sticky;
-  bottom: calc(var(--nav-h) + var(--safe-b) + 8px);
-  z-index: 4;
+  /* In the flow, not pinned. Pinned, the block sat over the ticket card and cut
+     the «الباقي» line in half — a balance sliced by a button on the screen a
+     seller hands a guest. The actions scroll with the page like every other
+     screen's, and the card stays whole. */
 }
 
 /* A checkbox with a sentence beside it: the sentence wraps, the box does not

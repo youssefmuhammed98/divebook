@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v631';
+export const APP_BUILD = 'divebook-v632';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12279,9 +12279,22 @@ function closeData(date, sellerId) {
     // added up. It is a different question from what came into the box today,
     // and the card that asks it printed the box figure, so the same paper said
     // €225 at the top and €80 under the table.
+    // What came in today on today's tickets. It is the money that moved, not the
+    // money on the tickets that survived the day: €15 taken on a ticket that was
+    // later cancelled and kept still came in, and the screen showed €0 for it
+    // while the paper showed €15 for the same day — two numbers for one word on
+    // the same desk. Every payment row of the day's tickets counts, and a refund
+    // paid today comes back out of it, so the figure is what stayed.
     taken: (() => {
+      const ids = new Set(rows.map((b) => b.id));
       const m = new Map();
-      for (const r of liveRows) m.set(r.cur, Math.round(((m.get(r.cur) || 0) + Number(r.paid || 0)) * 100) / 100);
+      for (const p of payments) {
+        if (!ids.has(p.bookingId)) continue;
+        if (String(p.day || dayOf(p.at)) !== date) continue;
+        const cur = p.currency || currency();
+        const v = Number(p.amount || 0) * (p.refund ? -1 : 1);
+        m.set(cur, Math.round(((m.get(cur) || 0) + v) * 100) / 100);
+      }
       return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
     })(),
     back: refundTotals(rows, date, sellerId || null),

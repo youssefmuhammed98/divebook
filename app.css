@@ -1958,6 +1958,15 @@ p.money-line .ml-fig { white-space: nowrap; }
    box, what he counted, and the gap if there is one. */
 .dc-countline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2.4mm; border: .5pt solid #c3cdd4; border-right: 2pt solid #0d2b47; border-radius: 1.2mm; padding: 1.3mm 2mm; margin: 0 0 3mm; background: #fff; break-inside: avoid; page-break-inside: avoid; }
 .close-count label { display: block; margin-top: 6px; }
+/* The two money words live behind one small «؟»: a quiet round button on the
+   card, and two short lines when he taps it. Nothing on the card gets longer. */
+.defs-row { display: flex; justify-content: flex-start; margin: 4px 0 0; }
+.defs-q { width: 22px; height: 22px; min-height: 0; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.28); background: transparent; color: inherit; font-size: 12px; line-height: 1; opacity: .75; }
+.defs-box { margin: 6px 0 0; padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,.06); }
+.defs-box p { margin: 0 0 4px; font-size: 12.5px; line-height: 1.5; opacity: .85; }
+.defs-box p:last-child { margin-bottom: 0; }
+/* On paper the same two definitions are a footnote at the bottom of the sheet. */
+.doc-defs { margin-top: 2mm; font-size: 7pt; color: #55636e; line-height: 1.5; }
 .close-count input { width: 100%; }
 .dc-cash-m { font-size: 7pt; color: #55636e; }
 .dc-cash-m i { font-style: normal; font-weight: 700; color: #0d2b47; }

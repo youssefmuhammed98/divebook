@@ -22,6 +22,17 @@ import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
 import { getLang } from './lang.js';
 
+// The two money words, in one footnote, on every paper that shows both: a
+// manager reading the sheet weeks later has to be able to tell why «collected»
+// and «handed over» are different numbers without asking anyone. Same words on
+// every paper, so the explanation is learned once.
+export function defsFoot(W) {
+  return `<div class="doc-defs">${W(
+    '«محصّل النهاردة»: فلوس تكتات النهاردة. «هتسلّم النهاردة»: كل كاش دخل النهاردة على أي تكت، ناقص اللي رجع للضيوف.',
+    '“Collected today”: money on today’s tickets. “To hand over today”: all cash that came in today on any ticket, less what went back to guests.',
+  )}</div>`;
+}
+
 // A paper that follows the app's language asks this: the Arabic and the English
 // side by side, chosen when the sheet is built. One switch governs every paper
 // the centre's own staff read; the guest's ticket and the reception sheet are
@@ -2403,7 +2414,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
                   'sr-page-total',
                 )
               : ''
-          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})`, 'sr-day-total') : ''}</tfoot></table>`,
+          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})`, 'sr-day-total') : ''}</tfoot></table>${last ? defsFoot(W) : ''}`,
       })}</div>`;
     })
     .join('');
@@ -3038,7 +3049,8 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
               ${last ? totalRow(live, `${W('إجمالي اليوم', 'Day total')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
             </tfoot>
           </table>
-          ${!many && last ? paperwork : ''}`,
+          ${!many && last ? paperwork : ''}
+          ${last ? defsFoot(W) : ''}`,
       })}
     </div>`);
   });

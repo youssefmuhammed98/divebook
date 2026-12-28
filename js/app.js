@@ -4411,8 +4411,8 @@ function handoverCard() {
   const figList = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
   const pendingBlock = pending.length
     ? `<div class="card handover-due" style="border-color:rgba(240,180,41,.5)">
-        <div class="drawer-big"><span>${esc(t('مستني تأكيد المستلم'))}</span><b dir="ltr">${figList(pending.flatMap((h) => h.amount || []))}</b></div>
-        <p class="hint" style="margin:8px 0 0">${esc(t('سلّمت المبلغ ده ومستني المستلم يأكّد إنه استلمه. مش بيتحسب إنه اتسلّم غير لما يأكّد من حسابه.'))}</p>
+        <div class="drawer-big"><span>${esc(t('مستني تأكيد المحاسب'))}</span><b dir="ltr">${figList(pending.flatMap((h) => h.amount || []))}</b></div>
+        <p class="hint" style="margin:8px 0 0">${esc(t('سلّمت المبلغ ده ومستني المحاسب يأكّد إنه استلمه. مش بيتحسب إنه اتسلّم غير لما يأكّد من حسابه.'))}</p>
       </div>`
     : '';
   if (!due.length) return pendingBlock;
@@ -4466,7 +4466,7 @@ function bindHandover(root = $('#app')) {
       const amount = [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
       if (!amount.length) return;
       const pendingSame = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending');
-      if (pendingSame.length) return toast(t('فيه تسليم مستني التأكيد — استنى المستلم يأكّده'), 'warn');
+      if (pendingSame.length) return toast(t('فيه تسليم مستني التأكيد — استنى المحاسب يأكّده'), 'warn');
       await store.put('handover', {
         id: uid(),
         sellerId: me.id,

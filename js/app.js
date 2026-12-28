@@ -2638,7 +2638,7 @@ function renderRecovery(centreKey, recoverySecret) {
   bare(`<h1 class="brand">${esc(t('الأكواد بتاعتك'))}</h1>
     <p class="muted">${esc(t('كود السنتر بيفتح نفس البيانات على تليفون تاني. كود استرجاع المدير هو اللي بيرجّع حساب المدير لو نسي الرقم السري — محدش غيرك يعرفه.'))}</p>
     <div class="warn">${esc(t('الكودين دول بيظهروا مرة واحدة بس ومش هيظهروا تاني — انسخهم أو صوّرهم قبل ما تكمّل.'))}</div>
-    <div class="recovery-code">${esc(code)}</div>
+    <div class="recovery-code">${codeHtml(code)}</div>
     <button class="primary" id="copy-code">${esc(t('انسخ كود السنتر'))}</button>
     <label class="check"><input type="checkbox" id="ok-code"><span>${esc(t('حفظت كود السنتر'))}</span></label>
     ${
@@ -4124,6 +4124,13 @@ const Q_LINES = {
   backup: 'النسخة الاحتياطية = ملف فيه كل حاجة، بيتقرأ تاني لو التطبيق اتمسح.',
   revenue: 'إيراد الرحلات = سعر التكتات نفسها، مش اللي اتقبض.',
 };
+// A centre code is read out and typed by hand, group by group. A plain string
+// broke in the middle of a group («-8BZR» starting a line), so every hyphen is
+// a place the line may break and nothing else is.
+function codeHtml(code) {
+  return esc(String(code || '')).replace(/-/g, '-<wbr>');
+}
+
 function qmark(key) {
   return `<span class="qwrap"><span class="qmark" data-q="${esc(key)}" role="button" tabindex="0" aria-label="${esc(t('إيه معنى الرقم ده؟'))}">؟</span><span class="qtip">${esc(t(Q_LINES[key] || ''))}</span></span>`;
 }
@@ -4697,7 +4704,6 @@ function renderNew() {
     <button class="cyan" id="cam-btn"> تصوير الباسبور</button>
     <div class="link-row">
       <button class="link" id="file-btn">أو صورة من الجهاز</button>
-      <span class="link-sep" aria-hidden="true">·</span>
       <button class="link" id="nid-btn">بطاقة رقم قومي</button>
     </div>
     <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
@@ -15960,7 +15966,7 @@ async function renderCentreInfo() {
       const wrap = $('#s-code-wrap');
       if (!wrap) return;
       const code = displayCode(await meta.get('centreKey').catch(() => null));
-      wrap.innerHTML = `<div class="recovery-code small-code">${esc(code)}</div>
+      wrap.innerHTML = `<div class="recovery-code small-code">${codeHtml(code)}</div>
         <button class="ghost" id="s-copy" type="button">${esc(t('انسخ الكود'))}</button>`;
       const copy = $('#s-copy');
       if (copy)

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v632';
+export const APP_BUILD = 'divebook-v633';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12292,7 +12292,11 @@ function closeData(date, sellerId) {
         if (!ids.has(p.bookingId)) continue;
         if (String(p.day || dayOf(p.at)) !== date) continue;
         const cur = p.currency || currency();
-        const v = Number(p.amount || 0) * (p.refund ? -1 : 1);
+        // A refund row is already written as a negative amount, so it is taken
+        // as a refund, never multiplied by its own sign: -35 × -1 read as +35
+        // and the day's figure came out at 85 instead of 15.
+        const raw = Math.abs(Number(p.amount || 0));
+        const v = p.refund ? -raw : raw;
         m.set(cur, Math.round(((m.get(cur) || 0) + v) * 100) / 100);
       }
       return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);

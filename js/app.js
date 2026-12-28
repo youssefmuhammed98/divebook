@@ -4093,7 +4093,12 @@ const FIRST_PULL_PATIENCE_MS = 20000;
 // say which of the two he is looking at instead of leaving him to guess.
 function scopeNote() {
   if (state.serverRole === 'seller' && isManager())
-    return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. كلّم المدير يظبط صلاحية الحساب على السيرفر.</span></div>`;
+    // The reader here IS the manager, so the old line told him to go and ask
+    // himself. The role on the server is written from the account row the
+    // manager's own phone pushes, and only a manager or the centre's first
+    // registration can write it — so the fix is in the Octode panel, not on this
+    // phone, and the line says that instead.
+    return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. صلاحية الحساب على السيرفر بتتظبط من لوحة أوكتود، أو من اللي عملّك الاشتراك.</span></div>`;
   return '';
 }
 

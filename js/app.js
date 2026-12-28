@@ -17,7 +17,7 @@ import { BUILD } from './version.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v600';
+export const APP_BUILD = 'divebook-v601';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -8268,7 +8268,12 @@ function ticketPanel(bk) {
   // «التحصيل» hides it here. The guest's own copy is printed by print.js and is
   // unchanged.
   const hasMoney = showMoney() && bk.price != null && bk.price !== '';
-  const due = hasMoney ? Number(bk.price || 0) - Number(bk.amountPaid || 0) : null;
+  // The balance is what is still owed, and it can never print as a negative
+  // number: money taken above the price is an overpayment, and it is said in
+  // words on its own line instead of reading as «€-150» in a column that
+  // means «still to pay».
+  const overpaid = hasMoney ? Math.max(0, Math.round((Number(bk.amountPaid || 0) - Number(bk.price || 0)) * 100) / 100) : 0;
+  const due = hasMoney ? Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0)) * 100) / 100) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, bk.currency));
   // Anyone on the team may print or resend a ticket: a lost ticket at reception
   // is the assistant's problem to fix, not the seller's to be found for.
@@ -8332,6 +8337,7 @@ function ticketPanel(bk) {
             // fact, not a warning, so it reads in the ticket's own ink.
             bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">Balance</span><b>${esc(cash(due))}</b></div>`
           }
+          ${overpaid > 0 ? `<div class="tp-row"><span class="tlabel">${esc(t('دفع زيادة'))}</span><b>${esc(cash(overpaid))}</b></div>` : ''}
           <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
             bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
@@ -10175,6 +10181,18 @@ function renderEditBooking(id) {
     };
     if (!Number.isFinite(next.price) || String(v.price || '').trim() === '') return toast(t('اكتب السعر'), 'err');
     next.price = Math.max(0, Math.min(MAX_TICKET_MONEY, next.price));
+    // Money already taken cannot be made bigger than the ticket by a price
+    // edit: a balance of minus something is not a balance, and it flows into
+    // every total that adds one up. The edit is refused and the overpayment is
+    // named, so the money is refunded first and the price corrected after.
+    const alreadyPaid = Math.round(Number(bk.amountPaid || 0) * 100) / 100;
+    if (next.price < alreadyPaid - 0.004) {
+      const over = Math.round((alreadyPaid - next.price) * 100) / 100;
+      return toast(
+        `${t('السعر أقل من المدفوع')} — ${t('اتقبض')} ${money(alreadyPaid, bk.currency)} · ${t('زيادة')} ${money(over, bk.currency)} — ${t('رجّع الزيادة الأول أو سيب السعر زي ما هو.')}`,
+        'err',
+      );
+    }
     if (!next.tripDate) return toast(t('اختار التاريخ'), 'err');
     if (!next.boatName || !next.tripName) return toast(t('المركب والرحلة مطلوبين'), 'err');
     if (!next.firstName && !next.lastName) return toast(t('الاسم مطلوب'), 'err');
@@ -15026,7 +15044,15 @@ function collectSheet(bk) {
 // One list of every ticket with a balance on it, newest trip first, and the
 // total at the top. A seller sees his own tickets only, like everywhere else.
 function dueOfBooking(b) {
-  return Number(b.price || 0) - Number(b.amountPaid || 0);
+  // Never a negative balance: an overpayment is not money still owed, and a
+  // negative here would flow into every total that adds a balance up.
+  return Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+}
+
+// Money taken above the price. It is not a balance and it is never silent: the
+// ticket screen and the paper name it on its own line.
+function overpaidOf(b) {
+  return Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100);
 }
 
 function owedBookings() {

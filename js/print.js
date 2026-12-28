@@ -3067,7 +3067,8 @@ export function printTicketPlaceholder({ centre, b, currency }) {
   // The paper ticket is English whatever the app language is: it is the guest's
   // copy, and the guest is not reading the seller's screen.
   const hasMoney = b.price != null && b.price !== '';
-  const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
+  const overpaid = hasMoney ? Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100) : 0;
+  const due = hasMoney ? Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100) : null;
   // The guest's copy is English, so its money is written the English way: the
   // Latin code, never the Arabic pound sign the screens use.
   const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, b.currency || currency));
@@ -3099,6 +3100,7 @@ export function printTicketPlaceholder({ centre, b, currency }) {
           <div class="ptm-row"><span>Price</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
           <div class="ptm-row"><span>Paid</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
           <div class="ptm-row due"><span>Balance</span><b>${esc(cash(due))}</b></div>
+          ${overpaid > 0 ? `<div class="ptm-row"><span>Overpaid</span><b>${esc(cash(overpaid))}</b></div>` : ''}
           <div class="print-ticket-serial" dir="ltr">${esc(padSerial(b.serial))}</div>
         </div>
       </div>
@@ -3377,7 +3379,8 @@ export async function ticketCanvas(b, centre) {
   drawMatrix(x, ticketPayload(b), qrX, bandTop + 50, qrSize);
 
   const hasMoney = b.price != null && b.price !== '';
-  const due = hasMoney ? Number(b.price || 0) - Number(b.amountPaid || 0) : null;
+  const overpaid = hasMoney ? Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100) : 0;
+  const due = hasMoney ? Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency));
   const tx = rtl ? 80 : W - 80;
   // The price and what was paid, small, above the balance the boat master reads.
@@ -3394,6 +3397,13 @@ export async function ticketCanvas(b, centre) {
   x.direction = 'ltr';
   x.fillText(cash(due), tx, bandTop + 160);
   x.direction = rtl ? 'rtl' : 'ltr';
+  // Money taken above the price is said on the paper too, in the guest's
+  // language, instead of hiding inside a balance that cannot be negative.
+  if (overpaid > 0) {
+    x.fillStyle = '#a8c6da';
+    x.font = '24px system-ui, sans-serif';
+    x.fillText(`${T.overpaid || 'Overpaid'} ${cash(overpaid)}`, tx, bandTop + 200);
+  }
   x.fillStyle = '#a8c6da';
   x.font = '24px system-ui, sans-serif';
   x.direction = 'ltr';

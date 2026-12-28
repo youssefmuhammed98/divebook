@@ -2178,10 +2178,14 @@ p.money-line .ml-fig { white-space: nowrap; }
      word, and each heading's own width is bigger than the word it holds. */
   .close-card .close-table th, .close-card .close-table td { white-space: normal; padding: 6px 4px; }
   .close-card .close-table th { font-size: 11px; overflow-wrap: normal; }
-  .close-card .close-table .ct-ser, .close-card .close-table th:nth-child(1), .close-card .close-table td:nth-child(1) { width: 26% !important; font-size: 10px; }
+  .close-card .close-table .ct-ser, .close-card .close-table th:nth-child(1), .close-card .close-table td:nth-child(1) { width: 28% !important; font-size: 10px; }
+  /* A serial is one word: it broke after «HRG-261228-» and left «901» on a line
+     of its own. It stays on one line, tight enough that all fourteen characters
+     fit the column, so it is neither broken nor cut off. */
+  .close-card .close-table td.ct-ser { white-space: nowrap; overflow-wrap: normal; font-size: 9px; letter-spacing: -0.2px; }
   .close-card .close-table th:nth-child(2), .close-card .close-table td:nth-child(2) { width: 24% !important; }
   .close-card .close-table th:nth-child(3), .close-card .close-table td:nth-child(3) { width: 25% !important; }
-  .close-card .close-table th:nth-child(4), .close-card .close-table td:nth-child(4) { width: 25% !important; }
+  .close-card .close-table th:nth-child(4), .close-card .close-table td:nth-child(4) { width: 23% !important; }
 }
 .close-mini { padding: 10px 0 4px; }
 .close-mini-head { font-size: 12.5px; color: var(--muted); margin: 0 12px 8px; font-weight: 600; }
@@ -4031,3 +4035,43 @@ label.check input { flex: 0 0 auto; }
 .handover-due .drawer-big { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .handover-due .drawer-big span { font-size: 13px; color: var(--muted); }
 .handover-due .drawer-big b { font-size: 26px; font-weight: 800; color: var(--amber); white-space: nowrap; }
+
+/* ---- HO-01 · the cash handover slip -------------------------------------
+   One handover, one paper: who gave the money, who took it, which tickets it
+   covers and what it came to, in each currency on its own line. The two
+   signatures are the point of the sheet, so they get the bottom of the page. */
+.hs-dir { display: block; }
+.sf.hs-sheet { display: flex; flex-direction: column; min-height: 277mm; }
+.hs-sheet .hs-info { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 8mm; margin: 4mm 0 5mm; }
+.hs-sheet .hs-f { display: flex; align-items: baseline; gap: 3mm; border-bottom: .3mm solid #cfd8de; padding-bottom: 1.6mm; }
+.hs-sheet .hs-f span { font-size: 8.5pt; color: #4a6272; white-space: nowrap; }
+.hs-sheet .hs-f b { font-size: 11pt; color: #10222e; font-weight: 700; }
+.hs-sheet .hs-total { border: .4mm solid #10222e; border-radius: 2mm; padding: 3mm 4mm; margin: 0 0 5mm; display: flex; align-items: center; justify-content: space-between; gap: 6mm; }
+.hs-sheet .hs-total > span { font-size: 10pt; color: #10222e; font-weight: 700; }
+.hs-sheet .hs-curs { display: flex; gap: 6mm; }
+.hs-sheet .hs-cur { font-size: 16pt; font-weight: 800; color: #0d2b47; font-variant-numeric: tabular-nums; }
+/* The sheet fills its page the way the app's other papers do: the head at the
+   top, the signatures at the foot, and the ticket table given a steady row
+   height with ruled empty rows under the real ones, so a two-ticket handover
+   is a full sheet with room to write on instead of a blank band. */
+.hs-sheet .hs-table { width: 100%; border-collapse: collapse; margin-bottom: 5mm; }
+.hs-sheet .hs-table tbody tr { height: 9mm; }
+.hs-sheet .hs-table tbody td { vertical-align: middle; }
+.hs-sheet .hs-blank td { height: 9mm; }
+.hs-sheet .hs-table th, .hs-sheet .hs-table td { border-bottom: .3mm solid #cfd8de; padding: 2mm 2mm; text-align: start; font-size: 10pt; }
+.hs-sheet .hs-table th { background: #eef3f7; font-size: 9pt; color: #33505f; }
+.hs-sheet .hs-table .hs-ser { width: 26%; white-space: nowrap; }
+.hs-sheet .hs-table .hs-guest { width: 34%; }
+.hs-sheet .hs-table .hs-money { width: 20%; white-space: nowrap; }
+.hs-sheet .hs-table .hs-flag { width: 20%; }
+.hs-sheet .hs-empty { text-align: center; color: #6b8291; padding: 6mm 0; }
+.hs-sheet .hs-hand { border: .3mm dashed #9aa7b1; border-radius: 2mm; padding: 3mm 4mm; margin-bottom: 6mm; }
+.hs-sheet .hs-hand-line { display: flex; align-items: baseline; gap: 3mm; font-size: 11pt; }
+.hs-sheet .hs-hand-line span { font-size: 9pt; color: #4a6272; }
+.hs-sheet .hs-hand-line b { font-size: 13pt; font-weight: 800; color: #10222e; }
+.hs-sheet .hs-hand-line i { font-size: 9.5pt; color: #4a6272; font-style: normal; }
+.hs-sheet .hs-hand-note { font-size: 8.5pt; color: #5b7482; margin-top: 2mm; }
+.hs-sheet .hs-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: auto; }
+.hs-sheet .hs-sign-box span { font-size: 9pt; color: #4a6272; }
+.hs-sheet .hs-sign-line { border-bottom: .4mm solid #10222e; height: 14mm; margin: 1mm 0 1.5mm; }
+.hs-sheet .hs-sign-box b { font-size: 9.5pt; color: #10222e; }

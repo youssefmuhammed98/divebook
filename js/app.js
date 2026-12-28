@@ -1048,6 +1048,7 @@ async function recentErrors() {
 }
 
 export async function boot() {
+  appBooted = false;
   // A page can come up wearing the new number and running the previous build's
   // JavaScript: the update's reload can beat the new worker's takeover, and the
   // shell and the number are fetched fresh while this script still comes from
@@ -1240,6 +1241,7 @@ export async function boot() {
     }
   }
   const start = location.hash && location.hash !== '#/login' ? location.hash : state.account ? '#/home' : '#/login';
+  appBooted = true;
   route(start);
   // Whatever screen this is, the phone is told if it is behind. The front door
   // is exactly where a stale build does the most damage: it cannot repair a
@@ -4138,8 +4140,12 @@ function qmark(key) {
 // Draw the screen that is open, from the state as it is now. A refund lands in
 // the ledger after the screen was built, and the home tile that says what to
 // hand over must be the number he is holding, not the one from before.
+let appBooted = false;
 function repaintNow() {
   try {
+    // Never while the app is still opening: the boot draws its own screens and a
+    // repaint from inside the first read would put the splash back.
+    if (!appBooted) return;
     if (state.moneyPending || state.moneySettling) return;
     const app = document.querySelector('#app');
     if (!state.account || !app || app.classList.contains('hidden')) return;

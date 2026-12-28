@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v622';
+export const APP_BUILD = 'divebook-v623';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7172,10 +7172,13 @@ function renderTrip() {
       });
     }
     if (el.dataset.typed === '1') return;
-    if (times.length === 1) el.value = times[0];
+    // The trip's own departures are the answer, so the first one is already in
+    // the field and the rest are one tap away. A blank picker over times the app
+    // knows is the manager retyping what is already on the schedule.
+    if (times.length) el.value = times[0];
     // Two departures and no choice yet: the field stays empty and the screen
     // asks, rather than picking the morning for a guest who booked the noon.
-    if (times.length > 1 && !String(el.value || '').trim()) el.value = '';
+
   };
   const timeEl = form.querySelector('[name="tripTime"]');
   if (timeEl) timeEl.addEventListener('input', () => { timeEl.dataset.typed = '1'; });
@@ -12715,55 +12718,16 @@ function figsHtml(list) {
 // the record — the one number a centre hands to an accountant. Opening the log
 // recomputes each stored close from the rows it was made of and writes the
 // correction back, marked, so nobody wonders why a number moved.
+// A saved close is a record of what happened at the moment it was signed: the
+// collected figure, what went back, what was owed, the tickets and the guests.
+// This used to recompute those from the live rows every time the log opened and
+// write the answer back — so a ticket sold after the close turned «محصّل وقت
+// التقفيل €90» into €110 while the counted figure and the difference stayed at
+// 90 and «مطابق», and a record that no longer added up still claimed it did.
+// Nothing is recomputed now: a later sale belongs to the next close, and the
+// close screen already says when a closed day has moved since.
 function repairClose(r) {
-  if (!r || !r.date) return r;
-  const scope = r.allSellers ? null : r.sellerId || null;
-  const paid = cashOn(r.date, scope).map((x) => ({ cur: x.cur, total: x.total }));
-  const back = new Map();
-  for (const p of state.payments || []) {
-    if (!p || !p.refund) continue;
-    if (String(p.day || dayOf(p.at)) !== r.date) continue;
-    const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
-    if (scope && bk && bk.sellerId !== scope) continue;
-    const cur = p.currency || (bk && bk.currency) || currency();
-    back.set(cur, Math.round(((back.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
-  }
-  const refunded = [...back.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
-  // What the day still owed, from the tickets of that day as they read now:
-  // the same question the close screen asks, so the record and the screen say
-  // the same thing.
-  const dueMap = new Map();
-  for (const b of state.bookings || []) {
-    if (!b || b.cancelled || b.writtenOff) continue;
-    if (String(b.tripDate || '').slice(0, 10) !== r.date) continue;
-    if (scope && b.sellerId !== scope) continue;
-    const cur = b.currency || currency();
-    const left = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
-    if (!left) continue;
-    dueMap.set(cur, Math.round(((dueMap.get(cur) || 0) + left) * 100) / 100);
-  }
-  const due = [...dueMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
-  // The counts move with the money. A close saved at eight and followed by a
-  // booking at nine read «3 تكت · 5 ضيف» beside a collected figure that had
-  // already grown by the new ticket: half the line was live and half was
-  // history. Either the whole entry is recomputed and marked, or none of it is.
-  const dayRows = (state.bookings || []).filter(
-    (b) => b && !b.cancelled && String(b.tripDate || '').slice(0, 10) === r.date && (!scope || b.sellerId === scope),
-  );
-  const tickets = dayRows.length;
-  const guests = dayRows.reduce((n, b) => n + (typeof partySize === 'function' ? partySize(b) : Number(b.pax || 1) + Number(b.infants || 0)), 0);
-  const key = (list) => (Array.isArray(list) ? list : []).map((x) => `${x.cur}:${Number(x.total || 0).toFixed(2)}`).sort().join(',');
-  if (
-    key(paid) === key(r.paid) &&
-    key(refunded) === key(r.refunded) &&
-    key(due) === key(r.due) &&
-    Number(r.tickets || 0) === tickets &&
-    Number(r.guests || 0) === guests
-  )
-    return r;
-  const fixed = { ...r, paid, refunded, due, tickets, guests, repairedAt: new Date().toISOString() };
-  store.patch('dayclose', r.id, { paid, refunded, due, tickets, guests, repairedAt: fixed.repairedAt }).catch(() => null);
-  return fixed;
+  return r;
 }
 
 function renderCloses() {

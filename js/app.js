@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v611';
+export const APP_BUILD = 'divebook-v612';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11929,7 +11929,27 @@ function renderClose() {
       // eight in the evening, in one sentence with its number in it.
       const cash = cashOn(date, sellerId);
       const drawer = cashInDrawer(date, sellerId || null);
-      if (!cash.length && !drawer.length) return '';
+      // The count: what he actually has in his hand, typed by him. Never
+      // prefilled — a prefilled count is not a count, it is the app agreeing
+      // with itself. The difference and its reason appear only when the two
+      // numbers disagree, so a day that balances asks him for one thing.
+      const cntRow = drawer.find((r) => r.cur === currency()) || drawer[0] || { cur: currency(), total: 0 };
+      const countedBlock = `<div class="defs-row">${moneyDefs('close')}</div>
+      <div class="form close-count" style="margin-top:12px">
+        <label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
+        <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
+        <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>
+      </div>`;
+      // An empty drawer is still a drawer he has to count: a seller with nothing
+      // in the box signs a close that says zero. This card used to vanish here,
+      // and the count field with it, so the one man who needed to write «zero»
+      // had nowhere to write it and no way to save his day.
+      if (!cash.length && !drawer.length) {
+        return `<div class="card cash-card">
+      <div class="list-total">${getLang() === 'en' ? `In the drawer today: ${figs([{ cur: currency(), total: 0 }])}` : `اللي في الدرج النهاردة: ${figs([{ cur: currency(), total: 0 }])}`}</div>
+      ${countedBlock}
+    </div>`;
+      }
       const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
       // Card and transfer money is named on its own line in both branches: a day
       // that took €35 by card and gave it back by card has no cash in it at all,
@@ -11979,17 +11999,6 @@ function renderClose() {
       const older = cashMethods(date, sellerId)
         .filter((r) => Number((r.oldM || {}).cash) > 0)
         .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
-      // The count: what he actually has in his hand, typed by him. Never
-      // prefilled — a prefilled count is not a count, it is the app agreeing
-      // with itself. The difference and its reason appear only when the two
-      // numbers disagree, so a day that balances asks him for one thing.
-      const cntRow = drawer.find((r) => r.cur === currency()) || drawer[0] || { cur: currency(), total: 0 };
-      const countedBlock = `<div class="defs-row">${moneyDefs('close')}</div>
-      <div class="form close-count" style="margin-top:12px">
-        <label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
-        <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
-        <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>
-      </div>`;
       if (!drawer.length) {
         // A day that took card money and no cash printed nothing here at all,
         // so the close looked as if the drawer had never been asked about. It

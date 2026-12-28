@@ -112,6 +112,20 @@ export const DICT = {
   'محاولات فاضلة': 'tries left',
   'محاولة واحدة فاضلة': 'one try left',
   'دقايق': 'min',
+  // How long ago the newest copy was taken, in words that are true at every
+  // distance: a moment, a minute, two minutes, N minutes, hours, days.
+  'لحظة': 'a moment',
+  'دقيقتين': '2 min',
+  'ساعة': 'hour',
+  'ساعتين': '2 hours',
+  'ساعات': 'hours',
+  'يومين': '2 days',
+  // An empty list speaks to the person reading it: a seller reads his own
+  // tickets, the manager reads the centre.
+  'مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.': 'No day has been closed yet. The accountant or the manager closes your day, and it appears here as soon as he does.',
+  'مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.': 'No day has been closed yet. The first close you make appears here with its date and number.',
+  'الباقي على تكتاتك': 'What is owed on your tickets',
+  'مفيش باقي على حد في تكتاتك': 'Nobody owes anything on your tickets',
   'فك القفل': 'Clear the lock',
   'اتفك القفل': 'Lock cleared',
   'التكت ده مش بتاعك — بيتفتح لصاحبه أو للمدير بس': 'This ticket is not yours. Only its seller or the manager can open it',

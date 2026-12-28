@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v610';
+export const APP_BUILD = 'divebook-v611';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4070,10 +4070,9 @@ function drawerCard(sellerId) {
   if (cash.length) rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}</span><b dir="ltr">${figs(cash)}</b></div>`);
   if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
   if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}</span><b dir="ltr">${figs(card)}</b></div>`);
-  // Two bases on one card, said once: the counts are today's trips, the money is
-  // what came in today on any ticket — which is why a day with no trips can
-  // still have money in it.
-  rows.push(`<p class="hint center" style="margin:6px 0 0">${esc(t('الرحلات والضيوف على رحلات النهاردة · والفلوس اللي دخلت النهاردة على أي تكت'))}</p>`);
+  // The wording that used to sit here said the same thing as the two definitions
+  // in other words. He asked for one voice on the card, so the «؟» carries it and
+  // the card keeps the figures alone.
   rows.push(`<div class="defs-row">${moneyDefs('home')}</div>`);
   return rows.join('');
 }

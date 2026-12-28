@@ -2150,7 +2150,15 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* The release's first sheet ends where the paper ends, not where Chrome runs
    out of page: the cut is a real break, and the next sheet opens with the head. */
 .rl-cut { break-after: page; page-break-after: always; height: 0; }
-.sf-foot { display: flex; justify-content: space-between; align-items: center; gap: 3mm; font-size: 8pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+/* The foot of a paper is one line, never two: centre name, form code, revision,
+   phone and site, and the page number. It used to wrap on screen and in print —
+   «Page 1 of / 1» and «Rev. / 01» on separate lines — because only the print
+   media sheet stopped it. The name is the one part that may be long, so it takes
+   the shrink and an ellipsis, and it is isolated so an Arabic name inside an
+   English line does not run its digits into the code beside it. */
+.sf-foot { display: flex; flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 2mm; font-size: 7.6pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+.sf-foot > span { white-space: nowrap; min-width: 0; }
+.sf-foot > span.sf-name { overflow: hidden; text-overflow: ellipsis; unicode-bidi: isolate; }
 /* The company's name in the printed foot, quiet, between the centre's own name
    and the page number. It never replaces them. */
 .sf-od { opacity: .75; letter-spacing: .3px; }

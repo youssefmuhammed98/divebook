@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v648';
+export const APP_BUILD = 'divebook-v649';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13750,13 +13750,19 @@ function renderReport() {
         return `<p class="hint money-note"><span class="nw">${esc(t('مشطوب'))}${qmark('written')} ${esc(moneyLine(list))}</span></p>`;
       })()}
       <div class="list-total">${countPhrase(liveRows.length, 'booking')}${
+        rows.length - liveRows.length ? ` · ${esc(arDigits(rows.length - liveRows.length))} ${esc(t('ملغي'))}` : ''
+      }${
         !sellerId && orphans.length ? ` · منها ${orphans.length} من غير بائع` : ''
       }</div>
       <div class="table-wrap"><table class="mini report-table"><thead><tr><th>التاريخ</th><th>الرحلة</th><th>المبلغ</th></tr></thead><tbody>
         ${rows
           .map(
             (r) =>
-              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc([r.hotel, r.room ? `${t('غرفة')} ${r.room}` : ''].filter(Boolean).join(' · '))}</span></td><td dir="auto" class="nowrap">${r.cancelled ? esc(t('ملغي')) : esc(money(r.price, r.currency))}</td></tr>`,
+              `<tr class="${r.cancelled ? 'cancelled-row' : ''}"><td dir="auto" class="nowrap">${esc(fmtDate(r.tripDate))}</td><td dir="auto"><span class="cell-main">${esc(r.tripName)}</span><span class="cell-sub">${esc([r.hotel, r.room ? `${t('غرفة')} ${r.room}` : ''].filter(Boolean).join(' · '))}</span></td><td dir="auto" class="nowrap">${
+                r.cancelled
+                  ? `<span class="cell-main">${esc(money(r.price, r.currency))}</span><span class="cell-sub">${esc(t('ملغي'))}</span>`
+                  : esc(money(r.price, r.currency))
+              }</td></tr>`,
           )
           .join('') || '<tr><td dir="auto" colspan="3">مفيش حجوزات</td></tr>'}
       </tbody></table></div>`;
@@ -16289,6 +16295,32 @@ function refundTotals(rows, onlyDay = '', sellerId = null) {
   }
   return [...map.entries()].map(([cur, v]) => ({ cur, total: Math.round(v.total * 100) / 100, count: v.count })).sort(byCur);
 }
+// A refund, ticket by ticket, so the report can say which ticket gave the money
+// back. refundTotals answers «what went back on this day»; this answers «on
+// which ticket», which is what a screen needs when a struck row and a refund of
+// the same number sit one above the other.
+function refundByBooking(rows) {
+  const ids = new Set((rows || []).map((b) => b && b.id).filter(Boolean));
+  const map = new Map();
+  const ledger = Array.isArray(state.payments) ? state.payments : [];
+  for (const p of ledger) {
+    if (!p || !p.refund) continue;
+    if (!ids.has(p.bookingId)) continue;
+    const cur = p.currency || currency();
+    const prev = map.get(p.bookingId) || { cur, total: 0 };
+    map.set(p.bookingId, { cur, total: Math.round((prev.total + Math.abs(Number(p.amount || 0))) * 100) / 100 });
+  }
+  // A phone whose ledger has no refund rows yet still reads the cancellation.
+  for (const b of rows || []) {
+    if (!b || !b.cancelled || b.cancelled.money !== 'refunded') continue;
+    if (map.has(b.id)) continue;
+    map.set(b.id, {
+      cur: b.cancelled.moneyCurrency || b.currency || currency(),
+      total: Math.round(Number(b.cancelled.moneyAmount || 0) * 100) / 100,
+    });
+  }
+  return map;
+}
 function moneyLine(list, empty = money(0, currency())) {
   return list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : empty;
 }
@@ -16318,7 +16350,36 @@ function moneySummary(rows) {
 // the surplus that explains why الباقي is not simply price minus paid. الصافي
 // lives on the cash screens — تقفيل اليوم — where the drawer is.
 function reportCashNote(rows) {
-  const back = refundTotals(rows);
+  // A refund is named by the ticket it came off: the €90 a cancelled ticket gave
+  // back and the €90 another ticket is still owed read as the same number on a
+  // screen where the cancelled row hid its own price. Two chips, one for the
+  // tickets that were cancelled and one for the tickets still running, split
+  // ticket by ticket so the two can never add up to more than went back.
+  const perTicket = refundByBooking(rows);
+  const backOf = (list) => {
+    const m = new Map();
+    for (const b of list) {
+      const r = perTicket.get(b && b.id);
+      if (!r) continue;
+      m.set(r.cur, Math.round(((m.get(r.cur) || 0) + r.total) * 100) / 100);
+    }
+    return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCur);
+  };
+  const backCancelled = backOf(rows.filter((r) => r.cancelled));
+  const backLive = backOf(rows.filter((r) => !r.cancelled));
+  // A refund on a day in the range whose ticket is not in the report (a ticket
+  // that left the seller's list, an older row) is still money that went back:
+  // it keeps its own chip so the chips always add up to what the day gave back.
+  const backAll = refundTotals(rows);
+  const backRest = (() => {
+    const m = new Map();
+    for (const r of backAll) {
+      const matched = [...backCancelled, ...backLive].filter((x) => x.cur === r.cur).reduce((n, x) => n + x.total, 0);
+      const left = Math.round((r.total - matched) * 100) / 100;
+      if (left > 0) m.set(r.cur, left);
+    }
+    return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  })();
   const overMap = new Map();
   for (const r of overOf(rows)) {
     if (!(Number(r.amountPaid) > 0)) continue;
@@ -16327,11 +16388,15 @@ function reportCashNote(rows) {
   }
   const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
   const bits = [];
+  const chip = (label, sub, value) =>
+    `<span class="mn"><span class="mn-l">${esc(label)}${sub ? `<span class="mn-s">${esc(sub)}</span>` : ''}</span><b class="mn-v">${esc(value)}</b></span>`;
   // «رجع (نقدي)» said cash on a line that carries every refund whatever the
   // method: the close names the method per row, and this screen has no cash
   // question in it at all. The word goes.
-  if (back.length) bits.push(`<span class="mn"><span class="mn-l">${esc(t('رجع'))}</span><b class="mn-v">${esc(moneyLine(back))}</b></span>`);
-  if (over.length) bits.push(`<span class="mn"><span class="mn-l">${esc(t('زيادة'))}</span><b class="mn-v">${esc(moneyLine(over))}</b></span>`);
+  if (backCancelled.length) bits.push(chip(t('رجع'), t('على تكت ملغي'), moneyLine(backCancelled)));
+  if (backLive.length) bits.push(chip(t('رجع'), t('على تكت لسه شغال'), moneyLine(backLive)));
+  if (backRest.length) bits.push(chip(t('رجع'), '', moneyLine(backRest)));
+  if (over.length) bits.push(chip(t('زيادة'), t('دفع أكتر من السعر'), moneyLine(over)));
   return bits.length ? `<div class="money-notes">${bits.join('')}</div>` : '';
 }
 function netTotals(rows) {

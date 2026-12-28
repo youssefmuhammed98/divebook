@@ -124,6 +124,11 @@ export const DICT = {
   // tickets, the manager reads the centre.
   'مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.': 'No day has been closed yet. The accountant or the manager closes your day, and it appears here as soon as he does.',
   'مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.': 'No day has been closed yet. The first close you make appears here with its date and number.',
+  // A refund is named by the ticket it came off, so a struck row's price and a
+  // refund of the same number can never read as the same money twice.
+  'على تكت ملغي': 'on a cancelled ticket',
+  'على تكت لسه شغال': 'on a ticket still running',
+  'دفع أكتر من السعر': 'paid more than the price',
   'الباقي على تكتاتك': 'What is owed on your tickets',
   'مفيش باقي على حد في تكتاتك': 'Nobody owes anything on your tickets',
   'فك القفل': 'Clear the lock',

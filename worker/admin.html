@@ -459,6 +459,13 @@ a.tap:active{opacity:.7}
 <script>
 'use strict';
 const $ = (id) => document.getElementById(id);
+// His settled price, in the one place a plan is chosen: no «مسودة», nothing
+// provisional. Same three numbers wherever a plan is named.
+const PLAN_LABEL = {
+  monthly: 'شهري — 1,000 ج.م/شهر',
+  yearly: 'سنوي — 10,000 ج.م/سنة',
+  setup: 'تأسيس — 5,000 ج.م مرة واحدة',
+};
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VAULT = 'octode-admin-vault';
 const APP_URL = 'https://octode.net/';
@@ -1219,7 +1226,7 @@ function openRenew(l) {
     '<h3>' + (isNew ? 'اشتراك جديد' : 'تجديد «' + esc(l.name || centre.slice(0, 8)) + '»') + '</h3>' +
     (isNew ? '<label>كود السنتر (٦٤ حرف)</label><input id="f-centre" dir="ltr" class="mono" placeholder="centre id">' : '<p class="sub mono">' + esc(centre.slice(0, 24)) + '…</p>') +
     '<label>الخطة</label><select id="f-plan">' +
-    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '"' + (l && l.plan === p ? ' selected' : '') + '>' + prettyVals(p) + '</option>').join('') +
+    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '"' + (l && l.plan === p ? ' selected' : '') + '>' + PLAN_LABEL[p] + '</option>').join('') +
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="f-paid" type="date" value="' + esc((l && l.paidUntil) || '') + '"><span class="echo' + (l && l.paidUntil ? '' : ' empty') + '" id="f-echo">يوم/شهر/سنة</span></span>' +
@@ -1311,7 +1318,7 @@ function openNewCentre() {
     '<label>اسم المدير / السنتر</label><input id="n-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
     '<label>السعر اللي خدته</label><input id="n-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
     '<label>الخطة</label><select id="n-plan">' +
-      plans.map((p) => '<option value="' + p + '">' + prettyVals(p) + '</option>').join('') +
+      plans.map((p) => '<option value="' + p + '">' + (PLAN_LABEL[p] || prettyVals(p)) + '</option>').join('') +
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="n-paid" type="date"><span class="echo empty" id="n-echo">يوم/شهر/سنة</span></span>' +
@@ -1408,7 +1415,7 @@ function openInvite() {
     '<label>اسم السنتر</label><input id="i-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
     '<label>التليفون</label><input id="i-phone" dir="ltr" class="mono" placeholder="+20…">' +
     '<label>الخطة</label><select id="i-plan">' +
-    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '">' + prettyVals(p) + '</option>').join('') +
+    ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '">' + PLAN_LABEL[p] + '</option>').join('') +
     '</select>' +
     '<label>مدفوع لحد</label>' +
     '<span class="datewrap"><input id="i-paid" type="date"><span class="echo empty" id="i-echo">يوم/شهر/سنة</span></span>' +

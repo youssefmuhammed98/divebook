@@ -13,11 +13,12 @@
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds } from './sync.js';
 import { BUILD } from './version.js';
+import { LICENCE_BUILD } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v602';
+export const APP_BUILD = 'divebook-v603';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1044,7 +1045,11 @@ export async function boot() {
   // readable here, before anything is drawn: drop the caches and reload once,
   // and only then carry on. A phone that reloads twice lands whole, and the
   // draft the seller was writing comes back with it.
-  if (APP_BUILD !== BUILD) {
+  // Three files have to agree, not two: the app's own stamp, the number the
+  // page loaded, and the licence module's stamp. A page can come up with a new
+  // app.js and an old licence.js out of the worker's cache, and that does not
+  // throw a visible error — it refuses to import and the app never draws.
+  if (APP_BUILD !== BUILD || LICENCE_BUILD !== BUILD) {
     let tried = '';
     try {
       tried = sessionStorage.getItem('mixed-build') || '';

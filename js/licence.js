@@ -11,6 +11,12 @@ import { decideLicence, EXPIRY_GRACE_DAYS, EXPIRY_BLIND_DAYS } from './licence-c
 import { t } from './lang.js';
 import { BUILD } from './version.js';
 
+// The build this file is, written by the release script with the others. The
+// page can come up with a new app.js and an old licence.js out of the worker's
+// cache, and the app then throws at import time and never draws a screen: the
+// boot guard compares this with its own stamp and reloads once, whole.
+export const LICENCE_BUILD = 'divebook-v603';
+
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
 // long from its first check: a mistyped or re-issued code must not stop a

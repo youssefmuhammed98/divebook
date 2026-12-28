@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v606';
+export const APP_BUILD = 'divebook-v607';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4039,9 +4039,17 @@ function drawerCard(sellerId) {
   const cash = cashInDrawer(day, sellerId || null);
   const card = cardOn(day, sellerId || null);
   const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+  // The hand-over line is today's money on any ticket, so it can be more than
+  // the trips above collected today. The close spells out how much of it is on
+  // other days' tickets; without the same half-line here the two numbers on the
+  // card read as a mistake. Same figure, same words, both screens.
+  const older = cashMethods(day, sellerId || null)
+    .filter((r) => Number((r.oldM || {}).cash) > 0)
+    .map((r) => ({ cur: r.cur, total: Number(r.oldM.cash) }));
   if (!cash.length && !card.length) return '';
   const rows = [];
   if (cash.length) rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}</span><b dir="ltr">${figs(cash)}</b></div>`);
+  if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
   if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}</span><b dir="ltr">${figs(card)}</b></div>`);
   // Two bases on one card, said once: the counts are today's trips, the money is
   // what came in today on any ticket — which is why a day with no trips can

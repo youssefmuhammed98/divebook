@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v630';
+export const APP_BUILD = 'divebook-v631';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -8864,7 +8864,13 @@ function ticketPanel(bk) {
       // The line and the button travel together, and the block carries the bar's
       // own height as a floor: the last control on the ticket must be reachable
       // without a scroll, and the line must be readable when it speaks.
-      return `<div class="send-block"><div class="hint center" id="send-note" role="status" aria-live="polite">${esc(busy ? t('التكت بيتبعت دلوقتي — استنى ثانية') : whyOff)}</div>
+      // The ticket's own actions travel together in one block that rides above
+      // the tab bar: collect, the line that says whether the letter can go, and
+      // the press that sends it. Pinned one by one, the block floated over the
+      // collect button; in one block, nothing on this screen is ever cut.
+      return `<div class="send-block">${
+        canCollect(bk) ? `<button class="primary" id="collect"> ${esc(t('تحصيل'))}</button>` : ''
+      }<div class="hint center" id="send-note" role="status" aria-live="polite">${esc(busy ? t('التكت بيتبعت دلوقتي — استنى ثانية') : whyOff)}</div>
         <button class="cyan" id="send-ticket"${busy ? ' disabled' : ''}>${icon('send')} ${esc(t('ابعت التكت'))}</button></div>`;
     })()}
     ${
@@ -8875,7 +8881,6 @@ function ticketPanel(bk) {
     ${isManager() ? `<div class="btn-row"><button class="ghost" id="wo-undo">${esc(t('إلغاء الشطب'))}</button></div>` : ''}`
         : ''
     }
-    ${canCollect(bk) ? `<button class="primary" id="collect"> ${esc(t('تحصيل'))}</button>` : ''}
     ${(() => {
       // A number the check digit disagrees with is not a number until somebody
       // has held the passport next to it. The ticket says so, and it will not

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v614';
+export const APP_BUILD = 'divebook-v615';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11677,6 +11677,13 @@ function closeData(date, sellerId) {
     .filter((p) => p.refund && (p.day === date || dayOf(p.at) === date))
     .map((p) => {
       const b = state.bookings.find((x) => x.id === p.bookingId) || null;
+      // A seller's sheet carries his own money and nothing else: the drawer and
+      // the ticket table were already scoped by the ticket's seller, and this
+      // table was not, so another seller's refunds printed on his paper while
+      // the refund figure above them left them out. Same rule as the drawer: a
+      // refund belongs to the ticket it went back on, and a refund with no
+      // ticket at all has no seller to hide it behind.
+      if (sellerId && b && b.sellerId !== sellerId) return null;
       const c = (b && b.cancelled) || {};
       // The reason names what actually wrote the row: a cancellation says why
       // the guest left, a price approval says the manager approved a new price.
@@ -11692,7 +11699,8 @@ function closeData(date, sellerId) {
         after: afterClose(p.at),
         reason,
       };
-    });
+    })
+    .filter(Boolean);
   // Cash that came in today on a ticket from another day: it is not on today's
   // table, because that table is the day's own trips, and it is not on the other
   // day's close either, because it was not received then. It gets its own line
@@ -11701,6 +11709,9 @@ function closeData(date, sellerId) {
     .filter((p) => !p.refund && String(p.day || dayOf(p.at)) === date)
     .map((p) => ({ p, b: state.bookings.find((x) => x.id === p.bookingId) || null }))
     .filter(({ b }) => b && String(b.tripDate || '').slice(0, 10) !== date)
+    // The same scope as every other table on this sheet: cash that came in today
+    // on another day's ticket is his only if the ticket is his.
+    .filter(({ b }) => !(sellerId && b && b.sellerId !== sellerId))
     .map(({ p, b }) => ({
       serial: b.serial || p.serial || '',
       guest: partyLabel(b),

@@ -161,8 +161,12 @@ const receiverList = () => (state.accounts || []).filter(isReceiver);
 // enough that sending him home from «مسح باسبور» was a hole he would find on his
 // first walk-in. He keeps every manager power and gains the seller's flow; his
 // tickets carry his own name and land in the reports and the close like anyone's.
-const canSell = () => isSeller() || isManager();
-const canEdit = (b) => isSeller() && !!b && b.sellerId === state.account.id;
+// Who stands at the desk and writes a ticket. The difference between roles is
+// money visibility and account management, never the ability to serve a guest:
+// the assistant manager takes bookings and payments, and the seller prints and
+// checks a guest in.
+const canSell = () => isSeller() || isManager() || isAssistant();
+const canEdit = (b) => !!b && (isSeller() || isAssistant()) && b.sellerId === state.account.id;
 // Two words for a screen that has no entry in the language table: the front
 // door and the recovery sheet talk before anything else is loaded.
 const t2 = (ar, en) => (getLang() === 'en' ? en : ar);
@@ -14644,9 +14648,11 @@ function scanResult(b, serial) {
 }
 
 function renderScan() {
-  // Boarding is the assistant's job at reception, with the manager beside him.
-  // The screen had no role check at all, so a seller could open it by address.
-  if (!(isAssistant() || isManager())) return goHome();
+  // Boarding is the desk's job: the assistant at reception, the manager beside
+  // him, and the seller who wrote the ticket and has to put his guest on the
+  // boat. The screen had no role check at all once, then a check that locked the
+  // seller out of his own guest's boarding.
+  if (!(isAssistant() || isManager() || isSeller())) return goHome();
   page(
     `<h2 class="section">مسح QR عند الصعود</h2>
     <div class="card">
@@ -16901,6 +16907,20 @@ function renderSearch() {
   );
   const input = $('#q');
   const box = $('#q-results');
+  // The row carried the price and nothing else, so «€65» at a desk read as the
+  // ticket's price when it was the balance on it. The state says which: what is
+  // owed, that it is paid, or that it was cancelled and refunded.
+  const searchRowState = (b) => {
+    const cur = b.currency || currency();
+    if (b.cancelled) {
+      const back = Number((b.cancelled && b.cancelled.moneyAmount) || 0);
+      return back ? `${t('ملغي — اترجّع')} ${money(back, (b.cancelled && b.cancelled.moneyCurrency) || cur)}` : t('ملغي');
+    }
+    if (b.writtenOff) return t('مشطوب — مش مستحق');
+    const due = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+    if (due > 0.004) return `${t('عليه باقي')} ${money(due, cur)}`;
+    return t('مدفوع');
+  };
   const rowHtml = (b) => {
     // The name and the party size are two pieces, never one string: «+2» glued
     // to an Arabic name came out as the number sitting inside the name.
@@ -16913,6 +16933,7 @@ function renderSearch() {
           pax > 1 ? ` <span class="chip nw" dir="ltr">+${esc(pax - 1)}</span>` : ''
         }</span>
         <span class="row-sub">${esc(fmtDate(b.tripDate))} · ${esc(b.tripName || '—')} · ${esc(boatPair(b.boatName) || b.boatName || '—')}</span>
+        <span class="row-sub">${esc(searchRowState(b))}</span>
       </span>
       <span class="row-amount">${esc(money(b.price, b.currency))}</span>
     </a>`;

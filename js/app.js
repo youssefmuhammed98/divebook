@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v649';
+export const APP_BUILD = 'divebook-v650';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4595,19 +4595,21 @@ function renderHome() {
   // A seller closes his own day, so his row carries تقفيل اليوم like the
   // manager's. البوت لست is not repeated here: his nav tab already opens it.
   if (isSeller())
-    // Boarding is not the seller's door: the scanner belongs to the assistant
-    // at reception and the manager beside him. The entry is not shown to a
-    // seller at all, so he never meets a door that will not open.
+    // Boarding IS the seller's door: he wrote the ticket, so he is the one who
+    // puts that guest on the boat, and the scanner lets him do it with no camera
+    // and no signal. The entry was hidden here while the screen let him in, so
+    // the only way to reach it was to type the address.
     // No close on a seller's screen at all: the day is closed by the accountant
     // or the manager, and the seller's money leaves his hands when he hands it
     // over, not when he closes a day he does not own.
-    job.push(['#/closes', ' ' + t('سجل تقفيل الأيام')], ['#/mysales', ' مبيعاتي الشهرية']);
+    job.push(['#/scan', ' ' + t('مسح QR للصعود')], ['#/closes', ' ' + t('سجل تقفيل الأيام')], ['#/mysales', ' مبيعاتي الشهرية']);
   if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAccountant())
     // His work is the money: the day's accounts, the close, and the file he
     // takes away. No booking, no ticket, no price.
     job.push(
       ['#/accounts', ' ' + t('الحسابات')],
+      ['#/owed', ' ' + t('الفلوس اللي لسه متحصّلتش')],
       ['#/close', ' ' + t('تقفيل اليوم')],
       ['#/closes', ' ' + t('سجل تقفيل الأيام')],
     );
@@ -16800,8 +16802,18 @@ function owedBookings() {
 // How long a balance has been waiting, in words. «0 يوم» under a date read as
 // neither «due today» nor «nothing overdue», and a bare number under a date makes
 // the reader work out which. Three phrases, and none of them needs decoding.
+// How old a balance is, in whole days from its trip date. One function, because
+// the words above the list and the buckets in it must count the same days — and
+// because this was defined inside the screen while a helper outside it used it,
+// so the screen threw before it drew and the tile opened whatever was behind it.
+function owedAgeOf(b) {
+  const d = new Date(String((b && b.tripDate) || '') + 'T00:00:00');
+  if (isNaN(d.getTime())) return 0;
+  return Math.max(0, Math.round((new Date(todayISO() + 'T00:00:00') - d) / 86400000));
+}
+
 function owedAgeWords(b) {
-  const age = Number(ageOf(b) || 0);
+  const age = owedAgeOf(b);
   if (age <= 0) return t('مستحق النهاردة');
   if (age === 1) return t('متأخر يوم');
   if (age === 2) return t('متأخر يومين');
@@ -16810,11 +16822,16 @@ function owedAgeWords(b) {
 
 function renderOwed() {
   if (!state.account) return goHome();
-  // The reception desk is where the balances are collected, so the assistant
-  // reads this list too: it is the screen his التحصيل card opens. A seller still
-  // sees his own tickets only (visibleBookings), and anyone else goes home.
-  if (!(isSeller() || isManager() || isAssistant())) return goHome();
-  const rows = owedBookings();
+  // Three seats read this list. The manager and the accountant read every seller
+  // and can pick one — the accountant's own question is «هيحصل كام، والفلوس اللي
+  // مجتش من مين» — the assistant reads it because it is the screen his التحصيل
+  // card opens, and a seller sees his own tickets only (visibleBookings).
+  if (!(isSeller() || isManager() || isAssistant() || isAccountant())) return goHome();
+  const allOwedRows = owedBookings();
+  const picks = isSeller() ? [] : sellerChoices();
+  const picked = isSeller() ? state.account.id : state.owedSeller || '';
+  const rows = picked ? allOwedRows.filter((b) => b.sellerId === picked) : allOwedRows;
+  const sellerNameOf = (b) => b.sellerName || (state.accounts.find((a) => a.id === b.sellerId) || {}).name || '—';
   const totals = new Map();
   for (const b of rows) {
     const cur = b.currency || currency();
@@ -16824,11 +16841,7 @@ function renderOwed() {
   // How old the debt is, because a balance from last week is not the same
   // problem as one from today: three days he will still collect it, a week he
   // has to chase, older than that it is a decision, not a reminder.
-  const ageOf = (b) => {
-    const d = new Date(String(b.tripDate || '') + 'T00:00:00');
-    if (isNaN(d.getTime())) return 0;
-    return Math.max(0, Math.round((new Date(todayISO() + 'T00:00:00') - d) / 86400000));
-  };
+  const ageOf = owedAgeOf;
   const BUCKETS = [
     { key: 'd3', label: 'آخر ٣ أيام', test: (n) => n <= 3 },
     { key: 'w1', label: 'أسبوع', test: (n) => n > 3 && n <= 7 },
@@ -16843,19 +16856,28 @@ function renderOwed() {
     }
     return { ...g, rows: mine, line: [...by.entries()].map(([cur, v]) => money(v, cur)).join(' · ') };
   }).filter((g) => g.rows.length);
-  const writtenOff = visibleBookings().filter((b) => b.writtenOff);
+  const writtenOff = visibleBookings().filter((b) => b.writtenOff && (!picked || b.sellerId === picked));
   // The row keeps the app's own row layout, and the write-off chip rides inside
   // it the way the cancellation answers already do.
   const rowHtml = (b) => `<a class="row stack" href="#/booking/${esc(b.id)}">
       <span class="row-main">
         <span class="row-title">${esc(partyLabel(b))}</span>
-        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc(owedAgeWords(b))}</span>
+        <span class="row-sub">${esc(b.tripName || '—')} · ${esc(fmtDate(b.tripDate))} · ${esc(owedAgeWords(b))}${
+          isSeller() ? '' : ` · ${esc(sellerNameOf(b))}`
+        }</span>
       </span>
       <span class="row-amount">${esc(money(dueOfBooking(b), b.currency))}</span>
       ${isManager() ? `<span class="row-cancel"><button class="chip-btn" type="button" data-wo="${esc(b.id)}">${esc(t('شطب'))}</button></span>` : ''}
     </a>`;
   page(
     `<h2 class="section">${esc(isSeller() ? t('الباقي على تكتاتك') : t('الباقي'))}</h2>
+    ${
+      picks.length
+        ? `<div class="filters"><select id="ow-seller"><option value="">${esc(t('كل البائعين'))}</option>${picks
+            .map((a) => `<option value="${esc(a.id)}" ${picked === a.id ? 'selected' : ''}>${esc(a.name)}</option>`)
+            .join('')}</select></div>`
+        : ''
+    }
     <div class="card"><div class="list-total">${
       rows.length ? `${countPhrase(rows.length, 'booking')} · ${esc(t('الباقي'))} ${esc(totalLine)}` : esc(isSeller() ? t('مفيش باقي على حد في تكتاتك') : t('مفيش حد عليه باقي'))
     }</div>
@@ -16896,6 +16918,12 @@ function renderOwed() {
     }`,
     { active: '', back: '#/home' },
   );
+  const picker = $('#ow-seller');
+  if (picker)
+    picker.onchange = () => {
+      state.owedSeller = picker.value || '';
+      renderOwed();
+    };
   document.querySelectorAll('[data-wo]').forEach((btn) => {
     btn.onclick = (ev) => {
       ev.preventDefault();

@@ -3249,7 +3249,35 @@ body.no-nav .topstrip { display: none; }
 #print-area.page-md .md-doc-half { display: flex; flex-direction: column; min-height: 246mm; }
   /* A stamp needs room and a doctor writes beside it, so the two boxes take a
      third of the sheet; stretched to the foot they read as two empty panels. */
-  #print-area.page-md .md-doc-half .md-boxes .md-box { height: 96mm; }
+  /* A stamp and a signature need a box, not a third of the sheet: the two
+     boxes are capped here so the «ЗАМЕЧАНИЯ» rules — the part a doctor writes
+     on — take the rest of the page instead of the thin remainder. */
+  #print-area.page-md .md-doc-half .md-boxes .md-box { height: 42mm; }
+  /* RL-01 page 1: the exclusions table is the block that should take the
+     remaining height, the way the nitrox log's rows do — its rows grow to the
+     footer instead of the sheet ending a tenth of a page short. Nothing is
+     stretched by hand; the table simply owns the space that is left. */
+  #print-area.page-rl .rl-sheet { display: flex; flex-direction: column; min-height: 246mm; }
+  #print-area.page-rl .rl-sheet .rl-sec-fill { flex: 1 1 auto; display: flex; flex-direction: column; min-height: 0; }
+  #print-area.page-rl .rl-sheet .rl-sec-fill .rl-aff { flex: 1 1 auto; }
+  #print-area.page-rl .rl-sheet .rl-sec-fill .rl-aff tbody, #print-area.page-rl .rl-sheet .rl-sec-fill .rl-aff tr { height: 100%; }
+  /* The question and its two tick boxes sit at the top of the band, under the
+     ДА / НЕТ headers they belong to, and the blank space below them reads as
+     somewhere to write. Centred in the band, the boxes floated away from the
+     header that labels them. */
+  #print-area.page-rl .rl-sheet .rl-sec-fill .rl-aff td { vertical-align: top; }
+  #print-area.page-rl .rl-sheet .rl-sec-fill .rl-aff td.c { padding-top: 2mm; }
+  #print-area.page-rl .rl-sheet .sf-foot { margin-top: 0; }
+  /* DR-01 and NX-01 print as one A4 job each, so each has to fill the sheet.
+     DR-01 carries two guest blocks with the cut line between them: the two
+     blocks split the page evenly, so the cut falls at the middle. NX-01's
+     twenty rows take the rest, the way a log's rows do. */
+  #print-area.page-dr .dr-sheet { display: flex; flex-direction: column; min-height: 246mm; }
+  #print-area.page-dr .dr-sheet .dr-guest { flex: 1 1 0; }
+  #print-area.page-dr .dr-sheet .dr-cut { flex: 0 0 auto; }
+  #print-area.page-nx .nx-sheet { display: flex; flex-direction: column; min-height: 246mm; }
+  #print-area.page-nx .nx-sheet .nx-grid { flex: 1 1 auto; height: 100%; }
+  #print-area.page-nx .nx-sheet .sf-foot { margin-top: 0; }
   #print-area.page-md .md-doc-half .md-sign td { height: 12mm; }
   #print-area.page-md .md-doc-half .sf-foot { margin-top: auto; }
 }

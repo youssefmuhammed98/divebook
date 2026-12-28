@@ -1783,7 +1783,7 @@ function releaseHtml({ centre = {}, lang = 'en' } = {}) {
           .join('')}</tbody>
       </table>
     </div>
-    <div class="rl-sec">
+    <div class="rl-sec rl-sec-fill">
       <b>${esc(X.ackHead)}</b>
       <table class="grid rl-aff">
         <colgroup><col style="width:82%"><col style="width:9%"><col style="width:9%"></colgroup>

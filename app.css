@@ -116,6 +116,10 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 }
 .muted { color: var(--muted); }
 .center { text-align: center; }
+/* A rule that sets display on a class beats the browser's own [hidden] rule,
+   which is how «آخر تعديل على التكت…» sat on every ticket, cancelled ones
+   included. Hidden means hidden, whatever else the element's classes say. */
+[hidden] { display: none !important; }
 .hint { color: var(--muted-2); font-size: 12.5px; margin-top: 8px; display: block; line-height: 1.5; }
 /* The line under «افتح البيانات» on the new-device screen: what it is doing, or
    why it did not work. It keeps its height so the button does not jump. */

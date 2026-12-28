@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v628';
+export const APP_BUILD = 'divebook-v629';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13468,9 +13468,9 @@ async function renderSellers() {
             <div class="staff-role">${roleLabel(a.role)}</div>
           </div>
           <div class="staff-actions">
-            <button class="chip-btn" data-join-qr="${esc(a.id)}">كود دخول</button>
-            <button class="chip-btn" data-pin="${esc(a.id)}">رقم سري جديد</button>
-            ${lockedIds.has(a.id) ? `<button class="chip-btn" data-unlock="${esc(a.id)}">${esc(t('فك القفل'))}</button>` : ''}
+            <button class="chip-btn" data-join-qr="${esc(a.id)}" title="${esc(t('كود دخول'))}">${esc(t('كود'))}</button>
+            <button class="chip-btn" data-pin="${esc(a.id)}" title="${esc(t('رقم سري جديد'))}">${esc(t('رقم سري'))}</button>
+            ${lockedIds.has(a.id) ? `<button class="chip-btn" data-unlock="${esc(a.id)}" title="${esc(t('فك القفل'))}">${esc(t('فك'))}</button>` : ''}
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''

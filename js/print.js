@@ -3046,7 +3046,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       return `<div class="sr-note">${W('تكتات ملغية', 'Cancelled tickets')}: ${figs} ${W('اتاخد منها وهي في المدفوع. التكت الملغي مش بيع، فمش في الإجماليات', 'was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals')}.</div>`;
     })()}
 ` + cashLine + countLine : ''}
-          <table class="dc-table">
+          ${live.length ? `<table class="dc-table">
             <colgroup>
               <col style="width:14%"><col style="width:14.5%"><col style="width:11.5%"><col style="width:10.5%"><col style="width:10.5%">
               <col style="width:4.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:8.5%"><col style="width:9%">
@@ -3060,7 +3060,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
               ${many ? totalRow(chunk, `${W('إجمالي الصفحة دي', 'This page')} — ${tickets(chunk.length)}`, 'dc-page-total') : ''}
               ${last ? totalRow(live, `${W('إجمالي اليوم', 'Day total')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
             </tfoot>
-          </table>
+          </table>` : ''}
           ${!many && last ? paperwork : ''}
           ${last ? defsFoot(W) : ''}`,
       })}

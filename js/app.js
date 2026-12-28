@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v616';
+export const APP_BUILD = 'divebook-v617';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4034,20 +4034,21 @@ function paintSync() {
 // two lines, never one number with two kinds of money in it. The close prints
 // the same cash figure, so the screen he reads at eight and the paper he signs
 // cannot disagree.
+// Exactly one tip is open at a time: a tap on a marker closes whatever was open
+// and opens its own, a second tap on the same marker closes it, and a tap
+// anywhere else closes them all. Nothing is open when a screen first draws.
+function closeTips() {
+  document.querySelectorAll('.qwrap.open').forEach((w) => w.classList.remove('open'));
+}
 document.addEventListener('click', (e) => {
   const q = e.target && e.target.closest ? e.target.closest('.qmark') : null;
-  if (q) {
-    const wrap = q.parentElement;
-    const wasOpen = wrap && wrap.classList.contains('open');
-    document.querySelectorAll('.qwrap.open').forEach((w) => w.classList.remove('open'));
-    if (wrap && !wasOpen) wrap.classList.add('open');
-    return;
-  }
-  const btn = e.target && e.target.closest ? e.target.closest('.defs-q') : null;
-  if (!btn) return;
-  const box = btn.parentElement && btn.parentElement.querySelector('.defs-box');
-  if (box) box.hidden = !box.hidden;
+  if (!q) { closeTips(); return; }
+  const wrap = q.parentElement;
+  const wasOpen = !!(wrap && wrap.classList.contains('open'));
+  closeTips();
+  if (wrap && !wasOpen) wrap.classList.add('open');
 });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(); });
 
 // A «؟» on the figure itself: each number explains itself, in one line, in his
 // words. Small and quiet, the same weight as the marker that was already on the
@@ -4080,18 +4081,6 @@ function qmark(key) {
   return `<span class="qwrap"><span class="qmark" data-q="${esc(key)}" role="button" tabindex="0" aria-label="${esc(t('إيه معنى الرقم ده؟'))}">؟</span><span class="qtip">${esc(t(Q_LINES[key] || ''))}</span></span>`;
 }
 
-// The two money words, in his words, behind one small «؟»: the card already
-// carries four figures and a line of wording, and a paragraph of explanation on
-// top of that is a screen nobody reads. Two lines, opened on a tap, never
-// printed twice on the same screen.
-function moneyDefs(where) {
-  return `<button type="button" class="defs-q" data-defs="${esc(where)}" aria-label="${esc(t('إيه معنى الأرقام دي؟'))}">؟</button>
-    <div class="defs-box" id="defs-${esc(where)}" hidden>
-      <p>${esc(t('«محصّل النهاردة» = فلوس التكتات اللي اتعملت النهاردة.'))}</p>
-      <p>${esc(t('«هتسلّم النهاردة» = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.'))}</p>
-    </div>`;
-}
-
 function drawerCard(sellerId) {
   const day = todayISO();
   const cash = cashInDrawer(day, sellerId || null);
@@ -4112,10 +4101,8 @@ function drawerCard(sellerId) {
   rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}${qmark('handover')}</span><b dir="ltr">${figs(cashList)}</b></div>`);
   if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
   if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}${qmark('machine')}</span><b dir="ltr">${figs(card)}</b></div>`);
-  // The wording that used to sit here said the same thing as the two definitions
-  // in other words. He asked for one voice on the card, so the «؟» carries it and
-  // the card keeps the figures alone.
-  rows.push(`<div class="defs-row">${moneyDefs('home')}</div>`);
+  // Every figure on this card carries its own «؟»; the card itself carries none,
+  // so there is one behaviour on the screen and no second block of wording.
   return rows.join('');
 }
 
@@ -11988,8 +11975,7 @@ function renderClose() {
       // with itself. The difference and its reason appear only when the two
       // numbers disagree, so a day that balances asks him for one thing.
       const cntRow = drawer.find((r) => r.cur === currency()) || drawer[0] || { cur: currency(), total: 0 };
-      const countedBlock = `<div class="defs-row">${moneyDefs('close')}</div>
-      <div class="form close-count" style="margin-top:12px">
+      const countedBlock = `<div class="form close-count" style="margin-top:12px">
         <label>${esc(t('اللي عدّيته وسلّمته'))}${qmark('counted')}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
         <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
         <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>

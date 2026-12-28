@@ -543,7 +543,7 @@ export function formNo(centre, base) {
   return c ? `${c}-${base}` : base;
 }
 
-function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '', frameLang = 'en' }) {
+function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = '', form = '', rev = '01', body = '', pages = 1, pageNo = 1, extraClass = '', frameLang = 'en', footEn = false }) {
   // The centre's own papers were Arabic before the app spoke English, and one
   // of them still is: the reception sheet prints with its own Arabic frame, so
   // a paper is never half Arabic and half English.
@@ -567,10 +567,17 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
     <div class="sf-rule"></div>
     ${body}
     <div class="sf-foot">
-      <span class="sf-name" dir="auto">${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
-      ${contactLine(centre)}
-      <span class="sf-od">Octode</span>
-      ${pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
+      ${(() => {
+        // The footer reads in the direction of the sheet: the page number closes
+        // the line on the side the eye ends. An English sheet puts the maker and
+        // the site first, then the centre and the form number, then the page.
+        const nameSpan = `<span class="sf-name" dir="auto">${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>`;
+        const contact = contactLine(centre);
+        const od = '<span class="sf-od">Octode</span>';
+        const page = pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : '';
+        const parts = footEn ? [od, contact, nameSpan, page] : [nameSpan, contact, od, page];
+        return parts.filter(Boolean).join('');
+      })()}
     </div>
   </div>`;
 }
@@ -2916,7 +2923,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         cashOutList.length
           ? `<span class="dc-cash-old">${W('رجع للضيوف كاش', 'Cash back to guests')} <span dir="ltr">${cashFigs(cashOutList)}</span></span>`
           : ''
-      }<span class="dc-cash-old">${W('اللي في الدرج النهاردة', 'In the drawer today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
+      }<span class="dc-cash-old">${W('اللي في إيدك النهاردة', 'In your hand today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
     : '';
   // The count he wrote down, on the same paper the drawer figure is on: the
   // sheet he hands over carries what the box should hold and what he counted,
@@ -3028,7 +3035,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
     <div class="sr-note">${W(
-      'الأرقام دي مش طرح بعض: المحصّل اللي اتحصّل في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. اللي في الدرج هو سطر الكاش تحت.',
+      'الأرقام دي مش طرح بعض: المحصّل اللي اتحصّل في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. الكاش هو السطر اللي تحت.',
       'These figures do not subtract into each other: what was collected on this day on this day\u2019s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
     )}</div>
     ${(() => {
@@ -3102,6 +3109,118 @@ function ticketExpiryTag(b) {
   if (tags.some((x) => x.includes('EXPIRED'))) return ' <span class="u18">PASSPORT EXPIRED</span>';
   if (tags.length) return ' <span class="u18">PASSPORT &lt; 6M</span>';
   return '';
+}
+
+// The handover slip: cash leaves the seller's hand and lands with a person, and
+// this is the paper that says so. The money never goes to a «drawer» — it goes
+// to the person named on the slip, with their role, and that person signs it.
+// One slip per handover: a seller who hands over twice in a day gets two.
+export function handoverSlipHtml({
+  centre = {},
+  dateLabel = '',
+  printTime = '',
+  trip = '',
+  boat = '',
+  sellerName = '',
+  receiverName = '',
+  receiverRole = '',
+  tickets = [],
+  totals = [],
+  lang = 'ar',
+} = {}) {
+  const ar = lang === 'ar';
+  const W = (a, e) => (ar ? a : e);
+  const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
+  // The slip IS the handover: every ticket on it is handed by definition, and a
+  // ticket whose money is not being handed does not belong on the sheet. So the
+  // rows are the handed ones and the total is their sum, computed here and never
+  // passed in — the paper can then never say one figure and list another.
+  const handed = tickets.filter((t) => t.handed !== false);
+  const byCur = new Map();
+  for (const t of handed) {
+    const cur = t.cur || 'EUR';
+    byCur.set(cur, Math.round(((byCur.get(cur) || 0) + Number(t.amount || 0)) * 100) / 100);
+  }
+  const curList = [...byCur.entries()].map(([cur, total]) => ({ cur, total }));
+  const shown = curList.length ? curList : totals;
+  const curLine = shown.length
+    ? shown.map((r) => `<span class="hs-cur">${esc(money1(r.total, r.cur))}</span>`).join('')
+    : `<span class="hs-cur">${esc(money1(0, 'EUR'))}</span>`;
+  const rows = handed.length
+    ? handed
+        .map(
+          (t) => `<tr>
+        <td class="hs-ser" dir="ltr">${esc(padSerial(t.serial) || '—')}</td>
+        <td class="hs-guest">${esc(paperName(t.guest) || '—')}</td>
+        <td class="hs-money" dir="ltr">${esc(money1(t.amount, t.cur || 'EUR'))}</td>
+        <td class="hs-flag">${W('اتسلّم', 'handed')}</td>
+      </tr>`,
+        )
+        .join('')
+    : `<tr><td colspan="4" class="hs-empty">${W('مفيش تكتات على الورقة دي', 'No tickets on this slip')}</td></tr>`;
+  const field = (label, value, cls = '') =>
+    `<div class="hs-f${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><b dir="auto">${esc(value || '—')}</b></div>`;
+  const body = `
+    <div class="hs-info">
+      ${field(W('التاريخ', 'Date'), dateLabel)}
+      ${field(W('الرحلة', 'Trip'), trip)}
+      ${field(W('المركب', 'Boat'), boat)}
+      ${field(W('السيلر', 'Seller'), sellerName)}
+      ${field(W('عدد التكتات', 'Tickets'), String(handed.length))}
+      ${field(W('المستلم', 'Received by'), receiverName + (receiverRole ? ' — ' + receiverRole : ''))}
+    </div>
+    <div class="hs-total">
+      <span>${W('المبلغ المسلَّم', 'Amount handed over')}</span>
+      <div class="hs-curs">${curLine}</div>
+    </div>
+    <table class="hs-table">
+      <thead><tr>
+        <th class="hs-ser">${W('السيريال', 'Serial')}</th>
+        <th class="hs-guest">${W('الضيف', 'Guest')}</th>
+        <th class="hs-money">${W('المبلغ', 'Amount')}</th>
+        <th class="hs-flag">${W('الحالة', 'Status')}</th>
+      </tr></thead>
+      <tbody>${rows}${Array.from({ length: Math.max(0, 12 - handed.length) }, () => '<tr class="hs-blank"><td></td><td></td><td></td><td></td></tr>').join('')}</tbody>
+    </table>
+    <div class="hs-hand">
+      <div class="hs-hand-line"><span>${W('سلّمت لـ', 'Handed to')}</span><b dir="auto">${W('الشخص المذكور فوق', 'the person named above')}</b></div>
+      <div class="hs-hand-note">${W('المبلغ اللي فوق اتسلّم للشخص المكتوب فوق، وهو اللي بيوقّع تحت.', 'The amount above was handed to the person named above, who signs below.')}</div>
+    </div>
+    <div class="hs-sign">
+      <div class="hs-sign-box"><span>${W('السيلر', 'Seller')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(sellerName || '')}</b></div>
+      <div class="hs-sign-box"><span>${W('المستلم', 'Received by')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(receiverName || '')}${receiverRole ? ` — ${esc(receiverRole)}` : ''}</b></div>
+    </div>`;
+  // The sheet carries its own direction: the app is an Arabic screen, so an
+  // English slip inside it came out right-to-left with its labels clipped at
+  // the edge. The wrapper sets the direction the words are actually written in.
+  const sheet = sheetFrame({
+    centre,
+    title: W('ورقة تسليم نقدية', 'Cash Handover Slip'),
+    sub: '',
+    // The date is on the body, next to the trip and the boat, where the person
+    // reading the sheet needs it. The top strip carries the print time only, so
+    // the same date is not printed twice on one paper.
+    dateLabel: '',
+    printTime,
+    form: 'HO-01',
+    rev: '01',
+    body,
+    pages: 1,
+    pageNo: 1,
+    extraClass: 'hs-sheet',
+    frameLang: ar ? 'ar' : 'en',
+    footEn: !ar,
+  });
+  return `<div class="hs-dir" dir="${ar ? 'rtl' : 'ltr'}">${sheet}</div>`;
+}
+
+export function printHandoverSlip(opts = {}) {
+  const html = handoverSlipHtml(opts);
+  const area = $('#print-area');
+  if (!area) return;
+  setPaper(false);
+  area.innerHTML = html;
+  window.print();
 }
 
 export function printTicketPlaceholder({ centre, b, currency }) {

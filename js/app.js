@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v645';
+export const APP_BUILD = 'divebook-v646';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -148,6 +148,15 @@ function ensureQrReader() {
 const isManager = () => !!state.account && state.account.role === 'manager';
 const isAssistant = () => !!state.account && state.account.role === 'assistant';
 const isSeller = () => !!state.account && state.account.role === 'seller';
+// The fourth role. The accountant closes the day and the accounts and prints the
+// money papers; he books nothing, edits no price and cancels nothing. He is a
+// real account like a seller or the assistant: a number and a PIN, added and
+// stopped by the manager.
+const isAccountant = () => !!state.account && state.account.role === 'accountant';
+// Who cash can be handed to: the accountants and the manager. The list is read
+// from the live accounts, so a stopped accountant drops off it by himself.
+const isReceiver = (a) => !!a && a.active !== false && (a.role === 'accountant' || a.role === 'manager');
+const receiverList = () => (state.accounts || []).filter(isReceiver);
 // The manager writes tickets from the desk as well — not always, but often
 // enough that sending him home from «مسح باسبور» was a hole he would find on his
 // first walk-in. He keeps every manager power and gains the seller's flow; his
@@ -175,12 +184,12 @@ function dayOf(v) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : 'بائع');
+const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? 'مساعد المدير' : r === 'accountant' ? 'محاسب' : 'بائع');
 // How the money was taken, as a code on the record and a word on the screen and
 // the paper. The day close prints it against every ticket.
 const PAY_METHODS = [['cash', 'كاش'], ['transfer', 'تحويل'], ['card', 'فيزا']];
 const payMethodLabel = (v) => (PAY_METHODS.find(([k]) => k === v) || [])[1] || '';
-const staffLabel = (r) => t(r === 'assistant' ? 'مساعد المدير' : 'بائع');
+const staffLabel = (r) => t(r === 'assistant' ? 'مساعد المدير' : r === 'accountant' ? 'محاسب' : 'بائع');
 
 // Every passport ticket saved before the leader test was fixed carries its
 // holder a second time in its own guest list. This takes that row off once, on
@@ -294,6 +303,10 @@ async function reload() {
   // The days that were closed, for the history screen and for the warning when
   // the same seller closes the same day twice.
   state.daycloses = await store.list('dayclose').catch(() => []);
+  // Handover requests: the seller says he is handing money over, and the money
+  // is not counted as handed until the accountant (or the manager) confirms it
+  // from his own account. Until then the line is pending, and nothing is closed.
+  state.handovers = await store.list('handover').catch(() => []);
   // What a ticket has paid is the sum of its own payment rows, full stop. The
   // stored amountPaid is not a second source of truth: the ticket screen shows
   // the folded figure, and saving that screen used to write the folded figure
@@ -1678,6 +1691,8 @@ function route(hash) {
     notify: renderNotify,
     scan: renderScan,
     excel: renderExcel,
+    accounts: renderAccounts,
+    accseller: renderAccountSeller,
     notifications: renderNotifications,
     papers: renderPapers,
     settings: renderSettings,
@@ -2819,6 +2834,7 @@ async function switchCentreTo(newKey) {
   state.captures = [];
   state.payments = [];
   state.daycloses = [];
+  state.handovers = [];
   state.logs = [];
   state.schedule = [];
   return { switched: !same && !!currentKey, restored: !!(back && back.records), name: arrivingName, prev, remembered };
@@ -4292,15 +4308,15 @@ const Q_LINES = {
   handover: 'اللي هيتسلّم = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.',
   machine: 'الماكينة النهاردة = فلوس الفيزا والتحويل اللي دخلت النهاردة، ناقص اللي رجع منها.',
   cashin: 'كاش داخل النهاردة = كل كاش دخل النهاردة على أي تكت، قبل ما ننقص اللي رجع.',
-  drawer: 'اللي في الدرج النهاردة = كاش داخل ناقص كاش رجع: اللي في إيده بالظبط.',
+  drawer: 'اللي في إيدك النهاردة = كاش داخل ناقص كاش رجع.',
   counted: 'اللي عدّيته وسلّمته = الرقم اللي عدّيته في إيدك وسلّمته.',
   collected: 'تحصيل = فلوس تكتات النهاردة اللي اتحصّلت. التكتات والضيوف بتاريخ الرحلة، والفلوس بتاريخ الاستلام.',
   refunded: 'استرجاع = فلوس رجعت للضيوف النهاردة، كاش وفيزا.',
   due: 'الباقي = اللي لسه على الضيوف ومحدش دفعه.',
   ticketdue: 'الباقي = اللي لسه على الضيف.',
   cashback: 'رجع للضيوف كاش = كاش بس رجع للضيوف؛ الفيزا ليها سطرها.',
-  machine2: 'ماكينة وتحويل = الفيزا والتحويل: اللي دخل واللي رجع؛ مش كاش فمش في الدرج.',
-  diff: 'الفرق = عدّيت أقل أو أكتر من اللي في الدرج بكام.',
+  machine2: 'ماكينة وتحويل = الفيزا والتحويل: اللي دخل واللي رجع؛ مش كاش فمش في الإيد.',
+  diff: 'الفرق = عدّيت أقل أو أكتر من المتوقع بكام.',
   closediff: 'الفرق عن أول تقفيل = لو اليوم اتقفل أكتر من مرة، الرقم ده بيقول اتغيّر بكام.',
   repaired: 'اتظبط من الدفعات = الأرقام اتحدّثت لوحدها من الدفعات بعد ما اليوم اتقفل.',
   overpaid: 'دفع زيادة = فلوس اتحصّلت أكتر من سعر التكت، وبتترجع أو بتتحوّل لتكت تاني.',
@@ -4388,14 +4404,22 @@ function handoverDue(sellerId) {
 }
 
 function handoverCard() {
-  if (!isSeller()) return '';
-  const due = handoverDue(state.account && state.account.id);
-  if (!due.length) return '';
-  const figs = due.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
-  return `<div class="card handover-due">
-    <div class="drawer-big"><span>${esc(t('عليك للدرج'))}</span><b dir="ltr">${figs}</b></div>
-    <p class="hint" style="margin:8px 0 10px">${esc(t('هل سلمت المبلغ ده للدرج؟'))}</p>
-    <button class="primary" id="handover-yes" type="button">${esc(t('نعم'))}</button>
+  if (!isSeller() || !state.account) return '';
+  const me = state.account;
+  const due = handoverDue(me.id);
+  const pending = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending');
+  const figList = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+  const pendingBlock = pending.length
+    ? `<div class="card handover-due" style="border-color:rgba(240,180,41,.5)">
+        <div class="drawer-big"><span>${esc(t('مستني تأكيد المستلم'))}</span><b dir="ltr">${figList(pending.flatMap((h) => h.amount || []))}</b></div>
+        <p class="hint" style="margin:8px 0 0">${esc(t('سلّمت المبلغ ده ومستني المستلم يأكّد إنه استلمه. مش بيتحسب إنه اتسلّم غير لما يأكّد من حسابه.'))}</p>
+      </div>`
+    : '';
+  if (!due.length) return pendingBlock;
+  return `${pendingBlock}<div class="card handover-due">
+    <div class="drawer-big"><span>${esc(t('عليك تسلّم'))}</span><b dir="ltr">${figList(due)}</b></div>
+    <p class="hint" style="margin:8px 0 10px">${esc(t('سلّم المبلغ ده للمحاسب أو المدير. هو اللي بيأكّد الاستلام من حسابه، والورقة بتتطبع بعدها.'))}</p>
+    <button class="primary" id="handover-yes" type="button">${esc(t('سلّمت'))}</button>
   </div>`;
 }
 
@@ -4405,11 +4429,11 @@ function handBox(b) {
   if (!isSeller() || !state.account || b.sellerId !== state.account.id) return '';
   if (Math.round(ticketCash(b) * 100) === 0) return '';
   const on = ticketHanded(b);
-  return `<div class="hand-box">
-    <span class="hand-q">${esc(t('هل سلمت فلوس التكت للدرج؟'))}</span>
-    <button class="chip-btn${on ? ' on' : ''}" type="button" data-hand="yes" data-id="${esc(b.id)}">${esc(t('أيوه'))}</button>
-    <button class="chip-btn${!on ? ' on' : ''}" type="button" data-hand="no" data-id="${esc(b.id)}">${esc(t('لأ'))}</button>
-  </div>`;
+  const pending = (state.handovers || []).some((h) => h.status === 'pending' && (h.tickets || []).includes(b.id));
+  // The seller does not mark his own money received any more: it is received
+  // when the person who took it says so. This line says where the ticket stands.
+  const label = on ? t('اتسلّم') : pending ? t('مستني التأكيد') : t('لسه في إيدك');
+  return `<div class="hand-box"><span class="hand-q">${esc(t('فلوس التكت'))}</span><span class="chip${on ? ' ok' : pending ? ' warn' : ''}">${esc(label)}</span></div>`;
 }
 
 function bindHandover(root = $('#app')) {
@@ -4428,10 +4452,34 @@ function bindHandover(root = $('#app')) {
   const yes = $('#handover-yes');
   if (yes)
     yes.onclick = async () => {
-      const mine = (state.bookings || []).filter((b) => b.sellerId === (state.account && state.account.id) && !ticketHanded(b) && Math.round(ticketCash(b) * 100) !== 0);
+      const me = state.account || {};
+      const mine = (state.bookings || []).filter((b) => b.sellerId === me.id && !ticketHanded(b) && Math.round(ticketCash(b) * 100) !== 0);
       if (!mine.length) return;
-      for (const b of mine) await patchBk(b.id, { handover: { at: stampLocal(), byId: state.account.id, byName: state.account.name } });
-      toast(t('اتسجل — المبلغ اتسلّم للدرج'), 'ok');
+      // The seller says he is handing it over; the money is not his any more, but
+      // it is not received either. The request waits for the receiver's own
+      // confirmation, and only that writes the handover onto the tickets.
+      const by = new Map();
+      for (const b of mine) {
+        const cur = b.currency || currency();
+        by.set(cur, Math.round(((by.get(cur) || 0) + ticketCash(b)) * 100) / 100);
+      }
+      const amount = [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
+      if (!amount.length) return;
+      const pendingSame = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending');
+      if (pendingSame.length) return toast(t('فيه تسليم مستني التأكيد — استنى المستلم يأكّده'), 'warn');
+      await store.put('handover', {
+        id: uid(),
+        sellerId: me.id,
+        sellerName: me.name,
+        at: new Date().toISOString(),
+        day: todayISO(),
+        tickets: mine.map((b) => b.id),
+        amount,
+        status: 'pending',
+      });
+      await reload();
+      syncNow();
+      toast(t('اتسجل — مستني تأكيد المستلم'), 'ok');
       route(location.hash || '#/home');
     };
 }
@@ -4526,12 +4574,19 @@ function renderHome() {
     // Boarding is not the seller's door: the scanner belongs to the assistant
     // at reception and the manager beside him. The entry is not shown to a
     // seller at all, so he never meets a door that will not open.
+    // No close on a seller's screen at all: the day is closed by the accountant
+    // or the manager, and the seller's money leaves his hands when he hands it
+    // over, not when he closes a day he does not own.
+    job.push(['#/closes', ' ' + t('سجل تقفيل الأيام')], ['#/mysales', ' مبيعاتي الشهرية']);
+  if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
+  if (isAccountant())
+    // His work is the money: the day's accounts, the close, and the file he
+    // takes away. No booking, no ticket, no price.
     job.push(
+      ['#/accounts', ' ' + t('الحسابات')],
       ['#/close', ' ' + t('تقفيل اليوم')],
       ['#/closes', ' ' + t('سجل تقفيل الأيام')],
-      ['#/mysales', ' مبيعاتي الشهرية'],
     );
-  if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAssistant())
     job.push(
       ['#/reception', ' ' + t('ورقة الرسابشن')],
@@ -4592,7 +4647,7 @@ function renderHome() {
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
-    ${isManager() ? `<div class="stat-grid home-band">
+    ${isManager() || isAccountant() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
@@ -12281,6 +12336,10 @@ function closeData(date, sellerId) {
     wo: !!b.writtenOff,
     cur: b.currency || currency(),
     method: methodOf(b),
+    // Who sold it. The close paper does not print this, but the accounts file
+    // does, and it is the same row of the same day either way.
+    seller: b.sellerName || '',
+    sellerId: b.sellerId || '',
   }));
   // A balance the manager wrote off is money that never arrived. The record of
   // the day has to carry it line by line, or the paper and the log say a €90
@@ -12567,14 +12626,16 @@ function renderClose() {
     }, 800);
   }
   state.moneySettling = settling;
-  if (!(isSeller() || isManager())) return goHome();
+  if (!(isSeller() || isManager() || isAccountant())) return goHome();
   const date = closeDate || todayISO();
   const me = state.account;
   // A seller closes his own day and only his own. The manager closes whoever he
   // picks, or everybody — summing every seller's tickets under the manager's own
   // name is how an argument starts over the cash box.
   const sellers = sellerChoices();
-  const picked = isSeller() ? me.id : closeSeller;
+  // The accountant closes the day, not one seller's share of it: his scope is
+  // always the whole centre, and he is not offered a seller to pick.
+  const picked = isSeller() ? me.id : isAccountant() ? 'all' : closeSeller;
   const sellerId = picked === 'all' ? null : picked;
   const ckey = `${date}|${picked}`;
   if (ckey !== closeCountedKey) {
@@ -12583,6 +12644,13 @@ function renderClose() {
     closeReason = '';
   }
   const pickedName = picked === 'all' ? 'كل البائعين' : (sellers.find((a) => a.id === picked) || {}).name || me.name;
+    // «الاثنين 28 ديسمبر 2026» is too long for the ticket line and broke after
+  // the year. The screen already says the date at the top, so the ticket line
+  // carries the day and the month only.
+  const shortDay = (iso) =>
+    arabicDateLong(String(iso || '').slice(0, 10))
+      .replace(/^\S+\s+/, '')
+      .replace(/\s+\d{4}$/, '');
   const d = closeData(date, sellerId);
   const f = d.sums;
   page(
@@ -12612,7 +12680,7 @@ function renderClose() {
       const quiet =
         !f.bookings && !f.guests && !f.cancelled && !f.noShows &&
         !(f.taken && f.taken.length) && !(f.paid && f.paid.length) && !(f.back && f.back.length) && !(f.due && f.due.length);
-      return quiet ? `<div class="card quiet-day"><div class="empty">${esc(t('مفيش تكتات ولا فلوس في اليوم ده لسه — الدرج تحت زي ما هو.'))}</div></div>` : '';
+      return quiet ? `<div class="card quiet-day"><div class="empty">${esc(t('مفيش تكتات ولا فلوس في اليوم ده لسه — الفلوس زي ما هي.'))}</div></div>` : '';
     })()}
     <div class="close-band"${(() => {
       const quiet =
@@ -12660,15 +12728,41 @@ function renderClose() {
       // long page: the drawer, the count and the act of recording them are one
       // decision, and a manager who has counted must not have to hunt for it.
       const locked = !!(state.licence && state.licence.mode === 'readonly');
+      // One close per day: whoever closes first — the accountant or the manager —
+      // the day is closed for everybody, and the other finds it closed. A wrong
+      // count is corrected by an amendment that says who, when, and from what to
+      // what; a second close is not offered at all.
+      const closedRow =
+        (state.daycloses || [])
+          .filter((r) => r.date === date)
+          .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+      // A closed day has no count field: the figure is on the record, and the only
+      // thing left to do with it is amend it. An empty number box above a closed
+      // day invites a second count that has nowhere to go.
       const countedBlock = `<div class="form close-count" style="margin-top:12px">
-        <label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
-        <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
-        <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>
         ${
-          isManager() || isSeller()
+          closedRow
+            ? ''
+            : `<label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
+        <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
+        <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>`
+        }
+        ${
+          isManager() || isAccountant()
             ? locked
               ? `<p class="hint lockline">${esc(t('الحفظ مقفول — الاشتراك موقوف. التقفيل مش هيتسجل غير لما الاشتراك يرجع.'))}</p>`
-              : `<button class="primary" id="cl-save" type="button">${esc(t('احفظ التقفيل في السجل'))}</button>
+              : closedRow
+                ? `<div class="card" style="margin:0;padding:10px 12px;border:1px solid rgba(255,255,255,.12)">
+                     <div style="font-size:13.5px">${esc(t('اليوم ده اتقفل خلاص'))} — ${esc(closedRow.sellerName || t('كل البائعين'))} · ${esc(fmtTime(closedRow.at))}${closedRow.counted !== null && closedRow.counted !== undefined && closedRow.counted !== '' ? ` · ${esc(t('اللي عدّيته'))} ${esc(money(Number(closedRow.counted), closedRow.countCur || currency()))}` : ''}</div>
+                     <p class="hint" style="margin:6px 0 8px">${esc(t('التقفيل محفوظ ومش بيتقفل تاني. لو العدّ غلط، التصحيح بيتكتب تعديل بيقول مين عدّل، وامتى، ومن كام لكام.'))}</p>
+                     <button class="chip-btn" id="cl-amend" type="button">${esc(t('عدّل العدّ'))}</button>
+                     <div id="cl-amend-wrap" hidden style="margin-top:10px">
+                       <label>${esc(t('العدّ الصح'))}<input type="number" id="cl-amend-count" inputmode="decimal" step="0.01" min="0" value="${esc(closedRow.counted === null || closedRow.counted === undefined ? '' : String(closedRow.counted))}"></label>
+                       <label>${esc(t('ليه التعديل؟'))}<input type="text" id="cl-amend-reason" value="" placeholder=""></label>
+                       <button class="primary" id="cl-amend-save" type="button">${esc(t('سجّل التعديل'))}</button>
+                     </div>
+                   </div>`
+                : `<button class="primary" id="cl-save" type="button">${esc(t('احفظ التقفيل في السجل'))}</button>
                  <p class="hint" id="cl-save-hint">${esc(t('الحفظ بيتم بس لما تكتب اللي عدّيته — والسجل هو اللي بيحفظ اليوم.'))}</p>`
             : ''
         }
@@ -12679,7 +12773,7 @@ function renderClose() {
       // had nowhere to write it and no way to save his day.
       if (!cash.length && !drawer.length) {
         return `<div class="card cash-card">
-      <div class="drawer-big"><span>${getLang() === 'en' ? 'In the drawer today — what you hand over' : 'اللي في الدرج النهاردة — اللي هتسلّمه'}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
+      <div class="drawer-big"><span>${getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه'}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
       ${countedBlock}
     </div>`;
       }
@@ -12745,7 +12839,7 @@ function renderClose() {
         // The lines have to reconcile: cash in is cash, the drawer is cash, and
         // the card money that made the day worth closing is named as itself.
         return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In the drawer today — what you hand over' : 'اللي في الدرج النهاردة — اللي هتسلّمه')}</span><b dir="ltr">${figs(zero)}</b></div>
+      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه')}</span><b dir="ltr">${figs(zero)}</b></div>
       <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
       ${countedBlock}
       ${notCashLine}
@@ -12773,7 +12867,7 @@ function renderClose() {
         .map((r) => ({ cur: r.cur, total: Math.round((Number(r.total || 0) + (backMap.get(r.cur) || 0)) * 100) / 100 }))
         .sort(byCur);
       return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In the drawer today — what you hand over' : 'اللي في الدرج النهاردة — اللي هتسلّمه')}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
+      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه')}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
       <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
       ${
         older.length
@@ -12815,7 +12909,7 @@ function renderClose() {
         <div class="list-total">${esc(moved ? t('اليوم ده اتقفل وفيه حركة بعده') : t('اليوم ده اتقفل قبل كده'))}</div>
         <p class="hint">${pair(t('آخر تقفيل محفوظ') + ' ' + fmtTime(last.at), '')} — ${pair(arDigits(last.tickets || 0) + ' ' + t('تكت'), '')} · ${pair(t('محصّل'), figsHtml(last.paid))} · ${pair(t('رجع'), figsHtml(last.refunded))}</p>
         ${moved ? `<p class="hint">${pair(t('بعده') + ':', arDigits(after.length) + ' ' + t('تكت جديد'))} · ${pair(t('دخل'), figs(inn))} · ${pair(t('رجع'), figs(out))}</p>
-        <p class="hint">${esc(t('الورقة اللي اتطبعت ساعتها مش فيها ده. احفظ تقفيل تاني عشان السجل يطابق الدرج.'))}</p>` : ''}
+        <p class="hint">${esc(t('الورقة اللي اتطبعت ساعتها مش فيها ده. اطبعها تاني من سجل التقفيل عشان تبقى مطابقة.'))}</p>` : ''}
       </div>`;
     })()}
     ${
@@ -12950,6 +13044,67 @@ function renderClose() {
     });
     logFormPrint('DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
   };
+  // The amendment: the same day, the same record, a corrected count and the name
+  // of the person who corrected it, when, and what it was before.
+  const amendBtn = $('#cl-amend');
+  if (amendBtn)
+    amendBtn.onclick = () => {
+      const wrap = $('#cl-amend-wrap');
+      if (wrap) wrap.hidden = !wrap.hidden;
+    };
+  const amendSave = $('#cl-amend-save');
+  if (amendSave)
+    amendSave.onclick = async () => {
+      const row = (state.daycloses || [])
+        .filter((r) => r.date === date)
+        .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
+      if (!row) return toast(t('اليوم ده مش مقفول'), 'err');
+      const input = $('#cl-amend-count');
+      const whyIn = $('#cl-amend-reason');
+      const v = Number(String((input && input.value) || '').replace(',', '.'));
+      const why = String((whyIn && whyIn.value) || '').trim();
+      if (!Number.isFinite(v) || String((input && input.value) || '').trim() === '') {
+        if (input) input.classList.add('bad');
+        return toast(t('اكتب العدّ الصح'), 'err');
+      }
+      if (!why) {
+        if (whyIn) {
+          whyIn.classList.add('bad');
+          try {
+            whyIn.focus();
+          } catch (e) {}
+        }
+        return toast(t('اكتب ليه التعديل — كلمة واحدة تكفي'), 'err');
+      }
+      const from = row.counted === null || row.counted === undefined || row.counted === '' ? null : Number(row.counted);
+      const expTotal = Number(((row.expected || [])[0] || {}).total || 0);
+      const gap = Math.round((v - expTotal) * 100) / 100;
+      const amendment = {
+        at: new Date().toISOString(),
+        byId: me.id,
+        byName: me.name,
+        role: me.role || '',
+        from,
+        to: v,
+        diff: gap,
+        reason: why,
+      };
+      const next = {
+        ...row,
+        counted: v,
+        diff: gap,
+        reason: why,
+        amendments: [...(row.amendments || []), amendment],
+      };
+      // The amendment lives on the close record itself. Writing it into the log
+      // as well printed the same correction twice on the same row, in two
+      // different date formats, which is how a log stops being trusted.
+      await store.put('dayclose', next, row.id);
+      await reload();
+      syncNow();
+      toast(t('اتسجل التعديل'), 'ok');
+      renderClose();
+    };
   const saveBtn = $('#cl-save');
   if (saveBtn) saveBtn.onclick = async () => {
     // Same rule for the record: a close saved mid-write is a wrong number in the
@@ -12983,19 +13138,21 @@ function renderClose() {
       if (reasonInput) reasonInput.focus();
       return;
     }
-    // Closing the same seller's same day twice is allowed, but never silently:
-    // two rows for one day is how the cash box stops reconciling with the paper.
+    // One close per day, hard. A second row for one day is how the cash box
+    // stops reconciling with the paper, so it is refused here rather than asked
+    // about: the day is closed, and a wrong figure is corrected by an amendment
+    // on the record that already exists.
     const allSellers = !sellerId;
-    const sameScope = (r) => (!!r.allSellers === allSellers) && (r.allSellers || r.sellerId === me.id);
-    const already = (state.daycloses || []).filter((r) => r.date === date && sameScope(r));
+    const already = (state.daycloses || []).filter((r) => r.date === date);
     if (already.length) {
-      const last = already.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
-      const ok = await askOk({
-        title: 'تحفظ تقفيل تاني؟',
-        body: `اليوم ${arabicDateLong(date)} اتقفل قبل كده لـ ${last.allSellers ? 'كل البائعين' : last.sellerName || me.name} — ${arDigits(last.tickets || 0)} تكت، محصّل ${moneyLine(last.paid || [])}، رجع ${moneyLine(last.refunded || [])}.`,
-        ok: 'احفظ تقفيل تاني',
-      });
-      if (!ok) return;
+      toast(t('اليوم ده اتقفل خلاص — التصحيح تعديل على التقفيل، مش تقفيل تاني'), 'err');
+      const amendBtn = $('#cl-amend');
+      if (amendBtn) {
+        try {
+          amendBtn.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        } catch (e) {}
+      }
+      return;
     }
     const savedId = await store.put('dayclose', {
       id: uid(),
@@ -13080,8 +13237,10 @@ function repairClose(r) {
 }
 
 function renderCloses() {
-  if (!(isSeller() || isManager())) return goHome();
-  const mine = (state.daycloses || []).slice().filter((r) => isManager() || r.sellerId === state.account.id).map(repairClose);
+  // The accountant reads the close log: it is where his amendments show, and his
+  // home links here. Without him on this gate the button led back to home.
+  if (!(isSeller() || isManager() || isAccountant())) return goHome();
+  const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || r.sellerId === state.account.id).map(repairClose);
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
   // «تعديل» now, and they carry what changed since the close before them.
@@ -13134,7 +13293,7 @@ function renderCloses() {
                   <span class="row-sub hist-money"><span class="nw">${esc(t('محصّل وقت التقفيل'))} ${figsHtml(r.paid)}</span><span class="nw">${esc(t('رجع وقت التقفيل'))} ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}${Number((Array.isArray(r.due) ? r.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span>` : ''}</span>
                   ${
                     r.counted !== null && r.counted !== undefined && r.counted !== ''
-                      ? `<span class="row-sub hist-money"><span class="nw">${esc(t('الدرج المتوقع'))} ${figsHtml(r.expected)}</span><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
+                      ? `<span class="row-sub hist-money"><span class="nw">${esc(t('المتوقع في إيدك'))} ${figsHtml(r.expected)}</span><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
                           Math.abs(Number(r.diff || 0)) >= 0.005
                             ? `<span class="nw">${esc(t('الفرق'))} ${esc(signed(Number(r.diff), r.countCur || cur))}</span>`
                             : `<span class="nw">${esc(t('الفرق'))} ${esc(money(0, r.countCur || cur))} — ${esc(t('مطابق'))}</span>`
@@ -13143,6 +13302,11 @@ function renderCloses() {
                   }
                   ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}${qmark('closediff')}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
                   <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}${r.repairedAt ? ` · ${esc(t('اتظبط من الدفعات'))}${qmark('repaired')}` : ''}</span>
+                  ${(r.amendments || [])
+                    .map(
+                      (a) => `<span class="row-sub">${esc(t('تعديل عدّ'))}: ${esc(a.from === null || a.from === undefined ? '—' : money(Number(a.from), r.countCur || cur))} → ${esc(money(Number(a.to), r.countCur || cur))} · ${esc(a.byName || '')} · ${esc(fmtDate(dayOf(a.at)))} ${esc(fmtTime(a.at))}${a.reason ? ` · ${esc(a.reason)}` : ''}</span>`,
+                    )
+                    .join('')}
                   ${(state.logs || [])
                     .filter((l) => l.kind === 'afterclose' && l.targetId === r.date)
                     .map((l) => `<span class="row-sub after-close">${esc(l.text)}</span>`)
@@ -13660,7 +13824,7 @@ async function renderSellers() {
     <div class="card form">
       <div class="field-grid">
         ${textField('n-name', 'الاسم', '', { span2: true })}
-        ${selectField('n-role', `الدور`, 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير']], { span2: true })}
+        ${selectField('n-role', `الدور`, 'seller', [['seller', 'بائع'], ['assistant', 'مساعد المدير'], ['accountant', 'محاسب']], { span2: true })}
         ${textField('n-pin', t('الرقم السري (4 أرقام)'), '', { span2: true, type: 'password', pin: true })}
       </div>
       <button class="primary" id="n-add">＋ أضف الموظف</button>
@@ -14798,6 +14962,462 @@ async function exportExcel({ from, to, perSeller }) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast(`${rows.length} حجز في الملف`);
   return rows.length;
+}
+
+
+// ---------------------------------------------------------------------------
+// الحسابات — the accountant's screen.
+//
+// Every figure here comes from closeData(), the same function the day close and
+// its paper read, so the screen, the close record and the Excel file cannot
+// disagree: one arithmetic, three surfaces. Money is never added across
+// currencies — each currency is its own figure in its own cell.
+let accountsDate = '';
+function accountsFig(list) {
+  const rows = (list || []).filter((r) => Math.round(Number(r.total || 0) * 100) !== 0);
+  if (!rows.length) return esc(money(0, currency()));
+  return rows.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
+}
+// Cash a seller has taken and not yet said he handed over, by currency. It
+// carries across days, which is the point: money in a pocket is money in a
+// pocket whatever day it was taken.
+function sellerInHand(sellerId) {
+  return handoverDue(sellerId);
+}
+// Cash this seller took on that day's tickets and has not handed over, by
+// currency. Day-scoped on purpose: every figure on the accounts screen is about
+// the date at the top of it. Money carried from an older ticket is not hidden —
+// it is on the per-seller screen, ticket by ticket, where it can be derived.
+function sellerInHandOn(date, sellerId) {
+  const by = new Map();
+  for (const b of state.bookings || []) {
+    if (!b || b.sellerId !== sellerId) continue;
+    if (String(b.tripDate || '').slice(0, 10) !== date) continue;
+    if (ticketHanded(b)) continue;
+    const cash = ticketCash(b);
+    if (Math.round(cash * 100) === 0) continue;
+    const cur = b.currency || currency();
+    by.set(cur, Math.round(((by.get(cur) || 0) + cash) * 100) / 100);
+  }
+  return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
+}
+// What he handed over on this date, by currency: the tickets whose handover was
+// recorded on that day.
+function sellerHandedOn(date, sellerId) {
+  const by = new Map();
+  for (const b of state.bookings || []) {
+    if (!b || b.sellerId !== sellerId || !ticketHanded(b)) continue;
+    if (String((b.handover && b.handover.at) || '').slice(0, 10) !== date) continue;
+    const cur = b.currency || currency();
+    by.set(cur, Math.round(((by.get(cur) || 0) + ticketCash(b)) * 100) / 100);
+  }
+  return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
+}
+
+function renderAccounts() {
+  if (!(isAccountant() || isManager())) return goHome();
+  const date = accountsDate || todayISO();
+  const all = closeData(date, null).sums;
+  const dayFig = (key) => (all && all[key] && all[key].length ? all[key] : []);
+  // Per seller: the day's collection, what he handed over on the day, and what
+  // is still in his hand. A seller with nothing on the day and nothing in his
+  // hand is not on this table — a row of zeros reads like a claim about him.
+  const rows = [];
+  for (const sel of sellerChoices()) {
+    const s = closeData(date, sel.id).sums;
+    const collected = (s.taken && s.taken.length ? s.taken : s.paid) || [];
+    // What this seller's tickets of the day still owe: the same `due` the day
+    // close and its paper carry, read for one seller instead of the whole day.
+    const due = s.due || [];
+    const handed = sellerHandedOn(date, sel.id);
+    const inHand = sellerInHandOn(date, sel.id);
+    const tickets = Number(s.bookings || 0);
+    const money = (list) => (list || []).some((r) => Math.round(Number(r.total || 0) * 100) !== 0);
+    if (!tickets && !money(collected) && !money(handed) && !money(inHand) && !money(due)) continue;
+    rows.push({ id: sel.id, name: sel.name, tickets, collected, handed, due, inHand });
+  }
+  const totalsInHand = (() => {
+    const by = new Map();
+    for (const r of rows) for (const m of r.inHand || []) by.set(m.cur, Math.round(((by.get(m.cur) || 0) + m.total) * 100) / 100);
+    return [...by.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  })();
+  const closed = dayClosedFor(date, null);
+  // Money a seller says he has handed over and nobody has confirmed yet. It is
+  // the first thing on this screen because it is the only thing on it that is
+  // waiting for him.
+  const pendingH = (state.handovers || []).filter((h) => h.status === 'pending');
+  page(
+    `<h2 class="section">الحسابات</h2>
+    <div class="filters"><input type="date" id="ac-date" value="${esc(date)}"></div>
+    ${pendingH.length
+      ? `<h2 class="section">مستني تأكيدك</h2>
+    <div class="card">
+      ${pendingH
+        .map(
+          (h) => `<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)">
+        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+          <b style="font-size:15px">${esc(h.sellerName || '—')}</b>
+          <b dir="ltr" style="font-size:15px">${accountsFig(h.amount || [])}</b>
+        </div>
+        <div style="font-size:12px;opacity:.65;margin-top:3px">${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}</div>
+        <button class="primary" style="margin-top:8px" data-hv="${esc(h.id)}" type="button">${esc(t('استلمت من'))} ${esc(h.sellerName || '')}</button>
+      </div>`,
+        )
+        .join('')}
+    </div>`
+      : ''}
+    <div class="stat-grid home-band">
+      <div class="stat">${statCard(Number(all.bookings || 0), 'booking')}</div>
+      <div class="stat">${statCard(Number(all.guests || 0), 'guest')}</div>
+      <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs" dir="ltr">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b><span>${esc(t('تحصيل'))}</span></div>
+    </div>
+    <div class="card">
+      <div class="kv">
+        <div class="kv-row"><span>${esc(t('الباقي'))}</span><b dir="ltr">${accountsFig(dayFig('due'))}</b></div>
+        <div class="kv-row"><span>${esc(t('استرجاع'))}</span><b dir="ltr">${accountsFig(dayFig('back'))}</b></div>
+        <div class="kv-row"><span>${esc(t('مشطوب'))}</span><b dir="ltr">${accountsFig(dayFig('wo'))}</b></div>
+      </div>
+    </div>
+    <h2 class="section">البائعين</h2>
+    <div class="card">
+      ${rows.length
+        ? rows
+            .map(
+              (r) => `<div class="acc-seller" data-go="#/accseller?s=${encodeURIComponent(r.id)}&d=${encodeURIComponent(date)}" style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07);cursor:pointer">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+            <b style="font-size:15px">${esc(r.name)}</b>
+            <span style="opacity:.7;font-size:12.5px">${esc(countPhrase(r.tickets, 'ticket'))}</span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px">
+            <span>${esc(t('تحصيل النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.collected)}</b></span>
+            <span>${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.due)}</b></span>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;font-size:12.5px;opacity:.8">
+            <span>${esc(t('في إيده من النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.inHand)}</b></span>
+          </div>
+        </div>`,
+            )
+            .join('')
+        : `<div class="empty">${esc(t('مفيش حركة في اليوم ده'))}</div>`}
+      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding-top:10px">
+        <b>${esc(t('الإجمالي'))}</b>
+        <span style="font-size:13px">${esc(t('تحصيل النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b></span>
+        <span style="font-size:13px">${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('due'))}</b></span>
+        <span style="font-size:12.5px;opacity:.8">${esc(t('في إيده من النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(totalsInHand)}</b></span>
+      </div>
+    </div>
+    <div class="quick-row">
+      <button class="quick job" data-go="#/close">${esc(t('تقفيل اليوم'))}</button>
+      <button class="quick job" id="ac-day-xlsx">ملف اليوم Excel</button>
+      <button class="quick job" id="ac-month-xlsx">ملف الشهر Excel</button>
+    </div>
+    ${closed.length ? `<p class="hint">${esc(t('اليوم ده اتقفل خلاص — التقفيل محفوظ ومش بيتقفل تاني.'))}</p>` : ''}
+    <div style="height:18px"></div>`,
+    { active: '', back: '#/home' },
+  );
+  const dateInput = $('#ac-date');
+  if (dateInput) dateInput.onchange = () => {
+    accountsDate = dateInput.value || todayISO();
+    renderAccounts();
+  };
+  // «استلمت من [السيلر]» — the confirmation that closes the seller's line. It is
+  // written with the receiver's own account, his name and the time, and it is
+  // the only thing that marks the tickets as handed.
+  for (const btn of document.querySelectorAll('[data-hv]')) {
+    btn.onclick = async () => {
+      const hv = (state.handovers || []).find((h) => h.id === btn.dataset.hv);
+      if (!hv || hv.status !== 'pending') return;
+      const me2 = state.account || {};
+      const ok = await askOk({
+        title: `${t('استلمت من')} ${hv.sellerName || ''}؟`,
+        body: `${moneyLine(hv.amount || [])} — ${countPhrase((hv.tickets || []).length, 'ticket')}. ${t('التأكيد بيتكتب باسمك ووقته، وبيه يتقفل خط البائع.')}`,
+        ok: t('استلمت'),
+      });
+      if (!ok) return;
+      const at = new Date().toISOString();
+      for (const tid of hv.tickets || []) {
+        await patchBk(tid, { handover: { at, byId: me2.id, byName: me2.name, byRole: me2.role || '' } });
+      }
+      await store.put('handover', { ...hv, status: 'confirmed', receiverId: me2.id, receiverName: me2.name, receiverRole: me2.role || '', confirmedAt: at }, hv.id);
+      await logEvent(`${t('استلم')} ${me2.name} ${moneyLine(hv.amount || [])} ${t('من')} ${hv.sellerName || ''}`, { kind: 'handover', targetId: hv.id });
+      await reload();
+      syncNow();
+      toast(t('اتسجل الاستلام'), 'ok');
+      renderAccounts();
+    };
+  }
+  const day = $('#ac-day-xlsx');
+  if (day) day.onclick = () => accountsXlsx('day', date);
+  const month = $('#ac-month-xlsx');
+  if (month) month.onclick = () => accountsXlsx('month', date);
+}
+
+// ---------------------------------------------------------------------------
+// The accounts file: .xlsx, written by js/xlsx.js — the same writer the CDVS
+// export uses, no library and no network.
+//
+// Two rules hold every sheet together:
+//  - money is never added across currencies. Every row carries its own currency
+//    and every total is a total per currency, so a day with euros and dollars
+//    prints two lines and never one wrong number.
+//  - a total is the sum of the rows printed above it, so it can be re-added by
+//    hand outside the app and come out the same.
+const ACCT_CURS = (map) => [...map.keys()].sort(byCur);
+function accountsXlsx(kind, date) {
+  const d0 = String(date || todayISO()).slice(0, 10);
+  const r2 = (n) => Math.round(Number(n || 0) * 100) / 100;
+  const bump = (map, cur, v) => {
+    if (!cur) return;
+    map.set(cur, r2((map.get(cur) || 0) + Number(v || 0)));
+  };
+  const currencyOf = () => currency();
+  const sheets = [];
+  const payRowsOf = (from, to) =>
+    (state.payments || [])
+      .filter((p) => {
+        const d = p.day || dayOf(p.at);
+        return d >= from && d <= to;
+      })
+      .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+      .map((p) => {
+        const b = state.bookings.find((x) => x.id === p.bookingId) || null;
+        return {
+          date: p.day || dayOf(p.at),
+          serial: p.serial || (b && b.serial) || '',
+          guest: b ? partyLabel(b) : '—',
+          seller: p.byName || (b && b.sellerName) || '',
+          cur: p.currency || (b && b.currency) || currencyOf(),
+          amount: r2(p.amount || 0),
+          method: payMethodLabel(p.method) || '',
+          kind: p.refund ? 'استرجاع' : 'تحصيل',
+        };
+      });
+  const PAY_COLS = ['التاريخ', 'السريل', 'الاسم', 'البائع', 'العملة', 'المبلغ', 'الطريقة', 'النوع'];
+  const paySheet = (from, to) => {
+    const rows = payRowsOf(from, to).map((r) => [r.date, r.serial, r.guest, r.seller, r.cur, r.amount, r.method, r.kind]);
+    const net = new Map();
+    const inn = new Map();
+    const out = new Map();
+    for (const r of payRowsOf(from, to)) {
+      bump(net, r.cur, r.amount);
+      if (r.amount < 0) bump(out, r.cur, -r.amount);
+      else bump(inn, r.cur, r.amount);
+    }
+    const curs = new Set([...net.keys()]);
+    const tot = [['الإجمالي', '', '', '', 'العملة', 'الصافي', 'داخل', 'خارج']];
+    if (!curs.size) tot.push(['', '', '', '', currencyOf(), 0, 0, 0]);
+    for (const cur of ACCT_CURS(new Map([...curs].map((c) => [c, 0])))) {
+      tot.push(['', '', '', '', cur, net.get(cur) || 0, inn.get(cur) || 0, out.get(cur) || 0]);
+    }
+    return { name: 'الفلوس', rows: [PAY_COLS, ...rows, [], ...tot] };
+  };
+  const closeSheet = (from, to) => {
+    const cols = ['التاريخ', 'اللي قفل', 'الدور', 'الوقت', 'تكتات', 'محصّل', 'العملة', 'اللي عدّه', 'الفرق', 'السبب'];
+    const rows = (state.daycloses || [])
+      .filter((r) => r.date >= from && r.date <= to)
+      .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at || '').localeCompare(String(b.at || '')))
+      .map((r) => {
+        const paid = (r.paid || []).map((x) => `${x.cur} ${r2(x.total)}`).join(' · ');
+        return [r.date, r.sellerName || '', r.allSellers ? 'كل البائعين' : 'بائع', fmtTime(r.at), Number(r.tickets || 0), paid, '', Number(r.counted || 0), Number(r.diff || 0), r.reason || ''];
+      });
+    return { name: 'التقفيل', rows: [cols, ...rows] };
+  };
+
+  if (kind === 'day') {
+    const d = closeData(d0, null);
+    const cols = ['التاريخ', 'السريل', 'الضيف', 'الرحلة', 'المركب', 'البائع', 'العملة', 'السعر', 'المدفوع في اليوم', 'الباقي', 'المرتجع', 'الطريقة', 'الحالة'];
+    const rows = d.liveRows.map((r) => [
+      d0, r.serial, r.guest, r.trip, r.boat, r.seller || '', r.cur, r2(r.total), r2(r.paid), r2(r.due), 0, payMethodLabel(r.method) || '', r.wo ? 'مشطوب' : 'شغال',
+    ]);
+    for (const r of d.cxlRows) rows.push([d0, r.serial, r.guest, '', '', '', r.cur, '', '', '', r2(r.amount), '', 'ملغي']);
+    const tPrice = new Map();
+    const tPaid = new Map();
+    const tDue = new Map();
+    const tBack = new Map();
+    for (const row of rows) {
+      bump(tPrice, row[6], row[7]);
+      bump(tPaid, row[6], row[8]);
+      bump(tDue, row[6], row[9]);
+      bump(tBack, row[6], row[10]);
+    }
+    const curs = new Set([...tPrice.keys(), ...tPaid.keys(), ...tDue.keys(), ...tBack.keys()]);
+    const tot = [['الإجمالي', '', '', '', '', '', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'المرتجع', '', '']];
+    if (!curs.size) tot.push(['', '', '', '', '', '', currencyOf(), 0, 0, 0, 0, '', '']);
+    for (const cur of [...curs].sort(byCur)) {
+      tot.push(['', '', '', '', '', '', cur, tPrice.get(cur) || 0, tPaid.get(cur) || 0, tDue.get(cur) || 0, tBack.get(cur) || 0, '', '']);
+    }
+    // Per seller, on the day: what he collected and what is still in his hand.
+    const sellersCols = ['البائع', 'العملة', 'تحصيل النهاردة', 'سلّم النهاردة', 'في إيده'];
+    const sellerRows = [];
+    for (const sel of sellerChoices()) {
+      const sums = closeData(d0, sel.id).sums;
+      const collected = sums.taken && sums.taken.length ? sums.taken : sums.paid || [];
+      const handed = sellerHandedOn(d0, sel.id);
+      // The same day-scoped figure the screen shows, so the file and the screen
+      // never disagree about what a seller is holding.
+      const inHand = sellerInHandOn(d0, sel.id);
+      const colMap = new Map();
+      for (const x of collected) bump(colMap, x.cur, x.total);
+      const curSet = new Set([...colMap.keys(), ...handed.map((x) => x.cur), ...inHand.map((x) => x.cur)]);
+      for (const cur of [...curSet].sort((a, b) => curRank(a) - curRank(b) || String(a).localeCompare(String(b)))) {
+        sellerRows.push([
+          sel.name,
+          cur,
+          r2(colMap.get(cur) || 0),
+          r2((handed.find((x) => x.cur === cur) || {}).total || 0),
+          r2((inHand.find((x) => x.cur === cur) || {}).total || 0),
+        ]);
+      }
+    }
+    sheets.push({ name: 'اليوم', rows: [cols, ...rows, [], ...tot] });
+    sheets.push({ name: 'البائعين', rows: [sellersCols, ...sellerRows] });
+    sheets.push(paySheet(d0, d0));
+    sheets.push(closeSheet(d0, d0));
+  } else {
+    // The month the date falls in, day by day. A month that starts or ends
+    // mid-week is nothing special here: every row is one calendar day and the
+    // totals are the rows above them.
+    const from = d0.slice(0, 8) + '01';
+    const last = new Date(Date.parse(from + 'T00:00:00'));
+    last.setMonth(last.getMonth() + 1);
+    last.setDate(0);
+    const to = `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`;
+    const cols = ['التاريخ', 'العملة', 'تكتات', 'أفراد', 'تحصيل', 'استرجاع', 'مشطوب', 'الباقي'];
+    const rows = [];
+    const tCol = new Map();
+    const tBack = new Map();
+    const tDue = new Map();
+    const tWo = new Map();
+    const tTickets = new Map();
+    const tGuests = new Map();
+    for (let t = Date.parse(from + 'T00:00:00'); t <= Date.parse(to + 'T00:00:00'); t += 86400000) {
+      const day = new Date(t);
+      const ds = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+      const s = closeData(ds, null).sums;
+      const taken = s.taken && s.taken.length ? s.taken : s.paid || [];
+      const colMap = new Map();
+      for (const x of taken) bump(colMap, x.cur, x.total);
+      const curSet = new Set([...colMap.keys(), ...(s.back || []).map((x) => x.cur), ...(s.wo || []).map((x) => x.cur), ...(s.due || []).map((x) => x.cur)]);
+      if (!curSet.size) continue;
+      // The ticket count belongs to the day, not to a currency: printing it on
+      // every currency row of the same day made the column add up to double the
+      // day's tickets. It sits on the day's first currency row and nowhere else.
+      const curList = [...curSet].sort((a, b) => curRank(a) - curRank(b) || String(a).localeCompare(String(b)));
+      for (let ci = 0; ci < curList.length; ci++) {
+        const cur = curList[ci];
+        const firstOfDay = ci === 0;
+        const backV = r2(((s.back || []).find((x) => x.cur === cur) || {}).total || 0);
+        const woV = r2(((s.wo || []).find((x) => x.cur === cur) || {}).total || 0);
+        const dueV = r2(((s.due || []).find((x) => x.cur === cur) || {}).total || 0);
+        const colV = r2(colMap.get(cur) || 0);
+        rows.push([ds, cur, firstOfDay ? Number(s.bookings || 0) : '', firstOfDay ? Number(s.guests || 0) : '', colV, backV, woV, dueV]);
+        bump(tCol, cur, colV);
+        bump(tBack, cur, backV);
+        bump(tWo, cur, woV);
+        bump(tDue, cur, dueV);
+        if (firstOfDay) {
+          tTickets.set('__day', (tTickets.get('__day') || 0) + Number(s.bookings || 0));
+          tGuests.set('__day', (tGuests.get('__day') || 0) + Number(s.guests || 0));
+        }
+      }
+    }
+    const tot = [['الإجمالي', 'العملة', 'تكتات', 'أفراد', 'تحصيل', 'استرجاع', 'مشطوب', 'الباقي']];
+    if (!rows.length) tot.push(['', currencyOf(), 0, 0, 0, 0, 0, 0]);
+    ACCT_CURS(tCol).forEach((cur, i) => {
+      tot.push(['', cur, i === 0 ? tTickets.get('__day') || 0 : '', i === 0 ? tGuests.get('__day') || 0 : '', tCol.get(cur) || 0, tBack.get(cur) || 0, tWo.get(cur) || 0, tDue.get(cur) || 0]);
+    });
+    // Per seller for the month, from the ledger rows themselves so the file can
+    // be re-added by hand: collection, refunds and the net per currency.
+    const pays = payRowsOf(from, to);
+    const bySeller = new Map();
+    for (const r of pays) {
+      const key = `${r.seller}||${r.cur}`;
+      const cell = bySeller.get(key) || { seller: r.seller || '—', cur: r.cur, inn: 0, out: 0 };
+      if (r.amount < 0) cell.out = r2(cell.out + -r.amount);
+      else cell.inn = r2(cell.inn + r.amount);
+      bySeller.set(key, cell);
+    }
+    const sellerRows = [...bySeller.values()]
+      .sort((a, b) => String(a.seller).localeCompare(String(b.seller)) || curRank(a.cur) - curRank(b.cur))
+      .map((c) => [c.seller, c.cur, c.inn, c.out, r2(c.inn - c.out)]);
+    sheets.push({ name: 'الشهر', rows: [cols, ...rows, [], ...tot] });
+    sheets.push({ name: 'البائعين', rows: [['البائع', 'العملة', 'تحصيل', 'استرجاع', 'الصافي'], ...sellerRows] });
+    sheets.push(paySheet(from, to));
+    sheets.push(closeSheet(from, to));
+  }
+  const blob = buildXlsx(sheets);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = kind === 'day' ? `octode-accounts-${d0}.xlsx` : `octode-accounts-${d0.slice(0, 7)}.xlsx`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  toast(kind === 'day' ? 'ملف اليوم نزل' : 'ملف الشهر نزل');
+}
+
+// ---------------------------------------------------------------------------
+// One seller, one day: his tickets, what each still owes, and the three figures
+// the paper keeps apart — sold, collected, outstanding — one line per currency.
+//
+// The three come from the same closeData() the day close, its paper and the
+// accounts file read, so this screen cannot hold a number the paper does not.
+function renderAccountSeller(arg, query) {
+  if (!(isAccountant() || isManager())) return goHome();
+  const qp = new URLSearchParams(String(query || '').replace(/^\?/, ''));
+  const sellerId = qp.get('s') || '';
+  const date = qp.get('d') || accountsDate || todayISO();
+  const sel = (state.accounts || []).find((a) => a.id === sellerId) || null;
+  if (!sel) return goHome();
+  const d = closeData(date, sellerId);
+  const s = d.sums;
+  const sumOf = (list, key) => {
+    const m = new Map();
+    for (const r of list) m.set(r.cur, Math.round(((m.get(r.cur) || 0) + Number(r[key] || 0)) * 100) / 100);
+    return [...m.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
+  };
+  const sold = sumOf(d.liveRows, 'total');
+  const collected = s.taken && s.taken.length ? s.taken : s.paid || [];
+  const outstanding = s.due || [];
+  const inHand = sellerInHandOn(date, sellerId);
+  const figRow = (label, list, hint) => `<div style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07)">
+    <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+      <span style="font-size:13px;opacity:.85">${esc(t(label))}</span>
+      <b dir="ltr" style="font-size:15px">${accountsFig(list)}</b>
+    </div>
+    ${hint ? `<div style="font-size:11.5px;opacity:.55;margin-top:2px">${esc(t(hint))}</div>` : ''}
+  </div>`;
+  page(
+    `<h2 class="section">${esc(sel.name)} — ${esc(arabicDateLong(date))}</h2>
+    <div class="card">
+      ${figRow('اتبيع', sold, 'قيمة التكتات اللي كتبها، مش الفلوس اللي دخلت')}
+      ${figRow('اتحصّل', collected, 'الفلوس اللي دخلت فعلًا على تكتات اليوم ده')}
+      ${figRow('هيحصل كام', outstanding, 'اللي لسه على الضيوف من تكتات اليوم ده')}
+      ${figRow('في إيده من النهاردة', inHand, 'كاش عنده لسه ما اتسلّمش')}
+    </div>
+    <h2 class="section">تكتاته</h2>
+    <div class="card">
+      ${d.liveRows.length
+        ? d.liveRows
+            .map(
+              (r) => `<div style="padding:9px 0;border-bottom:1px solid rgba(255,255,255,.07)">
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
+            <b style="font-size:14px">${esc(r.guest || '—')}</b>
+            <span dir="ltr" style="font-size:12px;opacity:.7">${esc(r.serial || '')}</span>
+          </div>
+          <div style="font-size:12px;opacity:.7;margin-top:2px">${esc(r.trip || '—')}${r.boat ? ' · ' + esc(r.boat) : ''} · <span class="nw">${esc(t('تاريخ الرحلة'))} ${esc(shortDay(r.tripDate || date))}</span></div>
+          <div style="display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;font-size:12.5px">
+            <span>${esc(t('السعر'))} <b dir="ltr" style="display:inline-block">${esc(money(r.total, r.cur))}</b></span>
+            <span>${esc(t('المدفوع'))} <b dir="ltr" style="display:inline-block">${esc(money(r.paid, r.cur))}</b></span>
+            <span${Math.round(Number(r.due || 0) * 100) ? ' style="color:#f0b429"' : ''}>${esc(t('الباقي'))} <b dir="ltr" style="display:inline-block">${esc(money(r.due, r.cur))}</b></span>
+          </div>
+        </div>`,
+            )
+            .join('')
+        : `<div class="empty">${esc(t('مفيش تكتات ليه في اليوم ده'))}</div>`}
+    </div>
+    ${d.cxlRows.length ? `<p class="hint">${esc(d.cxlRows.length === 1 ? t('عنده تكت واحد ملغي في اليوم ده') : `عنده ${arDigits(d.cxlRows.length)} تكتات ملغية في اليوم ده`)}</p>` : ''}
+    <div style="height:18px"></div>`,
+    { active: '', back: '#/accounts' },
+  );
 }
 
 function renderExcel() {
@@ -17059,7 +17679,7 @@ const PAPERS = [
     code: 'DC-01',
     group: 'day',
     name: 'تقفيل اليوم',
-    line: 'المحصّل والاسترجاع والكاش اللي في الإيد، على تكتات اليوم — الورقة اللي بتتقفل بيها الدرج.',
+    line: 'المحصّل والاسترجاع والكاش اللي في الإيد، على تكتات اليوم — الورقة اللي بتتقفل بيها اليوم.',
     needs: 'محتاج اليوم والبائع.',
     build(body) {
       body.innerHTML = `${paperDateField('pw-dc-date')}${paperSellerSelectHtml('pw-dc-seller')}

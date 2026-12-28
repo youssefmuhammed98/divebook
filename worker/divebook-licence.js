@@ -48,7 +48,7 @@ const isPast = (iso) => {
   return Number.isFinite(t) && Date.now() > t;
 };
 // The centre's website as it should be stored: a real http(s) address, with the
-// scheme added when he typed just «scubaworld.com». Anything else is dropped,
+// scheme added when he typed just the domain. Anything else is dropped,
 // never stored and never turned into a link on his page.
 function cleanSite(v) {
   let t = String(v || '').trim().slice(0, 160);

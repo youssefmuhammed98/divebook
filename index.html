@@ -285,6 +285,13 @@
       // A first install has no old version to replace, so it says nothing: the
       // bar is for a phone that is running yesterday's copy, not for a phone
       // that has just opened the app for the first time.
+      // The name on the tab and on the home screen belongs to the app until a
+      // centre has a name of its own: a phone that installed this app for
+      // another centre used to keep that centre's name in its title. Set here,
+      // in the shell's own script, so it is right before any module loads.
+      document.title = 'Octode — تكت وحجوزات';
+      const appTitleMeta = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+      if (appTitleMeta) appTitleMeta.setAttribute('content', 'Octode');
       const hadController = !!navigator.serviceWorker.controller;
       const bar = (text, onTap) => {
         let el = document.getElementById('sw-bar');

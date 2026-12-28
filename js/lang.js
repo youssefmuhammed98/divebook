@@ -129,6 +129,7 @@ export const DICT = {
   'على تكت ملغي': 'on a cancelled ticket',
   'على تكت لسه شغال': 'on a ticket still running',
   'دفع أكتر من السعر': 'paid more than the price',
+  'الفلوس اللي لسه متحصّلتش': 'Money not collected yet',
   'الباقي على تكتاتك': 'What is owed on your tickets',
   'مفيش باقي على حد في تكتاتك': 'Nobody owes anything on your tickets',
   'فك القفل': 'Clear the lock',

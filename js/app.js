@@ -2619,6 +2619,8 @@ async function renderSetup() {
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));
     const pin = await newPinRecord(String(f.get('mpin')));
     const mgrId = uid();
+    const mgrKey = await deriveAccountKey(centreKey, mgrId, String(f.get('mpin'))).catch(() => null);
+    freshManager = mgrKey ? { id: mgrId, key: mgrKey, name: String(f.get('mname') || '') } : null;
     await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin }, mgrId);
     await seedLists();
     await reload();
@@ -2635,6 +2637,10 @@ async function renderSetup() {
 // not let him past on a tap: each code has to be copied or ticked, and the way
 // on stays shut until both are. A man on a boat who taps through this without
 // reading loses the account, and no screen after this one can give it back.
+// The manager this phone has just created, with the key his session needs.
+// Setup ends on the recovery codes, and from there he goes into his own centre.
+let freshManager = null;
+
 function renderRecovery(centreKey, recoverySecret) {
   const code = displayCode(centreKey);
   bare(`<h1 class="brand">${esc(t('الأكواد بتاعتك'))}</h1>
@@ -2683,8 +2689,25 @@ function renderRecovery(centreKey, recoverySecret) {
       toast('انسخه باليد', 'warn');
     }
   };
-  go.onclick = () => {
+  go.onclick = async () => {
     if (go.disabled) return;
+    // The man who just wrote this centre's first account is already known to
+    // this phone: sending him to the name list and asking for the PIN he typed
+    // a moment ago reads as if the setup had failed.
+    if (freshManager) {
+      const fresh = freshManager;
+      freshManager = null;
+      try {
+        setSession({ accountId: fresh.id, accountKey: fresh.key });
+        await meta.set('lastAccount', fresh.id).catch(() => null);
+        state.account = (state.accounts || []).find((a) => a && a.id === fresh.id) || { id: fresh.id, name: fresh.name, role: 'manager', active: true };
+        location.hash = '#/home';
+        route('#/home');
+        return;
+      } catch (e) {
+        /* the name list is still there if anything above fails */
+      }
+    }
     location.hash = '#/login';
   };
 }

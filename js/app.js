@@ -1936,6 +1936,25 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // native input keeps the value and draws nothing of its own (its text is
   // transparent), so without this a date he picks never appears.
   bindDates($('#app'));
+  // A screen whose content is shorter than the phone fills it: the last block
+  // sits at the foot of the page instead of leaving a void under it. Screens
+  // that already run past the fold are untouched, so nothing scrolls differently.
+  requestAnimationFrame(() => {
+    const sc = document.querySelector('#app .screen');
+    if (!sc) return;
+    sc.classList.remove('fill');
+    const navEl = document.querySelector('.bottom-nav, .tabbar, nav');
+    const navH = navEl ? navEl.getBoundingClientRect().height : 0;
+    const room = window.innerHeight - navH;
+    if (sc.scrollHeight < room - 32) {
+      // The bar floats over the content, so the fill stops above it: the last
+      // block lands on the foot of the page, not under the bar.
+      sc.style.minHeight = Math.max(0, room - 16) + 'px';
+      sc.classList.add('fill');
+    } else {
+      sc.style.minHeight = '';
+    }
+  });
   measureNav();
   paintStripSync();
   paintSync();
@@ -2025,12 +2044,15 @@ function statCard(n, kind) {
   const v = Math.abs(Number(n) || 0);
   const forms = COUNT_NOUNS[kind];
   if (!forms) throw new Error('no count noun for: ' + kind);
-  if (getLang() === 'en') return `<b>${v}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}</span>`;
+  // Every tile in a row reserves the marker's width, whether or not it carries
+  // one: a tile with a marker must not push its label up while its neighbours
+  // stay put.
+  if (getLang() === 'en') return `<b>${v}</b><span>${esc(v === 1 ? forms.en[0] : forms.en[1])}<i class="qmark-slot"></i></span>`;
   // This card prints the digit itself, so the word beside it must be one that
   // takes a digit in front: «2 رحلة», never «2 رحلتان», which says two twice.
   const f = forms.card;
   const noun = v >= 3 && v <= 10 ? f[2] : f[0];
-  return `<b>${v}</b><span>${esc(noun)}</span>`;
+  return `<b>${v}</b><span>${esc(noun)}<i class="qmark-slot"></i></span>`;
 }
 
 // Who counts as a seller, for every screen that picks one: a seller account, an
@@ -4040,14 +4062,29 @@ function paintSync() {
 function closeTips() {
   document.querySelectorAll('.qwrap.open').forEach((w) => w.classList.remove('open'));
 }
+// A line must fit on the screen whatever its length. The tip is a small panel at
+// the foot of the screen, full width, wrapping as much as it needs, so it is
+// never cut by an edge. The row it belongs to is moved to the middle of the
+// screen first, so the panel can never sit on the text it is explaining.
+function placeTip(wrap) {
+  if (!wrap || !wrap.getBoundingClientRect) return;
+  const r = wrap.getBoundingClientRect();
+  const low = r.top > window.innerHeight - 300;
+  const high = r.top < 120;
+  if (low || high) {
+    const y = window.scrollY + r.top - window.innerHeight * 0.42;
+    window.scrollTo({ top: Math.max(0, y) });
+  }
+}
 document.addEventListener('click', (e) => {
   const q = e.target && e.target.closest ? e.target.closest('.qmark') : null;
   if (!q) { closeTips(); return; }
   const wrap = q.parentElement;
   const wasOpen = !!(wrap && wrap.classList.contains('open'));
   closeTips();
-  if (wrap && !wasOpen) wrap.classList.add('open');
+  if (wrap && !wasOpen) { wrap.classList.add('open'); placeTip(wrap); }
 });
+window.addEventListener('resize', closeTips);
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(); });
 
 // A «؟» on the figure itself: each number explains itself, in one line, in his
@@ -4098,7 +4135,10 @@ function drawerCard(sellerId) {
   // do» to the one man who has to do it.
   const cashList = cash.length ? cash : [{ cur: currency(), total: 0 }];
   const rows = [];
-  rows.push(`<div class="home-cash"><span>${esc(t('هتسلّم النهاردة'))}${qmark('handover')}</span><b dir="ltr">${figs(cashList)}</b></div>`);
+  // The hand-over tile is the one figure a seller acts on, so it is a door and
+  // not a number: the whole row opens the close screen, and it says «تقفيل» so
+  // nobody has to guess that the number is tappable.
+  rows.push(`<a class="home-cash door" href="#/close"><span>${esc(t('هتسلّم النهاردة'))}${qmark('handover')}</span><b dir="ltr">${figs(cashList)}</b><i class="door-go">${esc(t('تقفيل'))} ‹</i></a>`);
   if (older.length) rows.push(`<p class="hint" style="margin:2px 0 0">${esc(t('منها'))} <b dir="ltr">${figs(older)}</b> ${esc(t('على تكتات من أيام تانية.'))}</p>`);
   if (card.length) rows.push(`<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}${qmark('machine')}</span><b dir="ltr">${figs(card)}</b></div>`);
   // Every figure on this card carries its own «؟»; the card itself carries none,
@@ -4311,8 +4351,10 @@ function bookingRow(b, { withSeller = false } = {}) {
     isManager() && b.cancelAsk && !b.cancelled
       ? `<span class="row-cancel"><button class="chip-btn" data-cancel-ok="${esc(b.id)}">موافقة</button><button class="chip-btn" data-cancel-no="${esc(b.id)}">رفض</button></span>`
       : '';
+  // A cancelled ticket with nothing on it printed a struck-through «€ 0»: a row
+  // that only says zero. The amount is printed when there is an amount.
   const amount =
-    showMoney() && (isManager() || canEdit(b))
+    showMoney() && (isManager() || canEdit(b)) && !(b.cancelled && !Number(b.amountPaid || 0))
       ? `<span class="row-amount${b.cancelled ? ' cancelled' : ''}">${esc(money(b.amountPaid, b.currency))}</span>`
       : '';
   // Who still owes: the same two numbers the ticket prints, nothing new.
@@ -6171,7 +6213,7 @@ function renderTrip() {
     `${stepTabs('trip')}
     <form id="trip-form" class="form" novalidate>
       <div class="seg seg-gold" style="grid-template-columns:1fr 1fr">
-        <button type="button" class="seg-item on" id="mode-dive">غوص</button>
+        <button type="button" class="seg-item" id="mode-dive">غوص</button>
         <button type="button" class="seg-item" id="mode-snorkel">سنوركل</button>
       </div>
       ${draft.noPassport
@@ -6222,7 +6264,11 @@ function renderTrip() {
                is a big person, so there is no choice here, only the count. -->
           <input type="hidden" name="paxType" id="pax-type-input" value="adult">
           <input type="hidden" name="infants" id="inf-input" value="0">
-          ${textField('tripTime', 'وقت الرحلة', '', { type: 'time' })}
+          <div class="span2 field-block" id="time-block">
+            <span class="lbl-row">${esc(t('وقت الرحلة — البوت بيمشي الساعة كام'))}</span>
+            <div class="seg s3 mini" id="time-chips" hidden></div>
+            ${textField('tripTime', '', '', { type: 'time', required: true })}
+          </div>
           <div class="span2 field-block">
             <span class="lbl-row">واتساب السائح</span>
             <div class="phone-row">
@@ -6749,12 +6795,15 @@ function renderTrip() {
   // ticket, the adult or child choice and the dive or snorkel mode. Nothing is
   // cleared on its own, and a redraw of this screen reads the copy in memory so
   // a tick cannot lose a keystroke typed a moment ago.
-  let snorkelOnly = false;
+  // null until the trip or the seller says which it is: a gold «غوص» painted on
+  // every new ticket was the default that printed DIVING on a snorkel trip.
+  let snorkelOnly = null;
+  let modeTouched = false;
   const draftNow = () => {
     const v = Object.fromEntries(new FormData(form).entries());
     v.__party = JSON.stringify(party);
     v.__paxType = String((form.querySelector('#pax-type-input') || {}).value || 'adult');
-    v.__mode = snorkelOnly ? 'snorkel' : 'dive';
+    v.__mode = snorkelOnly === null ? '' : snorkelOnly ? 'snorkel' : 'dive';
     return v;
   };
   const setPaxType = (kind) => {
@@ -6807,9 +6856,10 @@ function renderTrip() {
       if (btn && btn._label && val) btn._label(val.value);
     }
     setPaxType(v.__paxType);
-    snorkelOnly = v.__mode === 'snorkel';
-    $('#mode-dive').classList.toggle('on', !snorkelOnly);
-    $('#mode-snorkel').classList.toggle('on', snorkelOnly);
+    snorkelOnly = v.__mode === 'snorkel' ? true : v.__mode === 'dive' ? false : null;
+    modeTouched = snorkelOnly !== null;
+    $('#mode-dive').classList.toggle('on', snorkelOnly === false);
+    $('#mode-snorkel').classList.toggle('on', snorkelOnly === true);
     party = v.__party ? parseParty(v.__party) : [];
     paidTouched = String((form.querySelector('[name="amountPaid"]') || {}).value || '').trim() !== '';
     paintParty();
@@ -6952,9 +7002,33 @@ function renderTrip() {
     const bn = form.querySelector('[name="boatName"]').value.trim();
     const dt = form.querySelector('[name="tripDate"]').value;
     const el = form.querySelector('[name="tripTime"]');
-    if (!el || !tn || !bn || !dt || el.dataset.typed === '1') return;
-    const e = scheduleOn(dt).find((x) => x.tripName === tn && x.boatName === bn && String(x.time || '').trim());
-    if (e) el.value = e.time;
+    const chips = form.querySelector('#time-chips');
+    if (!el || !tn || !bn || !dt) return;
+    // Every departure the day's schedule has for this trip and boat, in order
+    // and without repeats. Two of them is the normal case on this coast, and
+    // the ticket must carry the one the guest is on.
+    const times = [...new Set(
+      scheduleOn(dt)
+        .filter((x) => x.tripName === tn && x.boatName === bn && String(x.time || '').trim())
+        .map((x) => String(x.time).trim()),
+    )].sort();
+    if (chips) {
+      chips.hidden = times.length < 2;
+      chips.innerHTML = times.length < 2 ? '' : times.map((tm) => `<button type="button" class="seg-item${el.value === tm ? ' on' : ''}" data-time="${esc(tm)}">${esc(timeText(tm, ''))}</button>`).join('');
+      chips.querySelectorAll('[data-time]').forEach((b) => {
+        b.onclick = () => {
+          el.value = b.dataset.time;
+          el.dataset.typed = '1';
+          chips.querySelectorAll('[data-time]').forEach((x) => x.classList.toggle('on', x === b));
+          keep();
+        };
+      });
+    }
+    if (el.dataset.typed === '1') return;
+    if (times.length === 1) el.value = times[0];
+    // Two departures and no choice yet: the field stays empty and the screen
+    // asks, rather than picking the morning for a guest who booked the noon.
+    if (times.length > 1 && !String(el.value || '').trim()) el.value = '';
   };
   const timeEl = form.querySelector('[name="tripTime"]');
   if (timeEl) timeEl.addEventListener('input', () => { timeEl.dataset.typed = '1'; });
@@ -6966,12 +7040,28 @@ function renderTrip() {
     });
     if (el) el.addEventListener('change', prefillTime);
   }
+  // The trip's own kind fills the mode, so a snorkel trip is a snorkel ticket
+  // without a tap. A seller who chose the mode himself keeps his choice.
+  const followTripMode = () => {
+    if (modeTouched) return;
+    const tn = String((form.querySelector('[name="tripName"]') || {}).value || '').trim();
+    if (!tn) return;
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+    if (trip && typeof trip.snorkel === 'boolean') setMode(!!trip.snorkel);
+    else if (tripIsSnorkel(tn)) setMode(true);
+    else if (trip) setMode(false);
+    modeTouched = false;
+  };
+  const tripNameEl = form.querySelector('[name="tripName"]');
+  if (tripNameEl) tripNameEl.addEventListener('change', followTripMode);
+  followTripMode();
   prefillTime();
   lockPrice();
   const setMode = (snorkel) => {
     snorkelOnly = snorkel;
-    $('#mode-dive').classList.toggle('on', !snorkel);
-    $('#mode-snorkel').classList.toggle('on', snorkel);
+    modeTouched = true;
+    $('#mode-dive').classList.toggle('on', snorkel === false);
+    $('#mode-snorkel').classList.toggle('on', snorkel === true);
     // A snorkel booking has no level, no gas, no kit and no box: the three
     // sections belong to the diving ticket and they leave the screen with it.
     for (const id of ['#more-sec', '#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
@@ -7098,6 +7188,19 @@ function renderTrip() {
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push(missing(fieldLabel(field)));
     }
+    // The guest's ticket says when the boat leaves. A trip with two departures
+    // on the day's schedule was ticketed with no time at all, and the paper
+    // printed «Time —» in the guest's hand.
+    if (!String(merged.tripTime || '').trim()) problems.push(getLang() === 'en' ? 'Departure time is missing' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام');
+    // Which kind of ticket it is decides the paper the guest holds and the
+    // fields the desk fills. It is asked, never assumed.
+    if (snorkelOnly === null) {
+      const tn = String(merged.tripName || '').trim();
+      const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+      if (trip && typeof trip.snorkel === 'boolean') snorkelOnly = !!trip.snorkel;
+      else if (tripIsSnorkel(tn)) snorkelOnly = true;
+    }
+    if (snorkelOnly === null) problems.push(getLang() === 'en' ? 'Diving or snorkel?' : 'اختار غوص ولا سنوركل');
     // A room belongs to a hotel: a walk-in with no hotel is ticketed without
     // one, and only a guest who names a hotel has to name the room in it.
     if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push(missing(fieldLabel('room')));
@@ -8720,6 +8823,23 @@ function boatPanel(bk) {
 // Why a booking was cancelled. A short list he can tap, plus a line for
 // anything the list does not cover. The label is stored with the code so a
 // record written today still reads correctly if the list changes later.
+// The papers are English, so a reason is printed in English while the screen
+// keeps the Arabic he tapped. A free-text note is printed as he typed it.
+const CANCEL_REASON_EN = {
+  sick: 'Illness',
+  weather: 'Weather',
+  changed: 'Changed mind',
+  money: 'Payment problem',
+  passport: 'Passport problem',
+  other: 'Other reason',
+};
+function reasonEnglish(code, label) {
+  const c = String(code || '');
+  if (CANCEL_REASON_EN[c]) return CANCEL_REASON_EN[c];
+  const hit = CANCEL_REASONS.find(([, ar]) => ar === String(label || '').trim());
+  if (hit && CANCEL_REASON_EN[hit[0]]) return CANCEL_REASON_EN[hit[0]];
+  return '';
+}
 const CANCEL_REASONS = [
   ['sick', 'مرض'],
   ['weather', 'الطقس'],
@@ -10542,7 +10662,21 @@ function renderList(arg, query) {
                 // second currency landed between the two labelled figures. The
                 // separator is written, not implied, because the pieces were glued
                 // together («حجوزاتمحصّل») when they were pasted without a space.
-                .map((e) => `<div class="nw list-sum-line">${esc(t('محصّل'))} ${esc(money(e.paid, e.cur))} · ${esc(t('إجمالي'))} ${esc(money(e.price, e.cur))}</div>`)
+                // One line per currency, three figures in one fixed order —
+                // total, collected, balance — and «دفع زيادة» in the same place
+                // when the collected money is larger than the tickets. A zero
+                // balance is printed, because a zero in its place is a fact and
+                // a missing line is a question.
+                .map((e) => {
+                  const due = Math.max(0, Math.round((e.price - e.paid) * 100) / 100);
+                  const over = Math.max(0, Math.round((e.paid - e.price) * 100) / 100);
+                  return `<div class="sum-line">
+                    <span class="sum-cell"><i>${esc(t('إجمالي'))}</i><b dir="ltr">${esc(money(e.price, e.cur))}</b></span>
+                    <span class="sum-cell"><i>${esc(t('محصّل'))}</i><b dir="ltr">${esc(money(e.paid, e.cur))}</b></span>
+                    <span class="sum-cell"><i>${esc(t('الباقي'))}</i><b dir="ltr">${esc(money(due, e.cur))}</b></span>
+                    ${over > 0 ? `<span class="sum-cell over"><i>${esc(t('دفع زيادة'))}</i><b dir="ltr">${esc(money(over, e.cur))}</b></span>` : ''}
+                  </div>`;
+                })
                 .join('');
             })()
           : ''
@@ -11580,6 +11714,11 @@ let closeSeller = 'all';
 // dropped the moment he moves to another day or another seller: a count belongs
 // to one drawer on one day.
 let closeCounted = '';
+// One count per sheet, keyed by the day and who the sheet is for. A manager who
+// counts the whole box and then looks at one seller's sheet must not find his
+// figure sitting in her count field: it belongs to the sheet it was counted
+// against, so each scope keeps its own and an untouched scope stays empty.
+const closeCounts = new Map();
 let closeReason = '';
 let closeCountedKey = '';
 
@@ -11691,6 +11830,12 @@ function closeData(date, sellerId) {
       by: c.byName || '',
       after: afterClose(c.at),
       reason: `${c.reasonLabel || c.reason || moneyWord(c.money) || ''}${c.movedTo ? ' · → ' + c.movedTo : ''}`.trim(),
+      reasonEn: (() => {
+        const en = reasonEnglish(c.reasonCode, c.reasonLabel || c.reason);
+        if (en) return en + (c.movedTo ? ` · to ${c.movedTo}` : '');
+        const note = String(c.reason || '').trim();
+        return note + (c.movedTo ? ` · to ${c.movedTo}` : '');
+      })(),
     };
   });
   // Money that went back is a row in the ledger, whatever wrote it: a
@@ -11713,9 +11858,14 @@ function closeData(date, sellerId) {
       const c = (b && b.cancelled) || {};
       // The reason names what actually wrote the row: a cancellation says why
       // the guest left, a price approval says the manager approved a new price.
-      const reason = c.money === 'refunded' && Number(c.moneyAmount || 0) === Math.abs(Number(p.amount || 0))
+      const refundReason = c.money === 'refunded' && Number(c.moneyAmount || 0) === Math.abs(Number(p.amount || 0))
         ? `${c.reasonLabel || c.reason || ''}`.trim()
         : t('وافق على السعر');
+      const reason = refundReason;
+      const reasonEn =
+        refundReason === t('وافق على السعر')
+          ? 'Price approved'
+          : reasonEnglish(c.reasonCode, c.reasonLabel || c.reason) || String(c.reason || '').trim();
       return {
         serial: (b && b.serial) || p.serial || '',
         guest: b ? partyLabel(b) : '',
@@ -11724,6 +11874,7 @@ function closeData(date, sellerId) {
         method: p.method || '',
         after: afterClose(p.at),
         reason,
+        reasonEn,
       };
     })
     .filter(Boolean);
@@ -11827,7 +11978,7 @@ function closeTableHtml(d) {
         <td class="ct-guest">${esc(r.guest || '—')}</td>
         <td>${esc(r.trip || '—')}</td>
         <td>${esc(r.boat || '—')}</td>
-        <td>${esc(r.place || '—')}</td>
+        <td class="ct-place">${esc(r.place || '—')}</td>
         <td class="ct-num" dir="ltr">${esc(r.pax)}</td>
         <td class="ct-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
         <td class="ct-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
@@ -11838,7 +11989,7 @@ function closeTableHtml(d) {
     .join('');
   return `<div class="close-scroll"><table class="close-table">
     <thead><tr>
-      <th>السيريال</th><th>اسم الضيف</th><th>الرحلة</th><th>المركب</th><th>الفندق / الأوضة</th>
+      <th>السيريال</th><th>اسم الضيف</th><th>الرحلة</th><th>المركب</th><th class="ct-place">الفندق / الأوضة</th>
       <th class="ct-num">أفراد</th><th class="ct-money">الإجمالي</th><th class="ct-money">المدفوع</th><th class="ct-money">الباقي</th><th class="ct-method">الدفع</th>
     </tr></thead>
     <tbody>${body || '<tr><td colspan="10" class="ct-empty">مفيش تكتات على اسمك في اليوم ده</td></tr>'}</tbody>
@@ -11911,7 +12062,7 @@ function renderClose() {
   const ckey = `${date}|${picked}`;
   if (ckey !== closeCountedKey) {
     closeCountedKey = ckey;
-    closeCounted = '';
+    closeCounted = closeCounts.get(ckey) || '';
     closeReason = '';
   }
   const pickedName = picked === 'all' ? 'كل البائعين' : (sellers.find((a) => a.id === picked) || {}).name || me.name;
@@ -11942,13 +12093,17 @@ function renderClose() {
       <div class="cf">${statCard(f.guests, 'guest')}</div>
       <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
       ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض في اليوم ده على تكتات اليوم'))}${qmark('collected')}</span></div>
-            <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.back)}</b><span>استرجاع${qmark('refunded')}</span></div>
-      ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
-      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig">…</span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}${qmark('due')}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('اتقبض'))}${qmark('collected')}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
+      <div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.back)}</b><span>استرجاع${qmark('refunded')}</span></div>
+      ${f.wo && f.wo.length ? `<div class="cf cf-money"><b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
     </div>
-    <p class="hint">${esc(t('الأرقام دي مش طرح بعض: اللي اتقبض في اليوم ده على تكتات اليوم، واللي رجع للضيوف، واللي اتشطب من الباقي، واللي لسه على الضيوف. اللي في الدرج تحت: كاش داخل ناقص كاش خارج.'))}</p>
-    <p class="hint">${esc(t('التكتات والضيوف على تاريخ الرحلة. الفلوس (محصّل، استرجاع) على تاريخ الاستلام — فلوس الدرج في اليوم ده.'))}</p>
+    <div class="expl">
+      <p class="expl-l"><b>${esc(t('اتقبض'))}</b> ${esc(t('فلوس تكتات النهاردة اللي اتقبضت.'))}</p>
+      <p class="expl-l"><b>${esc(t('الباقي'))}</b> ${esc(t('اللي لسه على الضيوف.'))}</p>
+      <p class="expl-l"><b>${esc(t('استرجاع'))}</b> ${esc(t('فلوس رجعت للضيوف، وبتتخصم من الدرج.'))}</p>
+      <p class="expl-l">${esc(t('التكتات والضيوف بتاريخ الرحلة، والفلوس بتاريخ الاستلام.'))}</p>
+    </div>
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
       // ticket never touched it, so a seller could hand over cash the screen
@@ -11975,10 +12130,22 @@ function renderClose() {
       // with itself. The difference and its reason appear only when the two
       // numbers disagree, so a day that balances asks him for one thing.
       const cntRow = drawer.find((r) => r.cur === currency()) || drawer[0] || { cur: currency(), total: 0 };
+      // Saving is the last thing in this card and not a button at the foot of a
+      // long page: the drawer, the count and the act of recording them are one
+      // decision, and a manager who has counted must not have to hunt for it.
+      const locked = !!(state.licence && state.licence.mode === 'readonly');
       const countedBlock = `<div class="form close-count" style="margin-top:12px">
-        <label>${esc(t('اللي عدّيته وسلّمته'))}${qmark('counted')}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
+        <label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
         <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
         <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>
+        ${
+          isManager() || isSeller()
+            ? locked
+              ? `<p class="hint lockline">${esc(t('الحفظ مقفول — الاشتراك موقوف. التقفيل مش هيتسجل غير لما الاشتراك يرجع.'))}</p>`
+              : `<button class="primary" id="cl-save" type="button">${esc(t('احفظ التقفيل في السجل'))}</button>
+                 <p class="hint" id="cl-save-hint">${esc(t('الحفظ بيتم بس لما تكتب اللي عدّيته — والسجل هو اللي بيحفظ اليوم.'))}</p>`
+            : ''
+        }
       </div>`;
       // An empty drawer is still a drawer he has to count: a seller with nothing
       // in the box signs a close that says zero. This card used to vanish here,
@@ -11986,7 +12153,7 @@ function renderClose() {
       // had nowhere to write it and no way to save his day.
       if (!cash.length && !drawer.length) {
         return `<div class="card cash-card">
-      <div class="list-total">${getLang() === 'en' ? `In the drawer today: ${figs([{ cur: currency(), total: 0 }])}` : `اللي في الدرج النهاردة: ${figs([{ cur: currency(), total: 0 }])}`}</div>
+      <div class="drawer-big"><span>${getLang() === 'en' ? 'In the drawer today — what you hand over' : 'اللي في الدرج النهاردة — اللي هتسلّمه'}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
       ${countedBlock}
     </div>`;
       }
@@ -12026,11 +12193,16 @@ function renderClose() {
       }
       const notCashOut = [...notCashOutMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
       const zeroOf = (list) => (list.length ? list : [{ cur: currency(), total: 0 }]);
-      const notCashLine = `<p class="hint">${
-        getLang() === 'en'
-          ? `Card and transfer today: in ${figs(zeroOf(notCashIn))} · back ${figs(zeroOf(notCashOut))} — none of it was cash, so it never went into the box.`
-          : `ماكينة وتحويل النهاردة: داخل ${figs(zeroOf(notCashIn))} · رجع ${figs(zeroOf(notCashOut))} — مفيش كاش، فمش دخل الدرج.${qmark('machine2')}`
-      }</p>`;
+      // The machine is one short line, and a day with nothing on the machine says
+      // so in four words instead of printing three zeros around the sentence.
+      // A row that exists only to say «nothing happened» is a row that should not
+      // be there: a day with nothing on the machine says nothing at all, and a
+      // day with machine money says it in one short line with no explanation and
+      // no marker, because those three words are plain.
+      const machineEmpty = !notCashIn.length && !notCashOut.length;
+      const notCashLine = machineEmpty
+        ? ''
+        : `<p class="cash-line">${esc(getLang() === 'en' ? 'Card and transfer' : 'ماكينة وتحويل')}: ${esc(getLang() === 'en' ? 'in' : 'داخل')} ${figs(zeroOf(notCashIn))} · ${esc(getLang() === 'en' ? 'back' : 'رجع')} ${figs(zeroOf(notCashOut))}</p>`;
       // The sentence qualifies the cash line above it, so it names cash only:
       // card and transfer money from another day's ticket is not in that figure
       // and was never in the drawer, and naming it here read as if the box held
@@ -12047,12 +12219,8 @@ function renderClose() {
         // The lines have to reconcile: cash in is cash, the drawer is cash, and
         // the card money that made the day worth closing is named as itself.
         return `<div class="card cash-card">
-      <div class="list-total">${
-        getLang() === 'en' ? `Cash in today, on any ticket: ${figs(zero)}` : `كاش داخل النهاردة، على أي تكت: ${figs(zero)}`
-      }</div>
-      <div class="list-total">${
-        getLang() === 'en' ? `In the drawer today: ${figs(zero)}` : `اللي في الدرج النهاردة: ${figs(zero)}`
-      }</div>
+      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In the drawer today — what you hand over' : 'اللي في الدرج النهاردة — اللي هتسلّمه')}</span><b dir="ltr">${figs(zero)}</b></div>
+      <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
       ${countedBlock}
       ${notCashLine}
     </div>`;
@@ -12079,20 +12247,11 @@ function renderClose() {
         .map((r) => ({ cur: r.cur, total: Math.round((Number(r.total || 0) + (backMap.get(r.cur) || 0)) * 100) / 100 }))
         .sort(byCur);
       return `<div class="card cash-card">
-      <div class="list-total">${
-        getLang() === 'en' ? `Cash in today, on any ticket: ${figs(grossList)}` : `كاش داخل النهاردة، على أي تكت: ${figs(grossList)}`
-      }${qmark('cashin')}</div>
-      ${backList.length ? `<p class="hint">${getLang() === 'en' ? 'Cash back to guests' : 'رجع للضيوف كاش'}${qmark('cashback')}: ${figs(backList)}</p>` : ''}
-      <div class="list-total">${
-        getLang() === 'en' ? `In the drawer today: ${figs(drawer)}` : `اللي في الدرج النهاردة: ${figs(drawer)}`
-      }${qmark('drawer')}</div>
+      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In the drawer today — what you hand over' : 'اللي في الدرج النهاردة — اللي هتسلّمه')}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
+      <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
       ${
         older.length
-          ? `<p class="hint">${
-              getLang() === 'en'
-                ? `of it ${figs(older)} is on tickets from other days.`
-                : `منها ${figs(older)} على تكتات من أيام تانية.`
-            }</p>`
+          ? `<p class="cash-line">${esc(getLang() === 'en' ? 'of it' : 'منها')} ${figs(older)} ${esc(getLang() === 'en' ? 'came from tickets from other days, not today\'s.' : 'على تكتات من أيام تانية، مش تكتات النهاردة.')}</p>`
           : ''
       }
       ${countedBlock}
@@ -12134,7 +12293,7 @@ function renderClose() {
       </div>`;
     })()}
     <h2 class="section">تفصيل التكتات</h2>
-    <div class="card close-card">${closeTableHtml(d)}</div>
+    <div class="card close-card"><div class="table-wrap">${closeTableHtml(d)}</div></div>
     <h2 class="section">الملغي والاسترجاع</h2>
     ${closeMiniHtml(
       `الملغي — ${arDigits(d.cxlRows.length)}`,
@@ -12178,7 +12337,6 @@ function renderClose() {
         // The man with the cash in his hand is the man who counts it: a seller
         // saves his own close, and only his own — the screen has already locked
         // him to his own id, so there is no other seller's day for him to reach.
-        isManager() || isSeller() ? '<button class="ghost" id="cl-save"> احفظ في السجل</button>' : ''
       }
       <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
@@ -12227,7 +12385,9 @@ function renderClose() {
   };
   if (countedInput)
     countedInput.oninput = () => {
+      countedInput.classList.remove('bad');
       closeCounted = countedInput.value;
+      if (closeCountedKey) closeCounts.set(closeCountedKey, closeCounted);
       drawDiff();
     };
   if (reasonInput) reasonInput.oninput = () => (closeReason = reasonInput.value);
@@ -12275,8 +12435,20 @@ function renderClose() {
     // warning that can be dismissed.
     const counted = countedNow();
     if (counted === null) {
-      toast('اكتب اللي عدّيته وسلّمته الأول — الرقم اللي في إيدك هو اللي بيتحفظ', 'err');
-      if (countedInput) countedInput.focus();
+      // The count is the record. Saying so in a toast at the foot of the screen
+      // was not enough: the button looked like it had saved and the day stayed
+      // out of the log. The field itself says what is missing, and the screen
+      // goes to it.
+      if (countedInput) {
+        countedInput.classList.add('bad');
+        try {
+          countedInput.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        } catch (e) {}
+        setTimeout(() => countedInput.focus(), 220);
+      }
+      const hint = $('#cl-save-hint');
+      if (hint) hint.textContent = 'اكتب اللي عدّيته وسلّمته الأول — اليوم مش هيتسجل من غير الرقم اللي في إيدك.';
+      toast('اكتب اللي عدّيته وسلّمته الأول — اليوم مش هيتسجل من غيره', 'err');
       return;
     }
     const gap = Math.round((counted - expTotal) * 100) / 100;
@@ -12300,7 +12472,7 @@ function renderClose() {
       });
       if (!ok) return;
     }
-    await store.put('dayclose', {
+    const savedId = await store.put('dayclose', {
       id: uid(),
       date,
       sellerId: me.id,
@@ -12332,12 +12504,21 @@ function renderClose() {
       reason: Math.abs(gap) >= 0.005 ? why : '',
       at: new Date().toISOString(),
     });
+    // A write can be refused by the one gate every record goes through — a
+    // read-only licence, a build that is not trusted to write. Until now the
+    // refusal was silent: the screen said «اتحفظ في السجل» and the log stayed
+    // empty, which is a manager believing a day is closed when it is not. A
+    // refused save says so and writes nothing.
+    if (!savedId) {
+      toast('مقدرناش نحفظ التقفيل — الحفظ مقفول دلوقتي. مفيش حاجة اتسجلت.', 'err');
+      return;
+    }
     const keptPaid = f.taken && f.taken.length ? f.taken : f.paid;
     await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
     // The confirmation comes before the redraw: after it, the screen is rebuilt
     // and the toast was going with it, so the button read as if it had done
     // nothing and a receptionist pressed it again.
-    toast(`${t('اتحفظ في السجل')} — ${countPhrase(f.bookings, 'ticket')} · ${moneyLine(keptPaid)}`);
+    toast(`${t('اتحفظ التقفيل')} — ${countPhrase(f.bookings, 'ticket')} · ${moneyLine(keptPaid)}`);
     await reload();
     syncNow();
   };
@@ -12449,17 +12630,25 @@ function renderCloses() {
               const r = g.last;
               const cur = (Array.isArray(r.paid) && r.paid[0] && r.paid[0].cur) || currency();
               const rev = g.count > 1;
+              // The log counts the same rows the close screen counts, so a
+              // manager reading «2 تكت · 3 ضيف» on the screen never finds «0»
+              // on the record of that same day.
+              const scoped = (state.bookings || []).filter(
+                (b) => String(b.tripDate || '').slice(0, 10) === r.date && (r.allSellers || b.sellerId === r.sellerId),
+              );
+              const dayTickets = scoped.filter((b) => !b.cancelled).length;
+              const dayGuests = scoped.filter((b) => !b.cancelled).reduce((n, b) => n + Number(b.pax || 1), 0);
               return `<div class="row stack">
                 <span class="row-main">
                   <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
-                  <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(r.tickets || 0))} تكت · ${esc(arDigits(r.guests || 0))} ضيف</span>
-                  <span class="row-sub hist-money"><span class="nw">محصّل ${figsHtml(r.paid)}</span><span class="nw">رجع ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span></span>
+                  <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(dayTickets))} تكت · ${esc(arDigits(dayGuests))} ضيف</span>
+                  <span class="row-sub hist-money"><span class="nw">${esc(t('محصّل وقت التقفيل'))} ${figsHtml(r.paid)}</span><span class="nw">${esc(t('رجع وقت التقفيل'))} ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}${Number((Array.isArray(r.due) ? r.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<span class="nw">${esc(t('الباقي'))} ${figsHtml(r.due)}</span>` : ''}</span>
                   ${
                     r.counted !== null && r.counted !== undefined && r.counted !== ''
-                      ? `<span class="row-sub hist-money"><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
+                      ? `<span class="row-sub hist-money"><span class="nw">${esc(t('الدرج المتوقع'))} ${figsHtml(r.expected)}</span><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
                           Math.abs(Number(r.diff || 0)) >= 0.005
-                            ? `<span class="nw">${esc(t('فرق'))} ${esc(signed(Number(r.diff), r.countCur || cur))}</span>`
-                            : `<span class="nw">${esc(t('مطابق'))}</span>`
+                            ? `<span class="nw">${esc(t('الفرق'))} ${esc(signed(Number(r.diff), r.countCur || cur))}</span>`
+                            : `<span class="nw">${esc(t('الفرق'))} ${esc(money(0, r.countCur || cur))} — ${esc(t('مطابق'))}</span>`
                         }${r.reason ? `<span class="nw">${esc(t('ليه الفرق؟'))} ${esc(r.reason)}</span>` : ''}</span>`
                       : ''
                   }

@@ -14,6 +14,15 @@
   --text: #eaf4fb;
   --muted: #93b0c6;
   --muted-2: #6f8ca3;
+  /* One ruler for the whole app: one gutter, one gap between blocks, one card
+     radius and padding, one type scale. Every screen draws from these, so two
+     screens cannot drift apart on the same kind of block. */
+  --gutter: 16px;
+  --gap: 14px;
+  --pad-card: 16px;
+  --type-label: 11.5px;
+  --type-body: 13px;
+  --type-fig: 19px;
   --cyan: #19c3d2;
   --cyan-ink: #04202a;
   --amber: #e9b94a;
@@ -67,7 +76,11 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 /* Content stops above the fixed bottom bar. Twenty-four pixels of padding
    against a hundred-and-sixteen-pixel bar put the last line — the screen's own
    footer with the build number — under the bar on every screen. */
-.screen { max-width: 520px; margin: 0 auto; padding: 0 16px 24px; }
+/* The frame reserves the tab bar's own height on every screen. It used to be a
+   padding on the body only, which any screen that sizes itself to the viewport
+   (or a fill screen) could out-run: the last row then sat under the bar on every
+   screen in the app. One place, one reservation. */
+.screen { max-width: 520px; margin: 0 auto; padding: 0 var(--gutter) calc(var(--nav-h, 96px) + var(--safe-b, 0px) + 28px); }
 /* The bar's height is reserved once, here, at the level that owns the layout:
    the document itself. Reserving it per screen meant every screen could slide
    its last line under the bar again the moment its content ended near the
@@ -162,7 +175,7 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 
 /* --- cards, stats, trips --------------------------------------------- */
 
-.card { background: var(--card); border-radius: var(--radius); padding: 16px; margin-bottom: 14px; }
+.card { background: var(--card); border-radius: var(--radius); padding: var(--pad-card); margin-bottom: var(--gap); }
 .card.tight { padding: 6px 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -447,7 +460,14 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .ok { color: var(--ok); }
 .check-out { margin-top: 10px; font-size: 14px; }
 
-.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+.filters { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; align-items: stretch; }
+/* One filter pattern: every control the same width and the same height, in
+   complete rows. A row that ends with a single control keeps it at the start of
+   the row at the same width as the others, instead of letting it stretch or
+   float in the middle of the leftover space. */
+.filters > * { min-height: 46px; }
+.filters > .chip-btn { display: flex; align-items: center; justify-content: center; height: 46px; margin: 0; }
+.filters > select { height: 46px; }
 .filters input, .filters select { padding: 12px; border-radius: 13px; border: 1px solid var(--line); font-size: 15px; background: var(--field); color: var(--text); width: 100%; margin: 0; }
 
 /* --- steps, segmented tabs, capture box ------------------------------- */
@@ -1983,6 +2003,10 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sr-note b { color: #0d2b47; }
 .owed-ages { display: flex; flex-wrap: wrap; gap: 1.6mm 3mm; margin-top: 1.8mm; font-size: 11.5px; color: #55636e; }
 .owed-ages .nw { white-space: nowrap; }
+/* The hand-over row is a door: it opens the close screen. Same height and the
+   same figures as before, with the word «تقفيل» at the end of the row. */
+.home-cash.door { display: flex; align-items: center; justify-content: space-between; gap: 10px; text-decoration: none; color: inherit; }
+.home-cash.door .door-go { font-style: normal; font-size: 11.5px; color: var(--amber); opacity: .9; white-space: nowrap; }
 .home-cash { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 2px 10px; padding: 9px 13px; border-radius: 12px; background: rgba(176,138,46,.10); border: 1px solid rgba(176,138,46,.35); color: var(--muted); font-size: 13px; }
 .home-cash b { color: var(--amber); font-size: 15px; font-weight: 800; }
 @media print {
@@ -2038,11 +2062,19 @@ p.money-line .ml-fig { white-space: nowrap; }
    has: the table scrolls sideways rather than losing a column, so what he
    checks is what the paper will say. */
 .close-band { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 4px; }
-.close-band .cf { background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--amber); border-radius: 14px; padding: 9px 6px; text-align: center; }
-.close-band .cf b { display: block; font-size: 19px; color: var(--text); line-height: 1.15; }
-.close-band .cf span { display: block; font-size: 11px; color: var(--muted); margin-top: 4px; }
+/* Every box in the row holds the same shape: the figures on top in the same
+   place, a second currency directly under the first at the same size, and the
+   label below on at most two lines. A box that carries two currencies is the
+   same height as one that carries a single number, so the row cannot break. */
+.close-band { align-items: stretch; }
+.close-band .cf { display: flex; flex-direction: column; justify-content: flex-start; min-height: 96px; background: var(--card); border: 1px solid var(--line); border-top: 2px solid var(--amber); border-radius: 14px; padding: 9px 6px; text-align: center; }
+.close-band .cf b { display: flex; flex-direction: column; align-items: center; gap: 1px; font-size: 19px; color: var(--text); line-height: 1.15; }
+.close-band .cf span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 11px; color: var(--muted); margin-top: auto; padding-top: 4px; min-height: 26px; }
 .close-band .cf.cf-money b { font-size: 12px; }
 .close-band .cf .cf-fig { display: block; white-space: nowrap; }
+.close-band .cf { position: relative; }
+.close-band .cf .qwrap { position: absolute; top: 6px; inset-inline-start: 6px; margin: 0; align-self: auto; }
+.close-band .cf span { padding-inline-start: 22px; }
 .close-card { padding: 0; overflow: hidden; }
 .close-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
 .close-table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: 11.5px; }
@@ -2053,6 +2085,30 @@ p.money-line .ml-fig { white-space: nowrap; }
 .close-table .ct-num, .close-table .ct-method { text-align: center; }
 .close-table .ct-guest { white-space: normal; min-width: 96px; }
 .close-table .ct-empty { text-align: center; color: var(--muted-2); padding: 14px; }
+/* A phone is 390 wide and the close table has six columns. At that width the
+   first column used to be cut off at the edge of the card: «Sea Star» read as
+   «a Star». Every cell wraps and the type steps down, so the table fits the
+   screen instead of running out of it. */
+@media (max-width: 460px) {
+  /* The hotel column is the widest on the sheet and the least read at the desk,
+     and the printed paper carries it anyway. On a phone it goes, the cells
+     wrap to a second line, and the type stays the size it was. */
+  /* A phone row carries the four columns the desk reads: serial, guest, trip,
+     boat. The rest — hotel, heads, the three money columns and the method — are
+     on the printed sheet and in the totals above, and keeping them here only
+     pushed the row off the edge of the card. */
+  .close-card .close-table .ct-place,
+  .close-card .close-table .ct-num,
+  .close-card .close-table .ct-money,
+  .close-card .close-table .ct-method { display: none; }
+  /* Four columns, fixed widths that add to 100% of the card: the row can wrap to
+     a second line but it can never be wider than the screen. */
+  .close-card .close-table { width: 100% !important; table-layout: fixed; }
+  .close-card .close-table col { width: auto !important; }
+  .close-card .close-table th, .close-card .close-table td { padding: 6px 5px; white-space: normal; overflow-wrap: anywhere; }
+  .close-card .close-table .ct-ser { width: 34%; font-size: 11px; }
+  .close-card .close-table .ct-guest { width: 28%; }
+}
 .close-mini { padding: 10px 0 4px; }
 .close-mini-head { font-size: 12.5px; color: var(--muted); margin: 0 12px 8px; font-weight: 600; }
 /* The two tables under the day close are a glance, not the record: one line per
@@ -3684,5 +3740,60 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
 .qwrap { position: relative; display: inline-flex; align-items: center; margin-inline-start: 6px; }
 .qmark { display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; flex: 0 0 auto; border-radius: 50%; border: 1px solid rgba(255,255,255,.30); color: #cfe0ea; font-size: 10.5px; line-height: 1; opacity: .8; cursor: pointer; }
 .qmark:hover, .qwrap.open .qmark { opacity: 1; border-color: #d8a93a; color: #f5d98a; }
-.qtip { display: none !important; position: absolute; top: calc(100% + 6px); inset-inline-start: 0; z-index: 40; min-width: 190px; max-width: 250px; padding: 7px 9px; border-radius: 8px; background: #12303f; border: 1px solid #2b4a5e; color: #e6f0f6; font-size: 11.5px; line-height: 1.55; text-align: start; box-shadow: 0 8px 20px rgba(0,0,0,.4); }
+.qtip { display: none !important; position: fixed; inset-inline: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 80px); z-index: 60; max-height: 38vh; overflow: auto; padding: 10px 12px; border-radius: 12px; background: #12303f; border: 1px solid #2b4a5e; color: #e6f0f6; font-size: 12.5px; line-height: 1.7; text-align: start; white-space: normal; overflow-wrap: anywhere; box-shadow: 0 12px 28px rgba(0,0,0,.55); }
 .qwrap.open .qtip { display: block !important; }
+/* One format for every explanatory block: a small heading, then one idea per
+   line, label in bold and the sentence after it. Same size, same spacing, same
+   alignment everywhere, so a screen never reads as a paragraph again. */
+.expl { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.07); }
+.expl-h { margin: 0 0 6px; font-size: 12px; font-weight: 700; color: #cfe0ea; letter-spacing: .2px; }
+.expl-l { margin: 0; padding: 3px 0; font-size: 12.5px; line-height: 1.65; color: var(--muted-2); }
+.expl-l b { color: #e6f0f6; font-weight: 700; }
+.expl-l + .expl-l { border-top: 1px solid rgba(255,255,255,.05); }
+/* The drawer, in the order it is read: what came in, what went back, what is in
+   the box. A part sits indented under the number it belongs to, so the same
+   figure appearing twice reads as a part of a whole, not as a bug. */
+.cash-card .cash-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 6px 4px; font-size: 13px; color: var(--muted); }
+.cash-card .cash-row b { font-size: 15px; color: var(--text); font-weight: 700; white-space: nowrap; }
+.cash-card .cash-row.sub { padding-inline-start: 18px; font-size: 12.5px; color: var(--muted-2); border-top: 1px dashed rgba(255,255,255,.07); }
+.cash-card .cash-row.sub b { font-size: 13px; color: var(--muted); font-weight: 600; }
+.cash-card .cash-row.total { margin-top: 2px; border-top: 1px solid rgba(255,255,255,.12); color: var(--text); font-weight: 700; }
+.cash-card .cash-row.total b { font-size: 17px; color: var(--amber); }
+.cash-card .drawer-big { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 2px 4px 6px; }
+.cash-card .drawer-big span { font-size: 13px; color: var(--muted); }
+.cash-card .drawer-big b { font-size: 30px; font-weight: 800; line-height: 1.15; color: var(--amber); white-space: nowrap; }
+.cash-card .cash-line { margin: 0; padding: 3px 4px; font-size: 12.5px; line-height: 1.65; color: var(--muted-2); }
+.cash-card .cash-line + .cash-line { border-top: 1px dashed rgba(255,255,255,.07); }
+
+/* A page that ends before the bottom of the phone is a page that looks
+   half-built. The content column takes the height it is given and the last
+   block sits at its foot; a long screen is unaffected. */
+.screen.fill { display: flex; flex-direction: column; }
+.screen.fill > *:last-child { margin-top: auto; }
+
+/* The money summary: one row per currency, the same three figures in the same
+   order every time, so the eye compares like with like down the block. */
+.sum-line { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: baseline; margin-top: 6px; }
+.sum-cell { display: flex; align-items: baseline; gap: 6px; min-width: 96px; }
+.sum-cell i { font-style: normal; font-size: 11.5px; color: var(--muted-2); }
+.sum-cell b { font-size: 13px; font-weight: 700; color: var(--text); }
+.sum-cell.over b { color: var(--amber); }
+
+/* The marker has one home: right after the label, on the same line. A tile with
+   no marker keeps an empty slot of the same width, so every label in a row sits
+   at the same height. */
+.qmark-slot { display: inline-block; width: 18px; height: 1px; margin-inline-start: 6px; }
+.stat span, .close-band .cf span { position: relative; }
+.close-band .cf .qwrap { align-self: auto; margin: 0 0 0 6px; }
+
+/* A figure still being written shows a turning mark, not three dots that read
+   as a broken screen. */
+.spinner { display: inline-block; width: 14px; height: 14px; border-radius: 50%; border: 2px solid rgba(255,255,255,.25); border-top-color: #e9b94a; animation: spin .7s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.cf-fig { display: inline-flex; align-items: center; justify-content: center; min-height: 22px; }
+/* The drawer figure is the one he hands over: it stands on its own. */
+.cash-card .drawer-big { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border: 1px solid rgba(233,185,74,.45); border-radius: 14px; background: rgba(233,185,74,.07); }
+.cash-card .drawer-big span { font-size: 12px; color: #f0d79a; }
+.cash-card .drawer-big b { font-size: 26px; line-height: 1.2; }
+input.bad, .bad { border-color: #e05a5a !important; box-shadow: 0 0 0 2px rgba(224,90,90,.18); }
+.hint.lockline { color: #f0b4b4; }

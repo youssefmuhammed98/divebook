@@ -32,6 +32,7 @@ h3{font-size:16px;margin:0 0 6px}
 p.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
 p.hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;unicode-bidi:isolate}
+#tab-msgs.hidden,#tab-alerts.hidden{display:none}
 .hidden{display:none !important}
 
 /* ---------- the opening: the same sequence as the dive centre app ----------
@@ -235,6 +236,10 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
 .act .who-sub{font-size:11.5px;color:var(--muted);margin-top:2px}
 .act .when{font-size:11.5px;color:var(--muted);flex:none;direction:ltr;unicode-bidi:isolate}
 .empty{color:var(--muted);font-size:13px;text-align:center;padding:26px 8px}
+.skel{height:96px;border-radius:16px;margin:0 0 12px;border:1px solid var(--line);
+  background:linear-gradient(100deg,var(--navy2) 20%,rgba(255,255,255,.06) 38%,var(--navy2) 56%);
+  background-size:220% 100%;animation:shimmer 1.15s linear infinite}
+@keyframes shimmer{from{background-position:120% 0}to{background-position:-120% 0}}
 
 /* ---------- sheets ---------- */
 #sheet{position:fixed;inset:0;z-index:50}
@@ -244,10 +249,11 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
 }
 .sheet{
   width:100%;max-width:520px;background:var(--navy2);border:1px solid var(--line);
-  border-radius:20px 20px 0 0;padding:18px 16px calc(20px + env(safe-area-inset-bottom));
+  border-radius:20px 20px 0 0;padding:18px 16px calc(26px + env(safe-area-inset-bottom, 0px));
   max-height:88vh;overflow:auto;animation:up .22s ease-out;
 }
 @keyframes up{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+.sheet:after{content:'';display:block;height:10px}
 .sheet .row{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .sheet .row:last-of-type{border-bottom:0}
 .sheet .row .who{flex:1;min-width:0}
@@ -312,6 +318,10 @@ a.tap:active{opacity:.7}
 .touch a svg{width:15px;height:15px;stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .sheet button[disabled]{opacity:.4}
 
+  /* The envelope in the header: same square as the padlock, with a count on it
+     when there is something new and nothing at all when there is not. */
+  #msgs{position:relative}
+  .msgs-badge{position:absolute;top:1px;inset-inline-start:1px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e9b94a;color:#0b1a2b;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1}
   .inbox-row{border-top:1px solid #ffffff14;padding:12px 0}
   .inbox-row.unread{background:#19c3d20f;border-radius:10px;padding:12px 10px}
   .inbox-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
@@ -384,6 +394,14 @@ a.tap:active{opacity:.7}
     <div class="wrap">
       <img src="/admin/icon-192.png" alt="">
       <div class="who"><b>Octode Manager</b><span id="counts">—</span></div>
+      <button class="iconbtn" id="alerts" style="position:relative" title="محتاج متابعة" aria-label="محتاج متابعة">
+        <svg viewBox="0 0 24 24"><path d="M12 4a5 5 0 0 1 5 5v3.5l1.6 3H5.4L7 12.5V9a5 5 0 0 1 5-5z"/><path d="M10 18.5a2 2 0 0 0 4 0"/></svg>
+        <span class="msgs-badge" id="alerts-badge" hidden></span>
+      </button>
+      <button class="iconbtn" id="msgs" title="رسايل السناتر" aria-label="رسايل السناتر">
+        <svg viewBox="0 0 24 24"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3.6 7l8.4 6 8.4-6"/></svg>
+        <span class="msgs-badge" id="msgs-badge" hidden></span>
+      </button>
       <button class="iconbtn" id="lock" title="اقفل">
         <svg viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="9.5" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/></svg>
       </button>
@@ -392,7 +410,7 @@ a.tap:active{opacity:.7}
 
   <div class="wrap">
     <section id="tab-centres">
-      <div id="renew"></div>
+
       <!-- What a centre sends when the app has stopped for it. The message is
            written on the centre's phone and arrives here as it was sent, with the
            centre's own name and code on it. Newest first. -->
@@ -421,6 +439,20 @@ a.tap:active{opacity:.7}
       <div class="err" id="listerr"></div>
     </section>
 
+    <section id="tab-alerts" class="hidden">
+      <div class="sec-title">
+        <b>الإشعارات</b>
+        <button class="ghost" id="alerts-reload">تحديث</button>
+      </div>
+      <div id="renew"></div>
+    </section>
+    <section id="tab-msgs" class="hidden">
+      <div class="sec-title">
+        <b>كل الرسايل</b>
+        <button class="ghost" id="msgs-unread">الجديد بس</button>
+      </div>
+      <div class="card" id="msgs-list"><p class="hint">بتتحدّث لوحدها كل دقيقة.</p></div>
+    </section>
     <section id="tab-log" class="hidden">
       <div class="sec-title">
         <b>السجل</b>
@@ -687,6 +719,41 @@ function inboxWhen(iso) {
   if (mins < 60 * 24) return `من ${Math.round(mins / 60)} ساعة`;
   return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 }
+// One row per letter, drawn the same in the home card and on the messages page:
+// who, when, what, and the two things he can do about it.
+function inboxRowsHtml(rows) {
+  return rows
+    .map(
+      (m) => `<div class="inbox-row${m.read_at ? '' : ' unread'}" data-id="${m.id}">
+          <div class="inbox-head"><b>${esc(m.name || 'سنتر')}</b>
+            ${m.code ? `<span class="muted" dir="ltr">${esc(m.code)}</span>` : ''}
+            <span class="muted">${esc(inboxWhen(m.at))}</span></div>
+          <p class="inbox-text">${esc(m.text)}</p>
+          ${m.reply ? `<p class="hint">ردّك: ${esc(m.reply)}</p>` : ''}
+          <div class="inbox-acts">
+            ${m.read_at ? '' : `<button class="link" data-read="${m.id}">علّمه مقروء</button>`}
+            <input data-reply-in="${m.id}" placeholder="رد قصير…">
+            <button class="ghost" data-reply="${m.id}" data-phone="${esc(m.phone || '')}">ابعت الرد</button>
+          </div>
+        </div>`,
+    )
+    .join('');
+}
+
+// The count on the envelope: the number of unread letters, and nothing at all
+// when there are none — the same rule as the app's badge.
+async function refreshUnread() {
+  try {
+    const r = await api('/v1/admin/messages?limit=1');
+    if (!r.ok) return;
+    const d = await r.json();
+    const b = $('msgs-badge');
+    if (!b) return;
+    b.textContent = d.unread > 99 ? '99+' : String(d.unread || '');
+    b.hidden = !d.unread;
+  } catch (e) {}
+}
+
 async function loadInbox() {
   const box = $('inbox');
   if (!box) return;
@@ -699,38 +766,60 @@ async function loadInbox() {
       count.textContent = d.unread ? `${d.unread} جديد` : '';
       count.hidden = !d.unread;
     }
+    const b = $('msgs-badge');
+    if (b) {
+      b.textContent = d.unread > 99 ? '99+' : String(d.unread || '');
+      b.hidden = !d.unread;
+    }
     if (!d.rows || !d.rows.length) {
       box.innerHTML = '<p class="hint">مفيش رسايل لسه.</p>';
       return;
     }
-    box.innerHTML = d.rows
-      .map(
-        (m) => `<div class="inbox-row${m.read_at ? '' : ' unread'}" data-id="${m.id}">
-          <div class="inbox-head"><b>${esc(m.name || 'سنتر')}</b>
-            ${m.code ? `<span class="muted" dir="ltr">${esc(m.code)}</span>` : ''}
-            <span class="muted">${esc(inboxWhen(m.at))}</span></div>
-          <p class="inbox-text">${esc(m.text)}</p>
-          ${m.reply ? `<p class="hint">ردّك: ${esc(m.reply)}</p>` : ''}
-          <div class="inbox-acts">
-            ${m.read_at ? '' : `<button class="link" data-read="${m.id}">علّمه مقروء</button>`}
-            <input data-reply-in="${m.id}" placeholder="رد قصير…">
-            <button class="ghost" data-reply="${m.id}" data-phone="${esc(m.phone || '')}">ابعت الرد</button>
-          </div>
-        </div>`,
-      )
-      .join('');
+    box.innerHTML = inboxRowsHtml(d.rows.slice(0, 3));
   } catch (e) {
     /* the card keeps what it has; the list still loads */
   }
 }
+
+// Every letter across every centre, newest first, with a switch for the new
+// ones only. This is the page the envelope opens; the home card stays as the
+// preview of the newest few.
+let MSGS_UNREAD = false;
+async function loadMsgs() {
+  const list = $('msgs-list');
+  if (!list) return;
+  try {
+    const r = await api('/v1/admin/messages?limit=200');
+    if (!r.ok) return;
+    const d = await r.json();
+    const rows = (d.rows || []).filter((m) => (MSGS_UNREAD ? !m.read_at : true));
+    const b = $('msgs-badge');
+    if (b) {
+      b.textContent = d.unread > 99 ? '99+' : String(d.unread || '');
+      b.hidden = !d.unread;
+    }
+    list.innerHTML =
+      '<h3>رسايل السناتر <span class="pill"' + (d.unread ? '' : ' hidden') + '>' + (d.unread || 0) + ' جديد</span></h3>' +
+      (rows.length ? inboxRowsHtml(rows) : '<p class="hint">مفيش رسايل' + (MSGS_UNREAD ? ' جديدة' : '') + '.</p>') +
+      '<button class="ghost" id="msgs-refresh">حدّث</button>';
+    const rf = $('msgs-refresh');
+    if (rf) rf.onclick = () => loadMsgs();
+  } catch (e) {}
+  if (!$('tab-msgs').classList.contains('hidden')) fillPage();
+}
 $('inbox-refresh').onclick = () => loadInbox();
-$('inbox').addEventListener('click', async (e) => {
+$('msgs').onclick = () => { tab('msgs'); loadMsgs(); };
+$('alerts').onclick = () => { tab('alerts'); paintRenew(); paintAlerts(); };
+$('alerts-reload').onclick = () => { load(); };
+$('msgs-unread').onclick = () => { MSGS_UNREAD = !MSGS_UNREAD; $('msgs-unread').classList.toggle('on', MSGS_UNREAD); loadMsgs(); };
+document.addEventListener('click', async (e) => {
   const readBtn = e.target.closest('[data-read]');
   if (readBtn) {
     try {
       const r = await api('/v1/admin/messages/read', { method: 'POST', body: JSON.stringify({ id: Number(readBtn.dataset.read) }) });
       if (!r.ok) return toast('مش عارف أعلّمه مقروء');
       await loadInbox();
+      await loadMsgs();
     } catch (err) {}
     return;
   }
@@ -749,14 +838,16 @@ $('inbox').addEventListener('click', async (e) => {
       if (digits) window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
       else toast('اتحفظ الرد — السنتر ملوش رقم في البانل');
       await loadInbox();
+      await loadMsgs();
     } catch (err) {}
   }
-};
-setInterval(() => loadInbox(), 60000);
+});
+setInterval(() => { loadInbox(); refreshUnread(); }, 60000);
 
 let FILTER = 'all';
 let QUERY = '';
 let LISTFAIL = '';
+let LOADING = false;
 
 const daysLeft = (iso) => {
   if (!iso) return null;
@@ -769,7 +860,10 @@ const daysLeft = (iso) => {
 };
 
 async function load() {
+  LOADING = !LICENCES.length;
+  if (LOADING) paint();
   loadInbox();
+  refreshUnread();
   $('listerr').textContent = '';
   LISTFAIL = '';
   let data;
@@ -782,17 +876,31 @@ async function load() {
     // A failed call is not an empty list. Never say «مفيش سناتر» for a failure:
     // he would read that as his centres being gone.
     LISTFAIL = 'مش عارف أجيب السناتر';
+    LOADING = false;
     paint();
     return;
   }
   // A rotated centre lives on as its replacement; the retired row is history.
   LICENCES = (data.licences || []).filter((l) => l.state !== 'retired');
+  LOADING = false;
   paint();
 }
 
 function paint() {
   const on = LICENCES.filter((l) => l.state === 'active').length;
-  $('counts').textContent = LISTFAIL ? 'مش عارف أجيب السناتر' : LICENCES.length ? LICENCES.length + ' سنتر · ' + on + ' شغال' : 'مفيش سناتر لسه';
+  $('counts').textContent = LISTFAIL
+    ? 'مش عارف أجيب السناتر'
+    : LOADING
+      ? 'بنجيب السناتر…'
+      : LICENCES.length
+        ? LICENCES.length + ' سنتر · ' + on + ' شغال'
+        : 'مفيش سناتر لسه';
+  if (LOADING) {
+    $('list').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div>';
+    $('renew').innerHTML = '';
+    paintAlerts(0);
+    return;
+  }
   paintRenew();
   if (LISTFAIL) {
     $('list').innerHTML =
@@ -840,15 +948,27 @@ function paintRenew() {
   const late = LICENCES.filter((l) => l.state !== 'active' || (daysLeft(l.paidUntil) !== null && daysLeft(l.paidUntil) < 0));
   const soon = LICENCES.filter((l) => l.state === 'active' && daysLeft(l.paidUntil) !== null && daysLeft(l.paidUntil) >= 0 && daysLeft(l.paidUntil) <= 7);
   const items = late.concat(soon).slice(0, 5);
-  if (!items.length) { box.innerHTML = ''; return; }
+  if (!items.length) { box.innerHTML = '<div class="card"><p class="hint">كل حاجة تمام — مفيش سنتر محتاج متابعة.</p></div>'; paintAlerts(0); return; }
   box.innerHTML =
-    '<div class="renew"><h4>' + (late.length ? 'محتاجين متابعة' : 'قربوا يخلصوا') + '</h4>' +
+    '<div class="card renew"><h4>' + (late.length ? 'محتاجين متابعة' : 'قربوا يخلصوا') + '</h4>' +
     items.map((l) => {
       const d = daysLeft(l.paidUntil);
       const label = l.state !== 'active' ? 'موقوف' : d === null ? 'مفيش تاريخ' : d < 0 ? 'خلص من ' + Math.abs(d) + ' يوم' : d === 0 ? 'بيخلص النهارده' : 'باقي ' + d + ' يوم';
       return '<div class="r' + (l.state !== 'active' || (d !== null && d < 0) ? ' late' : '') + '" data-open="' + esc(l.centre) + '"><b>' + esc(l.name || l.centre.slice(0, 8)) + '</b><span>' + esc(label) + '</span></div>';
     }).join('') + '</div>';
   box.querySelectorAll('[data-open]').forEach((b) => (b.onclick = () => openCentre(b.dataset.open)));
+  paintAlerts(items.length);
+  if (!$('tab-alerts').classList.contains('hidden')) fillPage();
+}
+
+// The bell carries the same number the notifications page opens on: what is
+// stopped, what has run out, what ends within a week. Nothing at zero.
+function paintAlerts(n) {
+  const b = $('alerts-badge');
+  if (!b) return;
+  const count = typeof n === 'number' ? n : 0;
+  b.textContent = count > 99 ? '99+' : String(count || '');
+  b.hidden = !count;
 }
 
 function cardHTML(l) {
@@ -864,7 +984,7 @@ function cardHTML(l) {
     '<div class="centre">' +
     '<button class="head" data-open="' + esc(l.centre) + '" type="button">' + logo + '<div class="who">' +
     '<div class="nm">' + esc(name) + '</div>' +
-    '<div class="id mono">' + esc(String(l.centre).slice(0, 16)) + '…</div>' +
+    '<div class="id">' + (!state ? 'الاشتراك موقوف' : d === null ? 'مفيش تاريخ اشتراك' : d < 0 ? 'الاشتراك خلص من ' + Math.abs(d) + ' يوم' : d === 0 ? 'الاشتراك بيخلص النهارده' : 'فاضل ' + d + ' يوم في الاشتراك') + '</div>' +
     '</div><span class="pill ' + (state ? (expired ? 'off' : soon ? 'warn' : 'on') : 'off') + '">' + (state ? (expired ? 'خلص' : soon ? 'قرب يخلص' : 'شغال') : 'موقوف') + '</span></button>' +
     '<div class="meta">' + esc(prettyVals(l.plan) || '—') + ' <span class="dim">·</span> مدفوع لحد ' + esc(ddmm(l.paidUntil) || '—') + '</div>' +
     '<div class="meta dim">' + (l.devices || 0) + ' من ' + (l.deviceCap || 8) + ' جهاز' + (l.phone ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="tel:' + esc(String(l.phone).replace(/[^+0-9]/g, '')) + '">' + esc(l.phone) + '</a>' : '') +
@@ -1315,7 +1435,7 @@ function openNewCentre() {
   const plans = ['monthly', 'yearly', 'setup'];
   openSheet(
     '<h3>اشتراك جديد</h3>' +
-    '<label>اسم المدير / السنتر</label><input id="n-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
+    '<label>اسم السنتر</label><input id="n-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
     '<label>السعر اللي خدته</label><input id="n-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
     '<label>الخطة</label><select id="n-plan">' +
       plans.map((p) => '<option value="' + p + '">' + (PLAN_LABEL[p] || prettyVals(p)) + '</option>').join('') +
@@ -1361,7 +1481,7 @@ function openNewCentre() {
       note: ($('n-note') ? $('n-note').value.trim() : ''),
     };
     const err = $('n-err');
-    if (!body.name) { err.textContent = 'اكتب اسم المدير'; return; }
+    if (!body.name) { err.textContent = 'اكتب اسم السنتر'; return; }
     if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
     if (!(body.price >= 0)) { err.textContent = 'السعر لازم رقم'; return; }
     const capEl = $('n-cap'); const capErr = $('n-cap-err');
@@ -1608,11 +1728,29 @@ async function loadActivity() {
 }
 
 /* tabs */
+// A short page fills the screen: the card runs to the tab bar instead of
+// stopping halfway and leaving a black band under it.
+function fillPage() {
+  const sec = document.querySelector('main#app section:not(.hidden)');
+  if (!sec) return;
+  const card = sec.querySelector(':scope > .card') || sec.querySelector('.card');
+  if (!card) return;
+  card.style.minHeight = '';
+  const tabs = document.querySelector('main#app nav.tabs');
+  const navH = tabs ? tabs.getBoundingClientRect().height : 0;
+  const top = card.getBoundingClientRect().top;
+  const room = Math.floor(window.innerHeight - top - navH - 16);
+  if (room > 0) card.style.minHeight = room + 'px';
+}
+
 function tab(which) {
   $('tab-centres').classList.toggle('hidden', which !== 'centres');
   $('tab-log').classList.toggle('hidden', which !== 'log');
+  $('tab-msgs').classList.toggle('hidden', which !== 'msgs');
+  $('tab-alerts').classList.toggle('hidden', which !== 'alerts');
   $('tabbtn-centres').classList.toggle('on', which === 'centres');
   $('tabbtn-log').classList.toggle('on', which === 'log');
+  fillPage();
 }
 $('tabbtn-centres').onclick = () => tab('centres');
 $('tabbtn-log').onclick = () => { tab('log'); loadActivity(); };

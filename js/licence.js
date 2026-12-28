@@ -358,9 +358,11 @@ export function licenceBanner(st, opts = {}) {
   // Everything is fine, but the phone has not reached the server in a day: the
   // app keeps working on the last answer, and says so rather than pretending
   // the answer is today's.
-  const stale = st.staleFrom
-    ? `<div class="lic-strip quiet">${t('مش قادرين نوصل لسرفر الاشتراك — شغالين على آخر رد من {}').replace('{}', String(st.staleFrom).slice(0, 10))}</div>`
-    : '';
+  // A centre that has paid must never be told something is wrong with the
+  // server: a licence check that did not get through is our problem, not the
+  // manager's, and the app carries on silently on the last answer it has. The
+  // connectivity state lives in the Octode manager panel, where it belongs.
+  const stale = '';
   if (st.mode === 'ok') return manager ? stale : '';
   const days = st.daysLeft == null ? '' : String(Math.abs(st.daysLeft));
   const left = st.daysLeft == null
@@ -394,7 +396,9 @@ export function licenceBanner(st, opts = {}) {
     const last = lastKnownLicence();
     if (last && last.mode === 'ok') return '';
     if (last && last.mode === 'warn' && last.reason === 'expiring') return '';
-    return `<div class="lic-strip warn">${t('بنأكد الاشتراك مع السرفر…')}</div>`;
+    // Silence while the first check runs: a line about a server is a line about
+    // our problem, and a centre that has paid reads it as its own.
+    return '';
   }
     // Not registered means nothing reaches the server, whatever the app can do
     // on this phone. Saying "works as usual" over that is the app telling a
@@ -412,7 +416,10 @@ export function licenceBanner(st, opts = {}) {
     // stop strip stays, because otherwise the pen would stop for no reason he
     // could see.
     if (!manager) return '';
-    return `<div class="lic-strip warn">${st.reason === 'expiring' ? `${t('الاشتراك هينتهي قريب')}${left}` : t('الاشتراك محتاج نت عشان يتأكد')}</div>`;
+    // Only a subscription that is actually running out says anything. A check
+    // that could not reach the server is not the centre's business.
+    if (st.reason !== 'expiring') return '';
+    return `<div class="lic-strip warn">${t('الاشتراك هينتهي قريب')}${left}</div>`;
   }
   const why = st.reason === 'deleted'
     ? t('السنتر ده مقفول')

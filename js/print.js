@@ -2789,7 +2789,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
-        <td>${esc(r.reason || '—')}</td>
+        <td>${esc(r.reasonEn || r.reason || '—')}</td>
       </tr>`,
         )
         .join('')
@@ -2808,7 +2808,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
-        <td>${esc(r.reason || '—')}</td>
+        <td>${esc(r.reasonEn || r.reason || '—')}</td>
       </tr>`,
         )
         .join('')
@@ -2821,7 +2821,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || W('مش مسجل', 'not recorded'))}</td>
-        <td>${esc(r.reason || '—')}</td>
+        <td>${esc(r.reasonEn || r.reason || '—')}</td>
       </tr>`,
         )
         .join('')

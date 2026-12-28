@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v620';
+export const APP_BUILD = 'divebook-v621';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3290,7 +3290,14 @@ function renderLogin() {
             <span class="chev" aria-hidden="true"></span>
           </button>`,
         )
-        .join('') || `<div class="empty">${esc(t('مفيش حسابات على الجهاز ده'))}</div>`}
+        .join('') ||
+        (!state.lastSyncAt || state.firstPullSince
+          ? `<div class="empty pull-wait" id="login-pull"><span class="spinner"></span> ${esc(t('بنجيب حسابات السنتر…'))}</div>
+             <div class="center" id="login-pull-fail" hidden>
+               <p class="hint">${esc(t('مش قادرين نوصل للسيرفر عشان نجيب حسابات السنتر — جرّب تاني.'))}</p>
+               <button class="ghost" id="login-retry">${esc(t('حاول تاني'))}</button>
+             </div>`
+          : `<div class="empty">${esc(t('مفيش حسابات على الجهاز ده'))}</div>`)}
     </div>
     <div class="center" style="margin-top:22px">
       <button class="link" id="rec-open">${esc(t('نسي الباسورد؟'))}</button>
@@ -3300,6 +3307,38 @@ function renderLogin() {
     const t = e.target.closest('[data-account]');
     if (t) pinSheet(state.accounts.find((a) => a.id === t.dataset.account));
   };
+  // A phone that has just joined a centre has nothing local: it says it is
+  // fetching, asks again by itself, and only says «no accounts» when the server
+  // has actually answered that this centre has no staff.
+  const retry = $('#login-retry');
+  if (retry)
+    retry.onclick = async () => {
+      retry.disabled = true;
+      await syncNowFresh().catch(() => null);
+      await reload().catch(() => null);
+      retry.disabled = false;
+      renderLogin();
+    };
+  if (people.length === 0) {
+    (async () => {
+      for (const wait of [2500, 4000, 6000, 8000]) {
+        await new Promise((r) => setTimeout(r, wait));
+        if ((location.hash || '#/login') !== '#/login' || state.account) return;
+        await syncNowFresh().catch(() => null);
+        await reload().catch(() => null);
+        if ((state.accounts || []).some((a) => a.active !== false)) {
+          renderLogin();
+          return;
+        }
+        const fail = $('#login-pull-fail');
+        if (fail && Date.now() - (state.firstPullSince || Date.now()) > 20000) fail.hidden = false;
+      }
+      const fail = $('#login-pull-fail');
+      if (fail) fail.hidden = false;
+      const spin = $('#login-pull');
+      if (spin) spin.hidden = true;
+    })();
+  }
   wireLangPill(renderLogin);
   // The recovery code belongs to the manager: a seller holding it is holding
   // something he cannot use, and the sheet he was shown asked for it anyway.

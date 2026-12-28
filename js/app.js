@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v627';
+export const APP_BUILD = 'divebook-v628';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1469,7 +1469,11 @@ function onSyncStatus(r) {
       state.serverRole = r.role;
       meta.set('serverRole', r.role).catch(() => null);
     }
-    state.syncStatus = r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    // A centre whose subscription is not registered is not syncing, whatever
+    // the last round trip answered: «متزامن» under the sync address is the app
+    // claiming the data is safe when nothing leaves the phone. The line follows
+    // the licence, not the request.
+    state.syncStatus = syncStopped() ? 'المزامنة متوقفة لحد ما الاشتراك يتسجل' : r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
     // A sync that came back clean means the server is reachable: any ticket
     // written with a provisional number takes a real one now.
     if (!r.error && !r.offline) renumberProvisional();
@@ -1915,6 +1919,10 @@ function screenName() {
 }
 
 function page(inner, { nav = true, active = '', back = null, action = null } = {}) {
+  // Printing from the phone prints the screen he is on. Only the close screen
+  // carries print rules of its own (app.css, body.print-close); every other
+  // screen drops the class so nothing else changes.
+  if (document.body && !(location.hash || '').startsWith('#/close')) document.body.classList.remove('print-close');
   wipeSheets();
   // A fresh screen starts untouched; whatever was half-typed on the old one is
   // gone with it, which is why a sync never redraws over a form in use.
@@ -3060,6 +3068,16 @@ async function renderJoin(arg, query) {
       // in. The code is checked first and written only when it is a real centre:
       // a code that fails here used to be left on the phone anyway.
       let r = await fetchAccounts(key);
+      // A busy server is not a refusal, and «429» is not a sentence a dive
+      // centre can act on. The app waits and asks again by itself, saying how
+      // long it is waiting, so a phone setting up on a busy afternoon opens the
+      // centre on its own instead of leaving him to guess.
+      for (let tries = 0; tries < 2 && r && r.error === 429; tries++) {
+        const wait = 8000 * (tries + 1);
+        say(t2(`السيرفر مشغول دلوقتي — بنحاول تاني بعد ${Math.round(wait / 1000)} ثانية`, `The server is busy — trying again in ${Math.round(wait / 1000)} seconds`), 'wait');
+        await new Promise((res) => setTimeout(res, wait));
+        r = await fetchAccounts(key);
+      }
       clearTimeout(slow);
       if (r.error) {
         // A centre the owner created in his panel has a licence and a code
@@ -3098,12 +3116,18 @@ async function renderJoin(arg, query) {
             ? 'No connection on this phone'
             : r.error === 401 || r.error === 403 || r.error === 404
               ? 'That code is not a centre we know. Check it with the centre that gave it to you'
-              : 'The server answered ' + r.error
+              : r.error === 429
+                ? 'The server is busy right now — wait a moment and try again'
+                : r.error === 'failed' || r.error === 'no-answer'
+                  ? 'The server did not answer — check the connection and try again'
+                  : 'The server could not open the centre just now — try again in a minute'
           : r.error === 'network'
             ? t2('مفيش نت على التليفون', 'No connection on this phone')
             : r.error === 401 || r.error === 403 || r.error === 404
               ? 'الكود ده مش سنتر معروف. راجعه مع السنتر اللي اداك الكود'
-              : 'السيرفر رد ' + r.error;
+              : r.error === 429
+                ? 'السيرفر مشغول دلوقتي — استنى شوية وحاول تاني'
+                : 'السيرفر مفتحش السنتر دلوقتي — جرّب تاني بعد دقيقة';
         busy(false);
         say((getLang() === 'en' ? 'Could not open the data: ' : 'مقدرتش أفتح البيانات — ') + why, 'err');
         return;
@@ -3435,7 +3459,14 @@ function managerRecoverySheet() {
     const r = await pushAllAccounts([{ ...mgr, verifier }]);
     if (!r || !r.ok) {
       setSession(null);
-      err.textContent = t2('السيرفر رفض الاسترجاع: ', 'The server refused the recovery: ') + (r ? r.status || r.error : t2('مفيش رد', 'no answer'));
+      // What he can act on, not what the server called it: a busy server is a
+      // wait, a refusal is a code to check with whoever gave it to him.
+      err.textContent =
+        r && (r.status === 429 || r.error === 'too many tries')
+          ? t2('السيرفر مشغول دلوقتي — استنى شوية وحاول تاني', 'The server is busy right now — wait a moment and try again')
+          : r && (r.status === 401 || r.status === 403 || r.error === 'unauthorized')
+            ? t2('الكود مش مقبول — راجعه مع اللي اداك الكود', 'That code was not accepted — check it with whoever gave it to you')
+            : t2('مقدرناش نسترجع الحساب دلوقتي — جرّب تاني بعد دقيقة', 'We could not recover the account just now — try again in a minute');
       return;
     }
     const rec = await newPinRecord(pin);
@@ -4022,6 +4053,13 @@ function scopeNote() {
   return '';
 }
 
+// True when the subscription is not one the server accepts: the phone still
+// works, but nothing it does reaches the server, and no line may say otherwise.
+function syncStopped() {
+  const lic = state.licence || {};
+  return lic.mode === 'readonly' || lic.reason === 'unregistered' || lic.reason === 'no-licence';
+}
+
 function syncNote() {
   const scope = scopeNote();
   // A phone that already has tickets on it is not still fetching them: the
@@ -4035,9 +4073,20 @@ function syncNote() {
     return `${scope}<div class="sync-note-row quiet" id="first-pull-late"><span>لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
   }
   const at = state.lastSyncAt ? new Date(state.lastSyncAt) : null;
+  const hh = at && !isNaN(at.getTime()) ? String(at.getHours()).padStart(2, '0') : '';
+  const mm = at && !isNaN(at.getTime()) ? String(at.getMinutes()).padStart(2, '0') : '';
+  // A centre whose subscription has lapsed keeps selling on the phone, and the
+  // screen has to say plainly that none of it is leaving the phone: a manager
+  // who reads «آخر مزامنة 14:13» believes the data is safe somewhere else, and
+  // the day he loses a phone he finds out it never was.
+  if (syncStopped()) {
+    return `${scope}<div class="sync-note-row bad" id="sync-off"><span>${esc(
+      t('المزامنة متوقفة لحد ما الاشتراك يتسجل'),
+    )}</span></div>${
+      hh ? `<div class="sync-note-row quiet" id="last-sync">${esc(t('آخر مزامنة حقيقية'))} ${hh}:${mm}</div>` : ''
+    }`;
+  }
   if (!at || isNaN(at.getTime())) return scope;
-  const hh = String(at.getHours()).padStart(2, '0');
-  const mm = String(at.getMinutes()).padStart(2, '0');
   return `${scope}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
 }
 
@@ -12331,6 +12380,9 @@ function moneyFp() {
 }
 
 function renderClose() {
+  // This screen is the one that carries print rules of its own: pressing the
+  // phone's print here prints the record, not the app around it.
+  if (document.body) document.body.classList.add('print-close');
   // While a cancellation's two records are being written the figures are half a
   // story: the refund is on the ticket and not yet in the ledger, or the other
   // way round. Nothing here prints a number it cannot stand behind — it prints
@@ -12607,8 +12659,15 @@ function renderClose() {
         <p class="hint">${esc(t('الورقة اللي اتطبعت ساعتها مش فيها ده. احفظ تقفيل تاني عشان السجل يطابق الدرج.'))}</p>` : ''}
       </div>`;
     })()}
-    <h2 class="section">تفصيل التكتات</h2>
-    <div class="card close-card"><div class="table-wrap">${closeTableHtml(d)}</div></div>
+    ${
+      // An empty table is not a record of nothing, it is a table with its
+      // headings crushed into a narrow band over one sentence. On a day with no
+      // tickets the sentence is the whole answer.
+      d.liveRows.length
+        ? `<h2 class="section">تفصيل التكتات</h2>
+    <div class="card close-card"><div class="table-wrap">${closeTableHtml(d)}</div></div>`
+        : `<div class="card"><div class="empty">${esc(t('مفيش تكتات على اسمك في اليوم ده'))}</div></div>`
+    }
     <h2 class="section">الملغي والاسترجاع</h2>
     ${closeMiniHtml(
       `الملغي — ${arDigits(d.cxlRows.length)}`,

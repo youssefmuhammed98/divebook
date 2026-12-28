@@ -3863,3 +3863,39 @@ label.check input { flex: 0 0 auto; }
   text-align: center;
   margin-top: 10px;
 }
+
+/* --- printing from a phone -------------------------------------------------
+   The A4 papers print themselves from #print-area with their own rules. This
+   is the other case: a manager presses the phone's share -> print while he is
+   standing on تقفيل اليوم, and the phone prints the app — the header, the
+   notification badge, the save button, and a table clipped at the right edge.
+   It is scoped to the close screen so it can never touch a paper. */
+@media print {
+  body.print-close .topstrip,
+  body.print-close .bottom-nav,
+  body.print-close .sw-bar,
+  body.print-close .lic-strip,
+  body.print-close .sheet-back,
+  body.print-close #splash,
+  body.print-close .toast,
+  body.print-close .qmark { display: none !important; }
+  body.print-close,
+  body.print-close #app { background: #fff !important; color: #000 !important; padding: 0 !important; }
+  body.print-close .card,
+  body.print-close .close-card,
+  body.print-close .close-stale { background: #fff !important; border: 0 !important; box-shadow: none !important; }
+  body.print-close .close-scroll,
+  body.print-close .table-wrap { overflow: visible !important; }
+  body.print-close .close-table { width: 100% !important; font-size: 9px !important; }
+  body.print-close .close-table th,
+  body.print-close .close-table td,
+  body.print-close .hint,
+  body.print-close .list-total,
+  body.print-close .section { color: #000 !important; }
+  body.print-close button,
+  body.print-close .btn-row,
+  body.print-close .link,
+  body.print-close .seg { display: none !important; }
+  body.print-close .screen { display: block !important; }
+  @page { size: A4; margin: 10mm; }
+}

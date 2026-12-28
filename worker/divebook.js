@@ -71,7 +71,16 @@ async function joinRoute(request, env) {
   if (held)
     return tooManyTries(held);
   const row = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
-  if (!row || row.auth_hash !== authHash) {
+  // A centre the database has never heard of is not a wrong guess: it is a
+  // centre whose first phone has not created its account yet, and the app's own
+  // path for that is to ask the licence server and go into setup. Counting those
+  // answers against the throttle locked a brand-new centre out of its own join
+  // for a minute, then two, then up to half an hour — a manager setting up his
+  // first phone, or a second one the same afternoon, met «the server is busy»
+  // over a centre that was simply new. Only a real centre with the wrong auth is
+  // a guess, and only that is throttled.
+  if (!row) return cors(new Response("unauthorized", { status: 401 }));
+  if (row.auth_hash !== authHash) {
     await throttleFail(env, tkey);
     return cors(new Response("unauthorized", { status: 401 }));
   }

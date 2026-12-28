@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v623';
+export const APP_BUILD = 'divebook-v624';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12773,8 +12773,11 @@ function renderCloses() {
               const scoped = (state.bookings || []).filter(
                 (b) => String(b.tripDate || '').slice(0, 10) === r.date && (r.allSellers || b.sellerId === r.sellerId),
               );
-              const dayTickets = scoped.filter((b) => !b.cancelled).length;
-              const dayGuests = scoped.filter((b) => !b.cancelled).reduce((n, b) => n + Number(b.pax || 1), 0);
+              // The counts are the record's own, frozen with it: a ticket sold
+              // after the close belongs to the next close, and a saved day that
+              // silently grows is a day nobody can reconcile.
+              const dayTickets = Number.isFinite(Number(r.tickets)) ? Number(r.tickets) : scoped.filter((b) => !b.cancelled).length;
+              const dayGuests = Number.isFinite(Number(r.guests)) ? Number(r.guests) : scoped.filter((b) => !b.cancelled).reduce((n, b) => n + Number(b.pax || 1), 0);
               return `<div class="row stack">
                 <span class="row-main">
                   <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>

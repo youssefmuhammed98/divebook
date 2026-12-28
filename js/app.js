@@ -17,7 +17,7 @@ import { BUILD } from './version.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v596';
+export const APP_BUILD = 'divebook-v597';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4017,6 +4017,26 @@ function renderHome() {
     return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCur);
   })();
   const revFigs = rev.length ? rev : [{ cur: currency(), total: 0, count: 0 }];
+  // A refund is money that moved today, and the tile said nothing about it: a
+  // manager looking at home after one cancellation saw a day that never
+  // happened. The line names what went back, in the same shape the close
+  // uses, and only appears when something did.
+  const refundLine = (() => {
+    const back = refundsOn(todayISO(), isSeller() ? state.account && state.account.id : null);
+    if (!back.size) return '';
+    const figs = [...back.entries()]
+      .filter(([, v]) => Math.abs(v) > 0.004)
+      .sort(byCur)
+      .map(([cur, total]) => money(total, cur));
+    if (!figs.length) return '';
+    return `<div class="home-cash"><span>${esc(t('رجع للضيوف النهاردة'))}</span><b dir="ltr">${figs
+      .map((f) => `<span class="nw">${esc(f)}</span>`)
+      .join(' · ')}</b></div>`;
+  })();
+  // The day's trips are the live ones. A day whose only ticket was cancelled
+  // is not an empty day: it had a booking and it had a cancellation, and the
+  // card says so instead of reading like a morning nobody has opened yet.
+  const cancelledToday = state.bookings.filter((b) => b && b.tripDate === todayISO() && b.cancelled);
 
   // His own job first. Everything he already had is still here, under a second
   // heading, so nothing has to be hunted for and nothing was taken away.
@@ -4089,14 +4109,18 @@ function renderHome() {
               </button>`,
             )
             .join('')
-        : '<div class="empty">مفيش رحلات متسجلة النهاردة</div>'}
+        : `<div class="empty">${esc(t('مفيش رحلات متسجلة النهاردة'))}${
+            cancelledToday.length
+              ? esc(` · ${cancelledToday.length} ${cancelledToday.length === 1 ? t('حجز اتلغى') : t('حجوزات اتلغت')}`)
+              : ''
+          }</div>`}
     </div>
     <div id="sync-note">${syncNote()}</div>
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
-    </div>${(() => {
+    </div>${refundLine}${(() => {
       // The number he is asked for at the end of the day: what is in his hand
       // right now, on any ticket, after anything he gave back.
       const drawer = cashToday(state.account && state.account.id);
@@ -4110,7 +4134,7 @@ function renderHome() {
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
-    </div>` : ''}
+    </div>${refundLine}` : ''}
     <p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
@@ -8766,16 +8790,26 @@ function cancelOneSheet(bk) {
           : ''
       }
       <button class="primary" id="cx-go" type="button" disabled>${esc(t('أيوه، الغيه'))}</button>
+      <p class="hint" id="cx-need"></p>
       <button class="ghost" type="button" data-close>${esc(t('رجوع — مش هلغيه'))}</button>
     </div>`,
       { onClose: () => { if (!answered) resolve(null); } },
     );
     const go = s.el.querySelector('#cx-go');
     const extra = s.el.querySelector('#cx-extra');
+    const needLine = s.el.querySelector('#cx-need');
     const refresh = () => {
       const needMoney = paid > 0 && !kind;
       const needMethod = kind === 'refunded' && !method;
       go.disabled = !code || needMoney || needMethod;
+      // A greyed button that says nothing is a button that reads as broken: a
+      // seller tapped it and nothing happened. The line under it names the one
+      // answer still missing, and goes away when there is none.
+      const missing = !code ? 'سبب الإلغاء' : needMoney ? 'الفلوس راحت فين' : needMethod ? 'الفلوس رجعت إزاي' : '';
+      if (needLine) {
+        needLine.textContent = missing ? `${t('ناقص')}: ${t(missing)}` : '';
+        needLine.hidden = !missing;
+      }
     };
     s.el.querySelectorAll('[data-reason]').forEach((b) => {
       b.onclick = () => {
@@ -8809,6 +8843,7 @@ function cancelOneSheet(bk) {
         };
       });
     }
+    refresh();
     go.onclick = () => {
       const noteEl = s.el.querySelector('#cx-note');
       const serialEl = s.el.querySelector('#cx-serial');

@@ -1200,10 +1200,13 @@ export async function boot() {
   await reload();
   await latiniseHotels().catch(() => null);
   await ensureCentreLogo().catch(() => 0);
-  // The daily copy of everything, taken on its own the first time the app opens
-  // that day. Never awaited: the app opens at full speed and the copy lands
-  // behind it.
+  // The copy follows the work, not the clock: it is taken when the app opens if
+  // the work changed since the newest copy, again after every close, and on this
+  // slow tick while the app stays open. autoBackup() decides for itself whether
+  // anything changed and whether the last copy is too fresh to rewrite.
+  // Never awaited: the app opens at full speed and the copy lands behind it.
   autoBackup().catch(() => {});
+  setInterval(() => autoBackup().catch(() => {}), 3 * 60 * 1000);
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
   // The same handle for the add path: it refuses by itself when this account is
@@ -4652,12 +4655,12 @@ function renderHome() {
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
-    ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isManager() || isAccountant() || isAssistant() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(null)}` : ''}
+    ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
@@ -13205,7 +13208,10 @@ function renderClose() {
       return;
     }
     const keptPaid = f.taken && f.taken.length ? f.taken : f.paid;
-    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
+    // The copy follows the close: the day's record is the thing a manager cannot
+      // rebuild by hand, so it goes into a copy the moment it is saved.
+      autoBackup(true).catch(() => {});
+      await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
     // The confirmation comes before the redraw: after it, the screen is rebuilt
     // and the toast was going with it, so the button read as if it had done
     // nothing and a receptionist pressed it again.
@@ -17242,12 +17248,23 @@ async function renderBackup() {
   }
   const err = await meta.get('autoBackupError');
   const kb = (n) => `${Math.max(1, Math.round(Number(n || 0) / 1024))} ${t('كيلوبايت')}`;
+  // Does the newest copy hold the work on this phone right now? The screen said
+  // «نسخة كل يوم» and a manager read it as «today is covered» while the newest
+  // copy predated every booking he had made. It says what it actually holds.
+  const newest = list[0] || null;
+  const fpNow = backupFp();
+  const bkFreshLine = !newest
+    ? t('لسه مفيش نسخة — أول واحدة بتتعمل أول ما التطبيق يفتح.')
+    : newest.fp === fpNow
+      ? `${t('آخر نسخة فيها كل شغل التليفون لحد دلوقتي')} — ${fmtTime(newest.at)}.`
+      : `${t('آخر نسخة مش فيها آخر تعديل')} — ${fmtTime(newest.at)}. ${t('اعمل نسخة دلوقتي قبل ما تقفل التطبيق.')}`;
   page(
     `<h2 class="section">النسخ الاحتياطي</h2>
     <div class="card">
-      <p class="hint" style="margin:0">التطبيق بيعمل نسخة لوحده مرة كل يوم على التليفون ده، من غير ما تعمل حاجة.
-      بيحتفظ بآخر ${AUTO_BACKUP_KEEP} أيام، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
+      <p class="hint" style="margin:0">التطبيق بياخد نسخة لوحده على التليفون ده: بعد كل تقفيل، وأثناء الشغل كل شوية لو فيه حاجة اتغيرت.
+      بيحتفظ بآخر ${AUTO_BACKUP_KEEP} نسخ، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
       النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.</p>
+      <p class="hint" style="margin:8px 0 0">${esc(bkFreshLine)}</p>
     </div>
     ${
       err
@@ -18378,11 +18395,31 @@ async function autoBackupIndex() {
   return (await meta.get(AUTO_BACKUP_KEY)) || [];
 }
 
+// What the copy must hold to be worth anything: the shape of the work on this
+// phone right now. A copy taken at midnight does not hold the day's bookings,
+// and the screen used to call it today's copy because the date matched.
+function backupFp() {
+  const n = (a) => (Array.isArray(a) ? a.length : 0);
+  const newest = (state.logs || []).reduce((m, l) => Math.max(m, Date.parse(l.at) || 0), 0);
+  return [n(state.bookings), n(state.payments), n(state.daycloses), n(state.accounts), n(state.handovers), newest].join(':');
+}
+// How often the automatic copy may rewrite itself while the app is open. Short
+// enough that a day's work is never more than a couple of minutes from a copy,
+// long enough that a busy morning does not rewrite the whole payload per tap.
+const AUTO_BACKUP_MIN_GAP_MIN = 2;
+
 async function autoBackup(force = false) {
   if (!(await meta.get('centreKey'))) return { skipped: 'no-centre' };
   const day = todayISO();
   const index = await autoBackupIndex();
-  if (!force && index.some((b) => b.day === day)) return { skipped: 'done-today', day };
+  const fp = backupFp();
+  const todayCopy = index.find((b) => b.day === day);
+  const lastAt = await meta.get('autoBackupAt');
+  const ageMin = lastAt ? (Date.now() - Date.parse(lastAt)) / 60000 : Infinity;
+  // Unchanged since the newest copy: nothing to write.
+  if (!force && todayCopy && todayCopy.fp === fp) return { skipped: 'unchanged', day };
+  // Changed, but the last copy is too fresh to rewrite yet.
+  if (!force && todayCopy && ageMin < AUTO_BACKUP_MIN_GAP_MIN) return { skipped: 'too-soon', day };
   let payload = null;
   try {
     payload = await buildBackupPayload();
@@ -18392,7 +18429,7 @@ async function autoBackup(force = false) {
   }
   const text = JSON.stringify(payload);
   const live = (payload.records || []).filter((r) => !r.deleted).length;
-  const entry = { day, at: new Date().toISOString(), live, bytes: text.length };
+  const entry = { day, at: new Date().toISOString(), live, bytes: text.length, fp };
   const write = () => local.put('autobk:' + day, text);
   try {
     await write();
@@ -18410,6 +18447,8 @@ async function autoBackup(force = false) {
   const keep = next.slice(0, AUTO_BACKUP_KEEP);
   for (const gone of next.slice(AUTO_BACKUP_KEEP)) await local.remove('autobk:' + gone.day).catch(() => {});
   await meta.set(AUTO_BACKUP_KEY, keep);
+  await meta.set('autoBackupAt', entry.at);
+  await meta.set('autoBackupFp', fp);
   await meta.set('autoBackupError', null);
   return { day, live, bytes: text.length, kept: keep.length };
 }

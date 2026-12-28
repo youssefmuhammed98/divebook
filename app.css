@@ -3829,3 +3829,9 @@ input.bad, .bad { border-color: #e05a5a !important; box-shadow: 0 0 0 2px rgba(2
 /* A code field holds forty-six characters: a smaller face fits the whole code,
    and what he pasted is printed under it anyway. */
 input.code-input { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; letter-spacing: .4px; }
+
+/* A marker travels with its label on one line: the tile that carried it under a
+   two-line label dropped it a line and the same row of tiles read at two
+   heights. */
+.stat span { display: inline-flex; align-items: center; gap: 6px; justify-content: center; }
+.stat span .qwrap { margin: 0; flex: 0 0 auto; }

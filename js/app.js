@@ -15416,7 +15416,9 @@ function accountsXlsx(kind, date) {
       tot.push(['', '', '', '', '', '', cur, tPrice.get(cur) || 0, tPaid.get(cur) || 0, tDue.get(cur) || 0, tBack.get(cur) || 0, '', '']);
     }
     // Per seller, on the day: what he collected and what is still in his hand.
-    const sellersCols = ['البائع', 'العملة', 'تحصيل النهاردة', 'سلّم النهاردة', 'في إيده'];
+    // «هيخصّل كام» is the column the accountant reads first: what each seller
+    // still has to bring in from that day's tickets.
+    const sellersCols = ['البائع', 'العملة', 'تحصيل النهاردة', 'هيخصّل كام', 'سلّم النهاردة', 'في إيده'];
     const sellerRows = [];
     for (const sel of sellerChoices()) {
       const sums = closeData(d0, sel.id).sums;
@@ -15427,12 +15429,18 @@ function accountsXlsx(kind, date) {
       const inHand = sellerInHandOn(d0, sel.id);
       const colMap = new Map();
       for (const x of collected) bump(colMap, x.cur, x.total);
-      const curSet = new Set([...colMap.keys(), ...handed.map((x) => x.cur), ...inHand.map((x) => x.cur)]);
+      // What is still owed on that day's tickets. A seller who collected nothing
+      // and holds nothing but has money outstanding had no row at all in this
+      // sheet — «بائع تاني ٢» was on the screen and missing from the file.
+      const dueMap = new Map();
+      for (const x of sums.due || []) bump(dueMap, x.cur, x.total);
+      const curSet = new Set([...colMap.keys(), ...dueMap.keys(), ...handed.map((x) => x.cur), ...inHand.map((x) => x.cur)]);
       for (const cur of [...curSet].sort((a, b) => curRank(a) - curRank(b) || String(a).localeCompare(String(b)))) {
         sellerRows.push([
           sel.name,
           cur,
           r2(colMap.get(cur) || 0),
+          r2(dueMap.get(cur) || 0),
           r2((handed.find((x) => x.cur === cur) || {}).total || 0),
           r2((inHand.find((x) => x.cur === cur) || {}).total || 0),
         ]);

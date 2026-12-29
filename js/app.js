@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v671';
+export const APP_BUILD = 'divebook-v672';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5167,7 +5167,6 @@ function renderHome() {
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${pendingHandoverRows()}${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
-    ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
     ${(() => {
       // One row, one heading. Two headings over one list of buttons made the
       // screen read as two jobs, and he asked for everything under the heading

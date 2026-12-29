@@ -4252,7 +4252,7 @@ function syncNote() {
     const age = hours >= 24 ? `${Math.floor(hours / 24)} ${t('يوم')}` : `${hours} ${t('ساعة')}`;
     return `${scope}<div class="sync-note-row bad" id="last-sync"><span aria-hidden="true">⚠</span><span>${esc(
       `${t('آخر مزامنة')} ${hh}:${mm} — ${t('فاضل')} ${age} ${t('من غير مزامنة')}`,
-    )}</span><button class="link" id="sync-now">${esc(t('زامن دلوقتي'))}</button></div>`;
+    )}</span><button class="link" id="sync-now">${esc(t('زامن دلوقتي'))}</button><button class="link" id="sign-again">${esc(t('ادخل تاني'))}</button></div>`;
   }
   return `${scope}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
 }
@@ -4383,6 +4383,17 @@ function paintSync() {
     roleBtn.onclick = () => {
       state.roleRepair = 'trying';
       repairRoleOnce();
+    };
+  // A session that has not moved for hours is not fixed by pressing retry: the
+  // reviewer pressed it for five hours and nothing changed, and only a fresh
+  // sign-in recovered. The line offers the sign-in beside it.
+  const again = document.querySelector('#sign-again');
+  if (again)
+    again.onclick = () => {
+      state.account = null;
+      setSession(null);
+      location.hash = '#/login';
+      renderLogin();
     };
   const btn = document.querySelector('#sync-now');
   if (btn)
@@ -8615,7 +8626,13 @@ async function saveBooking(v, opts = {}) {
     // How the money was taken. The day close prints it against every ticket, so
     // it is recorded with the ticket rather than guessed at closing time.
     payMethod: String(v.payMethod || '').trim() || 'cash',
-    currency: v.currency || currency(),
+    // The trip's own currency, not the app's last one: a trip priced in dollars
+    // was issuing a euro ticket, and the day's totals then added dollars to
+    // euros. The trip is the price list, so it decides the money.
+    currency:
+      ((state.lists || []).find((l) => l && l.type === 'trip' && String(l.name || '').trim() === String(v.tripName || '').trim() && l.active !== false) || {}).currency ||
+      v.currency ||
+      currency(),
     // The party is the pax, counted from the guest rows that actually carry a
     // person: guest 1 is the booking's own name fields, plus every extra row
     // that has a name or a passport in it. The number is never read from the

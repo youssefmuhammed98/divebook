@@ -3269,8 +3269,10 @@ body.no-nav .topstrip { display: none; }
      can write beside, and the foot of the sheet at the bottom of the paper. */
   .ds-table td { height: 7.6mm; font-size: 7.4pt; }
   .ds-table th { font-size: 6.6pt; }
-  /* The page number is one word: «Page 1 of / 2» is a fault on a paper. */
-  .sf-foot > span { white-space: nowrap; }
+  /* The page number and the form's code are one word each: «Page 1 of / 2» and
+     «CDWS-DS-01 · …» are faults on a paper. The zones themselves must be free to
+     wrap, or the contact line runs under the page number. */
+  .sf-foot .sf-page, .sf-foot .sf-code { white-space: nowrap; }
 }
 @media print {
   .ds-table td { height: 9.4mm; }

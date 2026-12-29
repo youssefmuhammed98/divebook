@@ -2395,16 +2395,30 @@ p.money-line .ml-fig { white-space: nowrap; }
    the shrink and an ellipsis, and it is isolated so an Arabic name inside an
    English line does not run its digits into the code beside it. */
 .sf-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto; align-items: end; gap: 2.5mm;
-  font-size: 7.6pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+  font-size: 8.2pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+/* The foot is type a person reads on paper, so it obeys the same 8pt floor as
+   the rest of the sheet: at 7.6pt the centre's Arabic name closed up on itself
+   and read as a clipped word. Arabic needs more room between its lines than
+   Latin does, so the name gets a line height that keeps two lines apart, and
+   every zone is bounded by the sheet's own box. */
 /* Three zones that cannot run into each other. As one nowrap flex row the
    centre's email was printed over by «Octode Page 1 of 2», and the paper's own
    code was the part that got shortened with an ellipsis — the one string an
    inspector reads off the sheet. The zones wrap instead, and the code never
    does. */
-.sf-foot .sf-zone { min-width: 0; }
-.sf-foot .sf-zone-a, .sf-foot .sf-zone-b { overflow-wrap: anywhere; }
+.sf-foot .sf-zone { min-width: 0; max-width: 100%; }
+.sf-foot .sf-zone-a { overflow-wrap: anywhere; }
+/* The contact line breaks between its parts, never inside one: an address
+   printed as «desk@bluereef-» over «hurghada.com» is a wrong address on paper.
+   Each part stays whole, the separator is where the line may break, and the
+   mail box carries one extra break of its own after the «@». */
+.sf-foot .sf-zone-b { overflow-wrap: normal; word-break: normal; }
+.sf-foot .cf-part { white-space: nowrap; }
+.sf-foot .cf-mail { white-space: normal; overflow-wrap: normal; word-break: normal; }
+.sf-foot .cf-sep { white-space: nowrap; }
 .sf-foot .sf-zone-c { display: flex; flex-direction: column; align-items: flex-end; gap: .4mm; white-space: nowrap; text-align: end; }
-.sf-foot .sf-name { display: block; }
+.sf-foot .sf-name { display: block; line-height: 1.55; }
+.sf-foot .sf-cn { unicode-bidi: isolate; }
 .sf-foot .sf-code { white-space: nowrap; }
 .sf-foot .sf-od { font-weight: 700; }
 .sf-foot .sf-page { white-space: nowrap; }
@@ -3468,6 +3482,23 @@ body.no-nav .topstrip { display: none; }
   /* The foot ends inside the sheet's margin on every paper: the last word of it
      was touching the edge. */
   .sf-foot { padding-inline: 1.2mm; }
+  /* A paper that carries a whole day ends at its foot, not two thirds down the
+     page: the table takes the height the sheet has left, and its rows share it
+     between them. Nothing is padded with empty numbered lines to fill the gap —
+     the lines that are there are the day's own lines. */
+  #print-area.page-ds .ds-table { flex: 1 1 auto; }
+  #print-area.page-ds .ds-table tbody tr { height: auto; }
+  /* The boat list is the same page on landscape paper: as many rows as the boat
+     has guests, and those rows take the sheet down to its foot. */
+  #print-area.page-bl .bl-sheet { display: flex; flex-direction: column; min-height: 185mm; }
+  #print-area.page-bl .bl-grid { flex: 1 1 auto; }
+  #print-area.page-bl .sf-foot { margin-top: auto; }
+  /* The trip block's own headings (DATE / BOAT NAME / TRIP NAME / CAMERA MAN /
+     GUIDE / SITE) read at the sheet's type size: they were set below the cells
+     they stand over, and a heading smaller than its column is a caption. */
+  #print-area.page-bl .hdr span { font-size: 9pt; letter-spacing: .1px; }
+  #print-area.page-bl .hdr b { font-size: 9.5pt; }
+  #print-area.page-bl .bl-grid th { font-size: 8pt; line-height: 1.2; }
   /* The print stamp column was taking sixty millimetres and squeezing the title
      block, so the physician's page subtitle broke with «page 1» alone on the
      second line. It holds the stamp and nothing else. */

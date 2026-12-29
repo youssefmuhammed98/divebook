@@ -148,7 +148,7 @@ async function ensureSchema(env) {
   }
   try {
     await env.DB.prepare(
-      "CREATE TABLE IF NOT EXISTS devices (centre TEXT NOT NULL, device TEXT NOT NULL, first_seen TEXT NOT NULL DEFAULT '', last_seen TEXT NOT NULL DEFAULT '', PRIMARY KEY (centre, device))",
+      "CREATE TABLE IF NOT EXISTS devices (centre TEXT NOT NULL, device TEXT NOT NULL, first_seen TEXT NOT NULL DEFAULT '', last_seen TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', PRIMARY KEY (centre, device))",
     ).run();
   } catch (e) {
     /* already there */
@@ -181,6 +181,13 @@ async function ensureSchema(env) {
   }
   try {
     await env.DB.prepare('ALTER TABLE licences ADD COLUMN device_cap INTEGER NOT NULL DEFAULT 8').run();
+  } catch (e) {
+    /* the column is already there */
+  }
+  // A name the owner gives a device, so a row in the panel is a phone he can
+  // recognise and not a hash he has to guess at.
+  try {
+    await env.DB.prepare("ALTER TABLE devices ADD COLUMN label TEXT NOT NULL DEFAULT ''").run();
   } catch (e) {
     /* the column is already there */
   }
@@ -353,8 +360,15 @@ export default {
       // Which phone is asking. A random id the app made on the device, nothing
       // about the phone itself. It is how a centre that hands its code around
       // shows up as more phones than it owns.
+      //
+      // It is required. While it was optional, a phone that simply left it off
+      // was never counted and never refused, so a centre could run on any number
+      // of phones and the cap meant nothing. The app has always sent it.
       const device = String(url.searchParams.get('device') || '').trim();
-      if (device && /^[A-Za-z0-9_-]{8,64}$/.test(device)) {
+      if (!/^[A-Za-z0-9_-]{8,64}$/.test(device)) {
+        return json({ error: 'device required', centre }, 400);
+      }
+      if (device) {
         const now = new Date().toISOString();
         const seen = await env.DB.prepare('SELECT device FROM devices WHERE centre = ? AND device = ?').bind(centre, device).first();
         if (!seen) {
@@ -599,17 +613,22 @@ export default {
         if (!paidUntil) return json({ error: 'paidUntil must be YYYY-MM-DD' }, 400);
         const state = STATES.has(b && b.state) ? b.state : 'active';
         const note = String((b && b.note) || '').slice(0, 200);
+        // The cap comes with the renewal: a centre that grew is one number on
+        // the sheet he already fills, not a second trip to the device screen.
+        const askedCap = Number(b && b.cap);
+        const cap = Number.isInteger(askedCap) && askedCap >= 1 && askedCap <= 200 ? askedCap : 0;
         await env.DB.prepare('DELETE FROM deleted_centres WHERE centre = ?').bind(centre).run().catch(() => null);
         await env.DB.prepare(
-          `INSERT INTO licences (centre, plan, started_at, paid_until, state, note, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO licences (centre, plan, started_at, paid_until, state, note, updated_at, device_cap)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(centre) DO UPDATE SET
              plan = excluded.plan, started_at = excluded.started_at, paid_until = excluded.paid_until,
-             state = excluded.state, note = excluded.note, updated_at = excluded.updated_at`,
+             state = excluded.state, note = excluded.note, updated_at = excluded.updated_at,
+             device_cap = CASE WHEN ? > 0 THEN ? ELSE licences.device_cap END`,
         )
-          .bind(centre, plan, startedAt, paidUntil, state, note, new Date().toISOString())
+          .bind(centre, plan, startedAt, paidUntil, state, note, new Date().toISOString(), cap > 0 ? cap : DEFAULT_DEVICE_CAP, cap, cap)
           .run();
-        await logAction(env, centre, 'subscription saved', '', `${plan} · ${paidUntil} · ${state}`);
+        await logAction(env, centre, 'subscription saved', '', `${plan} · ${paidUntil} · ${state}${cap > 0 ? ` · ${cap} devices` : ''}`);
         return json(await licenceFor(env, centre));
       }
 
@@ -781,8 +800,22 @@ export default {
       if (path === '/v1/admin/devices' && req.method === 'GET') {
         const centre = String(url.searchParams.get('centre') || '').toLowerCase();
         if (!isCentreId(centre)) return json({ error: 'bad centre id' }, 400);
-        const { results } = await env.DB.prepare('SELECT device, first_seen, last_seen FROM devices WHERE centre = ? ORDER BY last_seen DESC').bind(centre).all();
+        const { results } = await env.DB.prepare('SELECT device, first_seen, last_seen, label FROM devices WHERE centre = ? ORDER BY last_seen DESC').bind(centre).all();
         return json({ centre, count: (results || []).length, devices: results || [] });
+      }
+
+      // Naming a device: the hash stays the identity, the name is what he reads.
+      if (path === '/v1/admin/devices' && req.method === 'POST') {
+        const b = await readJson(req);
+        const centre = String((b && b.centre) || '').toLowerCase();
+        const device = String((b && b.device) || '').trim();
+        const label = String((b && b.label) || '').trim().slice(0, 40);
+        if (!isCentreId(centre)) return json({ error: 'bad centre id' }, 400);
+        if (!device) return json({ error: 'bad device' }, 400);
+        const res = await env.DB.prepare('UPDATE devices SET label = ? WHERE centre = ? AND device = ?').bind(label, centre, device).run();
+        if (!res.meta || res.meta.changes === 0) return json({ error: 'no such device' }, 404);
+        await logAction(env, centre, 'device named', '', label);
+        return json({ ok: true, centre, device, label });
       }
 
       // A seller changed phone: the old one has to go, or the centre runs out

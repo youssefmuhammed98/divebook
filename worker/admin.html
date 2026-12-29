@@ -284,6 +284,7 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
 .toast.on{opacity:1}
 
 /* ---------- renewals, search, the money, the danger zone ---------- */
+.dev-name{font-size:13.5px;font-weight:700;color:var(--text)}
 .renew{background:linear-gradient(180deg,rgba(226,183,90,.14),rgba(226,183,90,.05));border:1px solid rgba(226,183,90,.35);border-radius:16px;padding:12px 14px;margin:0 0 14px}
 .renew h4{margin:0 0 8px;font-size:13px;color:var(--gold);font-weight:800}
 .renew .r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid rgba(226,183,90,.16)}
@@ -1030,7 +1031,7 @@ async function toggleState(l) {
   if (next === 'suspended') {
     const yes = await ask({
       title: 'توقف «' + (l.name || l.centre.slice(0, 8)) + '»؟',
-      body: 'التطبيق عند السنتر يبقى قراية بس: مفيش حجز جديد ولا تعديل، والطباعة والبيانات كلها زي ما هي. ترجّعها بـ «شغّل».',
+      body: 'التطبيق عند السنتر بيقف عن البيع: مفيش حجز جديد ولا تعديل، والطباعة والبيانات كلها زي ما هي. اللي عليه باقي يقدر يحصّله — التحصيل شغال وهو موقوف. ترجّعها بـ «شغّل».',
       ok: 'وقّف',
       danger: true,
     });
@@ -1182,7 +1183,7 @@ async function openCentre(centre) {
   $('cp-state').onclick = async () => {
     const next = state ? 'suspended' : 'active';
     if (next === 'suspended') {
-      const yes = await ask({ title: 'توقف «' + name + '»؟', body: 'التطبيق عند السنتر يبقى قراية بس: مفيش حجز جديد ولا تعديل، والطباعة والبيانات كلها زي ما هي.', ok: 'وقّف', danger: true });
+      const yes = await ask({ title: 'توقف «' + name + '»؟', body: 'التطبيق عند السنتر بيقف عن البيع: مفيش حجز جديد ولا تعديل، والطباعة والبيانات كلها زي ما هي. اللي عليه باقي يقدر يحصّله — التحصيل شغال وهو موقوف.', ok: 'وقّف', danger: true });
       if (!yes) return;
     }
     try { const r = await api('/v1/admin/state', { method: 'POST', body: JSON.stringify({ centre: d.centre, state: next }) }); if (!r.ok) return toast('مش عارف أغير الحالة'); } catch (e) { return; }
@@ -1339,6 +1340,29 @@ const copy = async (text) => {
   catch (e) { toast('مش قادر أنسخ'); return false; }
 };
 
+// One short answer in a sheet. Used where the panel needs a name it does not
+// have: the devices are hashes, and a hash cannot tell him which phone is the
+// seller's.
+function askText({ title, label = '', value = '', ok = 'احفظ' }) {
+  return new Promise((resolve) => {
+    let answered = false;
+    openSheet(
+      '<h3>' + esc(title) + '</h3>' +
+      (label ? '<label>' + esc(label) + '</label>' : '') +
+      '<input id="ask-text" dir="auto" value="' + esc(value) + '" autocomplete="off">' +
+      '<button id="ask-text-go">' + esc(ok) + '</button>' +
+      '<button class="ghost" data-close>رجوع</button>',
+    );
+    const sh = $('sheet');
+    const input = sh.querySelector('#ask-text');
+    sh.querySelector('#ask-text-go').onclick = () => { answered = true; const v = input.value.trim(); closeSheet(); resolve(v); };
+    const back = sh.querySelector('.sheet-back');
+    const prev = back.onclick;
+    back.onclick = (e) => { if (!answered) { answered = true; resolve(null); } prev(e); };
+    setTimeout(() => input.focus(), 80);
+  });
+}
+
 function openRenew(l) {
   const isNew = !l || !l.centre;
   const centre = l ? l.centre : '';
@@ -1352,6 +1376,10 @@ function openRenew(l) {
     '<span class="datewrap"><input id="f-paid" type="date" value="' + esc((l && l.paidUntil) || '') + '"><span class="echo' + (l && l.paidUntil ? '' : ' empty') + '" id="f-echo">يوم/شهر/سنة</span></span>' +
     '<label>' + (isNew ? 'السعر' : 'السعر اللي خدته (اختياري)') + '</label>' +
     '<input id="f-price" type="number" inputmode="decimal" min="0" step="any" placeholder="0">' +
+    // A centre that grew buys a bigger cap here, on the sheet he renews from:
+    // sending him to delete a device first was the only way to make room.
+    '<label>عدد الأجهزة المسموح بها</label>' +
+    '<input id="f-cap" type="number" inputmode="numeric" min="1" max="200" value="' + esc(String((l && l.deviceCap) || 8)) + '">' +
     '<label>ملاحظة (اختياري)</label>' +
     '<input id="f-note" value="' + esc((l && l.note) || '') + '" placeholder="مثال: دفع كاش">' +
     '<button id="f-save">حفظ</button>' +
@@ -1375,6 +1403,7 @@ function openRenew(l) {
       plan: $('f-plan').value,
       paidUntil: paid.value,
       note: $('f-note').value.trim(),
+      cap: Number(($('f-cap') || {}).value || 0),
     };
     const err = $('f-err');
     if (!/^[0-9a-f]{64}$/.test(body.centre)) { err.textContent = 'الكود لازم ٦٤ حرف hex'; return; }
@@ -1646,9 +1675,14 @@ async function openDevices(l) {
     const r = await api('/v1/admin/devices?centre=' + encodeURIComponent(l.centre));
     d = await r.json();
   } catch (e) { return; }
+  // A row of hashes tells him nothing: he cannot tell which phone is the
+  // seller's and which is the one that was replaced. Each device carries a name
+  // he gives it once, and the hash stays underneath as the identity.
   const rows = (d.devices || []).map((x) =>
-    '<div class="row"><div class="who"><div class="mono" style="font-size:12.5px">' + esc(String(x.device).slice(0, 12)) + '…</div>' +
+    '<div class="row"><div class="who"><div class="dev-name">' + esc(x.label || 'جهاز من غير اسم') + '</div>' +
+    '<div class="mono who-sub" dir="ltr">' + esc(String(x.device).slice(0, 12)) + '…</div>' +
     '<div class="who-sub">أول مرة ' + esc(when(x.first_seen)) + ' · آخر مرة ' + esc(when(x.last_seen)) + '</div></div>' +
+    '<button class="ghost" data-name="' + esc(x.device) + '">سمّيه</button>' +
     '<button class="ghost" data-rm="' + esc(x.device) + '">شيل</button></div>',
   ).join('');
   openSheet(
@@ -1657,6 +1691,24 @@ async function openDevices(l) {
     (rows || '<p class="sub">مفيش أجهزة مسجلة.</p>') +
     '<button class="ghost" data-close>رجوع</button>',
   );
+  $('sheet').querySelectorAll('[data-name]').forEach((b) => {
+    b.onclick = async () => {
+      const cur = (d.devices || []).find((x) => x.device === b.dataset.name) || {};
+      const name = await askText({
+        title: 'اسم الجهاز',
+        label: 'اسم يخلّيك تعرف الجهاز ده — مثال: موبايل ريم',
+        value: cur.label || '',
+        ok: 'احفظ',
+      });
+      if (name == null) return;
+      try {
+        const r = await api('/v1/admin/devices', { method: 'POST', body: JSON.stringify({ centre: l.centre, device: b.dataset.name, label: name }) });
+        if (!r.ok) return toast('مش عارف أحفظ الاسم');
+      } catch (e) { return; }
+      toast('اتحفظ');
+      openDevices(l);
+    };
+  });
   $('sheet').querySelectorAll('[data-rm]').forEach((b) => {
     b.onclick = async () => {
       const yes = await ask({

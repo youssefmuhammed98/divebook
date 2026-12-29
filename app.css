@@ -1813,14 +1813,13 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
-/* The reception sheet, two shapes of the same rows.
-   A — one ruled table: a tinted band per trip, then its guests on ruled lines.
-   B — a card per trip: each trip is its own bordered block with a header strip.
-   Both use the same four columns, the same row height and the same band
-   contents, so switching shape cannot move a value or change a row's height. */
+/* The reception list is a table, not a flow of rows. Every line has the same
+   four columns and the same height, so a finger can run down it: the name never
+   wraps into a second line and pushes the row taller, and a long name or a long
+   trip name is cut with an ellipsis inside its own cell. */
 .gt-head, .gt-row {
   display: grid;
-  grid-template-columns: minmax(0, 1.05fr) 58px minmax(0, 1.45fr) minmax(0, .7fr);
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.3fr) 52px minmax(0, .6fr);
   gap: 8px; align-items: center;
 }
 .gt-head {
@@ -1828,51 +1827,15 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
   padding: 2px 0 8px; border-bottom: 1px solid var(--line); letter-spacing: .2px;
 }
 .gt-row {
-  min-height: 46px; padding: 6px 0;
-  font-size: 13px; border-bottom: 1px solid rgba(255,255,255,.06);
+  min-height: 46px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06);
+  font-size: 13px;
 }
 .gt-row:last-child { border-bottom: none; }
 .gt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .gt-name { font-weight: 700; color: var(--text); }
-.gt-serial { color: var(--muted); font-size: 11px; }
+.gt-serial { color: var(--muted); font-size: 11.5px; }
 .gt-room { color: var(--muted); text-align: center; font-size: 12px; }
-.gt-hotel { color: var(--muted); }
-
-/* The trip band: full name on its own line, count and balance under it on two
-   fixed columns, so they stack straight down the page from trip to trip. */
-.gt-group { padding: 10px 0 4px; }
-.gt-g-name {
-  display: block; font-size: 13.5px; font-weight: 700; color: var(--text);
-  overflow-wrap: anywhere;
-}
-.gt-g-nums {
-  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 10px; margin-top: 5px; font-size: 11.5px; color: var(--muted);
-}
-
-/* A — ruled table */
-.gt-a .gt-block { margin-top: 16px; }
-.gt-a .gt-block:first-of-type { margin-top: 4px; }
-.gt-a .gt-group {
-  background: rgba(25, 195, 210, .10);
-  border-radius: 10px; padding: 10px 12px;
-}
-
-/* B — a card per trip */
-.gt-b { padding: 10px 8px; }
-/* Inside a card the same four columns have less room, so the serial — which
-   never truncates — takes the space the name and the hotel give up. */
-.gt-b .gt-head, .gt-b .gt-row { grid-template-columns: minmax(0, .9fr) 58px minmax(0, 1.75fr) minmax(0, .5fr); }
-.gt-b .gt-block {
-  border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
-  margin-top: 14px; padding: 0 8px 4px;
-}
-.gt-b .gt-block:first-of-type { margin-top: 2px; }
-.gt-b .gt-group {
-  margin: 0 -8px; padding: 10px 10px;
-  background: rgba(255, 255, 255, .05); border-bottom: 1px solid var(--line);
-}
-
+.gt-trip { color: var(--muted); }
 .sync-row.bad { color: #ff7b72; }
 .sync-row.bad .link { color: #ff7b72; text-decoration: underline; }
 

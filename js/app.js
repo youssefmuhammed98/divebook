@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v679';
+export const APP_BUILD = 'divebook-v680';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12395,25 +12395,6 @@ async function markAboardNext(bk) {
   return true;
 }
 
-// «€ 0» is the app's own order for money in a running line, but on the
-// reception sheet the figure is read first: «الباقي 0 €». One flip, in one
-// place, so every line of that sheet reads the same way.
-function flipMoney(text) {
-  const raw = String(text == null ? '' : text);
-  // The money helper wraps the currency in bidi isolates, so the figure is
-  // matched past those and the isolates are dropped: «0 €» on this sheet.
-  const m = raw.match(/^[\u2066-\u2069\s]*([^\d\s\u2066-\u2069]+)\s*([\d][\d.,]*)[\u2066-\u2069\s]*$/);
-  return m ? `${m[2]} ${m[1]}` : raw;
-}
-
-// Two shapes of the same sheet, both drawn from the same rows: A is one ruled
-// table with a tinted band per trip, B is a card per trip. He picks one; until
-// he does, the sheet draws A.
-function receptionShape() {
-  const pick = String((typeof window !== 'undefined' && window.__receptionShape) || 'a').toLowerCase();
-  return pick === 'b' ? 'gt-b' : 'gt-a';
-}
-
 function renderReception() {
   if (!(isAssistant() || isManager())) return goHome();
   const date = state.receptionDate || todayISO();
@@ -12519,57 +12500,47 @@ function renderReception() {
     <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
 
     <h2 class="section">${esc(isToday ? t('رحلات النهارده') : t('رحلات اليوم'))}</h2>
+    <div class="card sheet-rows">
+      ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div>`}
+    </div>
 
     ${
       // Arrival, on the screen he is already standing on. The camera is one way
       // in, not the only one: a guest at the desk is one tap on his name, with
       // no camera and no network.
-      //
-      // One table, not two layouts stacked. It used to be four trip blocks and
-      // then a separate table of guests with its own header row arriving halfway
-      // down the page: the top half had no headings, the bottom half had no
-      // trips, and no guest sat under the trip he was on. Now there is one
-      // header row at the top, and under it each trip is a line with its own
-      // count and balance, with that trip's guests on the shared columns below
-      // it. The trip name is the group heading, so it is not repeated on every
-      // row and cannot be cut in a column that carried nothing.
       live.length
-        ? `<div class="card gt-card ${receptionShape()}" id="board-list">
-      <div class="gt-head"><span>${esc(t('الاسم'))}</span><span>${esc(t('غرفة'))}</span><span>${esc(t('السريل'))}</span><span>${esc(t('الفندق'))}</span></div>
-      ${groups
-        .map((g) => {
-          const gGuests = g.rows.reduce((n, b) => n + partySize(b), 0);
-          const gDue = flipMoney(moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid'));
-          const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
-          const guestsHtml = g.rows
-            .map((b) => {
-              const name = `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
-              return `<div class="gt-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
-                <span class="gt-name" dir="auto">${esc(name)}</span>
-                <span class="gt-room">${esc(b.room || '—')}</span>
-                <span class="gt-serial" dir="ltr">${esc(b.serial || '—')}</span>
-                <span class="gt-hotel" dir="auto">${esc(b.hotel || '—')}</span>
-              </div>`;
-            })
-            .join('');
-          return `<div class="gt-block">
-            <div class="gt-group">
-              <span class="gt-g-name" dir="auto">${esc(g.boatName || '—')} · ${esc(g.tripName || '—')}${when}</span>
-              <span class="gt-g-nums"><span>${esc(countPhrase(gGuests, 'guest'))}</span><span>${esc(t('الباقي'))} <b class="nw" dir="ltr">${esc(gDue)}</b></span></span>
-            </div>${guestsHtml}</div>`;
+        ? `<div class="card" id="board-list">
+      <div class="gt-head"><span>${esc(t('الاسم'))}</span><span>${esc(t('السريل'))}</span><span>${esc(t('غرفة'))}</span><span>${esc(t('الرحلة'))}</span></div>
+      ${live
+        .map((b) => {
+          // Two guests with the same name are two different people on the boat,
+          // and this is the screen the assistant boards them from. Every row
+          // printed the boat and the trip, which are the same words on every
+          // line of one departure, so two «Ahmed»s read as one row repeated.
+          // The serial is the number printed on the ticket the guest is holding,
+          // so the man at the gangway can match the paper in his hand to the
+          // row under his thumb; the room only means something at reception,
+          // where nobody is boarding. The room is kept beside it, after the
+          // serial, when the ticket has one.
+          // One row, four columns, the same widths on every line. Laid out as a
+          // name over a run-on subtitle, every row was a different height and
+          // nothing lined up down the page — the receptionist could not run a
+          // finger down it. Long names are cut with an ellipsis inside their
+          // own cell, so a row never grows because a guest has a long name.
+          const name = `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+          return `<div class="gt-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+            <span class="gt-name" dir="auto">${esc(name)}</span>
+            <span class="gt-serial" dir="ltr">${esc(b.serial || '—')}</span>
+            <span class="gt-room">${esc(b.room || '—')}</span>
+            <span class="gt-trip" dir="auto">${esc(b.tripName || b.boatName || '—')}</span>
+          </div>`;
         })
         .join('')}
     </div>`
-        : `<div class="card"><div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div></div>`
+        : ''
     }`,
     { active: 'reception', back: '#/home' },
   );
-
-  // A sheet that goes on the desk or the wall is a paper, and a paper does not
-  // carry a build number: «Octode» stays as the maker's line, the version is
-  // the app's business and it is on every other screen.
-  const footBuild = document.querySelector('.screen-foot .foot-build');
-  if (footBuild) footBuild.remove();
 
   const boardList = $('#board-list');
   if (boardList)
@@ -13682,6 +13653,7 @@ function handoverSlipFor(h) {
 // tile, and one small action at the end of it. The slip is not printed from
 // here: the papers live in التقارير, under «أوراق التسليم».
 function pendingHandoverRows() {
+  // The accountant's block alone: the manager does not receive cash.
   if (!isAccountant()) return '';
   const rows = (state.handovers || []).filter((h) => h.status === 'pending');
   if (!rows.length) return '';

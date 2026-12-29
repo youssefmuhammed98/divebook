@@ -4510,6 +4510,13 @@ function syncNote() {
     const waited = Date.now() - (state.firstPullSince || Date.now());
     if (waited < FIRST_PULL_PATIENCE_MS)
       return `${scope}<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
+    // A brand-new centre on a brand-new phone has nothing to fetch and nothing
+    // to lose, so it is not late for anything: the waiting line simply goes.
+    // The warning is for a device that has something of its own to protect, or
+    // one whose sync has actually failed — not for the first screen a customer
+    // ever sees.
+    const failed = Number(state.syncFails) >= 2 || state.blockedByServer === true;
+    if (!failed) return '';
     return `${scope}<div class="sync-note-row quiet" id="first-pull-late"><span>لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
   }
   const at = state.lastSyncAt ? new Date(state.lastSyncAt) : null;
@@ -8237,11 +8244,13 @@ function renderTrip() {
     // quietly lowered.
     const counterGuests = Math.max(1, Number(v.pax) || 1);
     if (counterGuests > party.length) {
-      problems.push(
-        getLang() === 'en'
-          ? `The guest counter says ${counterGuests} and the ticket has ${party.length} ${party.length === 1 ? 'name' : 'names'} — add the missing names or lower the count.`
-          : `عدد الضيوف ${counterGuests} والتكت فيه ${party.length === 1 ? 'اسم واحد' : party.length + ' أسماء'} — اكتب باقي الأسماء أو قلّل العدد.`,
-      );
+      problems.push({
+        field: 'pax',
+        msg:
+          getLang() === 'en'
+            ? `The guest counter says ${counterGuests} and the ticket has ${party.length} ${party.length === 1 ? 'name' : 'names'} — add the missing names or lower the count.`
+            : `عدد الضيوف ${counterGuests} والتكت فيه ${party.length === 1 ? 'اسم واحد' : party.length + ' أسماء'} — اكتب باقي الأسماء أو قلّل العدد.`,
+      });
     }
     // The hotel is optional: a guest who has not said where he is staying
     // still gets a ticket, and the ticket simply prints no hotel.
@@ -8251,7 +8260,7 @@ function renderTrip() {
     // field can never be Arabic on the form and English in the error.
     const missing = (label) => (getLang() === 'en' ? `${t(label)} is missing` : `${label} ناقص`);
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'price']) {
-      if (!String(merged[field] || '').trim()) problems.push(missing(fieldLabel(field)));
+      if (!String(merged[field] || '').trim()) problems.push({ field, msg: missing(fieldLabel(field)) });
     }
     // The guest's ticket says when the boat leaves. A trip with two departures
     // on the day's schedule was ticketed with no time at all, and the paper
@@ -8269,7 +8278,7 @@ function renderTrip() {
     // the guest on the boat list with no time, and left boarding with nothing to
     // hang on. The field is on the form either way, so it can always be filled.
     if (!String(merged.tripTime || '').trim()) {
-      problems.push(getLang() === 'en' ? 'Departure time is missing — the guest has to know when the boat leaves' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام');
+      problems.push({ field: 'tripTime', msg: getLang() === 'en' ? 'Departure time is missing — the guest has to know when the boat leaves' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام' });
     }
     // Which kind of ticket it is decides the paper the guest holds and the
     // fields the desk fills. It is asked, never assumed.
@@ -8279,10 +8288,10 @@ function renderTrip() {
       if (trip && typeof trip.snorkel === 'boolean') snorkelOnly = !!trip.snorkel;
       else if (tripIsSnorkel(tn)) snorkelOnly = true;
     }
-    if (snorkelOnly === null) problems.push(getLang() === 'en' ? 'Diving or snorkel?' : 'اختار غوص ولا سنوركل');
+    if (snorkelOnly === null) problems.push({ field: 'mode-dive', msg: getLang() === 'en' ? 'Diving or snorkel?' : 'اختار غوص ولا سنوركل' });
     // A room belongs to a hotel: a walk-in with no hotel is ticketed without
     // one, and only a guest who names a hotel has to name the room in it.
-    if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push(missing(fieldLabel('room')));
+    if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push({ field: 'room', msg: missing(fieldLabel('room')) });
     // What was taken can never be more than the ticket costs. A paid of 50
     // against a price of 45.55 printed a balance of minus four forty-five in the
     // guest's hand and put fifty into the day's takings against forty-five
@@ -8292,30 +8301,52 @@ function renderTrip() {
     const paidRaw = String(merged.amountPaid == null ? '' : merged.amountPaid).trim();
     const paidNum = paidRaw === '' ? priceNum : Math.round(readNumber(paidRaw) * 100) / 100;
     if (Number.isFinite(priceNum) && Number.isFinite(paidNum) && paidNum > priceNum + 0.004) {
-      problems.push(
-        getLang() === 'en'
-          ? `Paid ${money(paidNum, merged.currency || 'EUR')} is more than the price ${money(priceNum, merged.currency || 'EUR')} — record the price and hand the change back to the guest.`
-          : `المدفوع ${money(paidNum, merged.currency || 'EUR')} أكبر من السعر ${money(priceNum, merged.currency || 'EUR')} — سجّل السعر، والباقي رجّعه للضيف.`,
-      );
+      problems.push({
+        field: 'amountPaid',
+        msg:
+          getLang() === 'en'
+            ? `Paid ${money(paidNum, merged.currency || 'EUR')} is more than the price ${money(priceNum, merged.currency || 'EUR')} — record the price and hand the change back to the guest.`
+            : `المدفوع ${money(paidNum, merged.currency || 'EUR')} أكبر من السعر ${money(priceNum, merged.currency || 'EUR')} — سجّل السعر، والباقي رجّعه للضيف.`,
+      });
     }
     if (v.isPrivate) {
       const others = boatBookingsOn(String(v.tripDate || ''), String(v.tripName ? v.boatName : '').trim());
       if (others.length)
-        problems.push(
-          getLang() === 'en'
-            ? `This boat already has ${countPhrase(others.length, 'booking')} on that day — a private trip needs an empty boat.`
-            : `المركب عليه ${countPhrase(others.length, 'booking')} في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`,
-        );
+        problems.push({
+          field: 'boatName',
+          msg:
+            getLang() === 'en'
+              ? `This boat already has ${countPhrase(others.length, 'booking')} on that day — a private trip needs an empty boat.`
+              : `المركب عليه ${countPhrase(others.length, 'booking')} في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`,
+        });
     }
     // One way to refuse a save, so no path can refuse in silence: the line under
     // the button carries the reason, the screen is brought to it, and a toast
     // says the same thing. Three silent refusals in two rounds came from three
     // paths each doing their own thing.
-    const refuseSave = (msg) => {
+    // Each reason is a row he can tap: it takes him to the field that is
+    // missing, so a refusal is not a wall of words above a form three screens
+    // tall. A hidden picker opens; a field takes the cursor.
+    const focusProblem = (field) => {
+      if (!field) return;
+      const pick = form.querySelector(`#pick-${field}`);
+      if (pick) { try { pick.click(); } catch (e) {} return; }
+      if (field === 'mode-dive') { const m = form.querySelector('#mode-dive'); if (m) { try { m.click(); } catch (e) {} return; } }
+      const el = form.querySelector(`[name="${field}"]`);
+      if (!el) return;
+      try {
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        if (el.type !== 'hidden') setTimeout(() => el.focus({ preventScroll: true }), 260);
+      } catch (e) {}
+    };
+    const refuseSave = (problem) => {
+      const msg = typeof problem === 'string' ? problem : problem.msg;
       const box = $('#trip-err');
       if (box) {
-        box.innerHTML = `<div>• ${esc(msg)}</div>`;
+        box.innerHTML = `<button type="button" class="err-row" data-err-field="${esc((problem && problem.field) || '')}">• ${esc(msg)}</button>`;
         try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+        const row = box.querySelector('.err-row');
+        if (row) row.onclick = () => focusProblem(row.dataset.errField);
       }
       toast(msg, 'err');
     };
@@ -8330,9 +8361,16 @@ function renderTrip() {
       if (noBoats) gaps.push(t('مفيش مراكب مسجلة — ضيف مركب من «القوائم» الأول'));
       if (noTrips) gaps.push(t('مفيش رحلات متسجلة — ضيف رحلة من «القوائم» الأول'));
       $('#trip-err').innerHTML =
-        problems.map((p) => `<div>• ${esc(p)}</div>`).join('') +
-        (gaps.length ? `<div>${gaps.map((g) => esc(g)).join(' · ')}</div><div><a class="link" href="#/lists">${esc(t('افتح القوائم'))}</a></div>` : '');
-      toast(`${t('لسه فيه حاجات ناقصة')} — ${problems[0]}`, 'err');
+        problems
+          .map((p) => `<button type="button" class="err-row" data-err-field="${esc(p.field || '')}">• ${esc(p.msg)}</button>`)
+          .join('') +
+        (gaps.length ? `<div class="err-gaps">${gaps.map((g) => esc(g)).join(' · ')}</div><div><a class="link" href="#/lists">${esc(t('افتح القوائم'))}</a></div>` : '');
+      $('#trip-err')
+        .querySelectorAll('.err-row')
+        .forEach((row) => {
+          row.onclick = () => focusProblem(row.dataset.errField);
+        });
+      toast(`${t('لسه فيه حاجات ناقصة')} — ${problems[0].msg}`, 'err');
       // The line and the button are not always on the same screenful: the form
       // is three pages tall on a phone, and a seller standing at the bottom
       // pressing «إنشاء التكت» saw the button refuse with nothing beside it.

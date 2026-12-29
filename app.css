@@ -558,6 +558,15 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .serial-low { color: var(--amber); font-size: 12.5px; margin: 8px 0 2px; display: block; line-height: 1.5; }
 .err { color: var(--bad); font-size: 13.5px; margin-top: 10px; }
 .err div { margin-top: 4px; }
+/* Every reason is a row he can tap: it takes him to the field it names, so a
+   refusal is never a wall of words above a form three screens tall. */
+.err .err-row {
+  display: block; width: 100%; text-align: start; margin-top: 6px; padding: 8px 10px;
+  border: 1px solid rgba(224, 90, 90, .45); border-radius: 10px; background: rgba(224, 90, 90, .08);
+  color: var(--bad); font: inherit; font-size: 13.5px; line-height: 1.35; cursor: pointer;
+}
+.err .err-row:active { background: rgba(224, 90, 90, .16); }
+.err .err-gaps { margin-top: 8px; color: var(--muted); font-size: 12.5px; }
 .ok { color: var(--ok); }
 .check-out { margin-top: 10px; font-size: 14px; }
 

@@ -4393,8 +4393,14 @@ function codeHtml(code) {
   return esc(String(code || '')).replace(/-/g, '-<wbr>');
 }
 
+// The «؟» is gone from every screen. He said it plainly: the circles are not how
+// this app explains itself — half of them opened nothing, the rest opened a
+// bubble somewhere else on the screen — and an explanation belongs in the words
+// of the thing it explains, or in the confirmation of the action. One function
+// draws them all, so one function stops drawing them; the lines it used to show
+// stay in Q_LINES for the screens that put them into a hint.
 function qmark(key) {
-  return `<span class="qwrap"><span class="qmark" data-q="${esc(key)}" role="button" tabindex="0" aria-label="${esc(t('إيه معنى الرقم ده؟'))}">؟</span><span class="qtip">${esc(t(Q_LINES[key] || ''))}</span></span>`;
+  return '';
 }
 
 // Draw the screen that is open, from the state as it is now. A refund lands in

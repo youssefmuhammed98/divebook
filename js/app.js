@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v653';
+export const APP_BUILD = 'divebook-v655';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2203,6 +2203,21 @@ function notifSeenKey() {
   return `notifSeen:${state.account ? state.account.id : ''}`;
 }
 
+// What the ticket was sold for. The price a manager edits later is today's
+// price, not the sale: a €35 ticket raised to €70 must not be announced as a
+// €70 sale. The sale price is the working the trip's prices made at booking
+// time, and a booking written with the price typed by hand keeps its own.
+function salePriceOf(b) {
+  if (!b) return 0;
+  const typed = Math.round(Number(b.price || 0) * 100) / 100;
+  if (b.priceAuto === false) return typed;
+  const split = partySplit(b);
+  const worked = Math.round(
+    (split.adults * Number(b.priceAdult || 0) + split.children * Number(b.priceChild == null ? b.priceAdult : b.priceChild || 0)) * 100,
+  ) / 100;
+  return worked > 0 ? worked : typed;
+}
+
 function notifItems() {
   const out = [];
   const who = (b) => `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
@@ -2219,7 +2234,7 @@ function notifItems() {
         kind: 'new',
         id: b.id,
         title: 'حجز جديد',
-        sub: `${who(b)} · ${b.tripName || '—'} · ${money(b.price, b.currency)}`,
+        sub: `${who(b)} · ${b.tripName || '—'} · ${money(salePriceOf(b), b.currency)}`,
       });
     }
     if (b.cancelled && b.cancelled.at) {
@@ -2519,21 +2534,21 @@ async function renderInvite(token) {
     // saying «no net» would send the manager to look at his router. The links
     // are switched off in this build until the service can issue them.
     if (info && info.error === 'off') {
-      bare(`${brandMark()}${brandCentre()}
+      bare(`${inviteMark(info.logo)}${brandCentre()}
         <p class="muted">اللينكات مش شغالة في النسخة دي لسه.</p>
         <div class="card"><p>الاشتراكات بتتفتح من عند صاحب التطبيق لما يفعّلها. لحد ساعتها، لو عندك كود السنتر ادخل بيه.</p></div>
         <button class="ghost" data-go="#/join">عندي كود السنتر</button>`);
       return;
     }
     const offline = !info || info.error === 'offline';
-    bare(`${brandMark()}${brandCentre()}
+    bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">${offline ? 'مفيش نت — اللينك محتاج نت عشان يتأكد.' : 'اللينك ده مش معروف. اطلب من صاحب التطبيق لينك جديد.'}</p>
       ${offline ? retry : ''}
       <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
     return;
   }
   if (info.used) {
-    bare(`${brandMark()}${brandCentre()}
+    bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">اللينك ده اتفتح خلاص.</p>
       <div class="card"><p>اللينك بيفتح مرة واحدة بس. لو انت المدير وعندك كود السنتر، ادخل بيه من «عندي كود السنتر». ولو اللينك ضاع منك، اطلب من صاحب التطبيق لينك جديد.</p></div>
       ${ownerCallHtml('primary')}
@@ -2541,7 +2556,7 @@ async function renderInvite(token) {
     return;
   }
   if (info.expired) {
-    bare(`${brandMark()}${brandCentre()}
+    bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">اللينك ده انتهى.</p>
       <div class="card"><p>اللينك بيفضل شغال ٧ أيام من يوم ما اتعمل. اطلب من صاحب التطبيق لينك جديد.</p></div>
       ${ownerCallHtml('primary')}
@@ -2551,7 +2566,7 @@ async function renderInvite(token) {
   await meta.set('inviteToken', token);
   await meta.set('invite', { name: info.name || '', phone: info.phone || '', paidUntil: info.paidUntil || '' });
   const enInv = getLang() === 'en';
-  bare(`${brandMark()}${brandCentre()}
+  bare(`${inviteMark(info.logo)}${brandCentre()}
     <div class="card">
       <b>${enInv
         ? (info.name ? `Centre «${esc(info.name)}» is open on this phone` : 'Your centre is open on this phone')
@@ -3322,6 +3337,15 @@ function brandMark() {
   return `<div class="product-lock"><svg class="oct-mark" viewBox="8 8 84 84" role="img" aria-label="Octode">${OCT_CELLS}</svg><span class="oct-word">Oct<span class="k">ode</span></span></div>`;
 }
 
+// The link's own logo. A centre that has not been created yet has no logo of
+// its own, so the owner puts one on the link and this is what the manager sees
+// when he opens it.
+function inviteMark(logo) {
+  const own = String(logo || '').trim();
+  if (!own) return brandMark();
+  return `<div class="product-lock invite-lock"><img class="brand-logo" src="${esc(own)}" alt=""></div>`;
+}
+
 function brandCentre() {
   const name = String((state.centre && state.centre.name) || '').trim();
   // The line says whose centre this is. When the centre is called Octode it
@@ -3388,6 +3412,28 @@ async function pullStaffList() {
   }
 }
 
+// When an account was added and when it was last opened on this phone, in the
+// two numbers that tell two rows apart: day/month and the time of day.
+function whenShort(iso) {
+  const d = new Date(String(iso || ''));
+  if (isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// Two people can carry the same name and the same job — «محاسب عشرة» twice sat
+// on this screen as two identical rows with the same letter in a circle, and
+// nothing on either of them said which was which. The line under the name now
+// carries the day the account was made and the last time it was opened here.
+function accMetaLine(a) {
+  const bits = [roleLabel(a.role)];
+  const added = whenShort(a.createdAt);
+  if (added) bits.push('اتضاف ' + added);
+  const seen = whenShort(a.lastLogin);
+  if (seen) bits.push('آخر دخول ' + seen);
+  return bits.join(' · ');
+}
+
 function renderLogin() {
   if (state.account) return goHome();
   const live = state.accounts.filter((a) => a.active !== false);
@@ -3408,7 +3454,7 @@ function renderLogin() {
         .map(
           (a, i) => `${i === lineAt ? '<div class="acc-sep" role="presentation"></div>' : ''}<button class="account" data-account="${esc(a.id)}">
             <span class="avatar" style="--av:${avatarColour(i)}">${esc(String(a.name || '?').slice(0, 1))}</span>
-            <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(roleLabel(a.role))}</span></span>
+            <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(accMetaLine(a))}</span></span>
             <span class="chev" aria-hidden="true"></span>
           </button>`,
         )
@@ -3689,7 +3735,13 @@ function pinSheet(account) {
   lockNow();
   const submit = async () => {
     if (locked && lockMinutesLeft(locked) > 0) {
+      // A press on a locked pad used to do nothing at all: no message, no
+      // change, twice in a row. It now says how long is left, the same sentence
+      // the box above the keypad carries.
+      const left = lockMinutesLeft(locked);
       await lockNow();
+      const unit = left >= 3 && left <= 10 ? t('دقايق') : t('دقيقة');
+      toast(`${t('الحساب مقفول مؤقتًا')} — ${t('جرّب بعد')} ${arDigits(left)} ${unit}`, 'err');
       return;
     }
     if (!isPin(pin)) {
@@ -3800,6 +3852,13 @@ function pinSheet(account) {
       await pinLockSet(account.id, null);
       state.account = fresh;
       await meta.set('lastAccount', fresh.id);
+      // The chooser tells two same-named people apart by this line, so a
+      // sign-in writes it. It is the person's own phone record, not money.
+      try {
+        const at = new Date().toISOString();
+        await saveAccount(fresh.id, { lastLogin: at });
+        state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, lastLogin: at } : a));
+      } catch (e) {}
       // The key the server sees for this person, derived here from the centre
       // key plus his PIN. The PIN itself is not sent anywhere.
       try {
@@ -3865,6 +3924,15 @@ function pinSheet(account) {
 // Is the manager's own account really missing from the server? The join list is
 // the server's own answer, so this asks it rather than trusting a flag: a
 // warning that shows on a healthy centre is worse than none.
+// True when the phone and the server disagree about what this account is. Such
+// an account sees a shorter list than it should, so it must not sign off the
+// whole centre's money or cancel on its behalf: the app said its view was
+// incomplete and then let it do exactly the things an incomplete view must not
+// do. The repair runs on every sync; until it lands, these actions wait.
+function roleInDoubt() {
+  return isManager() && state.serverRole === 'seller' && state.roleRepair !== 'fixed';
+}
+
 function managerNotOnServer() {
   return isManager() && state.managerOnServer === false;
 }
@@ -4128,14 +4196,53 @@ const FIRST_PULL_PATIENCE_MS = 20000;
 // on purpose; a manager whose list is shorter is a fault, and the app has to
 // say which of the two he is looking at instead of leaving him to guess.
 function scopeNote() {
-  if (state.serverRole === 'seller' && isManager())
-    // The reader here IS the manager, so the old line told him to go and ask
-    // himself. The role on the server is written from the account row the
-    // manager's own phone pushes, and only a manager or the centre's first
-    // registration can write it — so the fix is in the Octode panel, not on this
-    // phone, and the line says that instead.
-    return `<div class="sync-note-row bad" id="role-mismatch"><span>الحساب ده متسجل على السيرفر إنه بائع، والتليفون شايفه مدير — عشان كده الحجوزات اللي بتشوفها ناقصة. المدير بيظبط الدور من لوحة أوكتود على الكمبيوتر، وبعدها كل حجوزات السنتر هتظهر هنا لوحدها.</span></div>`;
+  if (state.serverRole === 'seller' && isManager()) {
+    // The reader here IS the manager. This used to be a red paragraph telling
+    // him to go and fix his own role from a computer — a warning the app could
+    // not clear and a dead end for the person paying for it. The phone now
+    // pushes the centre's account rows again (the manager's row says manager),
+    // asks the server for the role once more, and pulls the day again; the line
+    // below reports that attempt instead of instructing him.
+    repairRoleOnce();
+    return state.roleRepair === 'fixed'
+      ? ''
+      : `<div class="sync-note-row bad" id="role-mismatch"><span>${
+          state.roleRepair === 'failed'
+            ? 'السيرفر لسه شايف الحساب ده بائع — التليفون بيحاول تاني مع كل مزامنة.'
+            : 'بصلّح دور الحساب على السيرفر وبسترجع باقي حجوزات النهاردة…'
+        }</span><button class="link" id="role-repair">صلّح الدور</button></div>`;
+  }
   return '';
+}
+
+// One repair at a time: push the centre's accounts again (which carries this
+// account's real role), then re-read the server's word on it. Runs once per
+// mismatch and again only when the button is pressed, so a phone that cannot
+// reach the server does not hammer it on every repaint.
+let roleRepairBusy = false;
+async function repairRoleOnce() {
+  if (roleRepairBusy) return;
+  roleRepairBusy = true;
+  if (!state.roleRepair) state.roleRepair = 'trying';
+  try {
+    const all = (state.accounts || []).filter((a) => a && a.verifier);
+    if (all.length) await pushAllAccounts(all);
+    const key = await meta.get('centreKey');
+    const r = key ? await fetchAccounts(key).catch(() => null) : null;
+    const mine = state.account && state.account.id;
+    const row = r && mine ? (r.accounts || []).find((a) => a.id === mine) : null;
+    if (row && row.role) {
+      state.serverRole = row.role;
+      await meta.set('serverRole', row.role).catch(() => null);
+      state.roleRepair = row.role === 'seller' ? 'failed' : 'fixed';
+    } else {
+      state.roleRepair = 'failed';
+    }
+  } catch (e) {
+    state.roleRepair = 'failed';
+  }
+  roleRepairBusy = false;
+  if (location.hash.startsWith('#/home')) renderHome();
 }
 
 // True when the subscription is not one the server accepts: the phone still
@@ -4182,6 +4289,18 @@ function syncNote() {
     }`;
   }
   if (!at || isNaN(at.getTime())) return scope;
+  // An old timestamp is a fault, and it used to be printed in the same grey as a
+  // good one — the manager read «آخر مزامنة 09:12» as a fact about his data while
+  // the red line above it was about the account's role, not about syncing. An
+  // hour without a sync says so, in the colour a fault wears.
+  const staleMin = Math.round((Date.now() - at.getTime()) / 60000);
+  if (staleMin >= 60) {
+    const hours = Math.floor(staleMin / 60);
+    const age = hours >= 24 ? `${Math.floor(hours / 24)} ${t('يوم')}` : `${hours} ${t('ساعة')}`;
+    return `${scope}<div class="sync-note-row bad" id="last-sync"><span aria-hidden="true">⚠</span><span>${esc(
+      `${t('آخر مزامنة')} ${hh}:${mm} — ${t('فاضل')} ${age} ${t('من غير مزامنة')}`,
+    )}</span><button class="link" id="sync-now">${esc(t('زامن دلوقتي'))}</button><button class="link" id="sign-again">${esc(t('ادخل تاني'))}</button></div>`;
+  }
   return `${scope}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
 }
 
@@ -4306,6 +4425,23 @@ function paintSync() {
   } else {
     scr.insertAdjacentHTML('beforeend', html);
   }
+  const roleBtn = document.querySelector('#role-repair');
+  if (roleBtn)
+    roleBtn.onclick = () => {
+      state.roleRepair = 'trying';
+      repairRoleOnce();
+    };
+  // A session that has not moved for hours is not fixed by pressing retry: the
+  // reviewer pressed it for five hours and nothing changed, and only a fresh
+  // sign-in recovered. The line offers the sign-in beside it.
+  const again = document.querySelector('#sign-again');
+  if (again)
+    again.onclick = () => {
+      state.account = null;
+      setSession(null);
+      location.hash = '#/login';
+      renderLogin();
+    };
   const btn = document.querySelector('#sync-now');
   if (btn)
     btn.onclick = async () => {
@@ -4465,12 +4601,30 @@ function ticketCash(b) {
     .reduce((n, p) => n + Number(p.amount || 0), 0);
   return Math.round((base + rows) * 100) / 100;
 }
+// What this person is holding on this ticket: only the money he took himself.
+// The ticket's total is a different question — the manager's collections on the
+// same ticket are the manager's money, not cash in the seller's pocket.
+function ticketCashOf(b, who) {
+  if (!b) return 0;
+  const rows = (state.payments || []).filter((p) => p && p.bookingId === b.id && !p.refund);
+  const mine = rows.filter((p) => !p.byId || p.byId === who);
+  const mineCash = mine
+    .filter((p) => (p.method || b.payMethod || 'cash') === 'cash')
+    .reduce((n, p) => n + Number(p.amount || 0), 0);
+  // The money handed over at the desk when the ticket was written belongs to
+  // the seller who wrote it, less every collection already recorded on it.
+  const base = b.sellerId === who && (b.payMethod || 'cash') === 'cash'
+    ? Math.max(0, Math.round((Number(b.amountPaid || 0) - rows.reduce((n, p) => n + Number(p.amount || 0), 0)) * 100) / 100)
+    : 0;
+  return Math.round((base + mineCash) * 100) / 100;
+}
+
 function handoverDue(sellerId) {
   const by = new Map();
   for (const b of state.bookings || []) {
     if (!b || b.sellerId !== sellerId) continue;
     if (ticketHanded(b)) continue;
-    const cash = ticketCash(b);
+    const cash = ticketCashOf(b, sellerId);
     if (Math.round(cash * 100) === 0) continue;
     const cur = b.currency || currency();
     by.set(cur, Math.round(((by.get(cur) || 0) + cash) * 100) / 100);
@@ -4506,7 +4660,7 @@ function handoverCard() {
 // into the drawer or it has not.
 function handBox(b) {
   if (!isSeller() || !state.account || b.sellerId !== state.account.id) return '';
-  if (Math.round(ticketCash(b) * 100) === 0) return '';
+  if (Math.round(ticketCashOf(b, state.account.id) * 100) === 0) return '';
   const on = ticketHanded(b);
   const pending = (state.handovers || []).some((h) => h.status === 'pending' && (h.tickets || []).includes(b.id));
   // The seller does not mark his own money received any more: it is received
@@ -4533,7 +4687,7 @@ function bindHandover(root = $('#app')) {
   if (yes)
     yes.onclick = async () => {
       const me = state.account || {};
-      const mine = (state.bookings || []).filter((b) => b.sellerId === me.id && !ticketHanded(b) && Math.round(ticketCash(b) * 100) !== 0);
+      const mine = (state.bookings || []).filter((b) => b.sellerId === me.id && !ticketHanded(b) && Math.round(ticketCashOf(b, me.id) * 100) !== 0);
       if (!mine.length) return;
       // The seller says he is handing it over; the money is not his any more, but
       // it is not received either. The request waits for the receiver's own
@@ -4541,7 +4695,7 @@ function bindHandover(root = $('#app')) {
       const by = new Map();
       for (const b of mine) {
         const cur = b.currency || currency();
-        by.set(cur, Math.round(((by.get(cur) || 0) + ticketCash(b)) * 100) / 100);
+        by.set(cur, Math.round(((by.get(cur) || 0) + ticketCashOf(b, me.id)) * 100) / 100);
       }
       const amount = [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
       if (!amount.length) return;
@@ -4610,7 +4764,12 @@ function renderHome() {
       if (String(b.tripDate || '').slice(0, 10) !== day) continue;
       if (me && b.sellerId !== me) continue;
       const cur = b.currency || currency();
-      m.set(cur, Math.round(((m.get(cur) || 0) + Number(b.amountPaid || 0)) * 100) / 100);
+      // A seller's tile is the money HE took today, not everything his tickets
+      // collected: the manager's collections on the same tickets are the
+      // manager's money, and counting them here made the seller's day read €50
+      // when he had held €15.
+      const mine = me ? ticketCashOf(b, me) : Number(b.amountPaid || 0);
+      m.set(cur, Math.round(((m.get(cur) || 0) + mine) * 100) / 100);
     }
     return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCur);
   })();
@@ -8290,7 +8449,10 @@ function priceWorkLine(bk) {
           `${money(worked, bk.currency)} ← ${money(now, bk.currency)}`,
         )}</b></div>`
       : '';
-  return `<div class="kv-row"><span>${esc(t('حساب السعر'))}</span><b dir="auto">${esc(line)}</b></div>${changed}`;
+  // Once the price was edited the working is no longer «the price calc» — it is
+  // what the trip's prices made when the ticket was sold. Labelled as the
+  // current sum it contradicted the total above it («€70» over «1 × €35»).
+  return `<div class="kv-row"><span>${esc(t(changed ? 'حساب السعر وقت الحجز' : 'حساب السعر'))}</span><b dir="auto">${esc(line)}</b></div>${changed}`;
 }
 
 // Adults and children on a ticket, and what the trip's own two prices make of
@@ -8511,7 +8673,13 @@ async function saveBooking(v, opts = {}) {
     // How the money was taken. The day close prints it against every ticket, so
     // it is recorded with the ticket rather than guessed at closing time.
     payMethod: String(v.payMethod || '').trim() || 'cash',
-    currency: v.currency || currency(),
+    // The trip's own currency, not the app's last one: a trip priced in dollars
+    // was issuing a euro ticket, and the day's totals then added dollars to
+    // euros. The trip is the price list, so it decides the money.
+    currency:
+      ((state.lists || []).find((l) => l && l.type === 'trip' && String(l.name || '').trim() === String(v.tripName || '').trim() && l.active !== false) || {}).currency ||
+      v.currency ||
+      currency(),
     // The party is the pax, counted from the guest rows that actually carry a
     // person: guest 1 is the booking's own name fields, plus every extra row
     // that has a name or a passport in it. The number is never read from the
@@ -9695,8 +9863,13 @@ function cancelOneSheet(bk) {
           kind = b.dataset.money;
           s.el.querySelectorAll('[data-money]').forEach((x) => x.classList.toggle('on', x === b));
           if (kind === 'refunded') {
+            // How the money went back is answered for him, the way he took it:
+            // the confirm used to stay grey until he found this second row, and
+            // a grey button that does nothing is exactly what he reported. He
+            // can still change it with one tap.
+            if (!method) method = (bk.payMethod === 'card' || bk.payMethod === 'transfer' ? bk.payMethod : 'cash');
             extra.innerHTML = `<p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
-              <div class="reason-chips" id="cx-method">${PAY_METHODS.map(([k, label]) => `<button type="button" class="chip-btn" data-method="${esc(k)}">${esc(t(label))}</button>`).join('')}</div>`;
+              <div class="reason-chips" id="cx-method">${PAY_METHODS.map(([k, label]) => `<button type="button" class="chip-btn${method === k ? ' on' : ''}" data-method="${esc(k)}">${esc(t(label))}</button>`).join('')}</div>`;
             extra.querySelectorAll('[data-method]').forEach((m) => {
               m.onclick = () => {
                 method = m.dataset.method;
@@ -10531,6 +10704,10 @@ function renderBooking(id) {
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {
     const a = ask || {};
+    if (roleInDoubt()) {
+      toast(t('الدور لسه مش متأكد على السيرفر — استنى المزامنة تظبطه قبل ما تلغي'), 'err');
+      return false;
+    }
     // Every way out of this returns a verdict: true when the ticket is really
     // cancelled, false when it is not. The caller used to be told nothing, so a
     // refused write and a cancelled ticket looked the same on the screen.
@@ -11211,13 +11388,13 @@ function renderList(arg, query) {
 
   page(
     `<h2 class="section">الحجوزات</h2>
-    <div class="filters">
+    <div class="filters f-list">
       <span class="date-shell f-date-shell">
         <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
         <span class="date-echo" dir="ltr">${esc(fmtDate(startDate))}</span>
       </span>
       <button class="chip-btn${listFilter.allDates ? ' on' : ''}" id="f-all" type="button">كل التواريخ</button>
-      <button class="chip-btn" id="f-owed" type="button">${esc(t('عليه باقي'))}</button>
+      <button class="chip-btn" id="f-owed" type="button">${esc(t('اعرض اللي عليه باقي'))}</button>
       <select id="f-trip"><option value="">كل الرحلات</option>${trips
         .map((t) => `<option ${listFilter.trip === t ? 'selected' : ''}>${esc(t)}</option>`)
         .join('')}</select>
@@ -11576,7 +11753,7 @@ function renderReception() {
           ? (getLang() === 'en'
               ? `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance`
               : `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))}`)
-          : `${esc(t('مفيش باقي على حد'))}`
+          : `${esc(allOwed.length ? t('مفيش باقي في اليوم ده') : t('مفيش باقي على حد'))}`
       }</p>
       ${
         allOwed.length
@@ -11596,7 +11773,7 @@ function renderReception() {
           ? getLang() === 'en'
             ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance - the guest owes it at the desk.`
             : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} — الضيف بيدفعها على الاستقبال.`
-          : esc(t('مفيش باقي على حد'))
+          : esc(allOwed.length ? t('مفيش باقي في اليوم ده') : t('مفيش باقي على حد'))
       }</p>
       ${
         allOwed.length
@@ -12439,7 +12616,7 @@ function closeData(date, sellerId) {
   // ticket, or the one recorded when the ticket was written. Nothing is guessed
   // — a ticket with neither prints a dash.
   const methodOf = (b) => {
-    const mine = payments.filter((p) => p.bookingId === b.id && !p.refund && p.method);
+    const mine = payments.filter((p) => p.bookingId === b.id && !p.refund && p.method && (!sellerId || (p.byId || b.sellerId) === sellerId));
     return mine.length ? mine[mine.length - 1].method : b.payMethod || '';
   };
   // Money belongs to the day it was received. The payment rows carry their own
@@ -12447,8 +12624,12 @@ function closeData(date, sellerId) {
   // on the 26th's sheet; its money is in the 27th's close. A ticket written
   // before the ledger existed has no rows at all, and keeps its own figure.
   const paidOnDay = (b) => {
-    const mine = payments.filter((p) => p.bookingId === b.id && !p.refund);
-    if (!mine.length) return Number(b.amountPaid || 0);
+    // A seller's close counts the money HE took on this day. A collection the
+    // manager made on the same ticket is the manager's, and adding it here made
+    // the seller's «تحصيل» and «اللي في إيدك» charge him for cash he never held.
+    const all = payments.filter((p) => p.bookingId === b.id && !p.refund);
+    const mine = sellerId ? all.filter((p) => (p.byId || b.sellerId) === sellerId) : all;
+    if (!mine.length) return sellerId && b.sellerId !== sellerId ? 0 : Number(b.amountPaid || 0);
     return Math.round(mine.filter((p) => String(p.day || dayOf(p.at)) === date).reduce((n, p) => n + Number(p.amount || 0), 0) * 100) / 100;
   };
   const liveRows = live.map((b) => ({
@@ -12624,6 +12805,11 @@ function closeData(date, sellerId) {
       for (const p of payments) {
         if (!ids.has(p.bookingId)) continue;
         if (String(p.day || dayOf(p.at)) !== date) continue;
+        // A seller's close counts the money he took. A collection the manager
+        // made on the same ticket belongs to the manager: without this line the
+        // seller's «تحصيل» and «اللي في إيدك النهاردة» charged him for cash he
+        // never held, and asked him to hand it over.
+        if (sellerId && p.byId && p.byId !== sellerId) continue;
         const cur = p.currency || currency();
         // A refund row is already written as a negative amount, so it is taken
         // as a refund, never multiplied by its own sign: -35 × -1 read as +35
@@ -13279,7 +13465,11 @@ function renderClose() {
     }
   };
   bindPaperLang('#cl-plang');
+  // The close of the whole centre is the one act that signs off every seller's
+  // money: an account whose role is still in doubt does not do it.
+  const clWhole = () => roleInDoubt();
   $('#cl-print').onclick = () => {
+    if (clWhole()) return toast(t('الدور لسه مش متأكد على السيرفر — استنى المزامنة تظبطه'), 'err');
     // A sheet that leaves the building with a figure that was still being
     // written is worse than a sheet that waits: the paper is signed, and the
     // paper is what the office keeps. While the money is settling this prints
@@ -13514,10 +13704,12 @@ function repairClose(r) {
 }
 
 function renderCloses() {
+  // The assistant runs the desk when the manager is away, and the log of the
+  // closes is part of that job: his button dropped him on home with no word.
   // The accountant reads the close log: it is where his amendments show, and his
   // home links here. Without him on this gate the button led back to home.
-  if (!(isSeller() || isManager() || isAccountant())) return goHome();
-  const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || r.sellerId === state.account.id).map(repairClose);
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
+  const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || isAssistant() || r.sellerId === state.account.id).map(repairClose);
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
   // «تعديل» now, and they carry what changed since the close before them.
@@ -13682,7 +13874,8 @@ function renderMySales() {
 // stamped today, plus the money taken at the desk when a ticket was written
 // today (what it paid, less the collections already recorded against it).
 function renderToday() {
-  if (!isManager()) return goHome();
+  // The day's tickets are the desk's own list; the assistant runs the desk.
+  if (!(isManager() || isAssistant())) return goHome();
   const day = todayISO();
   const made = state.bookings
     .filter((b) => b.tripDate === day)
@@ -13807,7 +14000,7 @@ function renderManager() {
     <div class="stat-grid">
       <div class="stat">${statCard(groupTrips(today).length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('المحصّل النهاردة'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
+      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t(isManager() ? 'المحصّل النهاردة — السنتر' : 'المحصّل النهاردة — بتاعك'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
     <div class="quick-row" style="margin:2px 0 6px">
       <button class="quick" data-go="#/today">${esc(t('تكتات النهاردة'))}</button>
@@ -14133,7 +14326,7 @@ async function renderSellers() {
           (a) => `<div class="staff-row" data-acc="${esc(a.id)}">
           <div class="staff-main">
             <div class="staff-name">${esc(a.name)}${a.id === state.account.id ? ' <span class="chip ok">حسابك</span>' : ''}</div>
-            <div class="staff-role">${roleLabel(a.role)}</div>
+            <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? ' · اتضاف ' + esc(whenShort(a.createdAt)) : ''}</div>
           </div>
           <div class="staff-actions">
             <button class="chip-btn" data-join-qr="${esc(a.id)}" title="${esc(t('كود دخول'))}">${esc(t('كود'))}</button>
@@ -14142,7 +14335,8 @@ async function renderSellers() {
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''
-                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>`
+                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>
+            <button class="chip-btn danger" data-del-acc="${esc(a.id)}">امسح</button>`
             }
           </div>
         </div>`,
@@ -14157,9 +14351,9 @@ async function renderSellers() {
               (a) => `<div class="staff-row">
               <div class="staff-main">
                 <div class="staff-name">${esc(a.name)}</div>
-                <div class="staff-role">${roleLabel(a.role)} · موقوف — مش بيدخل، وحجوزاته محفوظة</div>
+                <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? ' · اتضاف ' + esc(whenShort(a.createdAt)) : ''} · موقوف — مش بيدخل، وحجوزاته محفوظة</div>
               </div>
-              <div class="staff-actions"><button class="chip-btn" data-on="${esc(a.id)}">رجّعه</button></div>
+              <div class="staff-actions"><button class="chip-btn" data-on="${esc(a.id)}">رجّعه</button><button class="chip-btn danger" data-del-acc="${esc(a.id)}">امسح</button></div>
             </div>`,
             )
             .join('')}
@@ -14209,6 +14403,29 @@ async function renderSellers() {
     await reload();
     syncNow();
     toast('اتوقف');
+    renderSellers();
+  });
+  // Taking an account off the phone for good. A stopped account still sits on
+  // the chooser and in the count; this is the way to be rid of one that was made
+  // twice. The tickets it wrote keep its name, so the day's papers and the
+  // month's reports still read correctly after it is gone.
+  on($('#app'), 'click', '[data-del-acc]', async (e, t) => {
+    const acc = state.accounts.find((a) => a.id === t.dataset.delAcc);
+    if (!acc || acc.id === state.account.id || acc.role === 'manager') return;
+    const go = await askOk({
+      title: 'امسح الحساب؟',
+      body: `${acc.name} — الحساب بيتشال من التليفون ومن قايمة الدخول، ومش هيرجع تاني. تكاته وحجوزاته بتفضل باسمه في التقارير والحسابات.`,
+      ok: 'امسحه',
+      danger: true,
+    });
+    if (!go) return;
+    await store.remove(acc.id);
+    await logEvent(`مسح حساب ${acc.name}`, { kind: 'account', targetId: acc.id });
+    // The server is told it is off as well, so a pull does not put it back.
+    if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false }).catch(() => null);
+    await reload();
+    syncNow();
+    toast('اتمسح');
     renderSellers();
   });
   on($('#app'), 'click', '[data-on]', async (e, t) => {
@@ -14782,8 +14999,11 @@ let cdwsSel = null;
 async function cdwsSelection() {
   if (cdwsSel) return cdwsSel;
   const saved = (await meta.get('cdwsSel').catch(() => null)) || {};
+  // The notice is for the day he is working. It opened on a date he had picked
+  // two days earlier and told him to change a date he never chose; today is the
+  // default, and the field is right there when he needs another day.
   cdwsSel = {
-    date: /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date || '')) ? saved.date : todayISO(),
+    date: todayISO(),
     boat: String(saved.boat || ''),
   };
   return cdwsSel;
@@ -15360,7 +15580,7 @@ function sellerInHandOn(date, sellerId) {
     if (!b || b.sellerId !== sellerId) continue;
     if (String(b.tripDate || '').slice(0, 10) !== date) continue;
     if (ticketHanded(b)) continue;
-    const cash = ticketCash(b);
+    const cash = ticketCashOf(b, sellerId);
     if (Math.round(cash * 100) === 0) continue;
     const cur = b.currency || currency();
     by.set(cur, Math.round(((by.get(cur) || 0) + cash) * 100) / 100);
@@ -15375,7 +15595,7 @@ function sellerHandedOn(date, sellerId) {
     if (!b || b.sellerId !== sellerId || !ticketHanded(b)) continue;
     if (String((b.handover && b.handover.at) || '').slice(0, 10) !== date) continue;
     const cur = b.currency || currency();
-    by.set(cur, Math.round(((by.get(cur) || 0) + ticketCash(b)) * 100) / 100);
+    by.set(cur, Math.round(((by.get(cur) || 0) + ticketCashOf(b, sellerId)) * 100) / 100);
   }
   return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
 }
@@ -15533,6 +15753,13 @@ function renderAccounts() {
   // written with the receiver's own account, his name and the time, and it is
   // the only thing that marks the tickets as handed.
   bindHandoverConfirm(document);
+  // The two files the accountant is paid to produce had no handler at all: the
+  // buttons were drawn and nothing was behind them. They call the same writer
+  // the Excel screen uses.
+  const dayX = $('#ac-day-xlsx');
+  if (dayX) dayX.onclick = () => { try { accountsXlsx('day', date); } catch (e) { toast('مش عارف أجهّز الملف — جرّب تاني', 'err'); } };
+  const monX = $('#ac-month-xlsx');
+  if (monX) monX.onclick = () => { try { accountsXlsx('month', date); } catch (e) { toast('مش عارف أجهّز الملف — جرّب تاني', 'err'); } };
 }
 
 // ---------------------------------------------------------------------------
@@ -15600,8 +15827,14 @@ function accountsXlsx(kind, date) {
       .filter((r) => r.date >= from && r.date <= to)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at || '').localeCompare(String(b.at || '')))
       .map((r) => {
-        const paid = (r.paid || []).map((x) => `${x.cur} ${r2(x.total)}`).join(' · ');
-        return [r.date, r.sellerName || '', r.allSellers ? 'كل البائعين' : 'بائع', fmtTime(r.at), Number(r.tickets || 0), paid, '', Number(r.counted || 0), Number(r.diff || 0), r.reason || ''];
+        const list = r.paid || [];
+        // One currency is the ordinary case, and it belongs in two cells: the
+        // figure under «محصّل» and its code under «العملة». Writing «EUR 165» in
+        // the amount cell left the currency column empty and pushed «اللي عدّه»
+        // and the rest a column left of their heads.
+        const paid = list.length === 1 ? r2(list[0].total) : list.map((x) => `${x.cur} ${r2(x.total)}`).join(' · ');
+        const cur = list.length === 1 ? list[0].cur : '';
+        return [r.date, r.sellerName || '', r.allSellers ? 'كل البائعين' : 'بائع', fmtTime(r.at), Number(r.tickets || 0), paid, cur, Number(r.counted || 0), Number(r.diff || 0), r.reason || ''];
       });
     return { name: 'التقفيل', rows: [cols, ...rows] };
   };
@@ -15728,11 +15961,37 @@ function accountsXlsx(kind, date) {
       else cell.inn = r2(cell.inn + r.amount);
       bySeller.set(key, cell);
     }
+    // A seller who owes money and collected nothing in the month was missing
+    // from this sheet entirely: the ledger only knows money that moved, and the
+    // debt is on the tickets. He is added here with his balance, and every row
+    // carries a «الباقي» column so the sheet can be read against the screen.
+    const dueOf = (seller, cur) =>
+      r2(
+        (state.bookings || [])
+          .filter((b) => b && !b.cancelled && !b.writtenOff && b.sellerName === seller && (b.currency || currency()) === cur)
+          .filter((b) => String(b.tripDate || '') >= from && String(b.tripDate || '') <= to)
+          .reduce((n, b) => n + Math.max(0, Number(b.price || 0) - Number(b.amountPaid || 0)), 0),
+      );
+    const owing = new Map();
+    for (const b of state.bookings || []) {
+      if (!b || b.cancelled || b.writtenOff) continue;
+      if (String(b.tripDate || '') < from || String(b.tripDate || '') > to) continue;
+      const due = Math.max(0, Number(b.price || 0) - Number(b.amountPaid || 0));
+      if (due <= 0.004) continue;
+      const cur = b.currency || currency();
+      const key = `${b.sellerName || '—'}||${cur}`;
+      owing.set(key, { seller: b.sellerName || '—', cur, due: r2(((owing.get(key) || {}).due || 0) + due) });
+    }
+    for (const [key, cell] of owing) {
+      const have = bySeller.get(key);
+      if (have) have.due = cell.due;
+      else bySeller.set(key, { seller: cell.seller, cur: cell.cur, inn: 0, out: 0, due: cell.due });
+    }
     const sellerRows = [...bySeller.values()]
       .sort((a, b) => String(a.seller).localeCompare(String(b.seller)) || curRank(a.cur) - curRank(b.cur))
-      .map((c) => [c.seller, c.cur, c.inn, c.out, r2(c.inn - c.out)]);
+      .map((c) => [c.seller, c.cur, c.inn, c.out, r2(c.inn - c.out), Number(c.due || 0)]);
     sheets.push({ name: 'الشهر', rows: [cols, ...rows, [], ...tot] });
-    sheets.push({ name: 'البائعين', rows: [['البائع', 'العملة', 'تحصيل', 'استرجاع', 'الصافي'], ...sellerRows] });
+    sheets.push({ name: 'البائعين', rows: [['البائع', 'العملة', 'تحصيل', 'استرجاع', 'الصافي', 'الباقي'], ...sellerRows] });
     sheets.push(paySheet(from, to));
     sheets.push(closeSheet(from, to));
   }
@@ -15815,8 +16074,10 @@ function renderExcel() {
   // The manager and the assistant manager take the file; the seller has his own
   // month. The assistant runs the desk when the manager is away, and a desk that
   // cannot export its own day is not running anything.
-  if (!(isManager() || isAssistant())) return goHome();
-  const canAll = isManager();
+  // The accountant is the seat that hands the centre's numbers to an
+  // accountant: the file is his job, and the screen sent him home.
+  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
+  const canAll = isManager() || isAccountant();
   page(
     `<h2 class="section">تصدير Excel</h2>
     <div class="card form">
@@ -16791,6 +17052,9 @@ function cashInDrawer(day, sellerId) {
   for (const p of state.payments || []) {
     if (!p || !p.bookingId || p.refund) continue;
     const bk = byBooking.get(p.bookingId);
+    // This map is every collection on the ticket, whoever took it: it exists so
+    // the ticket's own paid amount is not counted a second time as cash at the
+    // desk, so it must stay complete even when the seller is being counted.
     if (sellerId && bk && bk.sellerId !== sellerId) continue;
     recorded.set(p.bookingId, (recorded.get(p.bookingId) || 0) + Number(p.amount || 0));
   }
@@ -16798,7 +17062,9 @@ function cashInDrawer(day, sellerId) {
     if (!p || !p.bookingId) continue;
     if (String(p.day || String(p.at || '').slice(0, 10)) !== day) continue;
     const bk = byBooking.get(p.bookingId);
-    if (sellerId && bk && bk.sellerId !== sellerId) continue;
+    // The money belongs to whoever took it: a manager's collection on a
+    // seller's ticket is not cash in the seller's hand.
+    if (sellerId && ((p.byId || (bk && bk.sellerId)) !== sellerId)) continue;
     // A refund's method is a fact about the refund: a card refund never came out
     // of the box, so it cannot be read as cash just because the ticket was
     // written with the default method.
@@ -16869,7 +17135,12 @@ function cashMethods(day, sellerId) {
     if (dayOf(pay.at) !== day) continue;
     const bk = byBooking.get(pay.bookingId);
     if (!bk) continue;
-    if (sellerId && bk.sellerId !== sellerId) continue;
+    // Whose money is it? The person who took it. A manager collecting the rest
+    // of a seller's ticket was counted as the seller's collection, so the
+    // seller's close charged him for money he never held and his «عليك تسلّم»
+    // asked him to hand over the manager's cash. A row written before the
+    // collector was stamped falls back to the ticket's seller.
+    if (sellerId && (pay.byId || bk.sellerId) !== sellerId) continue;
     add(pay.currency || bk.currency || currency(), Number(pay.amount || 0), bk.tripDate !== day, pay.method);
   }
   // 2. What was handed over at the desk when the ticket was written on this day,
@@ -16902,6 +17173,10 @@ function refundsOn(day, sellerId) {
     if (!p || !p.refund) continue;
     if (String(p.day || dayOf(p.at)) !== day) continue;
     const bk = (state.bookings || []).find((b) => b.id === p.bookingId);
+    // A refund is the money of whoever gave it back, the same rule as a
+    // collection: a manager refunding a seller's guest must not empty the
+    // seller's day.
+    if (sellerId && ((p.byId || (bk && bk.sellerId)) !== sellerId)) continue;
     if (sellerId && bk && bk.sellerId !== sellerId) continue;
     const cur = p.currency || (bk && bk.currency) || currency();
     m.set(cur, Math.round(((m.get(cur) || 0) + Math.abs(Number(p.amount || 0))) * 100) / 100);
@@ -17061,7 +17336,17 @@ function collectSheet(bk) {
     if (await licenceLock('التحصيل مقفول')) return;
     const amount = Math.round(readNumber(input.value) * 100) / 100;
     if (!isFinite(amount) || amount <= 0) return fieldError(input, t('اكتب مبلغ أكبر من صفر'));
-    if (amount > due + 0.004) return toast(`${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`, 'err');
+    // The refusal is said inside the sheet: a toast lands behind the sheet's
+    // overlay, so the press looked like it did nothing at all.
+    if (amount > due + 0.004) {
+      fieldError(input, `${t('المبلغ أكبر من الباقي')} (${money(due, cur)})`);
+      const note = s.el.querySelector('#col-max-note');
+      if (note) {
+        note.textContent = `${t('المبلغ أكبر من الباقي')} (${money(due, cur)}) — ${t('قلّل المبلغ')}`;
+        note.classList.add('bad');
+      }
+      return;
+    }
     const left = Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0) - amount) * 100) / 100);
     // Its own record, with its own id: two phones collecting at the same time
     // write two rows and both are kept. The booking itself is not touched, so
@@ -18329,14 +18614,14 @@ function paperCardHtml(p) {
   </div>`;
 }
 
-// A sheet that carries the centre's money is a manager's sheet. The assistant
-// keeps the day's working papers and loses the three that show what the centre
-// took; a seller has no papers hub at all, which is the same rule that keeps
-// «التحصيل» free of amounts on his screen.
-const MONEY_PAPERS = new Set(['DS-01', 'DC-01', 'SR-01']);
+// The assistant keeps the desk's own papers, all of them: the day sheet is the
+// reception desk's paper, and the close and the report are the ones he hands the
+// manager at the end of the day. Hiding them left him with no way to print the
+// day he ran. What stays away from him is the collection sheet's own actions,
+// not the paper that lists the day. A seller has no papers hub here at all.
 function papersForRole() {
   if (!isManager() && !isAssistant()) return [];
-  return PAPERS.filter((p) => isManager() || !MONEY_PAPERS.has(p.code));
+  return PAPERS.slice();
 }
 
 function renderPapers() {

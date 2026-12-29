@@ -208,6 +208,17 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .card.tight { padding: 6px 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+/* The row holds whatever number of tiles it is given. Two tiles in a three-slot
+   row left a third of the screen empty beside them — «طلع خانه» — on the day's
+   tickets screen and anywhere else a screen shows two figures instead of three.
+   One tile takes the whole row for the same reason. */
+.stat-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-grid:has(> :first-child:last-child) { grid-template-columns: minmax(0, 1fr); }
+/* The day's tickets screen says the same thing with a row of two tiles and a
+   row of wide cards, so each row is its own grid: two tiles take half each
+   instead of leaving a third of the screen empty beside them. */
+.stat-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-grid.stat-grid.one { grid-template-columns: minmax(0, 1fr); }
 .stat { position: relative; background: var(--card); border-radius: 16px; padding: 27px 8px 14px; text-align: center; }
 .stat b { display: block; font-size: 26px; font-weight: 800; color: var(--amber); line-height: 1.25; }
 .stat.rev b { color: var(--amber); }
@@ -257,6 +268,15 @@ button.ghost.small { width: auto; padding: 11px 16px; font-size: 13.5px; margin:
 button.link { background: none; border: none; color: var(--cyan); font-size: 13.5px; padding: 10px 8px; min-height: 40px; }
 .btn-row { display: flex; gap: 10px; margin: 10px 0 6px; }
 .btn-row > * { flex: 1; margin-top: 0; }
+/* Two buttons side by side are one height: a filled button with an icon next to
+   an outlined one without sat 7px taller, and the pair read as two kinds of
+   control. */
+.btn-row > button, .stack > button { min-height: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* The boat list's two buttons sit one above the other: side by side at 390 the
+   filled one broke «اطبع البوت لست» across two lines. Full width each, one line
+   each, same height. */
+.bl-foot { display: flex; flex-direction: column; gap: 8px; margin: 12px 14px 4px; }
+.bl-foot > button { width: 100%; white-space: nowrap; }
 /* The CDWS notice carries two actions: copy the text, or take the same notice
    as a spreadsheet. Both get the primary's height and no wrapping, so the pair
    reads as one row of two buttons instead of two different sizes, and neither
@@ -606,7 +626,7 @@ table.mini tr:last-child td { border-bottom: none; }
 .phone-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; align-items: start; }
 .phone-row .cc { text-align: center; }
 .phone-row label { margin: 0; }
-.field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); }
+.field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Every picker field is exactly one field tall, and so is every field beside
    it. The label is the button's own text, not a child element, so there is no
    inner box that can grow or wrap: one line, one height, nothing to clip. */
@@ -683,7 +703,11 @@ body.is-locked #app, body.is-locked .bottom-nav, body.is-locked .sheet-back { fi
 .sr-acts { display: flex; gap: 8px; margin-top: 10px; }
 .sr-acts .chip-btn { flex: 1; text-align: center; }
 
-.sync-row { display: flex; align-items: center; justify-content: space-between; margin: 18px 4px 0; color: var(--muted-2); font-size: 12.5px; }
+/* One sentence, then the retry under it. Side by side, the button squeezed the
+   sentence into a narrow column and broke «جرّب تاني» in half on the line. */
+.sync-row { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin: 18px 4px 0; color: var(--muted-2); font-size: 12.5px; }
+.sync-row > span:first-child { line-height: 1.7; }
+.sync-row .link { align-self: flex-start; white-space: nowrap; }
 .quick-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 2px; }
 .quick {
   background: #0e2f4d; border: 1px solid var(--line); color: #cfe6f2; border-radius: 999px;
@@ -1245,6 +1269,17 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      squeezed onto one. */
   .md-sheet + .md-sheet { break-before: page; page-break-before: always; }
 
+  /* The questionnaire fills the sheet it is printed on. The questions stopped at
+     the top half of the page and the rest of the sheet was blank, on every copy:
+     now the grid takes the height that is left under the header and the rows
+     share it, so the same form reads as one page of questions instead of a
+     table with a hole under it. The physician's half spreads the same way. */
+  .a4.page-md .md-sheet { display: flex; flex-direction: column; min-height: 266mm; }
+  .a4.page-md .md-grid { flex: 1 1 auto; }
+  .a4.page-md .md-grid td { vertical-align: middle; }
+  .a4.page-md .md-remarks { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .a4.page-md .md-remarks i { flex: 1 1 auto; }
+
   /* RL-01 — the release. Twelve numbered declarations, each with its own
      initial box, and the signatures under them. The initials column is narrow
      because a box a pen has to land in is narrow. */
@@ -1628,6 +1663,21 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .money-notes .mn { display: flex; align-items: baseline; gap: 8px; background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 7px 12px; }
 .money-notes .mn-l { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted-2); }
 .money-notes .mn-s { font-size: 11px; color: var(--muted); }
+
+/* «السعر» is a field he types in and «المدفوع» is a figure he cannot type: the
+   two sat side by side at different heights, one in a box and one bare, and read
+   as two different kinds of thing. The figure wears the field's own box, so the
+   pair reads as one row. */
+.field-grid .kv {
+  display: flex; align-items: center; height: 48px; margin-top: 6px; box-sizing: border-box;
+  padding: 0 14px; border: 1px solid var(--line); border-radius: 13px;
+  background: var(--field); font-size: 16px; color: var(--text);
+}
+/* The label above a field is one line, always: a label that wrapped made the
+   box below it sit lower than its neighbour, and the price row read as three
+   things at three heights instead of one row. */
+.field-grid .field-block > .lbl-row { display: block; line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field-grid .field-block input:not([type="checkbox"]):not([type="radio"]), .field-grid .field-block .kv { height: 48px; box-sizing: border-box; }
 .money-notes .mn-v { font-size: 15px; font-weight: 700; color: #eaf4fb; }
 
 /* The ticket's three amounts, one under the other so they can be compared at a
@@ -3520,7 +3570,15 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
    in the same row as those two heads. The two-column layout put E, F and G in a
    second column and left half the paper empty; this one column fills it. */
 @media print {
-  .a4.page-md .md-page2 .md-bcols.md-bcols-one { column-count: 1 !important; column-gap: 0 !important; display: block !important; }
+  /* One column, and a full-height one. This said `display: block` and overrode
+     the flex column above it, so the boxes stacked from the top of a 183mm
+     block and pages 3 and 4 ended at their last question with half the sheet
+     white under it. The column is a flex column again: the boxes share the
+     height that is left under the head, so the last row lands just above the
+     foot and the paper reads like page 1. */
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one { column-count: 1 !important; column-gap: 0 !important; display: flex !important; flex-direction: column !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one > .md-bsec { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one > .md-bsec > .md-bgrid { height: 100% !important; }
   .a4.page-md .md-page2 .md-bsec { margin: 0 0 1.3mm !important; break-inside: avoid; }
   .a4.page-md .md-page2 .md-bgrid { table-layout: fixed; border-collapse: collapse; }
   .a4.page-md .md-page2 .md-bgrid col.md-yesno,

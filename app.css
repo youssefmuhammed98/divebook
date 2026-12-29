@@ -271,7 +271,12 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 /* Two buttons side by side are one height: a filled button with an icon next to
    an outlined one without sat 7px taller, and the pair read as two kinds of
    control. */
-.btn-row > button { min-height: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.btn-row > button, .stack > button { min-height: 54px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+/* The boat list's two buttons sit one above the other: side by side at 390 the
+   filled one broke «اطبع البوت لست» across two lines. Full width each, one line
+   each, same height. */
+.bl-foot { display: flex; flex-direction: column; gap: 8px; margin: 12px 14px 4px; }
+.bl-foot > button { width: 100%; white-space: nowrap; }
 /* The CDWS notice carries two actions: copy the text, or take the same notice
    as a spreadsheet. Both get the primary's height and no wrapping, so the pair
    reads as one row of two buttons instead of two different sizes, and neither

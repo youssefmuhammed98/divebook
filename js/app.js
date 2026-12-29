@@ -11732,7 +11732,7 @@ async function boatListSheet({ date, groups }) {
     <p class="hint">${esc(t('المركب والرحلة والجايد والمواقع من ورق اليوم. الأسماء والغرف بتتسحب من التكتات، وتقدر تطبع على طول من غير ما تلمس حاجة.'))}</p>
     <div class="btn-row trip-pick" id="bl-pick"></div>
     <div id="bl-body"></div>
-    <div class="btn-row">
+    <div class="stack bl-foot">
       <button class="primary" id="bl-go">${icon('print')} ${esc(t('اطبع البوت لست'))}</button>
       <button class="ghost" id="bl-skip">${esc(t('اطبع زي ما هو'))}</button>
     </div>`,

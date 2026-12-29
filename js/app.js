@@ -3886,6 +3886,15 @@ function pinSheet(account) {
 // Is the manager's own account really missing from the server? The join list is
 // the server's own answer, so this asks it rather than trusting a flag: a
 // warning that shows on a healthy centre is worse than none.
+// True when the phone and the server disagree about what this account is. Such
+// an account sees a shorter list than it should, so it must not sign off the
+// whole centre's money or cancel on its behalf: the app said its view was
+// incomplete and then let it do exactly the things an incomplete view must not
+// do. The repair runs on every sync; until it lands, these actions wait.
+function roleInDoubt() {
+  return isManager() && state.serverRole === 'seller' && state.roleRepair !== 'fixed';
+}
+
 function managerNotOnServer() {
   return isManager() && state.managerOnServer === false;
 }
@@ -10657,6 +10666,10 @@ function renderBooking(id) {
   // it and when, and its money leaves the day's totals.
   const cancelBooking = async (by, ask) => {
     const a = ask || {};
+    if (roleInDoubt()) {
+      toast(t('الدور لسه مش متأكد على السيرفر — استنى المزامنة تظبطه قبل ما تلغي'), 'err');
+      return false;
+    }
     // Every way out of this returns a verdict: true when the ticket is really
     // cancelled, false when it is not. The caller used to be told nothing, so a
     // refused write and a cancelled ticket looked the same on the screen.
@@ -13414,7 +13427,11 @@ function renderClose() {
     }
   };
   bindPaperLang('#cl-plang');
+  // The close of the whole centre is the one act that signs off every seller's
+  // money: an account whose role is still in doubt does not do it.
+  const clWhole = () => roleInDoubt();
   $('#cl-print').onclick = () => {
+    if (clWhole()) return toast(t('الدور لسه مش متأكد على السيرفر — استنى المزامنة تظبطه'), 'err');
     // A sheet that leaves the building with a figure that was still being
     // written is worse than a sheet that waits: the paper is signed, and the
     // paper is what the office keeps. While the money is settling this prints

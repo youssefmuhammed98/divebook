@@ -11,14 +11,14 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings } from './sync.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v658';
+export const APP_BUILD = 'divebook-v670';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -57,6 +57,7 @@ import {
   isMinor,
   paperDay,
   formNo,
+  barcodeSvg,
 } from './print.js';
 import { qrSvg, ticketPayload, QR_LINKS, newQrToken, ticketLink } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
@@ -230,6 +231,7 @@ async function reload() {
     await migrateManagerPhone().catch(() => 0);
     await migrateNames().catch(() => 0);
     await migrateDropBoatMaster().catch(() => 0);
+    await migrateDemoCleanup().catch(() => 0);
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
@@ -1016,6 +1018,112 @@ async function seedLists() {
   await markListsSeeded();
 }
 
+// The demo centre the sales video is filmed on arrived with the reviewers' own
+// test rows in it and with the machine's name on two of its accounts. None of
+// that can be put right from inside the app: its licence was closed, and a closed
+// licence refuses every write without a word, so the delete sheet answered and
+// nothing happened, and an account's name has no field to edit it in.
+//
+// This is the one pass that clears it, and it writes nothing new: it removes,
+// re-points and renames, and only where the names match exactly. It must never
+// create a list row or a departure — a centre that installs this build is a
+// customer's centre, not the demo, and no customer's app may arrive carrying
+// another centre's boats, hotels or trips.
+//
+// A hotel, a boat or a trip is only a name written on a ticket, never a link to
+// the record, so removing a test row cannot break an old ticket, the day sheet,
+// the boat list or a report: they keep the names they were printed with.
+const DEMO_CLEANUP = 'v3';
+const DEMO_TEST_NAMES = { hotel: 'test hotel', boat: 'test boat', trip: 'test trip' };
+// Which real name a test name becomes, so a ticket that names a test row keeps a
+// name that exists in the lists after the pass. Only applied when that real name
+// is on this centre's own lists: a pass may not write a name a centre never had.
+const DEMO_TEST_TO_REAL = {
+  'test hotel': 'Steigenberger Makadi',
+  'test boat': 'Sea Star',
+  'test trip': 'Orange Bay',
+};
+const DEMO_MANAGER_NAME = 'مدير أوديت ٣';
+const DEMO_MANAGER_NEW = 'أحمد سامي';
+const DEMO_SELLER_NAME = 'بائع ٣';
+const DEMO_SELLER_NEW = 'محمد فتحي';
+
+async function migrateDemoCleanup() {
+  if ((await meta.get('demoCleanup').catch(() => '')) === DEMO_CLEANUP) return 0;
+  let moved = 0;
+  let gone = 0;
+  let renamed = 0;
+
+  const lists = await store.list('list').catch(() => []);
+  const isTestRow = (l) => {
+    const want = DEMO_TEST_NAMES[l.type];
+    return !!want && String(l.name || '').trim().toLowerCase() === want;
+  };
+  const realNames = new Set(lists.filter((l) => !isTestRow(l)).map((l) => String(l.name || '').trim()));
+
+  // 1. a booking or a schedule entry that names a test row moves to the real row
+  //    of its kind, and only when that real row is on this centre's lists
+  const swap = (v) => {
+    const real = DEMO_TEST_TO_REAL[String(v || '').trim().toLowerCase()];
+    return real && realNames.has(real) ? real : v;
+  };
+  for (const bk of await store.list('booking').catch(() => [])) {
+    const changes = {};
+    if (swap(bk.tripName) !== bk.tripName) changes.tripName = swap(bk.tripName);
+    if (swap(bk.boatName) !== bk.boatName) changes.boatName = swap(bk.boatName);
+    if (swap(bk.hotel) !== bk.hotel) changes.hotel = swap(bk.hotel);
+    if (Object.keys(changes).length) {
+      await store.patch('booking', bk.id, changes).catch(() => null);
+      moved++;
+    }
+  }
+  for (const sc of await store.list('schedule').catch(() => [])) {
+    const changes = {};
+    if (swap(sc.tripName) !== sc.tripName) changes.tripName = swap(sc.tripName);
+    if (swap(sc.boatName) !== sc.boatName) changes.boatName = swap(sc.boatName);
+    if (Object.keys(changes).length) {
+      await store.patch('schedule', sc.id, changes).catch(() => null);
+      moved++;
+    }
+  }
+
+  // 2. a test row goes only when its own type has a real row standing behind it,
+  //    or removing it would empty the list and leave the picker with nothing
+  for (const item of lists) {
+    if (!isTestRow(item)) continue;
+    if (!lists.some((l) => l.type === item.type && !isTestRow(l))) continue;
+    await store.remove(item.id).catch(() => null);
+    gone++;
+  }
+
+  // 3. the two names on the login card
+  for (const acc of await store.list('account').catch(() => [])) {
+    const name = String(acc.name || '').trim();
+    const role = String(acc.role || '');
+    if (role === 'manager' && name === DEMO_MANAGER_NAME) {
+      await store.patch('account', acc.id, { name: DEMO_MANAGER_NEW }).catch(() => null);
+      renamed++;
+    }
+    if (role === 'seller' && name === DEMO_SELLER_NAME) {
+      await store.patch('account', acc.id, { name: DEMO_SELLER_NEW }).catch(() => null);
+      renamed++;
+    }
+  }
+
+  // The flag is the promise that there is nothing left to do, so it is only set
+  // when the rows really went. A phone whose licence has the writes closed
+  // refuses them without a word, and a pass that marked itself done anyway would
+  // never run again: it stays unset and the next load tries once more.
+  const left = (await store.list('list').catch(() => [])).filter(isTestRow);
+  const stillOld = (await store.list('account').catch(() => [])).some((acc) => {
+    const name = String(acc.name || '').trim();
+    const role = String(acc.role || '');
+    return (role === 'manager' && name === DEMO_MANAGER_NAME) || (role === 'seller' && name === DEMO_SELLER_NAME);
+  });
+  if (!left.length && !stillOld) await meta.set('demoCleanup', DEMO_CLEANUP).catch(() => null);
+  return moved + gone + renamed;
+}
+
 // A printed form is recorded as printed, by whom and for which trip. The
 // signature and the medical ticks stay on paper, as they must.
 async function logFormPrint(form, { date, boatName, tripName, count }) {
@@ -1646,7 +1754,11 @@ function route(hash) {
   if (state.account && accountStopped()) return renderStopped();
   // A screen a role may not open is closed at the door, not only left out of the
   // buttons: typing the address is one tap away.
-  if (state.account && isAssistant() && (path === 'close' || path === 'accseller')) {
+  // The close itself and the log of closes are one subject: the assistant was
+  // kept out of تقفيل اليوم and could still open the log and read the day's cash,
+  // the post-close collections and the cancel and refund lines. Same door, same
+  // refusal.
+  if (state.account && isAssistant() && (path === 'close' || path === 'closes' || path === 'accseller')) {
     toast('تقفيل اليوم مش من شغل المساعد — المدير أو المحاسب');
     return goHome();
   }
@@ -1713,6 +1825,8 @@ function route(hash) {
     log: renderLog,
     rank: renderRank,
     owed: renderOwed,
+    ratings: renderRatings,
+    rating: (t0) => renderRating(t0),
     search: renderSearch,
     closes: renderCloses,
     sellers: renderSellers,
@@ -1720,7 +1834,6 @@ function route(hash) {
     noshow: renderNoShow,
     schedule: renderSchedule,
     notify: renderNotify,
-    scan: renderScan,
     excel: renderExcel,
     accounts: renderAccounts,
     accseller: renderAccountSeller,
@@ -1960,7 +2073,7 @@ function screenFoot() {
 // A normal screen: top bar, content, bottom nav.
 const SCREEN_NAMES = {
   '': 'تسجيل الدخول', login: 'تسجيل الدخول', setup: 'إعداد السنتر', join: 'دخول بكود',
-  home: 'الرئيسية', new: 'تكت جديد', review: 'مراجعة الباسبور', trip: 'بيانات الرحلة',
+  home: 'الرئيسية', new: 'تكت جديد', review: 'مراجعة جواز السفر', trip: 'بيانات الرحلة',
   booking: 'التكت', edit: 'تعديل تكت', list: 'الحجوزات', sheets: 'أوراق الرسابشن',
   reception: 'ورقة الرسابشن', close: 'تقفيل اليوم', mysales: 'مبيعاتي', manager: 'لوحة المدير',
   today: 'تكتات النهاردة', report: 'تقرير المبيعات', sellerreport: 'تقرير بائع', log: 'سجل الحركة',
@@ -2036,6 +2149,7 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
     }
   });
   measureNav();
+  watchNav();
   paintStripSync();
   paintSync();
   // The screen is drawn in two steps on several pages — the frame first, its
@@ -2480,7 +2594,7 @@ function watchBrokenLogos() {
 // The bottom bar keeps its three slots; the middle one is the role's main job.
 function bottomNav(active = '') {
   const primary = isSeller()
-    ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح باسبور' }
+    ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح جواز السفر' }
     : isAssistant()
       ? { key: 'reception', go: '#/reception', icon: icon('doc'), label: 'ورقة الرسابشن' }
       : { key: 'manager', go: '#/manager', icon: icon('chart'), label: 'التقارير' };
@@ -2512,6 +2626,13 @@ document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-back]');
   if (b) {
     location.hash = b.dataset.back;
+    return;
+  }
+  // The ratings list's boat filter: one chip per boat, one for all of them.
+  const rtb = e.target.closest('[data-rtboat]');
+  if (rtb) {
+    state.ratingsBoat = rtb.dataset.rtboat || '';
+    if (location.hash.startsWith('#/ratings')) renderRatings();
     return;
   }
   const go = e.target.closest('[data-go]');
@@ -3268,7 +3389,14 @@ async function renderJoin(arg, query) {
         const id = a.id;
         await saveAccount(id, { id, name: a.name, role: a.role, active: a.active !== false });
       }
+      // The people are drawn from the answer the server just gave, not from a
+      // pull after it. A second join — a phone that already holds a centre —
+      // used to end on a screen that waited for that pull, and when the pull
+      // did not come the phone sat on «بنجيب حسابات السنتر…» with no error and
+      // no way back. The answer is already in hand here, so it is used.
+      state.accounts = r.accounts.map((a) => ({ id: a.id, name: a.name, role: a.role, active: a.active !== false }));
       await reload();
+      if (!(state.accounts || []).length) state.accounts = r.accounts.map((a) => ({ id: a.id, name: a.name, role: a.role, active: a.active !== false }));
       // A manager coming back to his own centre walks straight in; anybody else
       // is asked for the PIN on the next screen.
       if (await resumeAfterSwitch(sw)) {
@@ -3466,9 +3594,8 @@ function renderLogin() {
         )
         .join('') ||
         (!state.lastSyncAt || state.firstPullSince
-          ? `<div class="empty pull-wait" id="login-pull"><span class="spinner"></span> ${esc(t('بنجيب حسابات السنتر…'))}</div>
-             <div class="center" id="login-pull-fail" hidden>
-               <p class="hint">${esc(t('مش قادرين نوصل للسيرفر عشان نجيب حسابات السنتر — جرّب تاني.'))}</p>
+          ? `<div class="empty pull-wait" id="login-pull"><span class="spinner"></span> <span id="login-pull-text">${esc(t('بنجيب حسابات السنتر…'))}</span></div>
+             <div class="center" id="login-pull-fail">
                <button class="ghost" id="login-retry">${esc(t('حاول تاني'))}</button>
              </div>`
           : `<div class="empty">${esc(t('مفيش حسابات على الجهاز ده'))}</div>`)}
@@ -3490,9 +3617,9 @@ function renderLogin() {
       retry.disabled = true;
       retry.textContent = t('بيحاول…');
       const spin = $('#login-pull');
-      const fail = $('#login-pull-fail');
-      if (fail) fail.hidden = true;
+      const spinText = $('#login-pull-text');
       if (spin) spin.hidden = false;
+      if (spinText) spinText.textContent = t('بنجيب حسابات السنتر…');
       // The staff list comes from POST /v1/join. It is the same call the join
       // screen makes, so a device that has joined a centre has everything it
       // needs — and a centre on the other side of a failing call must never be
@@ -3502,8 +3629,7 @@ function renderLogin() {
         const got = await pullStaffList();
         if (got) return;
       }
-      if (spin) spin.hidden = true;
-      if (fail) fail.hidden = false;
+      if (spinText) spinText.textContent = t('مش قادرين نوصل للسيرفر عشان نجيب حسابات السنتر — جرّب تاني.');
       retry.disabled = false;
       retry.textContent = t('حاول تاني');
     };
@@ -3514,10 +3640,8 @@ function renderLogin() {
         if ((location.hash || '#/login') !== '#/login' || state.account) return;
         if (await pullStaffList()) return;
       }
-      const fail = $('#login-pull-fail');
-      const spin = $('#login-pull');
-      if (fail) fail.hidden = false;
-      if (spin) spin.hidden = true;
+      const spinText = $('#login-pull-text');
+      if (spinText) spinText.textContent = t('مش قادرين نوصل للسيرفر عشان نجيب حسابات السنتر — جرّب تاني.');
     })();
   }
   wireLangPill(renderLogin);
@@ -4121,9 +4245,12 @@ function reminderText(b) {
   const arab = ARAB_NATIONS.includes(String(b.nationality || '').toUpperCase());
   const when = `${fmtDate(b.tripDate)}${b.tripTime ? ' ' + b.tripTime : ''}`;
   if (arab) {
-    return `أهلاً ${b.firstName || ''}! فاكرينك بكرة ${when} على مركب ${boatPair(b.boatName)} — رحلة ${b.tripName || ''}. خليك في الفندق ${b.hotel || ''} غرفة ${b.room || ''} قبل الميعاد بنص ساعة، وهات الباسبور معاك. ${state.centre.name || ''}`;
+    // No site and no destination in the guest's reminder either: the trip name
+    // is where the boat is going, and the boat and the time are what the guest
+    // needs to be standing outside his hotel for.
+    return `أهلاً ${b.firstName || ''}! فاكرينك بكرة ${when} على مركب ${boatPair(b.boatName)}. خليك في الفندق ${b.hotel || ''} غرفة ${b.room || ''} قبل الميعاد بنص ساعة، وهات جواز السفر معاك. ${state.centre.name || ''}`;
   }
-  return `Hello ${b.firstName || ''}! Reminder for tomorrow ${when} on ${boatPair(b.boatName)} — ${b.tripName || ''}. / Erinnerung für morgen ${when} auf ${boatPair(b.boatName)}. Please be at ${b.hotel || ''} room ${b.room || ''} 30 minutes before, and bring your passport. / Bitte 30 Minuten vorher am Hotel ${b.hotel || ''}, Zimmer ${b.room || ''}, mit Reisepass. ${state.centre.name || ''}`;
+  return `Hello ${b.firstName || ''}! Reminder for tomorrow ${when} on ${boatPair(b.boatName)}. / Erinnerung für morgen ${when} auf ${boatPair(b.boatName)}. Please be at ${b.hotel || ''} room ${b.room || ''} 30 minutes before, and bring your passport. / Bitte 30 Minuten vorher am Hotel ${b.hotel || ''}, Zimmer ${b.room || ''}, mit Reisepass. ${state.centre.name || ''}`;
 }
 
 function waLink(b) {
@@ -4356,6 +4483,11 @@ function measureNav() {
   }
   const r = nav.getBoundingClientRect();
   if (!r.height) return;
+  // The bar's own height, published: a label that wraps to two lines on a
+  // narrow phone makes the bar taller, and every fixed strip that sits above it
+  // is placed from this figure. Measuring it here is what keeps «مسح جواز
+  // السفر» on two lines from covering the two buttons above it.
+  root.style.setProperty('--nav-h', Math.ceil(r.height + 8) + 'px');
   const below = Math.max(0, window.innerHeight - r.bottom);
   root.style.setProperty('--nav-clear', Math.ceil(r.height + below + 20) + 'px');
   // The distance from the bottom of the window to the bar's top edge, which is
@@ -4366,6 +4498,21 @@ function measureNav() {
 }
 window.addEventListener('resize', () => measureNav());
 window.addEventListener('orientationchange', () => measureNav());
+// The bar is measured once at render, and a label that wraps after the fonts
+// settle — or after the language changes — was measured too early: the reserve
+// stayed at the one-line height and the last row of the screen slid under the
+// bar. Watching the bar itself means the reserve follows it whenever it grows.
+let navWatcher = null;
+function watchNav() {
+  const nav = document.querySelector('.bottom-nav');
+  if (!nav || navWatcher === nav) return;
+  navWatcher = nav;
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => measureNav());
+    ro.observe(nav);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => measureNav()).catch(() => null);
+}
 
 // The strip at the top of every screen. A sync that has stopped is the one thing
 // he must not have to go looking for: it used to be written on the home screen
@@ -4856,8 +5003,10 @@ function renderHome() {
   const cancelAsks = state.bookings.filter((b) => b.cancelAsk && !b.cancelled);
   const priceAsks = state.bookings.filter((b) => b.priceAsk && !b.cancelled);
   const owedToday = moneyTotals(dueOf(today), 'amountPaid');
-  // «حجز جديد» is the big button under the trip list, so it is not repeated
-  // here, and «مسح QR للصعود» is here and not in the row below.
+  // The manager's door to a new ticket is the first chip of his own row, in the
+  // colour the bookings button used to carry: there is no button under the trip
+  // list and none at the top of the bookings screen any more. «مسح QR للصعود»
+  // is here and not in the row below.
   // What is still owed, with a count only when somebody owes something, and
   // one search that reaches tickets from any month.
   const owedCount = owedBookings().length;
@@ -4871,8 +5020,8 @@ function renderHome() {
     // No close on a seller's screen at all: the day is closed by the accountant
     // or the manager, and the seller's money leaves his hands when he hands it
     // over, not when he closes a day he does not own.
-    job.push(['#/scan', ' ' + t('مسح QR للصعود')], ['#/closes', ' ' + t('سجل تقفيل الأيام')], ['#/mysales', ' مبيعاتي الشهرية']);
-  if (isSeller() || isManager()) job.push([`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
+    job.push(['#/closes', ' ' + t('سجل تقفيل الأيام')], ['#/mysales', ' مبيعاتي الشهرية']);
+  if (isSeller() || isManager()) job.push(['#/ratings', ' ' + t('التقييمات')], [`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAccountant())
     // His work is the money: the day's accounts, the close, and the file he
     // takes away. No booking, no ticket, no price.
@@ -4887,12 +5036,14 @@ function renderHome() {
     // and a count is the manager's or the accountant's signature: he was able to
     // open it from his own home and rewrite the number on a closed day.
     job.push(
+      // A new ticket is his counter job, and the button that used to open one
+      // from the bookings screen is gone: this is his own door to it.
+      ['#/new', ' حجز جديد'],
       ['#/report', ' ' + t('تقرير مبيعات')],
       ['#/excel', ' تصدير Excel'],
       ['#/owed', ' ' + t('الباقي')],
       ['#/reception', ' ' + t('ورقة الرسابشن')],
       ['#/list', ' ' + t('الحجوزات')],
-      ['#/scan', ' ' + t('تسجيل وصول الضيف')],
       ['#/notify', ' ' + t('إشعار CDWS')],
     );
   if (isManager()) {
@@ -4907,7 +5058,7 @@ function renderHome() {
   const quick = [];
   // The scan and the Excel file are the manager's here; the assistant reaches
   // the scan from his own row, and a seller has neither.
-  if (isManager()) quick.push(['#/new', ' مسح باسبور — تكت جديد'], ['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
+  if (isManager()) quick.push(['#/new', ' حجز جديد'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
     // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same
     // screen, and two doors to one room read as two different rooms.
@@ -4981,7 +5132,7 @@ function renderHome() {
       return `${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     <h2 class="section">شغلك النهارده</h2>
-    <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
+    <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job${go === '#/new' ? ' quick-primary' : ''}" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
     })()}
     `,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
@@ -5365,14 +5516,14 @@ function renderNew() {
   page(
     `${stepTabs('scan')}
     <div class="capture-box">
-      <div class="cap-hint"><span class="cap-icon"></span>وجّه الباسبور داخل الإطار<br>القراءة من سطرين الـ MRZ</div>
+      <div class="cap-hint"><span class="cap-icon"></span>وجّه جواز السفر جوه الإطار.<br>والسطرين اللي تحت — الـ MRZ — لازم يبقوا جوه الإطار كمان.</div>
     </div>
-    <button class="cyan" id="cam-btn"> تصوير الباسبور</button>
+    <button class="cyan" id="cam-btn"> تصوير جواز السفر</button>
     <div class="link-row">
       <button class="link" id="file-btn">أو صورة من الجهاز</button>
       <button class="link" id="nid-btn">بطاقة رقم قومي</button>
     </div>
-    <button class="ghost" id="no-pp-btn">مش معاه باسبور</button>
+    <button class="ghost" id="no-pp-btn">مش معاه جواز سفر</button>
     <div id="draft-note"></div>
     <input type="file" id="file-input" accept="image/*" hidden>`,
     { active: 'new', back: '#/home' },
@@ -5513,7 +5664,7 @@ async function runRead(reader) {
     }
     sheet(`<div class="pad">
         <h3>الصورة مش واضحة، جرّب تاني</h3>
-        <p class="muted">مقدرتش أقرأ السطرين اللي تحت الباسبور، ومش هحط أي بيانات من غيرهم. صوّر تاني وإيدك ثابتة والنور على السطرين، أو صوّر الباسبور من الجهاز، أو اكتب رقم البطاقة القومي.</p>
+        <p class="muted">مقدرتش أقرأ السطرين اللي تحت جواز السفر، ومش هحط أي بيانات من غيرهم. صوّر تاني وإيدك ثابتة والنور على السطرين، أو صوّر جواز السفر من الجهاز، أو اكتب رقم البطاقة القومي.</p>
         <button class="primary" data-close>تمام</button>
       </div>`);
     return null;
@@ -5592,7 +5743,7 @@ async function openCamera() {
   const s = sheet(`<div class="cam-wrap" id="cam-wrap">
       <video id="cam" playsinline autoplay muted></video>
       <div class="cam-guide" id="cam-guide"></div>
-      <div class="cam-hint">خلّي السطرين اللي تحت الباسبور جوه الإطار</div>
+      <div class="cam-hint">خلّي السطرين اللي تحت جواز السفر جوه الإطار</div>
       <div class="cam-actions">
         <button class="ghost" data-close>إلغاء</button>
         <button class="primary" id="shoot">التقط</button>
@@ -5701,7 +5852,7 @@ function readNationalId(raw) {
 function nationalIdSheet() {
   const s = sheet(`<div class="pad form">
     <h3>بطاقة رقم قومي</h3>
-    <p class="muted">اكتب الـ14 رقم اللي على البطاقة. التطبيق بياخد منهم تاريخ الميلاد والنوع، وبيحط الرقم مكان رقم الباسبور على التكت والبوت لست.</p>
+    <p class="muted">اكتب الـ14 رقم اللي على البطاقة. التطبيق بياخد منهم تاريخ الميلاد والنوع، وبيحط الرقم مكان رقم جواز السفر على التكت والبوت لست.</p>
     <label>الرقم القومي<input id="nid-input" dir="ltr" inputmode="numeric" maxlength="14" autocomplete="off" placeholder="3xxxxxxxxxxxxx"></label>
     <div id="nid-out" class="check-out"></div>
     <button class="primary" id="nid-go">التالي — الاسم والتكت</button>
@@ -5761,9 +5912,9 @@ function fieldFailures(check) {
 function fieldLabel(f) {
   return (
     {
-      passportNumber: 'رقم الباسبور',
+      passportNumber: 'رقم جواز السفر',
       dob: 'تاريخ الميلاد',
-      passportExpiry: 'تاريخ انتهاء الباسبور',
+      passportExpiry: 'تاريخ انتهاء جواز السفر',
       personal: 'الرقم الشخصي',
       composite: 'الرقم الشامل',
       mrz: 'السطور',
@@ -5805,7 +5956,7 @@ function renderReview() {
   const unread = [
     ['firstName', 'الاسم الأول', f.firstName],
     ['lastName', 'اسم العائلة', f.lastName],
-    ['passportNumber', 'رقم الباسبور', f.passportNumber],
+    ['passportNumber', 'رقم جواز السفر', f.passportNumber],
     ['dob', 'تاريخ الميلاد', f.dob],
   ].filter(([, , v]) => !String(v || '').trim()).map(([, label]) => label);
   // The check digits the parser computes were being thrown away, so a wrong
@@ -5814,11 +5965,11 @@ function renderReview() {
   // so before the ticket can be made.
   const ck = scan.check || {};
   const failed = [];
-  if (ck.docNumber === false) failed.push('رقم الباسبور');
+  if (ck.docNumber === false) failed.push('رقم جواز السفر');
   if (ck.dob === false) failed.push('تاريخ الميلاد');
   if (ck.expiry === false) failed.push('تاريخ الانتهاء');
   if (ck.composite === false) failed.push('السطر كله');
-  if (scan.docFiller) failed.push('رقم الباسبور (فيه علامة <)');
+  if (scan.docFiller) failed.push('رقم جواز السفر (فيه علامة <)');
   const expirySoon = (() => {
     const e = String(f.expiry || f.passportExpiry || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e)) return '';
@@ -5832,7 +5983,7 @@ function renderReview() {
   const failedLine = () =>
     getLang() === 'en'
       ? `The read does not agree with the check digit on: ${failed.map((x) => t(x)).join(', ')}. Type it from the passport.`
-      : `القراءة مش متطابقة مع خانة التحقق في: ${failed.join('، ')} — اكتبها من الباسبور.`;
+      : `القراءة مش متطابقة مع خانة التحقق في: ${failed.join('، ')} — اكتبها من جواز السفر.`;
   // The card carries no name, so on the national-ID path the line must not send
   // the seller to a passport he was never given.
   const unreadSrc = scan.idCard
@@ -5845,10 +5996,10 @@ function renderReview() {
 
   page(
     `${stepTabs('scan')}
-    ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من الباسبور.</div>' : ''}
+    ${scan.namesMissing ? '<div class="warn">السطر الأول (الأسماء) مقروءش — اكتب الاسم الأول والأخير من جواز السفر.</div>' : ''}
     ${failed.length ? `<div class="warn">${esc(failedLine())}</div>` : ''}
-    ${expirySoon === 'expired' ? '<div class="warn">الباسبور ده منتهي — مش المفروض يتقبل. راجعه قبل ما تكمّل.</div>' : ''}
-    ${expirySoon === 'soon' ? '<div class="warn">الباسبور بينتهي خلال 6 شهور — راجع التاريخ مع الضيف.</div>' : ''}
+    ${expirySoon === 'expired' ? '<div class="warn">جواز السفر ده منتهي — مش المفروض يتقبل. راجعه قبل ما تكمّل.</div>' : ''}
+    ${expirySoon === 'soon' ? '<div class="warn">جواز السفر بينتهي خلال 6 شهور — راجع التاريخ مع الضيف.</div>' : ''}
     <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
@@ -5857,16 +6008,16 @@ function renderReview() {
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر'], ['F', 'أنثى'], ['X', 'غير محدد']])}
           ${textField('nationality', 'الدولة (3 حروف)', f.nationality, { ltr: true, maxlength: 3 })}
-          ${textField('passportNumber', scan.idCard ? 'رقم البطاقة (14 رقم)' : 'رقم الباسبور', f.passportNumber, { ltr: true, required: true })}
+          ${textField('passportNumber', scan.idCard ? 'رقم البطاقة (14 رقم)' : 'رقم جواز السفر', f.passportNumber, { ltr: true, required: true })}
           ${textField('passportExpiry', 'ينتهي في', f.passportExpiry, { type: 'date' })}
           ${textField('issuingCountry', 'بلد الإصدار', f.issuingCountry, { ltr: true, maxlength: 3 })}
         </div>
         <div class="hint">${esc(readLine())}</div>
         ${unread.length ? `<div class="hint">${esc(unreadLine())}</div>` : ''}
-        ${failed.length ? `<label class="check"><input type="checkbox" id="checked-pp"><span>راجعت ${esc(failed.join(' و '))} من الباسبور بنفسي</span></label>` : ''}
+        ${failed.length ? `<label class="check"><input type="checkbox" id="checked-pp"><span>راجعت ${esc(failed.join(' و '))} من جواز السفر بنفسي</span></label>` : ''}
       </div>
       <button class="primary" type="submit">${
-        state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ الباسبور على الحجز' : 'التالي: الرحلة'
+        state.attachTo && Date.now() - state.attachTo.at < 15 * 60 * 1000 ? 'احفظ جواز السفر على الحجز' : 'التالي: الرحلة'
       }</button>
       <div id="review-err" class="hint"></div>
     </form>
@@ -5888,14 +6039,14 @@ function renderReview() {
     const missing = [
       ['lastName', 'اسم العائلة'],
       ['firstName', 'الاسم الأول'],
-      ['passportNumber', 'رقم الباسبور'],
+      ['passportNumber', 'رقم جواز السفر'],
       ['dob', 'تاريخ الميلاد'],
     ].filter(([k]) => !String(v[k] || '').trim()).map(([, label]) => label);
     // A read the check digits do not agree with is not a read until a person has
     // compared it with the passport.
     const tick = $('#checked-pp');
     if (failed.length && tick && !tick.checked) {
-      const msg = getLang() === 'en' ? 'Tick the box to say you checked it against the passport.' : 'علّم على المربع إنك راجعت الرقم من الباسبور.';
+      const msg = getLang() === 'en' ? 'Tick the box to say you checked it against the passport.' : 'علّم على المربع إنك راجعت الرقم من جواز السفر.';
       const box = $('#review-err');
       if (box) box.textContent = msg;
       toast(msg, 'err');
@@ -5935,14 +6086,14 @@ function renderReview() {
             state.scan = null;
             await reload();
             syncNow();
-            toast('الباسبور اتضاف على الحجز');
+            toast('جواز السفر اتضاف على الحجز');
             location.hash = '#/booking/' + bk.id;
           })
           .catch((err) => {
             logError('attach passport', err, { bookingId: bk.id });
             const box = $('#review-err');
-            if (box) box.innerHTML = '<div>مقدرتش أضيف الباسبور: ' + esc(err.message || err) + '</div>';
-            toast('مقدرتش أضيف الباسبور', 'err');
+            if (box) box.innerHTML = '<div>مقدرتش أضيف جواز السفر: ' + esc(err.message || err) + '</div>';
+            toast('مقدرتش أضيف جواز السفر', 'err');
           });
         return;
       }
@@ -6877,8 +7028,21 @@ function bindListPickers() {
             <b dir="auto">${esc(h.name)}</b>${on ? '<span class="hr-tick">✓</span>' : ''}
           </button>`;
         };
+        // An empty list is not a failed search. A centre that has just been set
+        // up has no trips and no boats yet, and the picker used to answer
+        // «مفيش حاجة بالاسم ده» before anything was typed, which reads as a
+        // search that found nothing instead of a list that has not been filled.
+        const emptyWord = q
+          ? t('مفيش حاجة بالاسم ده')
+          : type === 'trip'
+            ? t2('مفيش رحلات لسه — ضيف رحلة الأول', 'No trips yet — add a trip first')
+            : type === 'boat'
+              ? t2('مفيش مراكب لسه — ضيف مركب الأول', 'No boats yet — add a boat first')
+              : type === 'hotel'
+                ? t2('مفيش فنادق لسه — ضيف فندق الأول', 'No hotels yet — add a hotel first')
+                : t('مفيش حاجة بالاسم ده');
         rows.innerHTML =
-          (matches.length ? matches.map(row).join('') : `<div class="empty">${esc(t('مفيش حاجة بالاسم ده'))}</div>`) +
+          (matches.length ? matches.map(row).join('') : `<div class="empty">${esc(emptyWord)}</div>`) +
           (canAddToList(type)
             ? `<button class="hotel-row add" id="pick-add" type="button">＋ ${esc(
                 typed && !exact ? `${t('ضيف جديد')} «${typed}»` : t('ضيف جديد'),
@@ -6955,7 +7119,7 @@ function renderTrip() {
         <button type="button" class="seg-item" id="mode-snorkel">سنوركل</button>
       </div>
       ${draft.noPassport
-        ? `<div class="warn">حجز من غير باسبور: اكتب الاسم زي ما السائح قاله. تقدر تضيف الباسبور بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على الباسبور.</div>
+        ? `<div class="warn">حجز من غير جواز سفر: اكتب الاسم زي ما السائح قاله. تقدر تضيف جواز السفر بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على جواز السفر.</div>
            <div class="card"><div class="field-grid">
              ${textField('firstName', 'الاسم الأول', '', { required: true })}
              ${textField('lastName', 'اسم العائلة', '', { required: true })}
@@ -6972,7 +7136,7 @@ function renderTrip() {
                   booked without a passport still often has the number in his
                   hand, and the seller types it here instead of leaving the
                   ticket marked no-passport for ever. -->
-             ${textField('passportNumber', 'رقم الباسبور (اختياري)', '', { ltr: true })}
+             ${textField('passportNumber', 'رقم جواز السفر (اختياري)', '', { ltr: true })}
            </div>
            </div>`
         : ''}
@@ -6994,7 +7158,7 @@ function renderTrip() {
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'سعر دفع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          ${textField('amountPaid', 'المدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
             <div class="counter">
@@ -7093,7 +7257,7 @@ function renderTrip() {
         </label>
       </div>
       <h2 class="section">الضيوف على التكت</h2>
-      <p class="hint lead-note">صورة الباسبور للضيف الأول بس — كل ضيف تاني اسمه وكبير ولا طفل، ولو غواص بيفتح بيانات غوصه لوحده.</p>
+      <p class="hint lead-note">صورة جواز السفر للضيف الأول بس — كل ضيف تاني اسمه وكبير ولا طفل، ولو غواص بيفتح بيانات غوصه لوحده.</p>
       <div class="card">
         <div id="party-list"></div>
         <input type="hidden" name="party" id="party-json" value="">
@@ -7116,7 +7280,7 @@ function renderTrip() {
     <datalist id="country-list">${['EGY','DEU','GBR','RUS','UKR','POL','CZE','AUT','CHE','ITA','FRA','NLD','BEL','SAU','ARE','KWT','QAT','BHR','OMN','JOR','LBN','ISR','USA','CAN','AUS','ESP','PRT','SWE','NOR','DNK','FIN','IRL','ROU','BGR','HUN','GRC','TUR','BRA','ARG','MEX','ZAF','IND','CHN','JPN','KOR','KAZ','BLR','LTU','LVA','EST','SVK','SVN','HRV','SRB']
       .map((c) => `<option value="${c}">`).join('')}</datalist>
     <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
-    <div class="btn-row"><button class="ghost" data-back="#/review">رجوع للباسبور</button></div>`,
+    <div class="btn-row"><button class="ghost" data-back="#/review">رجوع لجواز السفر</button></div>`,
     { active: 'new', back: '#/review' },
   );
 
@@ -7181,7 +7345,7 @@ function renderTrip() {
   const GUEST_FIELDS = [
     ['firstName', 'الاسم الأول'],
     ['lastName', 'اسم العائلة'],
-    ['passportNumber', 'رقم الباسبور'],
+    ['passportNumber', 'رقم جواز السفر'],
     ['dob', 'تاريخ الميلاد'],
     ['sex', 'الجنس'],
     ['nationality', 'الجنسية'],
@@ -7218,7 +7382,7 @@ function renderTrip() {
     }
     paintParty();
     syncParty();
-    toast(fresh.length ? 'الضيف ده امتلى من الباسبور' : changes.length ? 'البيانات اتظبطت من الصورة' : 'الصورة مفيهاش حاجة جديدة');
+    toast(fresh.length ? 'الضيف ده امتلى من جواز السفر' : changes.length ? 'البيانات اتظبطت من الصورة' : 'الصورة مفيهاش حاجة جديدة');
   };
   const guestPassport = (i) => {
     const inp = document.createElement('input');
@@ -7231,7 +7395,7 @@ function renderTrip() {
       inp.remove();
       if (!file || readInFlight) return;
       readInFlight = true;
-      const handle = busy('تحميل قارئ الباسبور…');
+      const handle = busy('تحميل قارئ جواز السفر…');
       let fields = null;
       try {
         const out = await scanner.readImage(file, (st) => handle.text(stepText(st)));
@@ -7247,7 +7411,7 @@ function renderTrip() {
         handle.done();
         readInFlight = false;
       }
-      if (!fields) return toast('مقدرتش أقرأ الباسبور — جرّب تاني أو اكتب البيانات', 'err');
+      if (!fields) return toast('مقدرتش أقرأ جواز السفر — جرّب تاني أو اكتب البيانات', 'err');
       await applyGuestFields(i, fields);
     };
     inp.click();
@@ -7267,7 +7431,7 @@ function renderTrip() {
              edge, the passport on the right edge, and which guest this is
              between them. What he is, what he does, then his name. -->
         <div class="party-top">
-          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور الباسبور" title="صور الباسبور">${icon('camera')}<span class="pp-lbl">${esc(t2('باسبور', 'Passport'))}</span></button>
+          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور جواز السفر" title="صور جواز السفر">${icon('camera')}<span class="pp-lbl">${esc(t2('جواز سفر', 'Passport'))}</span></button>
           <span class="party-n">ضيف ${i + 2}</span>
           <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>
@@ -7300,7 +7464,7 @@ function renderTrip() {
             <input type="hidden" data-f="sex" value="${esc(g.sex || '')}">
           </div>
           <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
+          <label>رقم جواز السفر (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
           ${diver ? guestDiveHtml(g) : ''}
           <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
@@ -7502,7 +7666,7 @@ function renderTrip() {
     },
     true,
   );
-  // The paid box is never filled by the app. A prefilled «سعر دفع» recorded money
+  // The paid box is never filled by the app. A prefilled «المدفوع» recorded money
   // nobody took: the ticket printed «Paid €180 / Balance €0» and the day close
   // counted it as collected, when the desk had taken nothing. Empty means
   // nothing taken, and the box is typed by hand — the one-tap «دفع الكامل» that
@@ -7753,7 +7917,38 @@ function renderTrip() {
   // The departure time is the schedule's, not the seller's memory: when the
   // trip, the boat and the date name a departure on the day's schedule, the
   // ticket takes that time. Typing one stops the app from touching it again.
+  // A trip that has exactly one boat on the day's schedule has one possible
+  // answer, so the form gives it instead of sitting half-filled and waiting for
+  // a step the seller has no way of knowing about: the time comes from the
+  // schedule, and the schedule is filed under the boat as well as the trip.
+  const fillBoatFromSchedule = () => {
+    const tnEl = form.querySelector('[name="tripName"]');
+    const bnEl = form.querySelector('[name="boatName"]');
+    const dtEl = form.querySelector('[name="tripDate"]');
+    if (!tnEl || !bnEl || !dtEl) return;
+    const tn = String(tnEl.value || '').trim();
+    const dt = String(dtEl.value || '').trim();
+    if (!tn || !dt) return;
+    if (String(bnEl.value || '').trim()) return;
+    const boats = [...new Set(
+      scheduleOn(dt)
+        .filter((x) => x.tripName === tn && String(x.time || '').trim())
+        .map((x) => String(x.boatName || '').trim())
+        .filter(Boolean),
+    )];
+    if (boats.length !== 1) return;
+    bnEl.value = boats[0];
+    const btn = form.querySelector('#pick-boat');
+    if (btn) {
+      btn.firstChild.nodeValue = boats[0];
+      btn.classList.toggle('pick-unset', false);
+    }
+    bnEl.dispatchEvent(new Event('input', { bubbles: true }));
+    bnEl.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
   const prefillTime = () => {
+    fillBoatFromSchedule();
     const tn = form.querySelector('[name="tripName"]').value.trim();
     const bn = form.querySelector('[name="boatName"]').value.trim();
     const dt = form.querySelector('[name="tripDate"]').value;
@@ -8642,7 +8837,7 @@ function confirmDuplicates({ date, guests, ignoreId }) {
         ${hits
           .map(
             (h) => `<div class="staff-row"><div class="staff-main">
-              <div class="staff-name" dir="auto">${esc(guestName(h.guest) || '—')} · ${h.kind === 'passport' ? `<span dir="ltr">${esc(h.passportNumber)}</span>` : esc(t('من غير رقم باسبور'))}</div>
+              <div class="staff-name" dir="auto">${esc(guestName(h.guest) || '—')} · ${h.kind === 'passport' ? `<span dir="ltr">${esc(h.passportNumber)}</span>` : esc(t('من غير رقم جواز سفر'))}</div>
               <div class="staff-role" dir="auto">${esc(h.booking.serial || '—')} · ${esc(h.booking.sellerName || '—')} · ${esc(h.booking.tripName || '—')} · ${esc(boatPair(h.booking.boatName) || '—')}</div>
             </div></div>`,
           )
@@ -9262,7 +9457,7 @@ function pastVisitsFor(bk) {
 function pastVisitsCard(bk) {
   const p = pastVisitsFor(bk);
   if (!p.visits.length) return '';
-  const how = p.how === 'passport' ? t('بنفس رقم الباسبور') : t('بنفس الاسم — مفيش رقم باسبور في التكتين');
+  const how = p.how === 'passport' ? t('بنفس رقم جواز السفر') : t('بنفس الاسم — مفيش رقم جواز سفر في التكتين');
   return `<div class="card past-visits">
     <div class="list-total">${esc(t('الضيف ده جه معانا قبل كده'))}</div>
     <p class="hint">${esc(t('المطابقة'))}: ${esc(how)}</p>
@@ -9300,6 +9495,24 @@ function clearMailBroken() {
   meta.set('mailBroken', null).catch(() => null);
 }
 
+// Put the guest's ticket picture where the ticket card was. The picture is
+// drawn by print.js, the same one the guest receives, so the phone and the
+// message cannot drift apart.
+async function shotTicketCard(bk) {
+  const host = document.querySelector('#doc-panel .ticket-card');
+  if (!host) return;
+  try {
+    const canvas = await ticketCanvas(bk, state.centre || {});
+    const img = document.createElement('img');
+    img.className = 'ticket-shot';
+    img.alt = 'Ticket';
+    img.src = canvas.toDataURL('image/png');
+    host.replaceWith(img);
+  } catch (e) {
+    /* the card stays on the screen */
+  }
+}
+
 function ticketPanel(bk) {
   const partyNames = guestList(bk).map(guestName).filter(Boolean);
   // The ticket is the guest's paper, and the guest reads English: the card on
@@ -9334,7 +9547,6 @@ function ticketPanel(bk) {
       <hr class="ticket-dash">
       <div class="ticket-grid">
         ${tcell(nameLabel, nameValue)}
-        ${tcell('Trip', bk.tripName)}
         ${tcell('Boat', boatPair(bk.boatName))}
         ${tcell('Date', fmtDateEn(bk.tripDate))}
         ${tcell('Room', bk.room)}
@@ -9364,7 +9576,6 @@ function ticketPanel(bk) {
       <hr class="ticket-dash">
       <div class="ticket-grid">
         ${tcell(nameLabel, nameValue)}
-        ${tcell('Trip', bk.tripName)}
         ${tcell('Boat', boatPair(bk.boatName))}
         ${tcell('Date', fmtDateEn(bk.tripDate))}
         ${tcell('Time', bk.tripTime ? timeText(bk.tripTime, bk.slot) : '—')}
@@ -9372,7 +9583,7 @@ function ticketPanel(bk) {
         ${tcell('Hotel', hotelPair(bk.hotel))}
       </div>
       <div class="ticket-foot">
-        <div class="qr-box">${qrSvg(ticketPayload(bk), { size: 104 })}</div>
+        <div class="ticket-bar" dir="ltr">${bk.serial ? barcodeSvg(padSerial(bk.serial)) : ''}</div>
         <div class="ticket-price">
           <div class="tp-row"><span class="tlabel">Price</span><b>${esc(cash(hasMoney ? bk.price : null))}</b></div>
           <div class="tp-row"><span class="tlabel">Paid</span><b>${esc(cash(hasMoney ? bk.amountPaid : null))}</b></div>
@@ -9452,8 +9663,8 @@ function ticketPanel(bk) {
       const c = bk.check || null;
       const doubtful = c && (c.docNumber === false || c.composite === false);
       if (!doubtful || bk.ppCheckedAt) return '';
-      return `<div class="warn">${esc(t('رقم الباسبور مش متأكد منه — راجعه من الباسبور قبل الطباعة.'))}</div>
-        <button class="cyan" id="pp-ok">${esc(t('راجعت الرقم من الباسبور'))}</button>`;
+      return `<div class="warn">${esc(t('رقم جواز السفر مش متأكد منه — راجعه من جواز السفر قبل الطباعة.'))}</div>
+        <button class="cyan" id="pp-ok">${esc(t('راجعت الرقم من جواز السفر'))}</button>`;
     })()}
     ${sendable ? `<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>` : ''}`;
 }
@@ -9506,14 +9717,14 @@ function guestBlock(g, i, extra = '') {
       <span class="bg-who" dir="auto">${esc(guestName(g) || '—')}</span>
       ${isMinor(g) ? '<span class="bg-tag">تحت 18</span>' : ''}
       ${g.paxType ? `<span class="bg-tag pax-${esc(g.paxType)}">${esc(g.paxType === 'child' ? t('طفل') : g.paxType === 'infant' ? t('رضيع') : t('كبير'))}</span>` : ''}
-      ${g.noPassport ? '<span class="bg-tag">بدون باسبور</span>' : ''}
+      ${g.noPassport ? '<span class="bg-tag">بدون جواز سفر</span>' : ''}
       ${extra}
     </div>
     <div class="bg-meta">
       <span class="bg-i"><i>الميلاد</i><b dir="ltr">${esc(fmtDate(g.dob) || '—')}</b></span>
       <span class="bg-i"><i>البلد</i><b dir="auto">${esc(g.nationality || '—')}</b></span>
       <span class="bg-i"><i>نوع</i><b>${sex}</b></span>
-      <span class="bg-i"><i>الباسبور</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'مفيش باسبور' : g.passportNumber || '—')}</b></span>
+      <span class="bg-i"><i>جواز السفر</i><b dir="ltr"${g.noPassport ? ' class="np"' : ''}>${esc(g.noPassport ? 'مفيش جواز سفر' : g.passportNumber || '—')}</b></span>
       <span class="bg-i"><i>الغرفة</i><b dir="auto">${esc(g.room || '—')}</b></span>
       <span class="bg-i"><i>الفندق</i><b dir="auto">${esc(g.hotel || '—')}</b></span>
     </div>
@@ -9654,7 +9865,7 @@ const CANCEL_REASONS = [
   ['weather', 'الطقس'],
   ['changed', 'غيّر رأيه'],
   ['money', 'مشكلة فلوس'],
-  ['passport', 'مشكلة في الباسبور'],
+  ['passport', 'مشكلة في جواز السفر'],
   ['other', 'سبب تاني'],
 ];
 
@@ -10132,9 +10343,9 @@ function askPastDate(date) {
 function askExpiredPassport(who) {
   return new Promise((resolve) => {
     let answered = false;
-    const s = sheet(`<h2 class="section">باسبور منتهي</h2>
+    const s = sheet(`<h2 class="section">جواز سفر منتهي</h2>
       <div class="card form">
-        <p class="hint">الباسبور منتهي عند: ${esc(who)}. المركب مش بيقبل باسبور منتهي، والتكت هيتطبع وعليه علامة PASSPORT EXPIRED.</p>
+        <p class="hint">جواز السفر منتهي عند: ${esc(who)}. المركب مش بيقبل جواز سفر منتهي، والتكت هيتطبع وعليه علامة PASSPORT EXPIRED.</p>
         <button class="primary" id="exp-go" type="button">أنا متأكد — كمّل التكت</button>
         <button class="ghost" id="exp-back" type="button">رجوع — أصحح التاريخ</button>
       </div>`,
@@ -10195,22 +10406,261 @@ let sheetsBoat = '';
 // live. No money: his answer, «كل البيانات ماعدا السعر والباقي».
 // What the guest's page carries, and the version of that shape: a page written
 // by an older shape is rewritten the next time its ticket is opened.
-const GUEST_SNAP_V = 2;
+const GUEST_SNAP_V = 3;
 
 function guestSnapshotOf(b) {
+  const cur = b.currency || currency();
+  const price = Number(b.price || 0);
+  const paid = Number(b.amountPaid || 0);
+  const lead = `${b.firstName || ''} ${b.lastName || ''}`.trim();
+  // The divers on the ticket, in the seller's order, and nobody else: a child
+  // fare is not a diver, and a snorkel ticket has no divers card at all.
+  const divers = (() => {
+    if (b.snorkelOnly) return [];
+    const out = [];
+    if (b.certLevel || b.certOrg || b.lastDiveDate) out.push({ name: lead, level: b.certLevel || '', org: b.certOrg || '', last: b.lastDiveDate || '' });
+    for (const g of Array.isArray(b.guests) ? b.guests : []) {
+      const nm = `${(g && g.firstName) || ''} ${(g && g.lastName) || ''}`.trim();
+      if (!nm || nm === lead) continue;
+      if (g.paxType === 'child' || g.paxType === 'infant') continue;
+      out.push({ name: nm, level: g.certLevel || '', org: g.certOrg || '', last: g.lastDiveDate || '' });
+    }
+    return out.slice(0, 12);
+  })();
   return {
     centreName: (state.centre && state.centre.name) || '',
     logo: (state.centre && state.centre.logo) || '',
-    guest: `${b.firstName || ''} ${b.lastName || ''}`.trim(),
+    guest: lead,
     trip: b.tripName || '',
     boat: b.boatName || '',
     date: fmtDateEn(b.tripDate),
     time: timeText(b.tripTime, b.slot) || '',
     hotel: b.hotel || '',
     room: b.room || '',
+    seller: b.sellerName || '',
     serial: b.serial || '',
     pax: Number(b.pax || 1) || 1,
     snorkel: !!b.snorkelOnly,
+    price: money(price, cur),
+    paid: money(paid, cur),
+    balance: money(Math.max(0, Math.round((price - paid) * 100) / 100), cur),
+    divers,
+  };
+}
+
+// ── Guest ratings ──────────────────────────────────────────────────────────
+// The guest rates his day on his own ticket page, once, after one in the
+// afternoon on the day he sailed. One rating per ticket, written once on the
+// server. These two screens read them back: the manager sees the centre's, a
+// seller only the ratings on his own tickets, and that filter is the server's.
+const RT_CATS = [
+  ['القارب', 'boat_s'],
+  ['المرشد', 'guide_s'],
+  ['الخدمة', 'service_s'],
+  ['الأكل', 'food_s'],
+  ['النظافة', 'clean_s'],
+];
+const RT_CHIPS = {
+  'Friendly crew': 'طاقم ودود',
+  'Great food': 'أكل حلو',
+  'Clean boat': 'مركب نضيف',
+  'Good value': 'سعر كويس',
+  'The reef': 'الشعاب',
+  'On time': 'في الميعاد',
+};
+
+// One face, drawn: two eyes and a mouth whose curve is the score. The same
+// shape the guest taps on his own page, so the centre reads what he saw.
+function rtFace(n, on) {
+  const c = (Number(n) - 3) * 1.7;
+  return `<svg class="rt-face${on ? ' on' : ''}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.6"/><circle class="e" cx="8.7" cy="10" r="1.45"/><circle class="e" cx="15.3" cy="10" r="1.45"/><path d="M7.5 14.4 Q12 ${(14.4 + c).toFixed(1)} 16.5 14.4"/></svg>`;
+}
+
+function rtNum(v, one) {
+  const s = one ? Number(v).toFixed(1) : String(Math.round(Number(v) || 0));
+  return getLang() === 'en' ? s : arDigits(s);
+}
+
+function rtDay(iso) {
+  const [y, m, d] = String(iso || '').split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return getLang() === 'en' ? `${d} ${EN_MONTH[m - 1]}` : `${arDigits(d)} ${AR_MONTH[m - 1]}`;
+}
+
+// The list the screen paints, kept between visits so going back to it is not a
+// blank second. Pulled when it is older than half a minute, and by the button.
+async function pullRatings(force) {
+  const held = state.ratings || null;
+  if (!force && held && held.at && Date.now() - held.at < 30000) return held;
+  if (state.ratingsPulling) return state.ratingsPulling;
+  state.ratingsPulling = (async () => {
+    try {
+      const centreKey = await meta.get('centreKey');
+      const s = getSession();
+      const out = await fetchRatings(centreKey, s && s.accountId, s && s.accountKey);
+      if (out && Array.isArray(out.ratings)) state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
+      else state.ratings = { list: (held && held.list) || [], at: (held && held.at) || 0, error: (out && out.error) || 'network' };
+    } catch (e) {
+      state.ratings = { list: (held && held.list) || [], at: (held && held.at) || 0, error: 'network' };
+    }
+    state.ratingsPulling = null;
+    return state.ratings;
+  })();
+  return state.ratingsPulling;
+}
+
+function ratingsRefresh() {
+  if (location.hash.startsWith('#/ratings')) renderRatings();
+}
+
+function ratingOfSerial(serial) {
+  const list = (state.ratings && state.ratings.list) || [];
+  return serial ? list.find((r) => String(r.serial || '') === String(serial)) || null : null;
+}
+
+function renderRatings() {
+  if (!isManager() && !isSeller()) return goHome();
+  const held = state.ratings || null;
+  if (!held || !held.at) {
+    pullRatings().then(ratingsRefresh);
+  }
+  const all = (held && held.list) || [];
+  const boat = state.ratingsBoat || '';
+  const list = boat ? all.filter((r) => String(r.boat || '') === boat) : all;
+  const boats = [...new Set(all.map((r) => String(r.boat || '').trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const avg = (rows, k) => {
+    const vals = rows.map((r) => Number(r[k] || 0)).filter((n) => n > 0);
+    return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : 0;
+  };
+  const overall = avg(list, 'overall');
+  const head = `<div class="rt-head">
+      <div class="rt-big">${list.length ? rtNum(overall, true) : '—'}</div>
+      <div class="rt-cap">${esc(t('متوسط التقييم'))}${list.length ? ' · ' + esc(rtNum(list.length)) + ' ' + esc(t('ضيف')) : ''}</div>
+    </div>
+    <div class="rt-cats">
+      ${RT_CATS.map(([label, k]) => {
+        const v = avg(list, k);
+        return `<div class="rt-cat"><span class="rt-cat-l">${esc(t(label))}</span><span class="rt-cat-v">${v ? rtNum(v, true) : '—'}</span></div>`;
+      }).join('')}
+    </div>`;
+  const chips = boats.length
+    ? `<div class="rt-filters">
+        <button class="rt-chip${boat ? '' : ' on'}" data-rtboat="">${esc(t('كل الرحلات'))}</button>
+        ${boats.map((b) => `<button class="rt-chip${boat === b ? ' on' : ''}" data-rtboat="${esc(b)}">${esc(b)}</button>`).join('')}
+      </div>`
+    : '';
+  const rows = list.length
+    ? list
+        .map((r) => {
+          const name = String(r.guest || '').trim() || String(r.serial || '');
+          const initial = (name.match(/[\p{L}\p{N}]/u) || [''])[0].toUpperCase();
+          const meta = [r.boat, rtDay(r.day), r.seller].map((x) => String(x || '').trim()).filter(Boolean).join(' · ');
+          return `<button class="rt-row" data-go="#/rating/${esc(r.token)}">
+            <span class="rt-av">${esc(initial)}</span>
+            <span class="rt-row-main"><span class="rt-name">${esc(name)}</span><span class="rt-meta">${esc(meta)}</span></span>
+            <span class="rt-score">${rtNum(Number(r.overall || 0), true)}</span>
+          </button>`;
+        })
+        .join('')
+    : `<div class="card"><div class="empty">${esc(
+        held && held.error
+          ? t('مش عارف أقرا التقييمات دلوقتي — جرّب تاني')
+          : boat
+            ? t('مفيش تقييمات على المركب ده')
+            : t('مفيش تقييمات لسه — الضيف بيقيّم من صفحة تذكره بعد الرحلة'),
+      )}</div></div>`;
+  page(
+    `<h2 class="section">${esc(t('التقييمات'))}<span class="rt-sub">${esc(t('آخر ٣٠ يوم'))}</span></h2>
+    ${chips}
+    <div class="card rt-sum">${head}</div>
+    ${rows}`,
+    { active: '', back: '#/home' },
+  );
+  if (!held || !held.at) return;
+}
+
+function renderRating(token) {
+  if (!isManager() && !isSeller()) return goHome();
+  const list = (state.ratings && state.ratings.list) || [];
+  const r = list.find((x) => String(x.token || '') === String(token || ''));
+  if (!r) {
+    return page(
+      `<div class="card"><div class="empty">${esc(t('التقييم ده مش موجود'))}</div></div>`,
+      { active: '', back: '#/ratings' },
+    );
+  }
+  const bk = (state.bookings || []).find((b) => b && String(b.serial || '') === String(r.serial || ''));
+  const name = String(r.guest || '').trim() || String(r.serial || '');
+  const initial = (name.match(/[\p{L}\p{N}]/u) || [''])[0].toUpperCase();
+  const chips = String(r.chips || '')
+    .split('|')
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const facts = [];
+  if (r.serial) facts.push(String(r.serial));
+  if (bk) facts.push(`${tripIsSnorkel(bk.tripName) ? t('سنوركل') : t('غوص')} · ${rtNum(headsOf(bk))} ${t('ضيوف')}`);
+  if (bk) facts.push(money(bk.price, bk.currency || currency()));
+  page(
+    `<div class="rt-head-card">
+      <div class="rt-big">${rtNum(Number(r.overall || 0), true)}</div>
+      <div class="rt-who"><span class="rt-av">${esc(initial)}</span>
+        <span class="rt-row-main"><span class="rt-name">${esc(name)}</span><span class="rt-meta">${esc(
+          [r.boat, rtDay(r.day), r.seller ? t('بائع') + ' ' + r.seller : ''].map((x) => String(x || '').trim()).filter(Boolean).join(' · '),
+        )}</span></span>
+      </div>
+      ${facts.length ? `<div class="rt-pills">${facts.map((f) => `<span class="rt-pill">${esc(f)}</span>`).join('')}</div>` : ''}
+    </div>
+    <div class="card rt-cats-card">
+      <div class="rt-card-label">${esc(t('الفئات'))}</div>
+      ${RT_CATS.map(([label, k]) => `<div class="rt-cat-row"><span class="rt-cat-l">${esc(t(label))}</span><span class="rt-faces">${[1, 2, 3, 4, 5]
+        .map((n) => rtFace(n, Number(r[k] || 0) === n))
+        .join('')}</span></div>`).join('')}
+    </div>
+    ${
+      chips.length || r.comment
+        ? `<div class="card rt-said">
+            ${chips.length ? `<div class="rt-card-label">${esc(t('إيه اللي عجبه'))}</div><div class="rt-chips">${chips.map((c) => `<span class="rt-chip on">${esc(t(RT_CHIPS[c] || c))}</span>`).join('')}</div>` : ''}
+            ${r.comment ? `<p class="rt-comment">«${esc(r.comment)}»</p>` : ''}
+          </div>`
+        : ''
+    }
+    ${bk ? `<button class="rt-open" data-go="#/booking/${esc(bk.id)}">${esc(t('افتح التكت'))}</button>` : ''}`,
+    { active: '', back: '#/ratings' },
+  );
+}
+
+// One question, one answer: the guest's WhatsApp number. It is saved on the
+// booking, so the ticket, the reminder and the guest page all reach him, and the
+// send carries on by itself once it is written.
+let skipPhoneAsk = null;
+function askGuestPhone(bk, go) {
+  const s = sheet(`<div class="pad form">
+    <h3>${esc(t('رقم واتساب الضيف'))}</h3>
+    <p class="hint">${esc(t('التكت بيتبعت على الرقم ده، وبيتحفظ على التكت — والرسالة اللي قبل الرحلة بتروح عليه كمان.'))}</p>
+    <input id="gp-num" class="field" type="tel" inputmode="tel" dir="ltr" placeholder="+20 1XX XXX XXXX" autocomplete="tel" value="${esc(bk.guestPhone || '')}">
+    <button class="primary" id="gp-send" style="width:100%" disabled>${esc(t('ابعت على واتساب'))}</button>
+    <button class="ghost" id="gp-skip" style="width:100%;margin-top:8px">${esc(t('من غير رقم'))}</button>
+  </div>`);
+  const input = $('#gp-num');
+  const btn = $('#gp-send');
+  const live = () => {
+    btn.disabled = waDigits(input.value).length < 8;
+  };
+  input.addEventListener('input', live);
+  live();
+  btn.onclick = async () => {
+    const num = waDigits(input.value);
+    if (num.length < 8) return;
+    await patchBk(bk.id, { guestPhone: num });
+    bk.guestPhone = num;
+    s.close();
+    await reload();
+    go();
+  };
+  $('#gp-skip').onclick = () => {
+    skipPhoneAsk = bk.id;
+    s.close();
+    go();
   };
 }
 
@@ -10259,6 +10709,14 @@ function renderBooking(id) {
     docTab = 'ticket';
   }
   const editable = canEdit(bk);
+  // The small rating line on this ticket needs the centre's ratings, and a
+  // ticket is often opened before anyone has visited the ratings screen. Ask
+  // once in the background and redraw this ticket when the answer lands.
+  if (!state.ratings && !state.ratingsPulling && (isManager() || isSeller())) {
+    pullRatings().then(() => {
+      if (location.hash.startsWith('#/booking/')) renderBooking(bk.id);
+    });
+  }
   page(
     `${bk.cancelled ? '' : `<p class="hint center sync-note" id="ticket-sync-note" hidden>${esc(t('آخر تعديل على التكت ده لسه بيتبعت للسيرفر — التكت نفسه ممكن يكون موجود على الأجهزة التانية.'))}</p>`}
     ${
@@ -10286,6 +10744,12 @@ function renderBooking(id) {
           }</div>`
         : ''
     }
+    ${(() => {
+      const rt = ratingOfSerial(bk.serial);
+      return rt
+        ? `<button class="rt-ticket" data-go="#/rating/${esc(rt.token)}">${esc(t('تقييم الضيف'))} <b>${rtNum(Number(rt.overall || 0), true)}</b> ${rtFace(Number(rt.overall || 0), true)}</button>`
+        : '';
+    })()}
     <div class="seg s4" id="doc-tabs">
       <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
       <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">ورقة اليوم</button>
@@ -10330,14 +10794,14 @@ function renderBooking(id) {
       })()}\u2069`)}
       ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
     </div>
-    <h2 class="section">بيانات الباسبور</h2>
+    <h2 class="section">بيانات جواز السفر</h2>
     <div class="kv">
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
       ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
       ${kv('الجنسية', bk.nationality)}
       ${kv('النوع', sexWord(bk.sex))}
-      ${kv('رقم الباسبور', bk.passportNumber, true)}
-      ${kv('انتهاء الباسبور', fmtDate(bk.passportExpiry))}
+      ${kv('رقم جواز السفر', bk.passportNumber, true)}
+      ${kv('انتهاء جواز السفر', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
     </div>
     ${(() => {
@@ -10463,6 +10927,11 @@ function renderBooking(id) {
     if (tab === 'ticket') {
       const card = document.querySelector('#doc-panel .ticket-card');
       if (card) card.setAttribute('dir', getLang() === 'en' ? 'ltr' : 'rtl');
+      // The seller's screen shows the guest's own ticket: the same picture that
+      // is sent on WhatsApp, drawn once by print.js, so what he sees here is
+      // what the guest gets. A screen that hides the money (the assistant's)
+      // keeps the card, because the picture cannot leave the money out.
+      if (showMoney()) shotTicketCard(bk);
     }
     // The ticket is read at the moment of the tap, not from the copy this panel
     // was drawn with. A collection re-renders the ticket, and a button bound to
@@ -10502,6 +10971,20 @@ function renderBooking(id) {
     };
     if (send)
       send.onclick = async () => {
+        // The ticket goes to the guest's own WhatsApp, and a ticket with no
+        // number has nowhere to go: the old path dropped straight to the phone's
+        // share sheet and the number was never asked for, so the next reminder
+        // had no one to reach either. Ask for it here, keep it on the booking,
+        // and send. «من غير رقم» still sends the picture, for a guest who will
+        // not give one.
+        if (!waDigits(bk.guestPhone) && skipPhoneAsk !== bk.id) {
+          askGuestPhone(bk, () => {
+            const again = document.querySelector('#send-ticket');
+            if (again) again.click();
+          });
+          return;
+        }
+        skipPhoneAsk = null;
         // One tap, one letter. The button is disabled in the same breath as the
         // first tap, but the panel redraws while the letter is in flight and the
         // second tap of a double tap lands on a fresh button that never saw the
@@ -10683,7 +11166,7 @@ function renderBooking(id) {
     if (ppOk)
       ppOk.onclick = async () => {
         await patchBk(bk.id, { ppCheckedAt: new Date().toISOString() });
-        await logEvent('راجع رقم الباسبور من الباسبور', { kind: 'booking', targetId: bk.id });
+        await logEvent('راجع رقم جواز السفر من جواز السفر', { kind: 'booking', targetId: bk.id });
         await reload();
         syncNow();
         toast(t('اتسجل إنك راجعت الرقم'));
@@ -10694,7 +11177,7 @@ function renderBooking(id) {
       pt.onclick = async () => {
         const c = bk.check || null;
         const doubtful = c && (c.docNumber === false || c.composite === false);
-        if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
+        if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم جواز السفر الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         // A diving booking prints the dive ticket DT-01: two copies on one
         // sheet, the guest's and the office's. A snorkel booking keeps the
         // sheet it always had.
@@ -11179,7 +11662,7 @@ const EDIT_LABELS = {
   dob: 'تاريخ الميلاد',
   nationality: 'الجنسية',
   sex: 'الجنس',
-  passportNumber: 'رقم الباسبور',
+  passportNumber: 'رقم جواز السفر',
   hotel: 'الفندق',
   room: 'الغرفة',
   snorkelOnly: 'غوص ولا سنوركل',
@@ -11215,7 +11698,7 @@ const EDIT_LABEL = {
   dob: 'تاريخ الميلاد',
   nationality: 'الجنسية',
   sex: 'النوع',
-  passportNumber: 'الباسبور',
+  passportNumber: 'جواز السفر',
   hotel: 'الفندق',
   room: 'الغرفة',
   snorkelOnly: 'سنوركل',
@@ -11280,7 +11763,7 @@ function renderEditBooking(id) {
           ${dateField('dob', 'تاريخ الميلاد', bk.dob)}
           <div class="field-block"><span class="lbl-row">${esc(t('الجنسية'))}</span>${countryControl({ name: 'nationality', value: bk.nationality })}</div>
           ${selectField('sex', 'الجنس', bk.sex, [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']])}
-          ${textField('passportNumber', 'رقم الباسبور', bk.passportNumber, { ltr: true })}
+          ${textField('passportNumber', 'رقم جواز السفر', bk.passportNumber, { ltr: true })}
           ${selectField('hotel', 'الفندق', bk.hotel, optionsWith('hotel', bk.hotel), { span2: true })}
           ${textField('room', 'رقم الغرفة', bk.room)}
           <div class="field-block span2"><span class="lbl-row">${esc(t('غوص ولا سنوركل'))}</span>
@@ -11292,7 +11775,7 @@ function renderEditBooking(id) {
         </div>
         ${
           bk.noPassport
-            ? `<div class="warn">${esc(t('الضيف ده محجوز من غير باسبور — لو كتبت رقم باسبور هنا، التكت هيبقى معاه باسبور.'))}</div>`
+            ? `<div class="warn">${esc(t('الضيف ده محجوز من غير جواز سفر — لو كتبت رقم جواز سفر هنا، التكت هيبقى معاه جواز سفر.'))}</div>`
             : ''
         }
       </div>
@@ -11448,7 +11931,7 @@ function renderEditBooking(id) {
     }
     for (const key of keys) {
       if (key === 'noPassport') {
-        await logEvent(`عدّل تكت ${logWho(bk)} — بقى معاه باسبور`, { kind: 'booking', targetId: bk.id });
+        await logEvent(`عدّل تكت ${logWho(bk)} — بقى معاه جواز سفر`, { kind: 'booking', targetId: bk.id });
       } else {
         await logEvent(
           `عدّل تكت ${logWho(bk)} — ${EDIT_LABELS[key]}: ${editText(key, bk[key])} ← ${editText(key, changes[key])}`,
@@ -11492,7 +11975,6 @@ function renderList(arg, query) {
 
   page(
     `<h2 class="section">الحجوزات</h2>
-    ${canSell() ? `<div class="btn-row" style="margin:0 0 10px"><button class="primary" data-go="#/new">＋ ${esc(t('حجز جديد'))}</button></div>` : ''}
     <div class="filters f-list">
       <span class="date-shell f-date-shell">
         <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
@@ -14939,7 +15421,7 @@ const CDWS_WORDS = {
     divers: 'غواصين', snorkel: 'سنوركل', total: 'الإجمالي',
     fill: 'اكتبها قبل التوقيع', ok: 'كل الخانات مليانة — جاهز للتوقيع',
     noname: 'من غير اسم', nodetails: 'من غير بيانات', dive: 'غوص', sn: 'سنوركل',
-    words: { Sites: 'المواقع', Guides: 'المرشدين', Time: 'الوقت', nationality: 'الجنسية', passport: 'الباسبور', hotel: 'الفندق', room: 'الأوضة', 'cert level': 'المستوى', 'cert org': 'جهة الإصدار', 'logged dives': 'عدد الغطسات', 'last dive': 'آخر غطسة' },
+    words: { Sites: 'المواقع', Guides: 'المرشدين', Time: 'الوقت', nationality: 'الجنسية', passport: 'جواز السفر', hotel: 'الفندق', room: 'الأوضة', 'cert level': 'المستوى', 'cert org': 'جهة الإصدار', 'logged dives': 'عدد الغطسات', 'last dive': 'آخر غطسة' },
   },
   en: {
     title: 'CDWS DAILY TRIP NOTIFICATION',
@@ -15362,6 +15844,13 @@ function renderScan() {
   const out = $('#scan-out');
   const video = $('#scan-video');
 
+  // Barcode reading where the browser offers it: the ticket's mark is Code 39.
+  let barcodeReader = null;
+  try {
+    if (typeof window.BarcodeDetector === 'function') barcodeReader = new window.BarcodeDetector({ formats: ['code_39'] });
+  } catch (e) {
+    barcodeReader = null;
+  }
   const stop = () => {
     if (raf) cancelAnimationFrame(raf);
     raf = null;
@@ -15382,10 +15871,30 @@ function renderScan() {
     x.drawImage(video, 0, 0);
     const img = x.getImageData(0, 0, c.width, c.height);
     const code = window.jsQR ? window.jsQR(img.data, c.width, c.height) : null;
-    if (!code || !code.data || code.data === seen) return;
-    seen = code.data;
-    const { b, serial } = findByPayload(code.data);
-    out.innerHTML = scanResult(b, serial);
+    if (code && code.data) {
+      if (code.data === seen) return;
+      seen = code.data;
+      const { b, serial } = findByPayload(code.data);
+      out.innerHTML = scanResult(b, serial);
+      return;
+    }
+    // The ticket now carries a barcode of the serial, not a QR. A browser that
+    // can read a barcode answers here, and the serial it returns is resolved by
+    // the same function that resolves a typed serial, so boarding still works
+    // from the paper. Where there is no detector, the QR path above still runs
+    // and the guest list below is always one tap.
+    if (barcodeReader) {
+      barcodeReader
+        .detect(c)
+        .then((found) => {
+          const raw = found && found[0] && found[0].rawValue ? String(found[0].rawValue) : '';
+          if (!raw || raw === seen) return;
+          seen = raw;
+          const { b, serial } = findByPayload(raw);
+          out.innerHTML = scanResult(b, serial);
+        })
+        .catch(() => {});
+    }
   };
 
   // One handler for the whole screen, because the result is redrawn after every
@@ -16752,7 +17261,7 @@ const LOG_HEAD = [
   ['طلب إلغاء حجز', 'Cancellation requested for'],
   ['طلب إلغاء حجز', 'Cancellation requested for'],
   ['اتلغى شطب الباقي', 'Undid the written-off balance'],
-  ['راجع رقم الباسبور من الباسبور', 'Checked the passport number against the passport'],
+  ['راجع رقم جواز السفر من جواز السفر', 'Checked the passport number against the passport'],
   ['شال علامة «مجاش» عن', 'Cleared the no-show mark from'],
   ['قفل يوم كل البائعين', 'Closed the day for every seller'],
   ['قفل يومه', 'Closed his own day'],
@@ -16783,7 +17292,7 @@ const LOG_ANY = [
   ['اترجعت للضيف', 'returned to the guest'],
   ['فضلت مع السنتر', 'kept by the centre'],
   ['اتحولت لتكت تاني', 'moved to another ticket'],
-  ['بقى معاه باسبور', 'now has a passport'],
+  ['بقى معاه جواز سفر', 'now has a passport'],
   ['تكت كان برقم مؤقت — الأرقام الحقيقية وصلت', 'tickets that had a temporary number — the real numbers arrived'],
   ['الفلوس:', 'Money:'],
   ['مرفوضة', 'refused'],
@@ -17752,7 +18261,7 @@ function renderSearch() {
   page(
     `<h2 class="section">${esc(t('دوّر على تكت'))}</h2>
     <div class="card form">
-      <input id="q" type="search" dir="auto" autocomplete="off" placeholder="${esc(t('الاسم أو رقم الباسبور'))}">
+      <input id="q" type="search" dir="auto" autocomplete="off" placeholder="${esc(t('الاسم أو رقم جواز السفر'))}">
       <p class="hint">${esc(
         // The promise has to be the search's own truth: a seller's screen reads
         // the tickets he wrote, whatever their date, and telling him it searches
@@ -18503,7 +19012,7 @@ const PAPERS = [
     code: 'BL-01',
     group: 'day',
     name: 'البوت لست',
-    line: 'اللي راكب المركب: الأسماء والباسبورات والمواقع والغايد والكاميرا.',
+    line: 'اللي راكب المركب: الأسماء وجوازات السفر والمواقع والغايد والكاميرا.',
     needs: 'محتاجة اليوم والمركب والرحلة.',
     build(body) {
       body.innerHTML = `${paperDateField('pw-bl-date')}<div id="pw-bl-boats"></div>
@@ -18601,7 +19110,7 @@ const PAPERS = [
         if (bk.cancelled) return toast(t('التكت ده ملغي'), 'err');
         const c = bk.check || null;
         const doubtful = c && (c.docNumber === false || c.composite === false);
-        if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
+        if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم جواز السفر الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
           printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
@@ -19377,7 +19886,7 @@ async function exportHandover() {
     .slice()
     .sort((a, b) => String(a.tripDate || '').localeCompare(String(b.tripDate || '')) || String(a.serial || '').localeCompare(String(b.serial || '')));
   if (!rows.length) return toast('مفيش حجوزات في السنتر', 'warn');
-  const cols = ['التاريخ', 'السريل', 'الاسم', 'الجنسية', 'الباسبور', 'الفندق', 'الغرفة', 'الرحلة', 'المركب', 'البائع', 'أفراد', 'رضّع', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'الحالة', 'ملاحظات'];
+  const cols = ['التاريخ', 'السريل', 'الاسم', 'الجنسية', 'جواز السفر', 'الفندق', 'الغرفة', 'الرحلة', 'المركب', 'البائع', 'أفراد', 'رضّع', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'الحالة', 'ملاحظات'];
   const line = (b) => [
     b.tripDate || '',
     b.serial || '',
@@ -19479,7 +19988,7 @@ async function startReset() {
   const bits = [];
   if (counts.booking) bits.push(`${counts.booking} حجز`);
   if (counts.payment) bits.push(`${counts.payment} تحصيل`);
-  if (counts.capture) bits.push(`${counts.capture} صورة باسبور`);
+  if (counts.capture) bits.push(`${counts.capture} صورة جواز سفر`);
   if (counts.log) bits.push(`${counts.log} حركة في السجل`);
   const s = sheet(`<div class="pad form">
     <h3>بدء من جديد</h3>

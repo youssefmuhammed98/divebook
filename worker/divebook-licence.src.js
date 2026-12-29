@@ -710,7 +710,7 @@ export default {
           .run();
         if (price > 0) {
           await env.DB.prepare('INSERT INTO payments (centre, amount, paid_at, note, created_at) VALUES (?, ?, ?, ?, ?)')
-            .bind(centre, price, now.slice(0, 10), note || 'subscription', now)
+            .bind(centre, price, now.slice(0, 10), note || 'اشتراك جديد', now)
             .run();
         }
         await logAction(env, centre, 'centre created', '', `${name} · ${plan} · ${paidUntil} · ${price}`);
@@ -755,7 +755,6 @@ export default {
             logo: (info && info.logo) || '',
             phone: (info && info.phone) || '',
             appVer: (info && info.app_ver) || '',
-          site: (info && info.site) || '',
             site: (info && info.site) || '',
             address: (info && info.address) || '',
             email: (info && info.email) || '',
@@ -793,6 +792,7 @@ export default {
           devices: devs || [],
           payments: (await env.DB.prepare('SELECT id, amount, paid_at, note, created_at FROM payments WHERE centre = ? ORDER BY paid_at DESC, id DESC').bind(centre).all()).results || [],
           activity: acts || [],
+          messages: (await env.DB.prepare('SELECT id, text, at, read_at, reply, replied_at FROM centre_messages WHERE centre = ? ORDER BY id DESC LIMIT 30').bind(centre).all()).results || [],
         });
       }
 
@@ -965,6 +965,9 @@ export default {
         await env.DB.prepare('DELETE FROM devices WHERE centre = ?').bind(centre).run();
         await env.DB.prepare('DELETE FROM centre_info WHERE centre = ?').bind(centre).run();
         await env.DB.prepare('DELETE FROM payments WHERE centre = ?').bind(centre).run();
+        // The letters the centre sent him are its data too, and a deleted centre
+        // must not keep a thread in the inbox.
+        await env.DB.prepare('DELETE FROM centre_messages WHERE centre = ?').bind(centre).run().catch(() => null);
         await logAction(env, centre, 'centre deleted', `${row.name || ''} ${row.plan || ''} ${row.paid_until || ''}`.trim(), '');
         return json({ deleted: true, centre });
       }

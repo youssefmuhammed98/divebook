@@ -250,6 +250,32 @@ export async function fetchAccounts(centreKeyB64) {
   }
 }
 
+// The ratings the guests wrote on their own ticket pages, read back for the
+// centre. The server decides what comes back: a seller's account gets only the
+// ratings on his own tickets, the manager's gets the centre's.
+export async function fetchRatings(centreKeyB64, accountId, accountKey) {
+  const url = await syncConfig();
+  if (!url || !centreKeyB64) return { error: 'no-url' };
+  try {
+    const res = await fetchT(url + '/v1/ratings', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        centre: await centreIdFor(centreKeyB64),
+        auth: await authFor(centreKeyB64),
+        accountId: accountId || undefined,
+        accountKey: accountKey || undefined,
+      }),
+    });
+    const text = await res.text().catch(() => '');
+    if (!res.ok) return { error: res.status, text: text.slice(0, 120) };
+    const data = JSON.parse(text);
+    return { ratings: Array.isArray(data.ratings) ? data.ratings : [], scope: data.scope || '' };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
 // Ask the server whether this PIN is still the one it holds for the account.
 // Only the verifier travels, never the PIN. The manager can change a seller's
 // PIN from the manager's phone, and this is how that seller's phone finds out.

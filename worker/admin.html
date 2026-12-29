@@ -30,7 +30,8 @@ body{
 h1{font-size:19px;margin:0}
 h3{font-size:16px;margin:0 0 6px}
 p.sub{color:var(--muted);font-size:13px;margin:0 0 14px}
-p.hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
+.ltr-run{display:inline-block;direction:ltr;unicode-bidi:isolate;white-space:nowrap}
+.hint{color:var(--muted);font-size:12.5px;margin:8px 0 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;direction:ltr;unicode-bidi:isolate}
 #tab-msgs.hidden,#tab-alerts.hidden{display:none}
 .hidden{display:none !important}
@@ -339,12 +340,45 @@ a.tap:active{opacity:.7}
      when there is something new and nothing at all when there is not. */
   #msgs{position:relative}
   .msgs-badge{position:absolute;top:1px;inset-inline-start:1px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#e9b94a;color:#0b1a2b;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;line-height:1}
-  .inbox-row{border-top:1px solid #ffffff14;padding:12px 0}
-  .inbox-row.unread{background:#19c3d20f;border-radius:10px;padding:12px 10px}
-  .inbox-head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
-  .inbox-text{margin:0 0 8px;line-height:1.6}
-  .inbox-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .inbox-acts input{flex:1;min-width:140px}
+  /* The inbox itself: a list of letters, each row one letter, and the letter
+     opens in place of the list with its reply inside it. Dark navy cards and the
+     panel's own gold, so it reads as the same screen as the rest of the panel. */
+  #msgs-view{display:flex;flex-direction:column;gap:8px}
+  .msg-item{
+    display:flex;align-items:flex-start;gap:10px;width:100%;margin:0;text-align:start;
+    background:var(--card);border:1px solid var(--line);border-radius:14px;
+    padding:12px 14px;color:var(--ink);font:inherit;font-weight:400;cursor:pointer;
+  }
+  .msg-item:active{background:#12283f}
+  .msg-item.unread{border-color:#2c5a86;box-shadow:inset -3px 0 0 var(--gold)}
+  .mi-dot{width:8px;height:8px;border-radius:50%;background:var(--gold);flex:none;margin-top:8px;opacity:0}
+  .msg-item.unread .mi-dot{opacity:1}
+  .mi-main{flex:1;min-width:0}
+  .mi-top{display:flex;align-items:baseline;gap:8px}
+  .mi-top b{font-size:14.5px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+  .mi-top time{margin-inline-start:auto;flex:none;font-size:11.5px;color:var(--muted)}
+  .mi-line{display:block;margin-top:3px;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mi-chev{flex:none;align-self:center;color:#4d6b86}
+  .mi-chev svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .msg-back{
+    display:inline-flex;align-items:center;gap:6px;width:auto;margin:0;padding:6px 2px;
+    background:none;border:0;color:var(--gold);font:inherit;font-weight:700;font-size:13.5px;cursor:pointer;
+  }
+  .msg-back svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+  .msg-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+  .msg-card header{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+  .msg-card header b{font-size:15.5px}
+  .msg-card header .code{font-size:11.5px;color:var(--muted)}
+  .msg-card header time{margin-inline-start:auto;font-size:11.5px;color:var(--muted)}
+  .msg-body{margin:12px 0 0;font-size:14.5px;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere}
+  .msg-reply{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}
+  .msg-reply textarea{
+    width:100%;min-height:78px;resize:vertical;padding:10px 12px;border-radius:12px;
+    border:1px solid var(--line2);background:#0d1f33;color:var(--ink);font:inherit;font-size:14px;line-height:1.6;
+  }
+  .msg-reply textarea:focus{outline:none;border-color:var(--gold)}
+  .msg-done{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--gold-dim);border:1px solid rgba(233,185,74,.3);font-size:13.5px;line-height:1.75;white-space:pre-wrap}
+  .msg-done b{display:block;margin-bottom:2px;font-size:11.5px;color:var(--gold)}
 </style>
 </head><body>
 
@@ -365,12 +399,12 @@ a.tap:active{opacity:.7}
   <div class="wrap">
     <div class="brand">
       <img src="/admin/icon-192.png" alt="">
-      <div><b>Octode Manager</b><span>مرة واحدة بس، بعد كده الرقم السري</span></div>
+      <div><b>Octode Manager</b><span>تكتب المفتاح مرة واحدة بس، وبعد كده الدخول بالرقم السري</span></div>
     </div>
     <div class="card">
       <p class="sub">الصق مفتاح الإدارة أو كود الاسترجاع، واختار رقم سري من ٤ لـ ٦ أرقام. المفتاح بيتشفر على الجهاز ده ومش بيتبعت لأي حد؛ الرقم بيفتحه.</p>
       <label>مفتاح الإدارة أو كود الاسترجاع</label>
-      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="OCT-… أو المفتاح الطويل">
+      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="المفتاح الطويل أو كود الاسترجاع">
       <div class="err field-err" id="key-err"></div>
       <label>الرقم السري</label>
       <input id="pin1" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="من 4 لـ 6 أرقام">
@@ -381,7 +415,7 @@ a.tap:active{opacity:.7}
       <button id="setup-go">افتح</button>
       <div class="err" id="setup-err"></div>
     </div>
-    <p class="hint">المفتاح محفوظ في الـ vault باسم «Octode licence admin key». لو الرقم ضاع، «نسيت الرقم؟» بيمسحه من الجهاز وترجع تلصق المفتاح أو كود الاسترجاع وتختار رقم جديد. ولو المفتاح نفسه ضاع، كود الاسترجاع اللي في تبويب «السجل» بيدخلك بدل المفتاح.</p>
+    <p class="hint">المفتاح محفوظ في الـ <bdi>vault</bdi> باسم «<span class="ltr-run">Octode licence admin key</span>». لو الرقم ضاع، «نسيت الرقم؟» بيمسحه من الجهاز وترجع تلصق المفتاح أو كود الاسترجاع وتختار رقم جديد. ولو المفتاح نفسه ضاع، كود الاسترجاع اللي في تبويب «السجل» بيدخلك بدل المفتاح.</p>
   </div>
 </main>
 
@@ -427,15 +461,6 @@ a.tap:active{opacity:.7}
 
   <div class="wrap">
     <section id="tab-centres">
-
-      <!-- What a centre sends when the app has stopped for it. The message is
-           written on the centre's phone and arrives here as it was sent, with the
-           centre's own name and code on it. Newest first. -->
-      <div class="card" id="inbox-card">
-        <h3>رسايل السناتر <span id="inbox-count" class="pill" hidden></span></h3>
-        <div id="inbox"><p class="hint">بتتحدّث لوحدها كل دقيقة.</p></div>
-        <button class="ghost" id="inbox-refresh">حدّث</button>
-      </div>
       <div class="filters">
         <span class="q-wrap">
           <input id="q" placeholder="دوّر بالاسم أو التليفون أو الكود" autocomplete="off">
@@ -469,23 +494,18 @@ a.tap:active{opacity:.7}
     </section>
     <section id="tab-msgs" class="hidden">
       <div class="sec-title">
-        <b>كل الرسايل</b>
-        <button class="ghost" id="msgs-unread">الجديد بس</button>
+        <b>الرسايل <span id="msgs-count" class="pill" hidden></span></b>
+        <span style="display:flex;gap:8px">
+          <button class="ghost" id="msgs-unread">الجديد بس</button>
+          <button class="ghost" id="msgs-reload">تحديث</button>
+        </span>
       </div>
-      <div class="card" id="msgs-list"><p class="hint">بتتحدّث لوحدها كل دقيقة.</p></div>
+      <div id="msgs-view"></div>
     </section>
     <section id="tab-log" class="hidden">
       <div class="sec-title">
         <b>السجل</b>
         <button class="ghost" id="actreload">تحديث</button>
-      </div>
-      <div class="card nofill">
-        <div class="field-grid">
-          <label>السنتر<select id="log-centre"><option value="">كل السناتر</option></select></label>
-          <label>من<input type="date" id="log-from"></label>
-          <label>إلى<input type="date" id="log-to"></label>
-        </div>
-        <div class="hint" id="log-out"></div>
       </div>
       <div class="card nofill" id="activity"></div>
       <!-- His own way back into this panel. Not the long key, not Instinct: one
@@ -647,7 +667,7 @@ function lock(msg) {
 
 function startIdle() {
   clearTimeout(lockTimer);
-  lockTimer = setTimeout(() => { if (KEY) lock('قفل لوحده — ادخل الرقم'); }, 10 * 60 * 1000);
+  lockTimer = setTimeout(() => { if (KEY) lock('انتهت الجلسة — ادخل الرقم'); }, 30 * 60 * 1000);
 }
 ['click', 'keydown', 'touchstart'].forEach((ev) => document.addEventListener(ev, () => { if (KEY) startIdle(); }, { passive: true }));
 
@@ -684,6 +704,7 @@ $('setup-go').onclick = async () => {
     return;
   }
   await saveVault(key, p1);
+  try { localStorage.setItem('octode-had-vault', '1'); } catch (e) {}
   $('key').value = ''; $('pin1').value = ''; $('pin2').value = '';
   enterApp();
 };
@@ -770,10 +791,10 @@ function enterApp() {
 $('lock').onclick = () => lock('');
 
 /* ---------------- the owner's inbox ---------------- */
-// A row is a letter: who, when, what, and the two things he can do about it.
-// A centre that cannot get in writes one message from its lock screen. It lands
-// here as it was sent, newest first, and this is where it is answered: mark it
-// read, and reply on the centre's own WhatsApp if the panel has its number.
+// The envelope in the header opens one page, and that page is a list of letters:
+// who wrote, when, and the first line of what they wrote. A letter opens into
+// the letter itself, with the reply inside it. The panel's front page is the
+// centres and their money — a letter is not a card sitting on it.
 function inboxWhen(iso) {
   const d = new Date(String(iso || ''));
   if (!Number.isFinite(d.getTime())) return '';
@@ -783,130 +804,178 @@ function inboxWhen(iso) {
   if (mins < 60 * 24) return `من ${Math.round(mins / 60)} ساعة`;
   return d.toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
 }
-// One row per letter, drawn the same in the home card and on the messages page:
-// who, when, what, and the two things he can do about it.
-function inboxRowsHtml(rows) {
-  return rows
+function inboxFull(iso) {
+  const d = new Date(String(iso || ''));
+  if (!Number.isFinite(d.getTime())) return '';
+  return d.toLocaleString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+}
+const inboxLine = (t) => String(t || '').replace(/\s+/g, ' ').trim();
+
+let MSGS = [];
+let MSGS_UNREAD = false;
+let MSG_OPEN = null;
+
+// The count on the envelope: the number of unread letters, and nothing at all
+// when there are none — the same rule as the app's badge.
+function paintMsgBadge(unread) {
+  const b = $('msgs-badge');
+  if (b) {
+    b.textContent = unread > 99 ? '99+' : String(unread || '');
+    b.hidden = !unread;
+  }
+  const c = $('msgs-count');
+  if (c) {
+    c.textContent = unread ? `${unread} جديد` : '';
+    c.hidden = !unread;
+  }
+}
+
+function paintMsgs() {
+  const view = $('msgs-view');
+  if (!view) return;
+  if (MSG_OPEN) {
+    const m = MSGS.find((x) => x.id === MSG_OPEN);
+    if (!m) {
+      MSG_OPEN = null;
+      return paintMsgs();
+    }
+    view.innerHTML = `<button class="msg-back" data-back>
+        <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg> الرسايل
+      </button>
+      <article class="msg-card">
+        <header>
+          <b>${esc(m.name || 'سنتر')}</b>
+          ${m.code ? `<span class="code mono">${esc(m.code)}</span>` : ''}
+          <time>${esc(inboxFull(m.at))}</time>
+        </header>
+        <p class="msg-body">${esc(m.text)}</p>
+        ${m.reply ? `<div class="msg-done"><b>ردّك${m.replied_at ? ' · ' + esc(inboxFull(m.replied_at)) : ''}</b>${esc(m.reply)}</div>` : ''}
+        <div class="msg-reply">
+          <label for="msg-text">${m.reply ? 'رد تاني' : 'الرد'}</label>
+          <textarea id="msg-text" placeholder="اكتب الرد…" rows="3"></textarea>
+          <button id="msg-send" data-send="${m.id}" data-phone="${esc(m.phone || '')}">ابعت الرد</button>
+          <p class="hint">${m.phone ? 'الرد بيتحفظ هنا، وواتساب السنتر بيفتح بالرسالة عشان تبعتها من رقمك.' : 'السنتر ملوش رقم في البانل — الرد بيتحفظ هنا بس.'}</p>
+        </div>
+      </article>`;
+    return;
+  }
+  const rows = MSGS.filter((m) => (MSGS_UNREAD ? !m.read_at : true));
+  if (!rows.length) {
+    view.innerHTML = `<div class="card"><p class="hint">مفيش رسايل${MSGS_UNREAD ? ' جديدة' : ''} لسه.</p></div>`;
+    return;
+  }
+  view.innerHTML = rows
     .map(
-      (m) => `<div class="inbox-row${m.read_at ? '' : ' unread'}" data-id="${m.id}">
-          <div class="inbox-head"><b>${esc(m.name || 'سنتر')}</b>
-            ${m.code ? `<span class="muted" dir="ltr">${esc(m.code)}</span>` : ''}
-            <span class="muted">${esc(inboxWhen(m.at))}</span></div>
-          <p class="inbox-text">${esc(m.text)}</p>
-          ${m.reply ? `<p class="hint">ردّك: ${esc(m.reply)}</p>` : ''}
-          <div class="inbox-acts">
-            ${m.read_at ? '' : `<button class="link" data-read="${m.id}">علّمه مقروء</button>`}
-            <input data-reply-in="${m.id}" placeholder="رد قصير…">
-            <button class="ghost" data-reply="${m.id}" data-phone="${esc(m.phone || '')}">ابعت الرد</button>
-          </div>
-        </div>`,
+      (m) => `<button class="msg-item${m.read_at ? '' : ' unread'}" data-msg="${m.id}">
+        <span class="mi-dot"></span>
+        <span class="mi-main">
+          <span class="mi-top"><b>${esc(m.name || 'سنتر')}</b><time>${esc(inboxWhen(m.at))}</time></span>
+          <span class="mi-line">${esc(inboxLine(m.text))}</span>
+        </span>
+        <span class="mi-chev"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></span>
+      </button>`,
     )
     .join('');
 }
 
-// The count on the envelope: the number of unread letters, and nothing at all
-// when there are none — the same rule as the app's badge.
+async function loadMsgs() {
+  try {
+    const r = await api('/v1/admin/messages?limit=200');
+    if (!r.ok) return;
+    const d = await r.json();
+    MSGS = d.rows || [];
+    paintMsgBadge(d.unread);
+    paintMsgs();
+  } catch (e) {
+    /* the page keeps what it has */
+  }
+}
+
+// The badge on its own, for the header while the inbox is closed.
 async function refreshUnread() {
   try {
     const r = await api('/v1/admin/messages?limit=1');
     if (!r.ok) return;
     const d = await r.json();
-    const b = $('msgs-badge');
-    if (!b) return;
-    b.textContent = d.unread > 99 ? '99+' : String(d.unread || '');
-    b.hidden = !d.unread;
+    paintMsgBadge(d.unread);
   } catch (e) {}
 }
 
-async function loadInbox() {
-  const box = $('inbox');
-  if (!box) return;
-  try {
-    const r = await api('/v1/admin/messages?limit=50');
-    if (!r.ok) return;
-    const d = await r.json();
-    const count = $('inbox-count');
-    if (count) {
-      count.textContent = d.unread ? `${d.unread} جديد` : '';
-      count.hidden = !d.unread;
-    }
-    const b = $('msgs-badge');
-    if (b) {
-      b.textContent = d.unread > 99 ? '99+' : String(d.unread || '');
-      b.hidden = !d.unread;
-    }
-    if (!d.rows || !d.rows.length) {
-      box.innerHTML = '<p class="hint">مفيش رسايل لسه.</p>';
-      return;
-    }
-    box.innerHTML = inboxRowsHtml(d.rows.slice(0, 3));
-  } catch (e) {
-    /* the card keeps what it has; the list still loads */
-  }
-}
-
-// Every letter across every centre, newest first, with a switch for the new
-// ones only. This is the page the envelope opens; the home card stays as the
-// preview of the newest few.
-let MSGS_UNREAD = false;
-async function loadMsgs() {
-  const list = $('msgs-list');
-  if (!list) return;
-  try {
-    const r = await api('/v1/admin/messages?limit=200');
-    if (!r.ok) return;
-    const d = await r.json();
-    const rows = (d.rows || []).filter((m) => (MSGS_UNREAD ? !m.read_at : true));
-    const b = $('msgs-badge');
-    if (b) {
-      b.textContent = d.unread > 99 ? '99+' : String(d.unread || '');
-      b.hidden = !d.unread;
-    }
-    list.innerHTML =
-      '<h3>رسايل السناتر <span class="pill"' + (d.unread ? '' : ' hidden') + '>' + (d.unread || 0) + ' جديد</span></h3>' +
-      (rows.length ? inboxRowsHtml(rows) : '<p class="hint">مفيش رسايل' + (MSGS_UNREAD ? ' جديدة' : '') + '.</p>') +
-      '<button class="ghost" id="msgs-refresh">حدّث</button>';
-    const rf = $('msgs-refresh');
-    if (rf) rf.onclick = () => loadMsgs();
-  } catch (e) {}
-  if (!$('tab-msgs').classList.contains('hidden')) fillPage();
-}
-$('inbox-refresh').onclick = () => loadInbox();
-$('msgs').onclick = () => { tab('msgs'); loadMsgs(); };
+$('msgs').onclick = () => {
+  MSG_OPEN = null;
+  tab('msgs');
+  paintMsgs();
+  loadMsgs();
+};
+$('msgs-reload').onclick = () => loadMsgs();
+$('msgs-unread').onclick = () => {
+  MSGS_UNREAD = !MSGS_UNREAD;
+  $('msgs-unread').classList.toggle('on', MSGS_UNREAD);
+  paintMsgs();
+};
 $('alerts').onclick = () => { tab('alerts'); paintRenew(); paintAlerts(); };
 $('alerts-reload').onclick = () => { load(); };
-$('msgs-unread').onclick = () => { MSGS_UNREAD = !MSGS_UNREAD; $('msgs-unread').classList.toggle('on', MSGS_UNREAD); loadMsgs(); };
+
 document.addEventListener('click', async (e) => {
-  const readBtn = e.target.closest('[data-read]');
-  if (readBtn) {
-    try {
-      const r = await api('/v1/admin/messages/read', { method: 'POST', body: JSON.stringify({ id: Number(readBtn.dataset.read) }) });
-      if (!r.ok) return toast('مش عارف أعلّمه مقروء');
-      await loadInbox();
-      await loadMsgs();
-    } catch (err) {}
+  // Back to the list, without losing what the list already has.
+  if (e.target.closest('[data-back]')) {
+    MSG_OPEN = null;
+    paintMsgs();
     return;
   }
-  const replyBtn = e.target.closest('[data-reply]');
-  if (replyBtn) {
-    const id = Number(replyBtn.dataset.reply);
-    const input = document.querySelector(`[data-reply-in="${id}"]`);
-    const text = String((input && input.value) || '').trim();
+  // Opening a letter is reading it: it leaves the unread count as it opens, the
+  // way an inbox behaves, and the count on the envelope follows.
+  const openBtn = e.target.closest('[data-msg]');
+  if (openBtn) {
+    const id = Number(openBtn.dataset.msg);
+    const m = MSGS.find((x) => x.id === id);
+    MSG_OPEN = id;
+    paintMsgs();
+    window.scrollTo({ top: 0 });
+    if (m && !m.read_at) {
+      try {
+        const r = await api('/v1/admin/messages/read', { method: 'POST', body: JSON.stringify({ id }) });
+        if (r.ok) {
+          const d = await r.json();
+          MSGS = d.rows || MSGS;
+          paintMsgBadge(d.unread);
+        }
+      } catch (err) {}
+    }
+    return;
+  }
+  const sendBtn = e.target.closest('[data-send]');
+  if (sendBtn) {
+    const id = Number(sendBtn.dataset.send);
+    const box = $('msg-text');
+    const text = String((box && box.value) || '').trim();
     if (!text) return toast('اكتب الرد الأول');
+    sendBtn.disabled = true;
     try {
       const r = await api('/v1/admin/messages/reply', { method: 'POST', body: JSON.stringify({ id, text }) });
-      if (!r.ok) return toast('مش عارف أحفظ الرد');
+      if (!r.ok) {
+        sendBtn.disabled = false;
+        return toast('مش عارف أحفظ الرد');
+      }
+      const d = await r.json();
+      MSGS = d.rows || MSGS;
+      paintMsgBadge(d.unread);
+      paintMsgs();
       // The reply has to reach the centre, not only the record: it goes out on
       // the centre's own WhatsApp when the panel has a number for it.
-      const digits = String(replyBtn.dataset.phone || '').replace(/[^0-9]/g, '');
+      const digits = String(sendBtn.dataset.phone || '').replace(/[^0-9]/g, '');
       if (digits) window.open(`https://wa.me/${digits}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
       else toast('اتحفظ الرد — السنتر ملوش رقم في البانل');
-      await loadInbox();
-      await loadMsgs();
-    } catch (err) {}
+    } catch (err) {
+      sendBtn.disabled = false;
+    }
+    return;
   }
 });
-setInterval(() => { loadInbox(); refreshUnread(); }, 60000);
+setInterval(() => {
+  refreshUnread();
+  if ($('tab-msgs') && !$('tab-msgs').classList.contains('hidden')) loadMsgs();
+}, 60000);
 
 let FILTER = 'all';
 let QUERY = '';
@@ -926,7 +995,6 @@ const daysLeft = (iso) => {
 async function load() {
   LOADING = !LICENCES.length;
   if (LOADING) paint();
-  loadInbox();
   refreshUnread();
   $('listerr').textContent = '';
   LISTFAIL = '';
@@ -1078,8 +1146,20 @@ function cardHTML(l) {
     '<div class="meta">' + esc(prettyVals(l.plan) || '—') + ' <span class="dim">·</span> مدفوع لحد ' + esc(ddmm(l.paidUntil) || '—') + '</div>' +
     // The money he took from this centre: the last amount he charged and what
     // the month has brought in from it. It used to live only in the log.
-    '<div class="meta money-line">' + (Number(l.lastAmount || 0) > 0 ? 'آخر دفعة ' + esc(egp(l.lastAmount)) + (l.lastPaidAt ? ' <span class="dim">·</span> ' + esc(ddmm(l.lastPaidAt)) : '') : 'مفيش دفعة متسجلة') +
-    (Number(l.monthTotal || 0) > 0 ? ' <span class="dim">·</span> الشهر ده ' + esc(egp(l.monthTotal)) : '') + '</div>' +
+    // The money line speaks about money and only about money. The plan line
+    // above already says «مدفوع لحد …», so a card that is paid through and has
+    // no payment row on it says nothing here rather than repeating the date.
+    // «مفيش دفعة متسجلة» is kept for the card that has neither.
+    (() => {
+      const bits = [];
+      if (Number(l.lastAmount || 0) > 0) bits.push('آخر دفعة ' + esc(egp(l.lastAmount)) + (l.lastPaidAt ? ' <span class="dim">·</span> ' + esc(ddmm(l.lastPaidAt)) : ''));
+      if (Number(l.monthTotal || 0) > 0) bits.push('الشهر ده ' + esc(egp(l.monthTotal)));
+      if (!bits.length) {
+        if (l.paidUntil) return '';
+        bits.push('مفيش دفعة متسجلة');
+      }
+      return '<div class="meta money-line">' + bits.join(' <span class="dim">·</span> ') + '</div>';
+    })() +
     '<div class="meta dim">' + (l.devices || 0) + ' من ' + (l.deviceCap || 8) + ' جهاز' + (l.phone ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="tel:' + esc(String(l.phone).replace(/[^+0-9]/g, '')) + '">' + esc(l.phone) + '</a>' : '') +
     (l.site ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="' + esc(l.site) + '" target="_blank" rel="noopener">' + esc(String(l.site).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '') + '</div>' +
     (l.note ? '<div class="note-line">' + esc(l.note) + '</div>' : '') +
@@ -1164,7 +1244,20 @@ $('export').onclick = () => {
   }
 };
 
-const ddmm = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
+// A stored date is not always a plain day: a payment keeps the moment it was
+// taken, an ISO timestamp with a time and a Z on the end. Splitting that on «-»
+// and reversing it printed «29T18:43:24.626Z/12/2026» on the card. The day part
+// is what is read, and anything that is not a date at all is left alone instead
+// of being mangled.
+const ddmm = (iso) => {
+  const s = String(iso == null ? '' : iso).trim();
+  if (!s) return '';
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m) return m[3] + '/' + m[2] + '/' + m[1];
+  const d = new Date(s);
+  if (!isNaN(d.getTime())) return String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') + '/' + d.getFullYear();
+  return s;
+};
 
 async function toggleState(l) {
   const next = l.state === 'active' ? 'suspended' : 'active';
@@ -1210,14 +1303,25 @@ async function openCentre(centre) {
   const devRows = (d.devices || []).length
     ? d.devices.map((x) =>
         '<div class="row"><div class="who"><div class="mono" style="font-size:12.5px">' + esc(shortId(x.device, 12) || 'جهاز') + '</div>' +
-        '<div class="who-sub">أول مرة ' + esc(when(x.first_seen)) + ' · آخر مرة ' + esc(when(x.last_seen)) + '</div></div>' +
+        '<div class="who-sub">أول مرة ' + esc(whenAr(x.first_seen)) + '<br>آخر مرة ' + esc(whenAr(x.last_seen)) + '</div></div>' +
         '<button class="ghost" data-rm="' + esc(x.device) + '">شيل</button></div>',
       ).join('')
     : '<div class="empty">مفيش أجهزة مسجلة.</div>';
-  const actRows = (d.activity || []).length
-    ? d.activity.map((x) =>
-        '<div class="act"><div class="who"><div class="what">' + esc(ACTION[x.action] || x.action) + '</div>' +
-        '<div class="who-sub">' + esc(prettyVals(x.after)) + '</div></div>' +
+  // The centre's whole history in one place, in time order: what he did to the
+  // subscription, the phones that joined it, and what the centre wrote to him
+  // and what he answered. A line per thing that happened, newest first.
+  const tl = [];
+  for (const x of d.activity || []) tl.push({ at: x.at, what: ACTION[x.action] || x.action, sub: prettyVals(x.after) });
+  for (const x of d.devices || []) tl.push({ at: x.first_seen, what: 'موبايل اتسجل', sub: shortId(x.device, 10) });
+  for (const x of d.messages || []) {
+    tl.push({ at: x.at, what: 'رسالة من السنتر', sub: inboxLine(x.text).slice(0, 70) });
+    if (x.replied_at) tl.push({ at: x.replied_at, what: 'ردّك على السنتر', sub: inboxLine(x.reply).slice(0, 70) });
+  }
+  tl.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  const actRows = tl.length
+    ? tl.map((x) =>
+        '<div class="act"><div class="who"><div class="what">' + esc(x.what) + '</div>' +
+        '<div class="who-sub">' + esc(x.sub) + '</div></div>' +
         '<div class="when">' + esc(whenAr(x.at)) + '</div></div>',
       ).join('')
     : '<div class="empty">مفيش حركة لسه.</div>';
@@ -1340,7 +1444,7 @@ async function openCentre(centre) {
     if (cap < now) {
       const ordered = (d.devices || []).slice().sort((a, b) => String(b.last_seen).localeCompare(String(a.last_seen)));
       const losing = ordered[cap];
-      const label = losing ? (shortId(losing.device, 10) || 'جهاز') + ' (آخر مرة ' + when(losing.last_seen) + ')' : 'أقدم موبايل';
+      const label = losing ? (shortId(losing.device, 10) || 'جهاز') + ' (آخر مرة ' + whenAr(losing.last_seen) + ')' : 'أقدم موبايل';
       const ok = await askType({
         title: 'تنزّل الحد لـ ' + cap + '؟',
         body: 'مسجل ' + now + ' جهاز. الموبايل اللي هيخسر مكانه: ' + label + '. مش هيقدر يفتح بيانات السنتر غير لما تكتب الكود تاني.',
@@ -1901,7 +2005,7 @@ async function openDevices(l) {
   const rows = (d.devices || []).map((x) =>
     '<div class="row"><div class="who"><div class="dev-name">' + esc(x.label || 'جهاز من غير اسم') + '</div>' +
     '<div class="mono who-sub" dir="ltr">' + esc(String(x.device).slice(0, 12)) + '…</div>' +
-    '<div class="who-sub">أول مرة ' + esc(when(x.first_seen)) + ' · آخر مرة ' + esc(when(x.last_seen)) + '</div></div>' +
+    '<div class="who-sub">أول مرة ' + esc(whenAr(x.first_seen)) + '<br>آخر مرة ' + esc(whenAr(x.last_seen)) + '</div></div>' +
     '<button class="ghost" data-name="' + esc(x.device) + '">سمّيه</button>' +
     '<button class="ghost" data-rm="' + esc(x.device) + '">شيل</button></div>',
   ).join('');
@@ -1950,7 +2054,6 @@ async function openDevices(l) {
   });
 }
 
-const when = (iso) => (iso ? String(iso).slice(0, 16).replace('T', ' ') : '—');
 // dd/mm/yyyy hh:mm, the order he reads
 const whenAr = (iso) => {
   if (!iso) return '—';
@@ -1979,66 +2082,42 @@ const ACTION = {
   stopped: 'اتوقف',
   'device cap': 'حد الأجهزة',
   'device removed': 'جهاز اتشال',
+  'device named': 'اسم جهاز',
   'centre details': 'بيانات السنتر',
+  'centre created': 'سنتر جديد',
+  'centre deleted': 'سنتر اتشال',
+  'licence claimed from a link': 'اتفتح من لينك',
   'recovery code made': 'كود استرجاع',
   'link created': 'لينك جديد',
+  'code rotated': 'كود جديد',
+  'note': 'ملاحظة',
   'payment': 'دفعة',
   'renewal': 'تجديد',
 };
 
-// The log was one unfiltered stream of every centre: a day of work at one
-// centre was buried under everything the others did. It now takes a centre and
-// two dates, and the filters stay where he left them while he reads.
 let LOGROWS = [];
 const logCentreName = (id) => {
   const l = LICENCES.find((x) => x.centre === id);
   return (l && (l.name || l.code)) || String(id || '').slice(0, 10);
 };
-function paintLogCentres() {
-  const sel = $('log-centre');
-  if (!sel) return;
-  const keep = sel.value;
-  const ids = new Set(LOGROWS.map((a) => a.centre).filter(Boolean));
-  for (const l of LICENCES) if (l.centre) ids.add(l.centre);
-  const opts = ['<option value="">كل السناتر</option>'];
-  for (const id of ids) opts.push('<option value="' + esc(id) + '">' + esc(logCentreName(id)) + '</option>');
-  sel.innerHTML = opts.join('');
-  if (keep && ids.has(keep)) sel.value = keep;
-}
+// One list, newest first, every line naming its centre. The filter card that
+// sat above it asked him to choose a centre and two dates and he could not see
+// what it was for: a centre's own history now lives on that centre's page.
 function paintActivity() {
   const box = $('activity');
   if (!box) return;
-  const c = ($('log-centre') && $('log-centre').value) || '';
-  const from = ($('log-from') && $('log-from').value) || '';
-  const to = ($('log-to') && $('log-to').value) || '';
-  const rows = LOGROWS.filter((a) => {
-    if (c && a.centre !== c) return false;
-    const day = String(a.at || '').slice(0, 10);
-    if (from && day && day < from) return false;
-    if (to && day && day > to) return false;
-    return true;
-  });
-  const out = $('log-out');
-  if (out) {
-    const bits = [];
-    if (c) bits.push(logCentreName(c));
-    if (from) bits.push('من ' + ddmm(from));
-    if (to) bits.push('لحد ' + ddmm(to));
-    out.textContent = bits.length
-      ? rows.length + ' حركة · ' + bits.join(' · ')
-      : rows.length + ' حركة من آخر ' + LOGROWS.length + ' — اختار سنتر أو تاريخ عشان تضيّق';
-  }
+  // Newest first by the time written on the line, not by the order the rows
+  // happened to be written: a back-dated payment belongs where its date says.
+  const rows = LOGROWS.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
   box.innerHTML =
-    rows
-      .map((a) => {
-        const what = detail(a);
-        return (
-          '<div class="act"><div class="who"><div class="what">' + esc(ACTION[a.action] || a.action) + '</div>' +
-          '<div class="who-sub">' + esc(logCentreName(a.centre)) + (what ? ' · ' + esc(what) : '') + '</div></div>' +
-          '<div class="when">' + esc(whenAr(a.at)) + '</div></div>'
-        );
-      })
-      .join('') || '<div class="empty">' + (LOGROWS.length ? 'مفيش حركة بالفلتر ده' : 'مفيش حركة لسه') + '</div>';
+    rows.map((a) => {
+      const what = detail(a);
+      return (
+        '<div class="act"><div class="who"><div class="what">' + esc(ACTION[a.action] || a.action) + '</div>' +
+        '<div class="who-sub">' + esc(logCentreName(a.centre)) + (what ? ' · ' + esc(what) : '') + '</div></div>' +
+        '<div class="when">' + esc(whenAr(a.at)) + '</div></div>'
+      );
+    }).join('') || '<div class="empty">مفيش حركة لسه</div>';
 }
 async function loadActivity() {
   let d;
@@ -2047,7 +2126,6 @@ async function loadActivity() {
     d = await r.json();
   } catch (e) { return; }
   LOGROWS = d.activity || [];
-  paintLogCentres();
   paintActivity();
 }
 
@@ -2122,12 +2200,6 @@ $('rec-make').onclick = async () => {
   paintRecovery();
   loadActivity();
 };
-// The three filters narrow the log as he sets them, without a button to press:
-// a filter that needs applying is a filter he will not use.
-for (const id of ['log-centre', 'log-from', 'log-to']) {
-  const el = $(id);
-  if (el) el.addEventListener('change', paintActivity);
-}
 $('add').onclick = () => openNewCentre();
 
 let toastTimer = null;
@@ -2147,6 +2219,16 @@ function toast(msg) {
   const v = vaultInfo();
   if (!v) {
     show('setup');
+    // A device that opened this panel before and now has no key is not a
+    // first run: the browser dropped what was stored here. An empty form with
+    // no word about it is what made an hour away look like the panel forgetting
+    // him, so it says what happened and asks for the key again.
+    try {
+      if (localStorage.getItem('octode-had-vault') === '1') {
+        const se = $('setup-err');
+        if (se) se.textContent = 'انتهت الجلسة على الجهاز ده — الصق المفتاح تاني';
+      }
+    } catch (e) {}
     $('key').focus();
   } else {
     paintDots(0);

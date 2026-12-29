@@ -201,6 +201,12 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .nav-item.cam.on { color: var(--cyan); }
 .nav-item.cam .nav-ic { font-size: 18px; }
 .nav-item.cam .nav-lb { font-weight: 700; }
+/* A label that needs two lines — «مسح جواز السفر» on a 360 phone — takes the
+   room it needs instead of being squeezed: the icon keeps its own line, the
+   label wraps under it, and the bar's height is measured from the page and
+   published as --nav-h, so nothing above the bar is ever covered. */
+.nav-lb { line-height: 1.15; text-align: center; }
+.nav-item { min-height: 52px; }
 
 /* --- cards, stats, trips --------------------------------------------- */
 
@@ -1367,6 +1373,48 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-dt .dt-line b { font-size: 9.6pt; font-weight: 700; }
   .a4.page-dt .dt-balance { border-top: 1pt solid #12222e; margin-top: .8mm; padding-top: 1mm; }
   .a4.page-dt .dt-balance b { font-size: 12.5pt; font-weight: 800; }
+
+  /* DT-02 — the ticket he drew himself, on the same white paper. Three cards
+     with the notches between them, the colours kept where they carry meaning:
+     the trip word in amber, the balance in amber, the barcode on white. No site
+     and no destination: the route always reads HRG to SEA, because the site can
+     change on the day and the seller may not know it. */
+  .a4.page-dt .tk-head { display: flex; align-items: center; gap: 2.6mm; margin-bottom: 2mm; }
+  .a4.page-dt .tk-who b { display: block; font-size: 12.5pt; font-weight: 800; line-height: 1.05; }
+  .a4.page-dt .tk-who span { display: block; font-size: 7.4pt; color: #55636e; }
+  .a4.page-dt .tk-card { border: 1pt solid #cdd8e0; border-radius: 3mm; padding: 2.4mm 3mm 2.2mm; }
+  .a4.page-dt .tk-top { display: flex; align-items: center; justify-content: space-between; gap: 3mm; }
+  .a4.page-dt .tk-serial { font-family: ui-monospace, Menlo, monospace; font-size: 7.6pt; letter-spacing: .4px; color: #3c4b57; }
+  .a4.page-dt .tk-pill { background: #e3eef2; color: #14454f; border-radius: 3mm; padding: .9mm 2.6mm; font-size: 7.6pt; font-weight: 700; white-space: nowrap; }
+  .a4.page-dt .tk-name { font-size: 19pt; font-weight: 800; line-height: 1.05; margin: 1.2mm 0 2mm; }
+  .a4.page-dt .tk-route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 2mm; margin: 0 0 2.4mm; }
+  .a4.page-dt .tk-end b { display: block; font-size: 12pt; font-weight: 800; letter-spacing: .6px; }
+  .a4.page-dt .tk-end span { display: block; font-size: 6.6pt; color: #55636e; }
+  .a4.page-dt .tk-end-b { text-align: right; }
+  .a4.page-dt .tk-mid { display: flex; align-items: center; gap: 1.6mm; }
+  .a4.page-dt .tk-mid i { flex: 1 1 auto; border-top: 1pt dotted #9fb0bd; }
+  .a4.page-dt .tk-type { font-size: 9pt; font-weight: 800; color: #b8842a; white-space: nowrap; }
+  .a4.page-dt .tk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.6mm 6mm; }
+  .a4.page-dt .tk-cell span { display: block; font-size: 6.6pt; color: #55636e; }
+  .a4.page-dt .tk-cell b { display: block; font-size: 9.6pt; font-weight: 700; }
+  .a4.page-dt .tk-notch { border-top: 1pt dashed #b9c6d0; margin: 1.6mm 0; }
+  .a4.page-dt .tk-h { font-size: 6.8pt; letter-spacing: 1.4px; color: #55636e; font-weight: 700; margin-bottom: 1.4mm; }
+  .a4.page-dt .tk-diver { padding: .9mm 0; border-bottom: .6pt solid #e6ecf1; }
+  .a4.page-dt .tk-diver:last-child { border-bottom: 0; }
+  .a4.page-dt .tk-diver b { display: block; font-size: 9.6pt; font-weight: 700; }
+  .a4.page-dt .tk-diver span { display: block; font-size: 7.6pt; color: #55636e; margin-top: .3mm; }
+  .a4.page-dt .tk-lvl { font-style: normal; color: #b8842a; font-weight: 700; }
+  .a4.page-dt .tk-dot { font-style: normal; color: #9fb0bd; }
+  .a4.page-dt .tk-money { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: baseline; gap: 2mm; }
+  .a4.page-dt .tk-fig span { display: block; font-size: 6.6pt; color: #55636e; }
+  .a4.page-dt .tk-fig b { display: block; font-size: 12pt; font-weight: 800; }
+  .a4.page-dt .tk-fig-c { text-align: center; }
+  .a4.page-dt .tk-fig-b { text-align: right; }
+  .a4.page-dt .tk-fig-b b { color: #b8842a; }
+  .a4.page-dt .tk-bartile { background: #fff; border: 1pt solid #cdd8e0; border-radius: 2.6mm; padding: 1.6mm 3mm; margin: 2mm 0 1mm; }
+  .a4.page-dt .tk-barcode { display: block; width: 100%; height: 12mm; fill: #12222e; }
+  .a4.page-dt .tk-show { text-align: center; font-size: 7.4pt; color: #55636e; }
+  .a4.page-dt .tk-foot { text-align: center; font-size: 7pt; color: #8b98a3; margin-top: 1.6mm; }
   .a4.page-dt .dt-serial { font-size: 9.4pt; font-weight: 700; margin-top: .6mm; }
   .a4.page-dt .dt-note { font-size: 6pt; color: #445; margin-top: .8mm; }
   .a4.page-dt .dt-foot { font-size: 6pt; text-align: right; color: #55636e; margin-top: .6mm; }
@@ -1727,6 +1775,14 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    The old 2-2-1 left «كل المراكب» alone on a line of its own. */
 .filters.f-list { grid-template-columns: 1fr 1fr; }
 .filters.f-list .f-date-shell { grid-column: 1 / -1; }
+/* Two equal columns and nothing stepping in or out: the date across the top,
+   the two chips as one pair, the two selects as the pair under them. The
+   generic «an odd last child takes the whole row» rule is for the other filter
+   blocks — here the last control is the second half of a pair. */
+.filters.f-list > *:last-child:nth-child(odd) { grid-column: auto; }
+/* The count under the block is a caption, not another control: air above it,
+   the same quiet grey it already had. */
+#list-body .list-total { margin-top: 12px; }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
@@ -1744,6 +1800,14 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin: 10px 0 4px;
+}
+/* The one chip that is the counter's main job carries the amber the removed
+   bookings button had, so the door to a new ticket is the loudest thing in the
+   row without a second button above the filters. */
+.quick-row.job-row .quick.job.quick-primary {
+  background: var(--amber);
+  color: var(--amber-ink);
+  border-color: transparent;
 }
 .quick-row.job-row .quick.job {
   font-weight: 700;
@@ -2395,16 +2459,30 @@ p.money-line .ml-fig { white-space: nowrap; }
    the shrink and an ellipsis, and it is isolated so an Arabic name inside an
    English line does not run its digits into the code beside it. */
 .sf-foot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) auto; align-items: end; gap: 2.5mm;
-  font-size: 7.6pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+  font-size: 8.2pt; color: #3c4a55; border-top: .4pt solid #c9d3da; padding-top: 1.2mm; margin-top: 2mm; }
+/* The foot is type a person reads on paper, so it obeys the same 8pt floor as
+   the rest of the sheet: at 7.6pt the centre's Arabic name closed up on itself
+   and read as a clipped word. Arabic needs more room between its lines than
+   Latin does, so the name gets a line height that keeps two lines apart, and
+   every zone is bounded by the sheet's own box. */
 /* Three zones that cannot run into each other. As one nowrap flex row the
    centre's email was printed over by «Octode Page 1 of 2», and the paper's own
    code was the part that got shortened with an ellipsis — the one string an
    inspector reads off the sheet. The zones wrap instead, and the code never
    does. */
-.sf-foot .sf-zone { min-width: 0; }
-.sf-foot .sf-zone-a, .sf-foot .sf-zone-b { overflow-wrap: anywhere; }
+.sf-foot .sf-zone { min-width: 0; max-width: 100%; }
+.sf-foot .sf-zone-a { overflow-wrap: anywhere; }
+/* The contact line breaks between its parts, never inside one: an address
+   printed as «desk@bluereef-» over «hurghada.com» is a wrong address on paper.
+   Each part stays whole, the separator is where the line may break, and the
+   mail box carries one extra break of its own after the «@». */
+.sf-foot .sf-zone-b { overflow-wrap: normal; word-break: normal; }
+.sf-foot .cf-part { white-space: nowrap; }
+.sf-foot .cf-mail { white-space: normal; overflow-wrap: normal; word-break: normal; }
+.sf-foot .cf-sep { white-space: nowrap; }
 .sf-foot .sf-zone-c { display: flex; flex-direction: column; align-items: flex-end; gap: .4mm; white-space: nowrap; text-align: end; }
-.sf-foot .sf-name { display: block; }
+.sf-foot .sf-name { display: block; line-height: 1.55; }
+.sf-foot .sf-cn { unicode-bidi: isolate; }
 .sf-foot .sf-code { white-space: nowrap; }
 .sf-foot .sf-od { font-weight: 700; }
 .sf-foot .sf-page { white-space: nowrap; }
@@ -3468,6 +3546,30 @@ body.no-nav .topstrip { display: none; }
   /* The foot ends inside the sheet's margin on every paper: the last word of it
      was touching the edge. */
   .sf-foot { padding-inline: 1.2mm; }
+  /* A paper that carries a whole day ends at its foot, not two thirds down the
+     page: the table takes the height the sheet has left, and its rows share it
+     between them. Nothing is padded with empty numbered lines to fill the gap —
+     the lines that are there are the day's own lines. */
+  #print-area.page-ds .ds-table { flex: 1 1 auto; }
+  #print-area.page-ds .ds-table tbody tr { height: auto; }
+  /* The boat list is the same page on landscape paper: as many rows as the boat
+     has guests, and those rows take the sheet down to its foot. */
+  #print-area.page-bl .bl-sheet { display: flex; flex-direction: column; min-height: 185mm; }
+  /* The rows keep their fixed height: twenty numbered lines are the paper, and
+     they are not stretched to fill the page. The block sits where it sits and
+     the foot closes the sheet. */
+  #print-area.page-bl .sf-foot { margin-top: auto; }
+  /* The trip block's own headings (DATE / BOAT NAME / TRIP NAME / CAMERA MAN /
+     GUIDE / SITE) read at the sheet's type size: they were set below the cells
+     they stand over, and a heading smaller than its column is a caption. */
+  /* His rule for this block: the label and its value share one line — «DATE
+     29 Dec 2026», «BOAT NAME  Sea Star» — never the value under the label. The
+     label is the bold one and the value reads regular beside it, and the lines
+     the block gives back are the room the twenty rows need. */
+  #print-area.page-bl .hdr span { display: inline; font-size: 9pt; letter-spacing: .1px; margin-inline-end: 2mm; }
+  #print-area.page-bl .hdr b { display: inline; font-size: 9.5pt; font-weight: 400; min-height: 0; }
+  #print-area.page-bl .hdr .bl-count { margin-inline-start: 2mm; }
+  #print-area.page-bl .bl-grid th { font-size: 8pt; line-height: 1.2; }
   /* The print stamp column was taking sixty millimetres and squeezing the title
      block, so the physician's page subtitle broke with «page 1» alone on the
      second line. It holds the stamp and nothing else. */
@@ -4255,3 +4357,57 @@ label.check input { flex: 0 0 auto; }
   .a4.page-md .md-page2 .md-bcols.md-bcols-one:not(.md-lang-ru):not(.md-lang-de) .md-bgrid thead th.md-bhead { font-size: 8.6pt !important; }
   .a4.page-md .md-page2 .md-bcols.md-bcols-one:not(.md-lang-ru):not(.md-lang-de) .md-bgrid thead th.md-yesno-h { font-size: 7.4pt !important; }
 }
+
+/* ── Guest ratings (التقييمات) ─────────────────────────────────────────────
+   The guest's own card is drawn on his ticket page; these two screens are the
+   centre reading it back. Same faces, same amber for the chosen one. */
+.rt-sub { float: left; font-size: var(--type-label); color: var(--muted-2); font-weight: 500; }
+.rt-filters { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--gutter) 4px; margin: 0 calc(var(--gutter) * -1) 10px; scrollbar-width: none; }
+.rt-filters::-webkit-scrollbar { display: none; }
+.rt-chip { flex: 0 0 auto; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 9px 15px; font-size: 13px; font-family: inherit; }
+.rt-chip.on { border-color: var(--amber); color: var(--amber); }
+.rt-sum { display: flex; flex-direction: column; gap: 12px; }
+.rt-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.rt-big { font-size: 34px; font-weight: 800; color: var(--amber); line-height: 1; letter-spacing: -0.5px; }
+.rt-cap { font-size: var(--type-label); color: var(--muted); text-align: left; }
+.rt-cats { display: flex; flex-direction: column; gap: 6px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.rt-cat { display: flex; align-items: center; justify-content: space-between; font-size: 13px; }
+.rt-cat-l { color: var(--muted); }
+.rt-cat-v { color: var(--text); font-weight: 700; }
+.rt-row { display: flex; align-items: center; gap: 12px; width: 100%; text-align: right; background: var(--card); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 14px var(--pad-card); margin-bottom: 8px; font-family: inherit; color: var(--text); }
+.rt-av { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 50%; background: var(--card-2); color: var(--cyan); display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 15px; }
+.rt-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.rt-name { font-size: 15px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-meta { font-size: 12px; color: var(--muted-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rt-score { flex: 0 0 auto; font-size: 18px; font-weight: 800; color: var(--amber); }
+.rt-head-card { display: flex; flex-direction: column; gap: 12px; background: var(--card); border: 1px solid var(--line-soft); border-radius: var(--radius); padding: var(--pad-card); margin-bottom: var(--gap); }
+.rt-who { display: flex; align-items: center; gap: 12px; }
+.rt-pills { display: flex; flex-wrap: wrap; gap: 8px; border-top: 1px solid var(--line-soft); padding-top: 10px; }
+.rt-pill { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 12px; color: var(--muted); }
+.rt-card-label { font-size: var(--type-label); color: var(--muted-2); margin-bottom: 8px; }
+.rt-cats-card .rt-cat-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+.rt-cat-row .rt-cat-l { font-size: 14px; color: var(--text); }
+.rt-faces { display: flex; gap: 7px; }
+.rt-face { width: 22px; height: 22px; flex: 0 0 auto; }
+.rt-face circle { fill: none; stroke: var(--muted-2); stroke-width: 1.5; }
+.rt-face .e { fill: var(--muted-2); stroke: none; }
+.rt-face path { fill: none; stroke: var(--muted-2); stroke-width: 1.5; stroke-linecap: round; }
+.rt-face.on circle, .rt-face.on path { stroke: var(--amber); }
+.rt-face.on .e { fill: var(--amber); }
+.rt-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.rt-comment { margin: 12px 0 0; font-size: 14px; line-height: 1.6; color: var(--text); }
+.rt-open { display: block; width: 100%; margin-top: var(--gap); padding: 15px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-family: inherit; font-size: 15px; font-weight: 700; }
+.rt-ticket { display: flex; align-items: center; gap: 8px; width: 100%; text-align: right; background: var(--card); border: 1px solid var(--line-soft); border-radius: 14px; padding: 11px var(--pad-card); margin-bottom: 10px; font-family: inherit; font-size: 13px; color: var(--muted); }
+.rt-ticket b { color: var(--amber); font-size: 16px; }
+.rt-ticket .rt-face { margin-inline-start: auto; }
+
+/* The ticket page's barcode: the QR that used to sit here carried the boarding
+   code, and boarding is confirmed from the paper. The bars carry the serial, the
+   same pattern the paper and the picture print. */
+.ticket-bar { flex: 0 0 46%; max-width: 190px; background: #fff; border-radius: 10px; padding: 8px 10px; }
+.ticket-bar svg, .ticket-bar .tk-barcode { display: block; width: 100%; height: 38px; fill: #0b1220; }
+
+/* The ticket on the seller's screen is the guest's own picture: the same card,
+   the same notches, the same wave. It is drawn at the picture's own ratio, so
+   nothing is cropped. */
+.ticket-shot { display: block; width: 100%; height: auto; border-radius: 20px; }

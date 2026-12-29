@@ -46,6 +46,10 @@ var cloudflare_worker_default = {
         return await pinCheckRoute(request, env);
       if (url.pathname === "/v1/brevo-hook" && request.method === "POST")
         return await brevoHookRoute(request, env);
+      if (url.pathname === "/v1/rating" && request.method === "POST")
+        return await ratingPostRoute(request, env);
+      if (url.pathname === "/v1/ratings" && request.method === "POST")
+        return await ratingsListRoute(request, env);
       if (url.pathname.startsWith("/t/") && request.method === "GET")
         return await guestPageRoute(request, env);
       return cors(new Response("not found", { status: 404 }));
@@ -1111,7 +1115,22 @@ async function guestTicketRoute(request, env) {
     snorkel: t.snorkel === true ? true : t.snorkel === false ? false : null,
     price: cleanText(t.price, 24),
     paid: cleanText(t.paid, 24),
-    balance: cleanText(t.balance, 24)
+    balance: cleanText(t.balance, 24),
+    seller: cleanText(t.seller, 60),
+    // The trip day as a date, not as the words printed on the ticket: the
+    // feedback card opens at one in the afternoon on that day and not before.
+    tripDate: /^\d{4}-\d{2}-\d{2}$/.test(String(t.tripDate || "")) ? String(t.tripDate) : "",
+    // The divers on the ticket, in the seller's order: a name and what the
+    // centre knows about his diving. Never a certificate number and never the
+    // kit, and a snorkel ticket carries none of this at all.
+    divers: Array.isArray(t.divers)
+      ? t.divers.slice(0, 12).map((d) => ({
+          name: cleanText(d && d.name, 60),
+          level: cleanText(d && d.level, 40),
+          org: cleanText(d && d.org, 20),
+          last: cleanText(d && d.last, 20)
+        })).filter((d) => d.name)
+      : []
   };
   await guestTable(env);
   await env.DB.prepare(
@@ -1123,20 +1142,83 @@ __name(guestTicketRoute, "guestTicketRoute");
 __name2(guestTicketRoute, "guestTicketRoute");
 
 // The money on the guest's page, in one place: his answer switches it.
-var GUEST_SHOW_MONEY = false;
+var GUEST_SHOW_MONEY = true;
 
 function escHtml(v) {
   return String(v == null ? "" : v).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 __name(escHtml, "escHtml");
-export function guestPageHtml(snap) {
+export function guestPageHtml(snap, rating = null) {
+  // The money is its own card now, not a tail on the trip card: the three
+  // figures are what the guest checks at the desk, and the balance is the one
+  // that wears the amber.
   const money = GUEST_SHOW_MONEY
-    ? `<div class="money">
+    ? `<div class="card money-card">
       <div class="mrow"><span>Price</span><b>${escHtml(snap.price || "—")}</b></div>
       <div class="mrow"><span>Paid</span><b>${escHtml(snap.paid || "—")}</b></div>
       <div class="mrow due"><span>Balance</span><b>${escHtml(snap.balance || "—")}</b></div>
     </div>`
     : "";
+  // The divers card: one row per diver, the level in amber, then the
+  // organisation and the last dive. A snorkel ticket has no such card.
+  // «3 Nov 2026», not «3 November 2026»: the line has to hold on one line at
+  // 390 wide, and the short month is the difference between a line that fits and
+  // a name that ends in an ellipsis.
+  const shortDay = (v) => {
+    const m = String(v || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (!m) return String(v || "");
+    const M = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    return `${Number(m[3])} ${M[Number(m[2]) - 1] || ""} ${m[1]}`;
+  };
+  const diverRows = (Array.isArray(snap.divers) ? snap.divers : []).map((d) => {
+    const bits = [];
+    if (d.level) bits.push(`<i class="lvl">${escHtml(d.level)}</i>`);
+    if (d.org) bits.push(escHtml(d.org));
+    if (d.last) bits.push(`last dive ${escHtml(shortDay(d.last))}`);
+    return `<div class="diver"><b>${escHtml(d.name)}</b>${bits.length ? `<span>${bits.join(' <i class="dot">\u00b7</i> ')}</span>` : ""}</div>`;
+  }).join("");
+  const diversCard = diverRows ? `<div class="card divers-card"><div class="dh">DIVERS</div>${diverRows}</div>` : "";
+  // The guest's own rating. It is in the page only from one in the afternoon on
+  // the trip day, and once it is sent the form never comes back: the same card
+  // says thank you and stays that way.
+  const face = (n, size) => {
+    const big = size === "big";
+    const r = big ? 15 : 11;
+    const cx = big ? 16 : 12;
+    const cy = big ? 16 : 12;
+    // The mouth is the score: five positions from a frown to a smile, drawn as
+    // a curve whose middle sits below its ends for a smile and above them for a
+    // frown. Two eyes make it a face rather than a dial.
+    const off = { 1: -5.2, 2: -2.6, 3: 0, 4: 2.6, 5: 5.2 }[n];
+    const hw = big ? 6.4 : 4.6;
+    const my = big ? 19.4 : 14.6;
+    const k = big ? 1 : 0.72;
+    const mouth = `M${(cx - hw).toFixed(2)},${my} Q${cx},${(my + off * k).toFixed(2)} ${(cx + hw).toFixed(2)},${my}`;
+    const eye = big ? 1.5 : 1.1;
+    const ex = big ? 4.6 : 3.4;
+    const ey = big ? 11.6 : 8.8;
+    return `<svg viewBox="0 0 ${cx * 2} ${cy * 2}" aria-hidden="true"><circle cx="${cx}" cy="${cy}" r="${r}" /><circle class="eye" cx="${cx - ex}" cy="${ey}" r="${eye}" /><circle class="eye" cx="${cx + ex}" cy="${ey}" r="${eye}" /><path d="${mouth}" /></svg>`;
+  };
+  const CATS = [["boat", "The boat"], ["guide", "The guide"], ["service", "The service"], ["food", "Food & drink"], ["clean", "Cleanliness"]];
+  const CHIPS = ["Friendly crew", "Great food", "Clean boat", "Good value", "The reef", "On time"];
+  const fbCard = !rating || !rating.open
+    ? ""
+    : rating.rated
+      ? `<div class="card fb-card"><b class="fb-q">Thank you</b><span class="fb-sub">Your rating is with the centre.</span></div>`
+      : `<div class="card fb-card" id="fb">
+    <b class="fb-q">How was your day?</b>
+    <span class="fb-sub">${escHtml(snap.boat || "")} \u00b7 ${escHtml(snap.date || "")}</span>
+    <div class="fb-faces" id="fb-faces">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="fb-face" data-score="${n}" aria-label="${n} of 5">${face(n, "big")}</button>`).join("")}</div>
+    <div id="fb-more" hidden>
+      <div class="fb-h">Nice! What made it good?</div>
+      ${CATS.map(([k, label]) => `<div class="fb-row"><span>${label}</span><div class="fb-mini" data-cat="${k}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="fb-face sm" data-score="${n}" aria-label="${n} of 5">${face(n, "small")}</button>`).join("")}</div></div>`).join("")}
+      <div class="fb-h">What stood out</div>
+      <div class="fb-chips" id="fb-chips">${CHIPS.map((c) => `<button type="button" class="fb-chip" data-chip="${escHtml(c)}">${escHtml(c)}</button>`).join("")}</div>
+      <textarea id="fb-comment" class="fb-comment" rows="3" placeholder="Anything you want to tell us? (optional)"></textarea>
+      <button type="button" class="fb-send" id="fb-send">Send</button>
+      <div class="fb-err" id="fb-err"></div>
+    </div>
+  </div>`;
   // The centre's own mark and name head the page. A centre with no logo gets the
   // first letter of its name in the app's own frame, never an empty square.
   const letter = (String(snap.centreName || "O").match(/[\p{L}\p{N}]/u) || ["O"])[0].toUpperCase();
@@ -1201,8 +1283,11 @@ export function guestPageHtml(snap) {
   // were published before this was written, so both fall back to nothing rather
   // than to a guess.
   const pax = Number(snap.pax || 0);
+  // The party word follows the trip: a dive ticket carries divers, a snorkel
+  // ticket carries guests, and one of either is written in the singular.
+  const paxWord = snap.snorkel === true ? (pax === 1 ? "guest" : "guests") : (pax === 1 ? "diver" : "divers");
   const chips = [
-    pax > 0 ? `<span class="chip">${pax === 1 ? "1 guest" : `${pax} guests`}</span>` : "",
+    pax > 0 ? `<span class="chip">${pax} ${paxWord}</span>` : "",
     snap.snorkel === true ? `<span class="chip sn">Snorkel</span>` : snap.snorkel === false ? `<span class="chip dv">Dive</span>` : "",
   ].filter(Boolean).join("");
   return `<!doctype html>
@@ -1238,6 +1323,58 @@ export function guestPageHtml(snap) {
   .row span { color: #8fa8bd; font-size: 14px; }
   .row b { text-align: right; font-weight: 700; }
   .money { margin-top: 4px; }
+  /* The same shape as the paper: serial and pill on one line, the name, the
+     route between HRG and SEA with the trip word in amber, then the six facts
+     in two columns. No site and no destination anywhere on the page. */
+  .serialrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .serialrow .serial { margin: 0; }
+  .serialrow .chips { margin: 0; }
+  .route { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; margin: 14px 0 12px; }
+  .rend b { display: block; font-size: 19px; font-weight: 800; letter-spacing: .5px; }
+  .rend span { display: block; color: #8fa8bd; font-size: 12px; }
+  .rend-b { text-align: right; }
+  .rmid { display: flex; align-items: center; gap: 8px; }
+  .rmid i { flex: 1 1 auto; border-top: 1px dotted #3d5f7d; }
+  .rmid .rtype { color: #e9b94a; font-weight: 800; font-size: 15px; white-space: nowrap; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .grid2 .cell span { display: block; color: #8fa8bd; font-size: 12.5px; }
+  .grid2 .cell b { display: block; font-weight: 700; font-size: 14.5px; }
+  .money-card { margin-top: 12px; }
+  .money-card .mrow { padding: 8px 0; }
+  .money-card .mrow + .mrow { border-top: 1px solid #1d3a58; }
+  .divers-card { margin-top: 12px; }
+  .dh { color: #8fa8bd; font-size: 11.5px; letter-spacing: 1.6px; font-weight: 700; margin-bottom: 6px; }
+  .diver { padding: 9px 0; border-bottom: 1px solid #1d3a58; }
+  .diver:last-child { border-bottom: 0; }
+  .diver b { display: block; font-weight: 700; }
+  .diver span { display: block; color: #8fa8bd; font-size: 12px; letter-spacing: -.15px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .diver .lvl { color: #e9b94a; font-style: normal; font-weight: 700; }
+  .diver .dot { color: #5d7f97; font-style: normal; }
+  /* The guest's rating. The faces are drawn, not emoji: a circle and a mouth
+     whose curve is the score, so they render the same on every phone. */
+  .fb-card { margin-top: 12px; }
+  .fb-q { display: block; font-size: 19px; font-weight: 800; }
+  .fb-sub { display: block; color: #8fa8bd; font-size: 13px; margin-top: 2px; }
+  .fb-faces { display: flex; justify-content: space-between; gap: 6px; margin: 14px 0 4px; }
+  .fb-face { background: none; border: 0; padding: 4px; line-height: 0; color: #3d5f7d; cursor: pointer; }
+  .fb-face svg { width: 34px; height: 34px; }
+  .fb-face svg circle, .fb-face svg path { fill: none; stroke: currentColor; stroke-width: 1.6; }
+  .fb-face svg circle.eye { fill: currentColor; stroke: none; }
+  .fb-face svg path { stroke-linecap: round; }
+  .fb-face.on { color: #e9b94a; }
+  .fb-face.sm { padding: 2px; }
+  .fb-face.sm svg { width: 24px; height: 24px; }
+  .fb-h { color: #8fa8bd; font-size: 13.5px; margin: 16px 0 8px; }
+  .fb-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 0; }
+  .fb-row > span { font-size: 14.5px; }
+  .fb-mini { display: flex; gap: 2px; }
+  .fb-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .fb-chip { background: #10233b; color: #cfe0ee; border: 1px solid #1d3a58; border-radius: 999px; padding: 8px 14px; font: inherit; font-size: 14px; cursor: pointer; }
+  .fb-chip.on { border-color: #e9b94a; color: #e9b94a; }
+  .fb-comment { width: 100%; box-sizing: border-box; margin-top: 14px; background: #10233b; border: 1px solid #1d3a58; border-radius: 12px; color: #e8f1f8; font: inherit; font-size: 14.5px; padding: 12px; resize: vertical; }
+  .fb-send { width: 100%; margin-top: 12px; background: #e9b94a; color: #12222e; border: 0; border-radius: 14px; padding: 15px; font: inherit; font-size: 16px; font-weight: 800; cursor: pointer; }
+  .fb-send[disabled] { opacity: .6; }
+  .fb-err { color: #ff7a6e; font-size: 13px; margin-top: 8px; min-height: 16px; }
   .mrow { display: flex; justify-content: space-between; padding: 7px 0; font-variant-numeric: tabular-nums; }
   .mrow span { color: #8fa8bd; font-size: 14px; }
   .mrow.due b { color: #e9b94a; }
@@ -1273,19 +1410,82 @@ export function guestPageHtml(snap) {
     <div><b>${escHtml(snap.centreName || "Your ticket")}</b><span class="sub">Sea trip ticket</span></div>
   </div>
   <div class="card">
-    <div class="serial">${escHtml(snap.serial || "")}</div>
+    <div class="serialrow">
+      <span class="serial">${escHtml(snap.serial || "")}</span>
+      ${chips ? `<div class="chips">${chips}</div>` : ""}
+    </div>
     <div class="guest">${escHtml(snap.guest || "")}</div>
-    ${chips ? `<div class="chips">${chips}</div>` : ""}
-    <div class="row"><span>Trip</span><b>${escHtml(snap.trip || "—")}</b></div>
-    <div class="row"><span>Boat</span><b>${escHtml(snap.boat || "—")}</b></div>
-    <div class="row"><span>Date</span><b>${escHtml(snap.date || "—")}</b></div>
-    <div class="row"><span>Time</span><b>${escHtml(snap.time || "—")}</b></div>
-    <div class="row"><span>Hotel</span><b>${escHtml(snap.hotel || "—")}</b></div>
-    <div class="row"><span>Room</span><b>${escHtml(snap.room || "—")}</b></div>
-    ${money}
+    <div class="route">
+      <div class="rend"><b>HRG</b><span>Hurghada</span></div>
+      <div class="rmid"><i></i><b class="rtype">${snap.snorkel === true ? "Snorkel" : "Dive"}</b><i></i></div>
+      <div class="rend rend-b"><b>SEA</b><span>Red Sea</span></div>
+    </div>
+    <div class="grid2">
+      <div class="cell"><span>Boat</span><b>${escHtml(snap.boat || "—")}</b></div>
+      <div class="cell"><span>Date</span><b>${escHtml(snap.date || "—")}</b></div>
+      <div class="cell"><span>Time</span><b>${escHtml(snap.time || "—")}</b></div>
+      <div class="cell"><span>Seller</span><b>${escHtml(snap.seller || "—")}</b></div>
+      <div class="cell"><span>Hotel</span><b>${escHtml(snap.hotel || "—")}</b></div>
+      <div class="cell"><span>Room</span><b>${escHtml(snap.room || "—")}</b></div>
+    </div>
   </div>
+  ${money}
+  ${diversCard}
+  ${fbCard}
   <div class="foot">Octode</div>
 </div>
+<script>
+(function () {
+  var fb = document.getElementById('fb');
+  if (!fb) return;
+  var overall = 0, cats = {}, chips = [];
+  var more = document.getElementById('fb-more');
+  var faceRow = document.querySelectorAll('#fb-faces .fb-face');
+  Array.prototype.forEach.call(faceRow, function (b) {
+    b.onclick = function () {
+      overall = Number(b.dataset.score);
+      Array.prototype.forEach.call(faceRow, function (x) { x.classList.toggle('on', x === b); });
+      more.hidden = false;
+    };
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.fb-mini'), function (row) {
+    Array.prototype.forEach.call(row.querySelectorAll('.fb-face'), function (b) {
+      b.onclick = function () {
+        cats[row.dataset.cat] = Number(b.dataset.score);
+        Array.prototype.forEach.call(row.querySelectorAll('.fb-face'), function (x) { x.classList.toggle('on', x === b); });
+      };
+    });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.fb-chip'), function (c) {
+    c.onclick = function () {
+      var v = c.dataset.chip, i = chips.indexOf(v);
+      if (i >= 0) { chips.splice(i, 1); c.classList.remove('on'); }
+      else { chips.push(v); c.classList.add('on'); }
+    };
+  });
+  document.getElementById('fb-send').onclick = async function () {
+    var btn = this, err = document.getElementById('fb-err');
+    if (!overall) { err.textContent = 'Pick a face first.'; return; }
+    btn.disabled = true; err.textContent = '';
+    try {
+      var res = await fetch('/v1/rating', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          token: location.pathname.split('/').pop(), overall: overall,
+          boat: cats.boat || 0, guide: cats.guide || 0, service: cats.service || 0,
+          food: cats.food || 0, clean: cats.clean || 0, chips: chips,
+          comment: (document.getElementById('fb-comment') || {}).value || ''
+        })
+      });
+      if (!res.ok) throw new Error('failed');
+      fb.innerHTML = '<b class="fb-q">Thank you</b><span class="fb-sub">Your rating is with the centre.</span>';
+    } catch (e) {
+      btn.disabled = false;
+      err.textContent = 'Could not send \u2014 try again.';
+    }
+  };
+})();
+</script>
 <div class="sea" aria-hidden="true">
   <svg viewBox="0 0 480 150" preserveAspectRatio="none">
     <path class="w1" d="M0,58 C60,38 120,78 180,58 C240,38 300,78 360,58 C420,38 460,62 480,54 L480,150 L0,150 Z"/>
@@ -1307,6 +1507,113 @@ export function guestPageHtml(snap) {
 __name(guestPageHtml, "guestPageHtml");
 __name2(guestPageHtml, "guestPageHtml");
 
+// --- the guest's rating ---------------------------------------------------
+// One row per ticket, and the ticket's own token is the key: a second
+// submission from the same page hits the primary key and changes nothing. The
+// guest is not signed in, so the token is the only credential there is, and it
+// is the same token that opened the page.
+async function ratingsTable(env) {
+  await env.DB.prepare(
+    "CREATE TABLE IF NOT EXISTS ratings (token TEXT PRIMARY KEY, centre TEXT NOT NULL, serial TEXT NOT NULL, seller TEXT NOT NULL DEFAULT '', boat TEXT NOT NULL DEFAULT '', day TEXT NOT NULL DEFAULT '', at TEXT NOT NULL, overall INTEGER NOT NULL DEFAULT 0, boat_s INTEGER NOT NULL DEFAULT 0, guide_s INTEGER NOT NULL DEFAULT 0, service_s INTEGER NOT NULL DEFAULT 0, food_s INTEGER NOT NULL DEFAULT 0, clean_s INTEGER NOT NULL DEFAULT 0, chips TEXT NOT NULL DEFAULT '', comment TEXT NOT NULL DEFAULT ', guest TEXT NOT NULL DEFAULT '')"
+  ).run();
+  // A table made before the guest name was kept gets the column here, so a
+  // rating already stored is not lost and the list can show who wrote it.
+  try {
+    await env.DB.prepare("ALTER TABLE ratings ADD COLUMN guest TEXT NOT NULL DEFAULT ''").run();
+  } catch (e) {
+  }
+}
+function cairoClock() {
+  try {
+    const parts = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Cairo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hour12: false }).formatToParts(new Date());
+    const get = (t) => (parts.find((x) => x.type === t) || {}).value || "";
+    return { day: `${get("year")}-${get("month")}-${get("day")}`, hour: Number(get("hour")) };
+  } catch (e) {
+    const d = new Date();
+    return { day: d.toISOString().slice(0, 10), hour: d.getHours() };
+  }
+}
+// The card is on the page from one in the afternoon on the trip day, in the
+// centre's own time. Before that it is not in the page at all.
+function ratingOpen(day) {
+  const now = cairoClock();
+  if (!day) return false;
+  if (day < now.day) return true;
+  return day === now.day && now.hour >= 13;
+}
+function scoreOf(v) {
+  const n = Math.round(Number(v) || 0);
+  return n >= 1 && n <= 5 ? n : 0;
+}
+const RATING_CHIPS = ["Friendly crew", "Great food", "Clean boat", "Good value", "The reef", "On time"];
+async function ratingPostRoute(request, env) {
+  const body = await readJson(request);
+  if (!body) return cors(new Response("bad json", { status: 400 }));
+  const token = String(body.token || "");
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return cors(new Response("bad token", { status: 400 }));
+  await guestTable(env);
+  const row = await env.DB.prepare("SELECT snapshot, centre FROM guest_tickets WHERE token = ?").bind(token).first();
+  if (!row) return cors(new Response("not found", { status: 404 }));
+  let snap = {};
+  try {
+    snap = JSON.parse(row.snapshot) || {};
+  } catch (e) {
+    snap = {};
+  }
+  if (!ratingOpen(snap.tripDate)) return cors(new Response(JSON.stringify({ error: "not yet" }), { status: 403, headers: { "content-type": "application/json" } }));
+  const overall = scoreOf(body.overall);
+  if (!overall) return cors(new Response(JSON.stringify({ error: "no score" }), { status: 400, headers: { "content-type": "application/json" } }));
+  const chips = (Array.isArray(body.chips) ? body.chips : []).map((c) => cleanText(c, 40)).filter((c) => RATING_CHIPS.includes(c)).slice(0, 6);
+  await ratingsTable(env);
+  const res = await env.DB.prepare(
+    "INSERT INTO ratings (token, centre, serial, guest, seller, boat, day, at, overall, boat_s, guide_s, service_s, food_s, clean_s, chips, comment) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) ON CONFLICT(token) DO NOTHING"
+  ).bind(
+    token,
+    cleanText(row.centre || "", 64),
+    cleanText(snap.serial || "", 40),
+    cleanText(snap.name || "", 80),
+    cleanText(snap.seller || "", 60),
+    cleanText(snap.boat || "", 80),
+    cleanText(snap.tripDate || "", 10),
+    new Date().toISOString(),
+    overall,
+    scoreOf(body.boat),
+    scoreOf(body.guide),
+    scoreOf(body.service),
+    scoreOf(body.food),
+    scoreOf(body.clean),
+    chips.join("|"),
+    cleanText(body.comment, 600)
+  ).run();
+  const changed = Number((res && res.meta && res.meta.changes) || 0);
+  return cors(json({ ok: true, saved: changed > 0, already: changed === 0 }));
+}
+async function ratingsListRoute(request, env) {
+  const body = await readJson(request);
+  if (!body) return cors(new Response("bad json", { status: 400 }));
+  const centre = body.centre;
+  const auth = body.auth;
+  if (!isHex64(centre) || !isHex64(auth)) return cors(new Response("unauthorized", { status: 401 }));
+  const row = await env.DB.prepare("SELECT auth_hash FROM centres WHERE id = ?").bind(centre).first();
+  if (!row || row.auth_hash !== (await sha256Hex(auth))) return cors(new Response("unauthorized", { status: 401 }));
+  const who = await identify(env, centre, { token: body.accountKey, accountId: body.accountId });
+  if (who.error || who.bootstrap || !who.accountId)
+    return cors(new Response(JSON.stringify({ error: "a signed-in account is required" }), { status: 403, headers: { "content-type": "application/json" } }));
+  await ratingsTable(env);
+  // A seller reads the ratings written on his own tickets and nothing else: the
+  // filter is here, on the server, so a phone that asks for everything still
+  // gets only his. The manager and the owner read the centre's.
+  const acct = await env.DB.prepare("SELECT name, role FROM accounts WHERE centre_id = ? AND id = ?").bind(centre, who.accountId).first();
+  const role = (who.role || (acct && acct.role) || "").toString();
+  const seller = ((acct && acct.name) || "").toString();
+  const scoped = role !== "manager" && role !== "owner";
+  const q = scoped
+    ? "SELECT token, serial, guest, seller, boat, day, at, overall, boat_s, guide_s, service_s, food_s, clean_s, chips, comment FROM ratings WHERE centre = ? AND seller = ? ORDER BY day DESC, at DESC LIMIT 500"
+    : "SELECT token, serial, guest, seller, boat, day, at, overall, boat_s, guide_s, service_s, food_s, clean_s, chips, comment FROM ratings WHERE centre = ? ORDER BY day DESC, at DESC LIMIT 500";
+  const stmt = env.DB.prepare(q);
+  const { results } = await (scoped ? stmt.bind(centre, seller) : stmt.bind(centre)).all();
+  return cors(json({ count: (results || []).length, scope: scoped ? "seller" : "centre", ratings: results || [] }));
+}
 async function guestPageRoute(request, env) {
   const url = new URL(request.url);
   const token = url.pathname.slice(3);
@@ -1331,7 +1638,20 @@ async function guestPageRoute(request, env) {
   } catch (e) {
     snap = {};
   }
-  return new Response(guestPageHtml(snap), {
+  // The rating card's own state: open from one in the afternoon on the trip day,
+  // and never again once it is sent.
+  let rating = { open: false, rated: false };
+  try {
+    rating.open = ratingOpen(snap.tripDate);
+    if (rating.open) {
+      await ratingsTable(env);
+      const had = await env.DB.prepare("SELECT overall FROM ratings WHERE token = ?").bind(token).first();
+      rating.rated = !!had;
+    }
+  } catch (e) {
+    rating = { open: false, rated: false };
+  }
+  return new Response(guestPageHtml(snap, rating), {
     status: 200,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" }
   });

@@ -17,7 +17,6 @@
 // The papers are English-only, so their dates are English whatever language
 // the screen that printed them is in.
 import { esc, money, fmtDateEn as fmtDate, timeText, padSerial, toast } from './ui.js';
-import { qrSvg, qrMatrix, ticketPayload } from './qr.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
 import { getLang } from './lang.js';
@@ -157,7 +156,12 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
     // paper's own type goes on the cells first, so what is measured is what the
     // printer will draw.
     area.querySelectorAll('.bl-grid td, .bl-grid th, .rf-grid td, .rf-grid th').forEach((el) => {
-      el.style.fontSize = (el.tagName === 'TH' ? (el.closest('.bl-grid') ? 8.5 : 6.4) : 10.4) + 'px';
+      // The boat list's headings are measured at the size the paper sets them:
+      // 8pt, the same as the cells under them. A heading measured smaller than
+      // it prints is a heading the fitter then shrinks for no reason.
+      el.style.fontSize = el.tagName === 'TH'
+        ? (el.closest('.bl-grid') ? '8pt' : '6.4px')
+        : '10.4px';
     });
   }
   // The centre's logo is the only image on the sheet, and it is already the
@@ -264,6 +268,12 @@ function fitCells(root, probing) {
   root
     .querySelectorAll('.bl-grid tbody td, .rf-grid tbody td, .bl-grid thead th, .rf-grid thead th')
     .forEach((el) => {
+      // A boat list heading is not shrunk to fit: it wraps onto a second line
+      // inside its own column and keeps the sheet's type size. Shrinking it was
+      // what printed DATE / BOAT NAME / TRIP NAME / CAMERA MAN a third smaller
+      // than the cells they stand over — a heading is read first, so it is the
+      // last thing on the sheet that may be made small.
+      if (el.tagName === 'TH' && el.closest('.bl-grid')) return;
       const cs = getComputedStyle(el);
       // Offscreen the cell carries the screen padding, not the paper one: a
       // paper cell keeps about 2mm for its own padding, and a fit that forgets
@@ -402,9 +412,17 @@ function contactLine(centre = {}) {
   // element as well as in the stylesheet: a phone number printed beside an
   // Arabic name came out with its digits reversed («4567 123 100 20+»), and a
   // guest cannot ring a number written backwards.
+  //
+  // A part is never broken across two lines. The line breaks between the parts,
+  // at the separator, so a website or a mailbox stays one word on the paper: the
+  // foot used to print «desk@bluereef-» over «hurghada.com», which is not the
+  // centre's address. A mailbox too long for the zone breaks once, after its
+  // «@», because that is the one place a reader still reads it as one address.
   return `<span class="doc-contact" dir="ltr" style="unicode-bidi:isolate">${parts
-    .map((p) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(p)}</span>`)
-    .join(' &nbsp;·&nbsp; ')}</span>`;
+    .map((p) => (/@/.test(p)
+      ? (() => { const [box, host] = p.split('@'); return `<span class="cf-mail" dir="ltr" style="unicode-bidi:isolate"><span class="cf-part">${esc(box)}@</span><wbr><span class="cf-part">${esc(host)}</span></span>`; })()
+      : `<span class="cf-part" dir="ltr" style="unicode-bidi:isolate">${esc(p)}</span>`))
+    .join(' <span class="cf-sep">·</span> ')}</span>`;
 }
 
 function brandHead(centre = {}) {
@@ -985,11 +1003,11 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   // heading on it is a paper the guide has to explain at the gangway.
   const snorkel = rows.length ? rows.every((r) => r && r.snorkelOnly) : false;
   const PER_SHEET = 20;
-  // The paper ends at the next ten above the last guest, not at a full sheet:
-  // 61 guests used to print a fourth page carrying one name and nineteen empty
-  // numbered rows.
-  const padded = Math.max(5, Math.ceil(Math.max(rows.length, 1) / 5) * 5);
-  const total = Math.max(1, Math.ceil(padded / PER_SHEET));
+  // Twenty numbered lines on every sheet, whatever the boat holds: that is the
+  // paper the guide carries, and the empty lines are where a walk-in is written
+  // at the gangway. Guests fill from row one; a boat bigger than twenty carries
+  // on to a second sheet with the same head and its own page number.
+  const total = Math.max(1, Math.ceil(Math.max(rows.length, 1) / PER_SHEET));
   // The sheet has a column for the first name and a column for the rest. A
   // guest written into one box ("Ahmed Mohamed Hassan") is split here: the
   // first word goes in the first column, everything after it in the second, so
@@ -1021,7 +1039,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <tr>
           <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
           <td dir="auto"><span>${P('المركب', 'Boat Name')}</span>${boatField(boatName)}</td>
-          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b><span class="bl-count">${rows.length ? `${rows.length} ${P('ضيف', 'guests')}` : ''}</span></td>
+          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b></td>
           <td dir="auto"><span>${P('الكاميرا مان', 'Camera Man')}</span><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
@@ -1041,7 +1059,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
     const body = [];
-    const onThisSheet = p === total - 1 ? padded - p * PER_SHEET : PER_SHEET;
+    const onThisSheet = PER_SHEET;
     for (let i = 0; i < onThisSheet; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
     sheets.push(sheetFrame({
       centre,
@@ -2141,90 +2159,149 @@ function kitLabel(b) {
   return words.length ? words.join(' \u00b7 ') : 'none';
 }
 
+// --- the barcode on the ticket -------------------------------------------
+// A Code 39 barcode of the serial, not a QR: he tried the QR on the paper and
+// rejected it, and the serial is the only thing the paper has to carry. Code 39
+// needs no arithmetic beyond its own structure, and every gangway scanner reads
+// it. The wide-to-narrow ratio is 2.6, inside the 2:1 to 3:1 the symbology asks
+// for, and the start and stop characters are added here.
+const CODE39 = {
+  '0': '000110100', '1': '100100001', '2': '001100001', '3': '101100000', '4': '000110001',
+  '5': '100110000', '6': '001110000', '7': '000100101', '8': '100100100', '9': '001100100',
+  A: '100001001', B: '001001001', C: '101001000', D: '000011001', E: '100011000',
+  F: '001011000', G: '000001101', H: '100001100', I: '001001100', J: '000011100',
+  K: '100000011', L: '001000011', M: '101000010', N: '000010011', O: '100010010',
+  P: '001010010', Q: '000000111', R: '100000110', S: '001000110', T: '000010110',
+  U: '110000001', V: '011000001', W: '111000000', X: '010010001', Y: '110010000',
+  Z: '011010000', '-': '010000101', '.': '110000100', ' ': '011000100', '*': '010010100',
+};
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+// «30 December 2026» on the ticket, the way he drew it. Built from the stored
+// day parts rather than from a Date, so a ticket printed at midnight in Cairo
+// never shows the day before.
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+// The diver line keeps the short month for the same reason the page does: the
+// whole line has to sit on one line.
+function shortDate(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return paperDate(iso);
+  const month = MONTHS_SHORT[Number(m[2]) - 1] || '';
+  return month ? `${Number(m[3])} ${month} ${m[1]}` : paperDate(iso);
+}
+function longDate(iso) {
+  const m = String(iso || '').match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (!m) return paperDate(iso);
+  const day = Number(m[3]);
+  const month = MONTHS_LONG[Number(m[2]) - 1] || '';
+  return month ? `${day} ${month} ${m[1]}` : paperDate(iso);
+}
+
+export function barcodeSvg(text, { height = 46, unit = 1.5 } = {}) {
+  const raw = String(text || '').toUpperCase().replace(/[^0-9A-Z\-. ]/g, '').trim();
+  if (!raw) return '';
+  const wide = unit * 2.6;
+  let x = 0;
+  const bars = [];
+  for (const ch of ('*' + raw + '*').split('')) {
+    const pat = CODE39[ch];
+    if (!pat) continue;
+    for (let i = 0; i < 9; i++) {
+      const w = pat[i] === '1' ? wide : unit;
+      if (i % 2 === 0) bars.push(`<rect x="${x.toFixed(2)}" y="0" width="${w.toFixed(2)}" height="${height}"/>`);
+      x += w;
+    }
+    x += unit;
+  }
+  const width = Math.max(1, x - unit);
+  return `<svg class="tk-barcode" viewBox="0 0 ${width.toFixed(2)} ${height}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(raw)}">${bars.join('')}</svg>`;
+}
+
 export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR', lang = 'en' }) {
-  const L = TICKET_LANGS[lang] || TICKET_LANGS.en;
   const paid = Number(b.amountPaid || 0);
   const price = Number(b.price || 0);
   const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
-  // A field with nothing in it is not printed. A first-day snorkel ticket used
-  // to hand the guest a form of seven dashes — date of birth, passport, level,
-  // certified by, dives, last dive, box — every one of them a blank line on a
-  // paper he paid for. What the centre knows is what the paper says.
-  const cell = (label, value, cls = '') => {
-    const v = value == null ? '' : String(value).trim();
-    if (!v || v === '\u2014') return '';
-    return `<div class="dt-cell ${cls}"><span>${esc(label)}</span><b dir="auto">${esc(v)}</b></div>`;
+  const cur = b.currency || currency;
+  const snorkel = !!b.snorkelOnly;
+  const heads = Number(b.pax || 1) || 1;
+  // One word, and the party word agrees with it: «1 diver · Dive», «3 guests ·
+  // Snorkel». Never «2 dives» — the ticket is one trip whatever the head count.
+  const kindWord = snorkel ? 'Snorkel' : 'Dive';
+  const party = snorkel ? (heads === 1 ? 'guest' : 'guests') : (heads === 1 ? 'diver' : 'divers');
+  const guestName = stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`.trim());
+  const value = (v) => {
+    const t = v == null ? '' : String(v).trim();
+    return t && t !== '\u2014' ? t : '';
   };
-  // The ticket is English on a paper that is read left to right: inside the
-  // app's right-to-left page a full stop at the end of a line jumped to the
-  // front of it («.Box no», «.Show this ticket»).
-  return `<div class="dt-copy" dir="ltr">
-    <div class="dt-head">
-      ${centreMark(centre, 120, 40)}
-      <div class="dt-id">
-        <div class="dt-centre">${
-          centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'
-        }</div>
-        <div class="dt-contact">${esc([centre.phone, centre.website || centre.location, centre.email].filter(Boolean).join(' \u00b7 '))}</div>
-      </div>
-      <div class="dt-kind"><b>${esc(b.snorkelOnly ? (lang === 'de' ? 'SCHNORCHELN' : lang === 'ru' ? 'СНОРКЛИНГ' : 'SNORKEL') : L.kind)}</b><span>${esc(copy === 'office' ? L.officeCopy : L.guestCopy)}</span></div>
-    </div>
-    <div class="dt-lead">${cell(L.guest, stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`))}</div>
-    ${b.notes ? `<div class="dt-note" dir="auto">${esc(stripEmoji(String(b.notes)).slice(0, 160))}</div>` : ''}
-    <div class="dt-fields">
-      ${cell(L.trip, b.tripName)}
-      ${cell(L.boat, b.boatName)}
-      ${cell(L.date, paperDate(b.tripDate))}
-      ${cell(L.time, b.tripTime ? `${b.tripTime}` : '')}
-      ${cell(L.hotelRoom, [b.hotel, b.room].filter(Boolean).join(' \u00b7 '))}
-      ${cell(L.pax, `${(() => {
-        // The party as the day sheet counts it: the whole ticket was printed as
-        // «3 adult» because the count was read off the ticket's own type, which
-        // is the lead guest's. A family with one child fare on it read as three
-        // full fares on the paper the guest carries.
-        const g = Array.isArray(b.guests) ? b.guests : [];
-        const kids = g.filter((x) => x && x.paxType === 'child').length;
-        const inf = Number(b.infants || 0);
-        const heads = Number(b.pax || 1) || 1;
-        const adults = Math.max(0, heads - kids - inf);
-        const bits = [];
-        if (adults) bits.push(`${adults} ${L.adult}`);
-        if (kids) bits.push(`${kids} ${L.child}`);
-        if (inf) bits.push(`${inf} ${L.infant}`);
-        return bits.join(' \u00b7 ') || `${heads} ${L.adult}`;
-      })()}${
-        // Every name the seller typed is on the ticket, not only the lead
-        // guest's: a family of three with one name on the paper is a ticket the
-        // desk has to guess at.
-        (b.guests || []).filter((g) => g && (g.firstName || g.lastName)).length
-          ? ` \u00b7 ${(b.guests || []).filter((g) => g && (g.firstName || g.lastName)).map((g) => `${g.firstName || ''} ${g.lastName || ''}`.trim()).join(', ')}`
-          : ''
-      }`)}
-      ${cell(L.dob, b.dob ? paperDate(b.dob) : '')}
-      ${cell(L.passport, String(b.passportNumber || '').trim())}
-      ${cell(L.seller, b.sellerName)}
-    </div>
-    ${(() => {
-      const diveCells =
-        cell(L.level, b.certLevel) +
-        cell(L.certifiedBy, b.certOrg) +
-        cell(L.divesSoFar, b.loggedDives == null ? '' : String(b.loggedDives)) +
-        cell(L.lastDive, b.lastDiveDate ? paperDate(b.lastDiveDate) : '') +
-        cell(L.gas, b.snorkelOnly ? '' : gasLabel(b, lang), 'dt-wide') +
-        cell(L.boxNo, b.boxNo);
-      return diveCells.trim() ? `<div class="dt-dive">${diveCells}</div>` : '';
-    })()}
-    <div class="dt-money">
-      <div class="dt-qr">${b.serial ? qrSvg(ticketPayload(b), { size: 96 }) : ''}</div>
-      <div class="dt-figs">
-        <div class="dt-line"><span>${esc(L.price)}</span><b>${esc(moneyEn(price, b.currency || currency))}</b></div>
-        <div class="dt-line"><span>${esc(L.paid)}</span><b>${esc(moneyEn(paid, b.currency || currency))}</b></div>
-        <div class="dt-line dt-balance"><span>${esc(L.balance)}</span><b>${esc(moneyEn(balance, b.currency || currency))}</b></div>
-        <div class="dt-serial" dir="ltr">${esc(padSerial(b.serial))}</div>
+  const cell = (label, v) => {
+    const t = value(v);
+    if (!t) return '';
+    return `<div class="tk-cell"><span>${esc(label)}</span><b dir="auto">${esc(t)}</b></div>`;
+  };
+  // The divers on the ticket, in the order the seller typed them. A snorkel
+  // ticket has no divers card at all, and a guest with nothing known about his
+  // diving still gets his name and whatever the centre does know.
+  const divers = [];
+  if (!snorkel) {
+    if (value(b.certLevel) || value(b.certOrg) || value(b.lastDiveDate)) {
+      divers.push({ name: guestName, level: value(b.certLevel), org: value(b.certOrg), last: value(b.lastDiveDate) });
+    }
+    for (const g of Array.isArray(b.guests) ? b.guests : []) {
+      const nm = `${(g && g.firstName) || ''} ${(g && g.lastName) || ''}`.trim();
+      if (!nm) continue;
+      if (g.paxType === 'child' || g.paxType === 'infant') continue;
+      // The lead guest is the first name on the ticket already, and the booking
+      // keeps him in the guest list as well: he was printed twice.
+      if (nm === guestName) continue;
+      divers.push({ name: stripEmoji(nm), level: value(g.certLevel), org: value(g.certOrg), last: value(g.lastDiveDate) });
+    }
+  }
+  const diverLine = (d) => {
+    const bits = [];
+    if (d.level) bits.push(`<i class="tk-lvl">${esc(d.level)}</i>`);
+    if (d.org) bits.push(esc(d.org));
+    if (d.last) bits.push(`last dive ${esc(shortDate(d.last))}`);
+    return `<div class="tk-diver"><b dir="auto">${esc(d.name)}</b>${bits.length ? `<span>${bits.join(' <i class="tk-dot">\u00b7</i> ')}</span>` : ''}</div>`;
+  };
+  const grid = cell('Boat', b.boatName) + cell('Date', longDate(b.tripDate)) +
+    cell('Time', b.tripTime) + cell('Seller', b.sellerName) +
+    cell('Hotel', b.hotel) + cell('Room', b.room);
+  return `<div class="tk-copy" dir="ltr">
+    <div class="tk-head">
+      ${centreMark(centre, 108, 36)}
+      <div class="tk-who">
+        <b>${centre.name ? esc(String(centre.name)) : '<span class="doc-name-empty"><i>CENTRE NAME</i></span>'}</b>
+        <span>Sea trip ticket</span>
       </div>
     </div>
-    <div class="dt-note">${esc(L.note)}</div>
-    <div class="dt-foot">Form ${esc(formNo(centre, 'DT-01'))} &nbsp;|&nbsp; Rev. 01 &nbsp;|&nbsp; Octode</div>
+    <div class="tk-card">
+      <div class="tk-top">
+        <span class="tk-serial" dir="ltr">${esc(padSerial(b.serial))}</span>
+        <span class="tk-pill">${esc(`${heads} ${party} \u00b7 ${kindWord}`)}</span>
+      </div>
+      <div class="tk-name" dir="auto">${esc(guestName)}</div>
+      <div class="tk-route">
+        <div class="tk-end"><b>HRG</b><span>Hurghada</span></div>
+        <div class="tk-mid"><i></i><b class="tk-type">${esc(kindWord)}</b><i></i></div>
+        <div class="tk-end tk-end-b"><b>SEA</b><span>Red Sea</span></div>
+      </div>
+      <div class="tk-grid">${grid}</div>
+    </div>
+    ${divers.length ? `<div class="tk-notch"></div>
+    <div class="tk-card tk-card-divers">
+      <div class="tk-h">DIVERS</div>
+      ${divers.map(diverLine).join('')}
+    </div>` : ''}
+    <div class="tk-notch"></div>
+    <div class="tk-card tk-card-money">
+      <div class="tk-money">
+        <div class="tk-fig"><span>Price</span><b>${esc(moneyEn(price, cur))}</b></div>
+        <div class="tk-fig tk-fig-c"><span>Paid</span><b>${esc(moneyEn(paid, cur))}</b></div>
+        <div class="tk-fig tk-fig-b"><span>Balance</span><b>${esc(moneyEn(balance, cur))}</b></div>
+      </div>
+      <div class="tk-bartile">${b.serial ? barcodeSvg(padSerial(b.serial)) : ''}</div>
+      <div class="tk-show">Show at boarding</div>
+    </div>
+    <div class="tk-foot">Octode</div>
   </div>`;
 }
 
@@ -3335,7 +3412,7 @@ export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {
         <div><span>${L.seller}</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
       <div class="print-ticket-qr">
-        ${qrSvg(ticketPayload(b), { size: 120 })}
+        ${b.serial ? `<div class="print-ticket-bar" dir="ltr">${barcodeSvg(padSerial(b.serial))}</div>` : ''}
         <div class="print-ticket-money">
           <div class="ptm-row"><span>${L.price}</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
           <div class="ptm-row"><span>${L.paid}</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
@@ -3431,272 +3508,415 @@ export function loadLogo(src) {
   return logoPromise;
 }
 
+// The ticket picture, drawn to his own reference: one continuous card with the
+// tear notches cut into its edges at every dashed rule, the money and the
+// barcode in the same last section, and the page behind it finished with the
+// wave, the sailboat and the fish. It is a phone screen, not a cropped card.
 export async function ticketCanvas(b, centre) {
   const logo = centre.logo ? await loadLogo(centre.logo) : null;
-  const T = TICKET_TEXT;
-  const rtl = false;
+  const snorkel = !!b.snorkelOnly;
+  const kindWord = snorkel ? 'Snorkel' : 'Dive';
+  const heads = Number(b.pax || 1) || 1;
+  const party = snorkel ? (heads === 1 ? 'guest' : 'guests') : (heads === 1 ? 'diver' : 'divers');
+  const cur = b.currency || 'EUR';
+  const paid = Number(b.amountPaid || 0);
+  const price = Number(b.price || 0);
+  const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
+  const name = stripEmoji(`${b.firstName || ''} ${b.lastName || ''}`.trim());
+  const value = (v) => {
+    const t = v == null ? '' : String(v).trim();
+    return t && t !== '\u2014' ? t : '';
+  };
+  const divers = [];
+  if (!snorkel) {
+    if (value(b.certLevel) || value(b.certOrg) || value(b.lastDiveDate)) divers.push({ name, level: value(b.certLevel), org: value(b.certOrg), last: value(b.lastDiveDate) });
+    for (const g of Array.isArray(b.guests) ? b.guests : []) {
+      const nm = `${(g && g.firstName) || ''} ${(g && g.lastName) || ''}`.trim();
+      if (!nm || nm === name) continue;
+      if (g.paxType === 'child' || g.paxType === 'infant') continue;
+      divers.push({ name: stripEmoji(nm), level: value(g.certLevel), org: value(g.certOrg), last: value(g.lastDiveDate) });
+    }
+  }
+  const grid = [
+    ['Boat', value(b.boatName)],
+    ['Date', b.tripDate ? longDate(b.tripDate) : ''],
+    ['Time', b.tripTime ? timeText(b.tripTime, b.slot) : ''],
+    ['Seller', value(b.sellerName)],
+    ['Hotel', value(b.hotel)],
+    ['Room', value(b.room)],
+  ].filter(([, v]) => v);
+
+  // One screen, one size: the picture is what the guest opens on a phone.
   const W = 900;
-  const H = 1320;
+  const WAVE_H = 170;
+  const M = 46;              // the card's distance from the page edge
+  const P = 34;              // the card's own padding
+  const CW = W - M * 2;
   const c = document.createElement('canvas');
   c.width = W;
-  c.height = H;
+  c.height = 200; // the real height is known once the card is measured
   const x = c.getContext('2d');
-  x.fillStyle = '#0d2b47';
+  const font = (weight, size) => `${weight} ${size}px system-ui, -apple-system, "Segoe UI", sans-serif`;
+  const BG = '#06182c';
+  const CARD = '#0d2b47';
+  const LINE = '#17395a';
+  const MUTED = '#93b0c6';
+  const AMBER = '#e9b94a';
+  const TEXT = '#eaf4fb';
+  const round = (x0, y0, w, h, r, fill, stroke) => {
+    x.beginPath();
+    x.moveTo(x0 + r, y0);
+    x.arcTo(x0 + w, y0, x0 + w, y0 + h, r);
+    x.arcTo(x0 + w, y0 + h, x0, y0 + h, r);
+    x.arcTo(x0, y0 + h, x0, y0, r);
+    x.arcTo(x0, y0, x0 + w, y0, r);
+    x.closePath();
+    if (fill) {
+      x.fillStyle = fill;
+      x.fill();
+    }
+    if (stroke) {
+      x.strokeStyle = stroke;
+      x.lineWidth = 2;
+      x.stroke();
+    }
+  };
+  const fit = (text, weight, size, maxW, floor = 18) => {
+    let s = size;
+    x.font = font(weight, s);
+    while (s > floor && x.measureText(text).width > maxW) {
+      s -= 2;
+      x.font = font(weight, s);
+    }
+    return s;
+  };
+
+  // ── measure the card first, so the notches land on the rules they belong to
+  const headH = 118;
+  const serialH = 78;
+  const nameH = 86;
+  const routeH = 96;
+  // Each section's height is the sum of the steps the drawing code below
+  // actually takes, so a section can never end before its own content.
+  const gridRows = Math.ceil(grid.length / 2);
+  const gridH = (gridRows - 1) * 74 + 78;
+  // serialH twice: the band is opened before the serial is drawn and closed
+  // after it, exactly as the drawing code below walks it.
+  const sec1H = P + headH + serialH * 2 + nameH + routeH + gridH + P;
+  const diverRowH = 90;
+  const sec2H = divers.length ? P + 8 + 34 + divers.length * diverRowH + 14 : 0;
+  const barPlateH = 128;
+  const sec3H = P + 4 + 92 + barPlateH + 40 + 40;
+  const cardH = sec1H + sec2H + sec3H;
+  const cardTop = 40;
+  const cardBottom = cardTop + cardH;
+
+  // ── the page ─────────────────────────────────────────────────────────────
+  const H = cardBottom + 44 + WAVE_H;
+  c.height = H;
+  x.fillStyle = BG;
   x.fillRect(0, 0, W, H);
 
-  // The header: the mark, then the centre's own name in bold beside it, and the
-  // trip type under the name. The name is the point of this line — the guest
-  // reads it on a phone at WhatsApp's size — so it is set as large as the
-  // guest's name in the card, not as a small grey caption in the corner.
-  const name = String(centre.name || '').trim();
-  let logoRight = 56;
-  if (!logo) {
-    // No logo on this centre yet: a monogram in the app's own colours, the same
-    // one the printed slip carries. An empty frame reads as a broken image on a
-    // ticket a guest is holding.
-    const letter = (String(centre.name || '').trim().match(/[\p{L}\p{N}]/u) || ['O'])[0].toUpperCase();
-    const box = 84;
-    const r = 20;
-    x.fillStyle = '#12304c';
-    x.beginPath();
-    x.moveTo(56 + r, 20);
-    x.arcTo(56 + box, 20, 56 + box, 20 + box, r);
-    x.arcTo(56 + box, 20 + box, 56, 20 + box, r);
-    x.arcTo(56, 20 + box, 56, 20, r);
-    x.arcTo(56, 20, 56 + box, 20, r);
-    x.closePath();
-    x.fill();
-    x.strokeStyle = 'rgba(233,185,74,.55)';
+
+  round(M, cardTop, CW, cardH, 30, CARD, LINE);
+
+  // A dashed rule with the two half-circle tears cut into the card's edges.
+  const tear = (yy) => {
+    x.strokeStyle = LINE;
     x.lineWidth = 2;
+    x.setLineDash([8, 8]);
+    x.beginPath();
+    x.moveTo(M + 20, yy);
+    x.lineTo(M + CW - 20, yy);
     x.stroke();
-    x.fillStyle = '#e9b94a';
-    x.font = 'bold 46px system-ui, sans-serif';
-    x.textAlign = 'center';
-    x.fillText(letter, 56 + box / 2, 20 + box / 2 + 16);
-    x.textAlign = 'left';
-    logoRight = 56 + box;
-  }
+    x.setLineDash([]);
+    x.fillStyle = BG;
+    for (const cx of [M, M + CW]) {
+      x.beginPath();
+      x.arc(cx, yy, 15, 0, Math.PI * 2);
+      x.fill();
+    }
+  };
+
+  let y = cardTop;
+  let cy = y + P;
+
+  // ── header: the mark and the centre's own name ───────────────────────────
+  let logoRight = M + P;
+  const box = 74;
   if (logo) {
-    const maxW = 300;
-    const maxH = 84;
-    const ratio = Math.min(maxW / logo.width, maxH / logo.height);
+    const ratio = Math.min(240 / logo.width, box / logo.height);
     const lw = logo.width * ratio;
     const lh = logo.height * ratio;
-    x.drawImage(logo, 56, 20 + (maxH - lh) / 2, lw, lh);
-    logoRight = 56 + lw;
-  }
-  x.direction = 'ltr';
-  x.textAlign = 'left';
-  const nameX = logoRight + 26;
-  if (name) {
-    let nameSize = 52;
-    x.font = `bold ${nameSize}px system-ui, sans-serif`;
-    while (x.measureText(name).width > W - 60 - nameX && nameSize > 26) {
-      nameSize -= 2;
-      x.font = `bold ${nameSize}px system-ui, sans-serif`;
-    }
-    x.fillStyle = '#ffffff';
-    x.fillText(name, nameX, 70);
-  }
-  x.fillStyle = '#e9b94a';
-  x.font = 'bold 26px system-ui, sans-serif';
-  x.fillText(b.snorkelOnly ? T.snorkel : T.dive, nameX, 110);
-
-  // A real separator, not a dashed line that reads as a fold: a hairline in the
-  // card's own border colour.
-  x.strokeStyle = '#1d4363';
-  x.lineWidth = 2;
-  x.beginPath();
-  x.moveTo(56, 132);
-  x.lineTo(W - 56, 132);
-  x.stroke();
-
-  // Every guest on the ticket, in the order they were added. Six names fit; a
-  // seventh and beyond would run into the QR panel, so the rest are counted.
-  const names = [...new Set(partyOf(b).map(fullName).filter(Boolean))];
-  const shown = names.length > 6 ? names.slice(0, 6) : names;
-  // The guest's name is the biggest thing on the slip, the way it is the biggest
-  // thing on the app's own ticket card: the guest reads his own name first and
-  // the trip under it. The extra names of a party follow it, smaller.
-  const leadName = shown[0] || '';
-  let leadSize = 54;
-  x.textAlign = 'left';
-  x.fillStyle = '#ffffff';
-  x.font = `bold ${leadSize}px system-ui, sans-serif`;
-  while (leadName && x.measureText(leadName).width > W - 120 && leadSize > 30) {
-    leadSize -= 2;
-    x.font = `bold ${leadSize}px system-ui, sans-serif`;
-  }
-  if (leadName) x.fillText(leadName, 60, 196);
-  const restNames = shown.slice(1);
-  if (restNames.length || names.length > 6) {
-    const extra = [...restNames, ...(names.length > 6 ? [`+${names.length - 6} more`] : [])];
-    x.font = 'bold 28px system-ui, sans-serif';
-    x.fillStyle = '#cfe3f2';
-    let ry = 196 + 38;
-    for (const n of extra.slice(0, 5)) {
-      x.fillText(n, 60, ry);
-      ry += 34;
-    }
-  }
-  const rows = [
-    [T.trip, b.tripName],
-    [T.boat, boatPair(b.boatName)],
-    [T.date, `${fmtDate(b.tripDate)}${b.tripTime ? ` · ${timeText(b.tripTime, b.slot)}` : ''}`],
-    [T.room, b.room],
-    [T.hotel, b.hotel || '—'],
-    [T.pax, `\u2066${b.pax || 1} / ${b.infants || 0}\u2069`],
-  ];
-  // The rows share the card between the header and the QR panel; a party makes
-  // the list longer, so the spacing gives way instead of the type running off.
-  // The rows share the space between the leading name and the money band: a
-  // ticket with six facts breathes instead of leaving a hole above the band.
-  const y0 = 196 + (restNames.length || names.length > 6 ? 34 * Math.min(restNames.length + (names.length > 6 ? 1 : 0), 5) : 0) + 56;
-  // A ticket is a small piece of paper: the facts sit in one block with one
-  // rhythm, and the money band follows the block instead of floating below a
-  // hole. A long party steps the rhythm down rather than running into the band.
-  const rowH = rows.length > 7 ? 58 : 68;
-  const spacing = rowH;
-  const bandTop = Math.min(H - 340, y0 + rows.length * rowH + 40);
-  let y = y0;
-  for (const [k, v] of rows) {
+    x.drawImage(logo, M + P, cy + (box - lh) / 2, lw, lh);
+    logoRight = M + P + lw;
+  } else {
+    round(M + P, cy, box, box, 16, '#12304c', 'rgba(233,185,74,.55)');
+    const letter = (String(centre.name || '').trim().match(/[\p{L}\p{N}]/u) || ['O'])[0].toUpperCase();
+    x.fillStyle = AMBER;
+    x.font = font('bold', 38);
+    x.textAlign = 'center';
+    x.fillText(letter, M + P + box / 2, cy + box / 2 + 13);
     x.textAlign = 'left';
-    x.fillStyle = '#93b0c6';
-    x.font = '22px system-ui, sans-serif';
-    // A doubled label goes on two lines rather than crowding the value.
-    if (x.measureText(k).width > 250 && k.includes(' / ')) {
-      const [a, c] = k.split(' / ');
-      x.fillText(a, 60, y - 13);
-      x.font = '18px system-ui, sans-serif';
-      x.fillText(c, 60, y + 14);
-      x.font = '22px system-ui, sans-serif';
-    } else {
-      x.fillText(k, 60, y);
-    }
-    x.textAlign = rtl ? 'left' : 'right';
-    x.fillStyle = '#eaf4fb';
-    x.font = 'bold 32px system-ui, sans-serif';
-    x.direction = 'ltr';
-    // The boat line carries Arabic and English. If both will not fit beside the
-    // label, the English bracket goes rather than the type shrinking.
-    let val = String(v || '');
-    const avail = W - 60 - 320;
-    if (x.measureText(val).width > avail && val.includes(' (')) val = val.slice(0, val.indexOf(' ('));
-    // A long hotel name or a long surname stays inside the card: the type steps
-    // down until the value fits, and only a value still too wide at the floor
-    // goes to a second line. It never runs off the left edge over the label.
-    let vSize = 32;
-    x.font = `bold ${vSize}px system-ui, sans-serif`;
-    while (x.measureText(val).width > avail && vSize > 22) {
-      vSize -= 2;
-      x.font = `bold ${vSize}px system-ui, sans-serif`;
-    }
-    if (x.measureText(val).width > avail) {
-      const words = val.split(' ');
-      let a = '', b = '';
-      for (const w of words) {
-        if (!a) { a = w; continue; }
-        if (x.measureText(`${a} ${w}`).width <= avail) a = `${a} ${w}`;
-        else b = b ? `${b} ${w}` : w;
-      }
-      x.font = 'bold 26px system-ui, sans-serif';
-      x.fillText(a, rtl ? 60 : W - 60, y - 17);
-      if (b) x.fillText(b, rtl ? 60 : W - 60, y + 17);
-    } else {
-      x.fillText(val, rtl ? 60 : W - 60, y);
-    }
-    x.direction = rtl ? 'rtl' : 'ltr';
-    y += spacing;
+    logoRight = M + P + box;
   }
-
-  // QR + balance panel
-  x.fillStyle = '#0a3157';
-  x.fillRect(40, bandTop, W - 80, 300);
-  const qrSize = 220;
-  const qrX = rtl ? W - 90 - qrSize : 80;
-  x.fillStyle = '#ffffff';
-  x.fillRect(qrX - 10, bandTop + 40, qrSize + 20, qrSize + 20);
-  drawMatrix(x, ticketPayload(b), qrX, bandTop + 50, qrSize);
-
-  const hasMoney = b.price != null && b.price !== '';
-  const overpaid = hasMoney ? Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100) : 0;
-  const due = hasMoney ? Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100) : null;
-  const cash = (v) => (v == null || v === '' ? '—' : money(v, b.currency));
-  const tx = rtl ? 80 : W - 80;
-  // The price and what was paid, small, above the balance the boat master reads.
-  x.textAlign = rtl ? 'left' : 'right';
-  x.fillStyle = '#9dbdd4';
-  x.font = '22px system-ui, sans-serif';
-  x.fillText(`${T.price} ${cash(hasMoney ? b.price : null)}   ·   ${T.paid} ${cash(hasMoney ? b.amountPaid : null)}`, tx, bandTop + 70);
-  x.textAlign = rtl ? 'left' : 'right';
-  x.fillStyle = '#9dbdd4';
-  x.font = '24px system-ui, sans-serif';
-  x.fillText(T.due, tx, bandTop + 100);
-  x.fillStyle = '#e9b94a';
-  x.font = 'bold 54px system-ui, sans-serif';
-  x.direction = 'ltr';
-  x.fillText(cash(due), tx, bandTop + 160);
-  x.direction = rtl ? 'rtl' : 'ltr';
-  // Money taken above the price is said on the paper too, in the guest's
-  // language, instead of hiding inside a balance that cannot be negative.
-  if (overpaid > 0) {
-    x.fillStyle = '#a8c6da';
-    x.font = '24px system-ui, sans-serif';
-    x.fillText(`${T.overpaid || 'Overpaid'} ${cash(overpaid)}`, tx, bandTop + 200);
+  const centreName = String(centre.name || '').trim();
+  const nameX = logoRight + 22;
+  if (centreName) {
+    fit(centreName, 'bold', 40, W - M - P - nameX, 22);
+    x.fillStyle = '#ffffff';
+    x.fillText(centreName, nameX, cy + 36);
   }
-  x.fillStyle = '#a8c6da';
-  x.font = '24px system-ui, sans-serif';
-  x.direction = 'ltr';
-  // The serial and the seller, on one line, the way the card ends.
-  x.fillText([b.serial, String(b.sellerName || '').trim()].filter(Boolean).join(' · '), tx, bandTop + 220);
+  x.fillStyle = MUTED;
+  x.font = font('normal', 21);
+  x.fillText('Sea trip ticket', nameX, cy + 68);
+  cy += headH;
+  tear(cy);
+  cy += serialH;
 
-  // The footer follows the band, and the canvas is cut to it: a ticket is as
-  // tall as what is on it, not a fixed page with a hole at the bottom.
-  const footY = bandTop + 320;
-  x.fillStyle = '#06182c';
-  x.fillRect(0, footY, W, 90);
-  x.fillStyle = '#ffffff';
-  x.font = '26px system-ui, sans-serif';
+  // ── the serial and the party ─────────────────────────────────────────────
+  const serialTxt = padSerial(b.serial || '');
+  x.fillStyle = MUTED;
+  x.font = font('normal', 25);
+  x.fillText(serialTxt, M + P, cy + 22);
+  const pillTxt = `${heads} ${party} \u00b7 ${kindWord}`;
+  x.font = font('bold', 23);
+  const pillW = x.measureText(pillTxt).width + 38;
+  round(M + CW - P - pillW, cy - 12, pillW, 44, 22, '#0f3252', '#1d4363');
+  x.fillStyle = '#19c3d2';
   x.textAlign = 'center';
-  x.direction = 'ltr';
-  // The phone and the email on one line: the guest's copy is the sheet that
-  // gets photographed and kept, and both ways of reaching the centre fit.
-  x.fillText([String(centre.phone || '').trim(), String(centre.email || '').trim()].filter(Boolean).join('  ·  '), W / 2, footY + 34);
-  // The ticket is the only paper that carries the product's name; the centre's
-  // own sheets stay the centre's.
-  x.fillStyle = '#6f92ab';
-  x.font = '18px system-ui, sans-serif';
-  x.fillText('Powered by Octode', W / 2, footY + 70);
-  // Cut the page to the ticket: everything below the footer is empty canvas.
-  const used = footY + 90;
-  if (used < H) {
-    const cut = document.createElement('canvas');
-    cut.width = W;
-    cut.height = used;
-    cut.getContext('2d').drawImage(c, 0, 0);
-    return cut;
+  x.fillText(pillTxt, M + CW - P - pillW / 2, cy + 18);
+  x.textAlign = 'left';
+  cy += serialH;
+
+  // ── the guest's name, the biggest thing on the card ──────────────────────
+  const ns = fit(name || '—', 'bold', 56, CW - P * 2, 28);
+  x.fillStyle = '#ffffff';
+  x.font = font('bold', ns);
+  x.fillText(name || '—', M + P, cy + 46);
+  cy += nameH;
+
+  // ── the route: HRG, the trip word, SEA ───────────────────────────────────
+  const midX = M + CW / 2;
+  const routeY = cy + 34;
+  x.fillStyle = '#ffffff';
+  x.font = font('bold', 33);
+  x.textAlign = 'left';
+  x.fillText('HRG', M + P, routeY);
+  x.fillStyle = MUTED;
+  x.font = font('normal', 19);
+  x.fillText('Hurghada', M + P, routeY + 25);
+  x.textAlign = 'right';
+  x.fillStyle = '#ffffff';
+  x.font = font('bold', 33);
+  x.fillText('SEA', M + CW - P, routeY);
+  x.fillStyle = MUTED;
+  x.font = font('normal', 19);
+  x.fillText('Red Sea', M + CW - P, routeY + 25);
+  x.textAlign = 'center';
+  x.font = font('bold', 27);
+  const kindW = x.measureText(kindWord).width;
+  x.fillStyle = AMBER;
+  x.fillText(kindWord, midX, routeY + 6);
+  x.strokeStyle = '#2a4f70';
+  x.lineWidth = 2;
+  x.setLineDash([2, 7]);
+  x.beginPath();
+  x.moveTo(M + P + 86, routeY - 4);
+  x.lineTo(midX - kindW / 2 - 12, routeY - 4);
+  x.moveTo(midX + kindW / 2 + 12, routeY - 4);
+  x.lineTo(M + CW - P - 86, routeY - 4);
+  x.stroke();
+  x.setLineDash([]);
+  x.textAlign = 'left';
+  cy += routeH;
+
+  // ── Boat | Date, Time | Seller, Hotel | Room ─────────────────────────────
+  const colW = (CW - P * 2) / 2;
+  grid.forEach(([k, v], i) => {
+    const gx = M + P + (i % 2) * colW;
+    const gy = cy + Math.floor(i / 2) * 74;
+    x.textAlign = 'left';
+    x.fillStyle = MUTED;
+    x.font = font('normal', 19);
+    x.fillText(k, gx, gy + 18);
+    const vs = fit(String(v), 'bold', 29, colW - 12, 17);
+    x.fillStyle = TEXT;
+    x.font = font('bold', vs);
+    x.fillText(String(v), gx, gy + 50);
+  });
+  cy = cardTop + sec1H;
+
+  // ── DIVERS, with a hairline between one diver and the next ───────────────
+  if (divers.length) {
+    tear(cy);
+    cy += P + 8;
+    x.fillStyle = MUTED;
+    x.font = font('bold', 19);
+    x.fillText('DIVERS', M + P, cy + 8);
+    cy += 34;
+    divers.forEach((d, i) => {
+      if (i) {
+        x.strokeStyle = '#16344f';
+        x.lineWidth = 1.5;
+        x.beginPath();
+        x.moveTo(M + P, cy - 16);
+        x.lineTo(M + CW - P, cy - 16);
+        x.stroke();
+      }
+      const ds = fit(d.name, 'bold', 29, CW - P * 2, 18);
+      x.fillStyle = '#ffffff';
+      x.font = font('bold', ds);
+      x.fillText(d.name, M + P, cy + 16);
+      const bits = [];
+      if (d.level) bits.push(d.level);
+      if (d.org) bits.push(d.org);
+      if (d.last) bits.push(`last dive ${shortDate(d.last)}`);
+      if (bits.length) {
+        const line = bits.join(' \u00b7 ');
+        const ls = fit(line, 'normal', 21, CW - P * 2, 15);
+        x.fillStyle = AMBER;
+        x.font = font('normal', ls);
+        x.fillText(line, M + P, cy + 44);
+      }
+      cy += diverRowH + 12;
+    });
+    cy = cardTop + sec1H + sec2H;
   }
+
+  // ── the last section: the money across one row, then the barcode ─────────
+  tear(cy);
+  cy += P + 4;
+  const money = (v) => moneyEn(v, cur);
+  const figs = [
+    ['Price', money(price), TEXT, 'left'],
+    ['Paid', money(paid), TEXT, 'center'],
+    ['Balance', money(balance), AMBER, 'right'],
+  ];
+  const third = CW / 3;
+  figs.forEach(([k, v, col, align], i) => {
+    const cx = M + third * i + (align === 'left' ? P : align === 'right' ? third - P : third / 2);
+    x.textAlign = align;
+    x.fillStyle = MUTED;
+    x.font = font('normal', 19);
+    x.fillText(k, cx, cy + 16);
+    x.fillStyle = col;
+    x.font = font('bold', 32);
+    x.fillText(v, cx, cy + 54);
+  });
+  x.textAlign = 'left';
+  cy += 92;
+  if (serialTxt) {
+    round(M + P, cy, CW - P * 2, barPlateH, 16, '#ffffff');
+    drawBarcode(x, serialTxt, M + P + 26, cy + 20, barPlateH - 40, CW - P * 2 - 52);
+  }
+  cy += barPlateH + 40;
+  x.textAlign = 'center';
+  x.fillStyle = MUTED;
+  x.font = font('normal', 23);
+  x.fillText('Show at boarding', W / 2, cy);
+  x.textAlign = 'left';
+
+  // ── under the card, only the product's name ──────────────────────────────
+  x.textAlign = 'center';
+  x.fillStyle = '#6f92a3';
+  x.font = font('normal', 20);
+  x.fillText('Octode', W / 2, cardBottom + 44);
+
+  // ── the page's foot: the wave, the sailboat and the fish ─────────────────
+  drawSeabed(x, W, H, { deep: '#04121f', mid: '#0b2237', top: '#12304c', sail: AMBER, fish: '#19c3d2' });
+  x.textAlign = 'left';
   return c;
 }
 
-// Local copy of the module drawing so the canvas does not depend on the SVG.
-function drawMatrix(ctx, text, x0, y0, size) {
-  const rows = qrMatrix(text);
-  const n = rows.length;
-  const margin = 2;
-  const total = n + margin * 2;
-  const cell = size / total;
-  ctx.fillStyle = '#06182c';
-  for (let r = 0; r < n; r++) {
-    for (let c = 0; c < n; c++) {
-      if (rows[r][c] === '1') {
-        const px = Math.round(x0 + (c + margin) * cell);
-        const py = Math.round(y0 + (r + margin) * cell);
-        const pw = Math.round(x0 + (c + margin + 1) * cell) - px;
-        const ph = Math.round(y0 + (r + margin + 1) * cell) - py;
-        ctx.fillRect(px, py, pw, ph);
-      }
+// The wave that closes the page: two bands of water, a small sailboat riding
+// the crest and a fish under it, drawn rather than pasted so the picture holds
+// at any size.
+function drawSeabed(ctx, W, H, col) {
+  const top = H - 170;
+  const crest = (i) => top + 40 + Math.sin((i / W) * Math.PI * 2.4) * 20;
+  ctx.fillStyle = col.mid;
+  ctx.beginPath();
+  ctx.moveTo(0, crest(0));
+  for (let i = 0; i <= W; i += 8) ctx.lineTo(i, crest(i));
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = col.deep;
+  ctx.beginPath();
+  ctx.moveTo(0, top + 96);
+  for (let i = 0; i <= W; i += 8) ctx.lineTo(i, top + 96 + Math.sin((i / W) * Math.PI * 2.1 + 1.6) * 14);
+  ctx.lineTo(W, H);
+  ctx.lineTo(0, H);
+  ctx.closePath();
+  ctx.fill();
+  // the boat, riding the first crest
+  const bx = W * 0.72;
+  const by = crest(bx) - 2;
+  ctx.fillStyle = col.sail;
+  ctx.beginPath();
+  ctx.moveTo(bx, by - 58);
+  ctx.lineTo(bx, by - 4);
+  ctx.lineTo(bx - 30, by - 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(bx + 6, by - 52);
+  ctx.lineTo(bx + 6, by - 4);
+  ctx.lineTo(bx + 34, by - 4);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = col.sail;
+  ctx.beginPath();
+  ctx.moveTo(bx - 44, by);
+  ctx.lineTo(bx + 44, by);
+  ctx.lineTo(bx + 30, by + 20);
+  ctx.lineTo(bx - 30, by + 20);
+  ctx.closePath();
+  ctx.fill();
+  // the fish
+  const fx = W * 0.22;
+  const fy = H - 44;
+  ctx.fillStyle = col.fish;
+  ctx.beginPath();
+  ctx.ellipse(fx, fy, 26, 15, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(fx - 24, fy);
+  ctx.lineTo(fx - 44, fy - 13);
+  ctx.lineTo(fx - 44, fy + 13);
+  ctx.closePath();
+  ctx.fill();
+  ctx.fillStyle = col.deep;
+  ctx.beginPath();
+  ctx.arc(fx + 12, fy - 4, 3, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+// The Code 39 bars, drawn straight onto the canvas: the same encoding the
+// paper prints, so the desk's reader sees one pattern whatever it is holding.
+function drawBarcode(ctx, text, x0, y0, height, maxWidth) {
+  const raw = String(text || '').toUpperCase().replace(/[^0-9A-Z\-. ]/g, '').trim();
+  if (!raw) return;
+  const chars = ('*' + raw + '*').split('').filter((ch) => CODE39[ch]);
+  let units = 0;
+  for (const ch of chars) for (const p of CODE39[ch]) units += p === '1' ? 2.6 : 1;
+  units += chars.length; // one gap after each character
+  // The last gap is counted but never drawn, so the bars end exactly at the
+  // plate's edge.
+  const unit = Math.max(0.8, maxWidth / Math.max(1, units - 1));
+  const wide = unit * 2.6;
+  let x = x0;
+  ctx.fillStyle = '#0b1220';
+  for (const ch of chars) {
+    const pat = CODE39[ch];
+    for (let i = 0; i < 9; i++) {
+      const w = pat[i] === '1' ? wide : unit;
+      if (i % 2 === 0) ctx.fillRect(x, y0, w, height);
+      x += w;
     }
+    x += unit;
   }
 }
 

@@ -90,6 +90,7 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      the same clearance the document reserves, subtracted from the viewport. */
   min-height: calc(100dvh - 28px - (var(--nav-top, 92px) + 10px));
 }
+.screen { flex: 1 1 auto; }
 .screen > * { flex: 0 0 auto; }
 .screen-foot { margin-top: auto; }
 /* The bar's height is reserved once, here, at the level that owns the layout:
@@ -103,7 +104,16 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
    edge when the content is short, and directly after the content when it is
    long. Two reserves of different sizes was the void: a hundred and fifty
    pixels of nothing under «Octode» on the screens that did not fill. */
-@media screen { body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 10px); } }
+@media screen {
+  /* The document is the column, not the screen: it fills the viewport and the
+     screen inside it grows, so the last line of a short screen sits at the
+     bottom of the page instead of wherever its content happened to stop. A
+     measured bar height was a guess that went stale and left a band of empty
+     page under the foot; growing to the viewport cannot be wrong. */
+  body { display: flex; flex-direction: column; min-height: 100dvh; }
+  #app { display: flex; flex-direction: column; flex: 1 1 auto; }
+  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 10px); }
+}
 .screen.center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   /* «safe»: a first-run form taller than the screen is not clipped at the top
@@ -1845,13 +1855,11 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    enough not to compete with the last card, and always the same shape. */
 .screen-foot {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  /* The last thing on the page, on every screen: pinned just above the bottom
-     bar instead of sitting wherever the content happened to end. On a short
-     screen the foot used to float with a band of empty page under it. The page
-     already reserves the bar's height, so nothing is hidden by it. */
-  position: fixed; inset-inline: 0;
-  bottom: calc(var(--nav-top, 92px) + 12px);
-  margin: 0 auto; max-width: 520px; z-index: 4; pointer-events: none;
+  /* In the flow, and the last thing in it. The page itself is the column that
+     grows to the viewport (see body/#app below), so a short screen's foot still
+     lands at the bottom without being lifted out of the page: pinned, it sat on
+     top of the buttons. */
+  margin-top: auto;
   /* The document reserves the bar's height once, so the foot does not reserve it
      again: doing both left a dead band under the last line of every short
      screen. It sits at the bottom of the screen it belongs to. */

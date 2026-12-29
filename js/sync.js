@@ -463,9 +463,23 @@ export function startAutoSync(onStatus) {
   // empty (setup or join) gets its ticker too.
   if (started) return () => {};
   started = true;
+  let retryTimer = null;
+  let fails = 0;
   const tick = async () => {
     const r = await syncNow();
+    const failed = !!(r && (r.error || r.offline));
+    fails = failed ? fails + 1 : 0;
     onStatus && onStatus(r);
+    // A dropped request is normal on a boat's wifi, and a deploy or a blip on
+    // the server's side is over in seconds. Waiting the full beat left a phone
+    // that had failed once showing a fault for fifteen seconds after the server
+    // was answering again, so a failure is followed up in four seconds, then
+    // ten, then the ordinary beat.
+    if (retryTimer) clearTimeout(retryTimer);
+    if (failed) {
+      const wait = fails <= 2 ? 4000 : fails <= 4 ? 10000 : 30000;
+      retryTimer = setTimeout(() => { tick().catch(() => {}); }, wait);
+    }
   };
   window.addEventListener('online', tick);
   window.addEventListener('focus', tick);

@@ -161,7 +161,20 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
   background: var(--bg);
   box-shadow: 0 1px 0 rgba(255, 255, 255, .05);
 }
-.topbar .brand { text-align: start; margin: 0; }
+.topbar .brand {
+  text-align: start; margin: 0;
+  /* The centre's mark and its name on one line, always. As a block the mark sat
+     on a line of its own with the name under it and offset to the start, which
+     read as a header that had come apart — and it moved as soon as the logo
+     arrived or the name changed. */
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+}
+.topbar .brand-mark { flex: none; }
+.topbar .brand-logo { height: 30px; }
+.topbar .brand-mono { width: 30px; height: 30px; border-radius: 8px; font-size: 16px; }
+.topbar .brand-name {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 .brand-name { font-size: 19px; font-weight: 800; letter-spacing: .2px; }
 .brand-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
 .round-btn {
@@ -1563,6 +1576,10 @@ input[type="date"] { color-scheme: dark; }
   direction: rtl;
 }
 .topstrip > span { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+/* The clock is five characters and never shrinks. It was the one item that
+   could be squeezed by the others, and with the sync dot on the strip it was
+   cut to «22:2» — the last digit gone, on every screen. */
+.topstrip .ts-clock { flex: none; overflow: visible; }
 /* A phone that has stopped sending says so here, on every screen, and a tap
    tries again. Nothing is drawn while sync is working. */
 .topstrip .ts-sync {

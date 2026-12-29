@@ -11,14 +11,14 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v670';
+export const APP_BUILD = 'divebook-v671';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1597,6 +1597,13 @@ if (typeof document !== 'undefined') {
 
 function onSyncStatus(r) {
   {
+    // One failed round trip is not a fault. A phone on a boat's wifi drops a
+    // request and answers the next one; a deploy or a blip on the server's side
+    // is over in seconds. Counting them is what lets the screen stay quiet for
+    // the first one and still say the data has stopped when it really has.
+    const failedNow = !!(r && (r.error || r.offline));
+    state.syncFails = failedNow ? (Number(state.syncFails) || 0) + 1 : 0;
+    state.syncWhy = failedNow ? (r.offline ? 'offline' : r.error) : '';
     // The server's word on what this account is, kept so the app can say when
     // it disagrees with the screen he is looking at. A phone the server scopes
     // as a seller is handed its own tickets and nothing else: a manager reading
@@ -1672,6 +1679,11 @@ function onSyncStatus(r) {
       }
       wasWaiting = state.awaitingFirstPull;
       state.awaitingFirstPull = false;
+      // The first clean sync is the moment a centre that had nothing to show
+      // because it was not on the server yet can read its ratings for real.
+      if (state.ratings && state.ratings.notYet) {
+        pullRatings(true).then(() => ratingsRefresh()).catch(() => {});
+      }
       state.lastSyncAt = new Date().toISOString();
       // The accounts are on the server once a sync has gone through, so this is
       // the first moment the centre can answer for numbers. It is a no-op after
@@ -4320,7 +4332,43 @@ async function applyAppName() {
 }
 
 function syncBroken() {
-  return state.syncStatus === 'تعذر المزامنة' || state.syncStatus === 'الحساب مش معروف على السيرفر';
+  if (state.syncStatus === 'الحساب مش معروف على السيرفر') return true;
+  // «البيانات مش بتتزامن» is a claim about the data, so it is only made after
+  // the phone has failed to reach the server twice: one dropped request is a
+  // request, not a fault.
+  return state.syncStatus === 'تعذر المزامنة' && Number(state.syncFails) >= 2;
+}
+
+// Why the last attempt failed, in the words of the thing that failed. A bare
+// «جرّب تاني» sent him looking at his connection while the fault was the
+// server, and told a manager nothing he could act on.
+function syncWhyText(why) {
+  const en = getLang() === 'en';
+  const s = String(why == null ? '' : why);
+  if (s === 'offline')
+    return en
+      ? 'No connection — everything is saved on this phone and goes out the moment the network is back.'
+      : 'مفيش نت — كل حاجة محفوظة على التليفون وهتتبعت لوحدها أول ما النت يرجع.';
+  if (s === 'network' || s === '')
+    return en
+      ? 'The server is not answering — the data is safe on this phone and the app keeps trying.'
+      : 'السيرفر مش بيرد — البيانات محفوظة على التليفون والتطبيق بيحاول لوحده.';
+  if (s === 'no-url')
+    return en ? 'The sync address is missing on this phone.' : 'عنوان المزامنة مش متسجل على التليفون ده.';
+  const code = Number(s);
+  if (code >= 500)
+    return en
+      ? 'The server had a fault — the data is safe on this phone and the app keeps trying.'
+      : 'السيرفر وقع — البيانات محفوظة على التليفون والتطبيق بيحاول لوحده.';
+  if (code === 404)
+    return en ? 'The sync address does not answer.' : 'عنوان المزامنة مش موجود على السيرفر.';
+  if (code === 400)
+    return en
+      ? 'The server refused the data — update the app, then try again.'
+      : 'السيرفر رفض البيانات — حدّث التطبيق وجرّب تاني.';
+  return en
+    ? 'The server did not accept the last attempt — the data is safe on this phone and the app keeps trying.'
+    : 'السيرفر مقبلش آخر محاولة — البيانات محفوظة على التليفون والتطبيق بيحاول لوحده.';
 }
 
 // A phone that has never synced has not failed: there is simply nothing there
@@ -4340,9 +4388,10 @@ function syncLine() {
     return `<div class="sync-row bad"><span id="sync-chip">الحساب لسه موصلش للسيرفر — المدير يضيفه من «الحسابات» في التطبيق</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
   }
   const worked = !!state.syncEverOk;
-  return worked
-    ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
-    : `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+  if (!worked)
+    return `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
+  // The sentence says what failed. The button says what it does.
+  return `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن. ${esc(syncWhyText(state.syncWhy))}</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
 }
 
 // The first pull of a phone that just joined, and the time of the last one. A
@@ -5030,6 +5079,9 @@ function renderHome() {
       ['#/owed', ' ' + t('الفلوس اللي لسه متحصّلتش')],
       ['#/close', ' ' + t('تقفيل اليوم')],
       ['#/closes', ' ' + t('سجل تقفيل الأيام')],
+      // Every ticket in the centre, by name, serial, hotel or number: the
+      // accountant checks what the sellers wrote, so the search is his too.
+      ['#/search', ' ' + t('دوّر على تكت')],
     );
   if (isAssistant())
     // No close for the assistant. It is the screen that writes the day's count,
@@ -10499,6 +10551,12 @@ async function pullRatings(force) {
       const s = getSession();
       const out = await fetchRatings(centreKey, s && s.accountId, s && s.accountKey);
       if (out && Array.isArray(out.ratings)) state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
+      else if (out && (out.error === 401 || out.error === 403))
+        // A centre that has not reached the server yet, or an account the
+        // server does not know yet, has no ratings — it has not failed. Saying
+        // «مش عارف أقرا التقييمات» on a centre that was made five minutes ago
+        // reads as a broken app.
+        state.ratings = { list: (held && held.list) || [], at: Date.now(), scope: '', notYet: true };
       else state.ratings = { list: (held && held.list) || [], at: (held && held.at) || 0, error: (out && out.error) || 'network' };
     } catch (e) {
       state.ratings = { list: (held && held.list) || [], at: (held && held.at) || 0, error: 'network' };
@@ -10698,7 +10756,10 @@ function renderBooking(id) {
   // A ticket carries a guest's name and what he paid. Only the seller who wrote
   // it, the manager and the assistant may read it; another seller gets a plain
   // sentence, not a screen with the money cut out of it.
-  if (!isManager() && !isAssistant() && bk.sellerId !== (state.account && state.account.id)) {
+  // The accountant reads every ticket in the centre — that is his seat: he
+  // checks what was written and what was taken, across sellers, boats and days.
+  // He still edits nothing: `canEdit` is a seller's and the assistant's.
+  if (!isManager() && !isAssistant() && !isAccountant() && bk.sellerId !== (state.account && state.account.id)) {
     return page(
       `<div class="card"><div class="empty">${esc(t('التكت ده مش بتاعك — بيتفتح لصاحبه أو للمدير بس'))}</div></div>`,
       { active: '', back: '#/list' },

@@ -2155,7 +2155,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-fig { white-space: nowrap; line-height: 1.25; }
 
 .dc-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; }
-.dc-table th, .dc-table td { border: .4pt solid #c3cdd4; padding: 1.05mm .7mm; vertical-align: middle; text-align: right; line-height: 1.22; }
+/* The gutter, and the direction the sheet is written in: `right` here put an
+   English sheet's names against the column line and read as an Arabic table. */
+.dc-table th, .dc-table td { border: .4pt solid #c3cdd4; padding: 1.05mm 1.4mm; vertical-align: middle; text-align: start; line-height: 1.22; }
 .dc-table thead th { background: #e8eef3; color: #0d2b47; font-weight: 700; font-size: 7.1pt; line-height: 1.2; }
 .dc-table tbody tr:nth-child(even) td { background: #fafcfd; }
 .dc-table tfoot td { background: #eef3f6; font-weight: 700; border-top: .9pt solid #0d2b47; }
@@ -2175,7 +2177,7 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
 
 .dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }
-.dc-mini th, .dc-mini td { border: .4pt solid #c3cdd4; padding: 1.1mm .7mm; text-align: right; vertical-align: middle; }
+.dc-mini th, .dc-mini td { border: .4pt solid #c3cdd4; padding: 1.1mm 1.4mm; text-align: start; vertical-align: middle; }
 .dc-mini .dc-mini-head { background: #0d2b47; color: #fff; font-size: 8pt; letter-spacing: .3pt; border-color: #0d2b47; }
 .dc-mini thead + thead th { background: #e8eef3; color: #0d2b47; font-size: 7.1pt; }
 .dc-mini .dc-money { text-align: left; white-space: nowrap; direction: ltr; }
@@ -2788,7 +2790,7 @@ body.no-nav .topstrip { display: none; }
 .a4.page-md .md-bsec { margin: 1.6mm 0 0; }
 .a4.page-md .md-bhead { display: block; font-size: 7.6pt; letter-spacing: .2px; margin: 0 0 .6mm; }
 .a4.page-md .md-bgrid th { font-size: 6.8pt; padding: .4mm .5mm; }
-.a4.page-md .md-bgrid td { font-size: 6.6pt; padding: .2mm 1mm; line-height: 1.13; }
+.a4.page-md .md-bgrid td { font-size: 6.6pt; padding: .2mm 1.5mm; line-height: 1.13; }
 /* Seven boxes of follow-up questions fit one sheet in two columns; one column
    pushed boxes F and G onto a third page. */
 .a4.page-md .md-bcols { column-count: 2; column-gap: 6mm; }
@@ -2829,8 +2831,8 @@ body.no-nav .topstrip { display: none; }
 .a4.page-md .md-page2 { font-size: 6.3pt; line-height: 1.1; }
 .a4.page-md .md-page2 .md-bsec { margin: .9mm 0 0; }
 .a4.page-md .md-page2 .md-bhead { font-size: 8.2pt; padding: .4mm .7mm; margin-bottom: .3mm; }
-.a4.page-md .md-page2 .md-bgrid td { font-size: 7.6pt; line-height: 1.16; padding: .3mm .5mm; }
-.a4.page-md .md-page2 .md-bgrid th { font-size: 7.2pt; padding: .22mm .35mm; }
+.a4.page-md .md-page2 .md-bgrid td { font-size: 7.6pt; line-height: 1.16; padding: .3mm 1.4mm; }
+.a4.page-md .md-page2 .md-bgrid th { font-size: 7.2pt; padding: .22mm 1.2mm; }
 .a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm; }
 .a4.page-md .md-page2 .md-bcols { column-gap: 4mm; }
 /* Russian runs longer than English or German on the same questions, and it was
@@ -3053,7 +3055,7 @@ body.no-nav .topstrip { display: none; }
   #print-area .grid td { font-size: 9pt; line-height: 1.3; padding: 1.1mm .8mm; }
   /* The landscape sheets carry twenty rows on one page, so the row keeps the
      height the page can afford and the padding comes out of it. */
-  #print-area.page-bl .grid td { font-size: 8.5pt; line-height: 1.0; padding: .2mm .7mm; height: 4.5mm; }
+  #print-area.page-bl .grid td { font-size: 8.5pt; line-height: 1.0; padding: .2mm 1.4mm; height: 4.5mm; }
   #print-area.page-bl .form-title { margin-bottom: 1.8mm; }
   #print-area.page-bl .form-title .ft-en { font-size: 17pt; }
   #print-area.page-bl .sf-head { margin-bottom: 1.8mm; }
@@ -3062,7 +3064,7 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-bl .hdr b { min-height: 3mm; font-size: 9pt; }
   #print-area.page-bl .form-note { margin-top: 1.2mm; font-size: 7.4pt; line-height: 1.25; }
   #print-area.page-bl .form-foot { margin-top: 1.8mm; }
-  #print-area.page-bl .grid th { font-size: 8pt; line-height: 1.15; padding: .45mm .7mm; }
+  #print-area.page-bl .grid th { font-size: 8pt; line-height: 1.15; padding: .45mm 1.4mm; }
   #print-area.page-bl .hdr td { padding: .8mm 1.4mm; }
   #print-area.page-bl .hdr span { font-size: 8pt; }
   #print-area.page-bl .form-note { font-size: 8pt; }
@@ -3250,8 +3252,13 @@ body.no-nav .topstrip { display: none; }
      air above and below its text. Twenty guests still print on one landscape
      sheet at that height, and the two name columns took five points of width
      from the number, the date, the country, the sex, the room and the sites. */
-  .a4.page-bl .bl-grid td { height: 6.2mm; font-size: 11px; padding: .8mm .9mm; line-height: 1.18; }
-  .a4.page-bl .bl-grid th { font-size: 7pt; padding: .6mm .6mm; }
+  /* A name that ends on the column line reads as one word with the next
+     column: «AnnaWeber» across the divider. Every cell keeps its own gutter,
+     and the text starts at the cell's own edge for the sheet's direction, so
+     an English sheet is left-aligned and an Arabic one right-aligned without
+     either inheriting the other. */
+  .a4.page-bl .bl-grid td { height: 6.2mm; font-size: 11px; padding: .8mm 1.7mm; line-height: 1.18; text-align: start; }
+  .a4.page-bl .bl-grid th { font-size: 7pt; padding: .6mm 1.7mm; text-align: start; }
   .a4.page-bl .hdr td { padding: .7mm 1.2mm; }
   .a4.page-bl .form-note { font-size: 6.6pt; margin-top: .8mm; }
   .a4.page-bl .sf-head { padding-bottom: 1.4mm; }
@@ -3450,8 +3457,8 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   .a4.page-md .md-page2 { font-size: 6.3pt !important; line-height: 1.1 !important; }
   .a4.page-md .md-page2 .md-bsec { margin: .8mm 0 0 !important; break-inside: avoid; }
   .a4.page-md .md-page2 .md-bhead { font-size: 8.2pt !important; padding: .4mm .7mm !important; margin: 0 0 .3mm !important; }
-  .a4.page-md .md-page2 .md-bgrid td { font-size: 7.6pt !important; line-height: 1.16 !important; padding: .3mm .5mm !important; }
-  .a4.page-md .md-page2 .md-bgrid th { font-size: 7.2pt !important; padding: .22mm .35mm !important; }
+  .a4.page-md .md-page2 .md-bgrid td { font-size: 7.6pt !important; line-height: 1.16 !important; padding: .3mm 1.4mm !important; }
+  .a4.page-md .md-page2 .md-bgrid th { font-size: 7.2pt !important; padding: .22mm 1.2mm !important; }
   .a4.page-md .md-page2 .md-bcols { column-gap: 4mm !important; }
   .a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm !important; }
   .a4.page-md .md-page2 .md-hdr b { min-height: 3mm !important; }

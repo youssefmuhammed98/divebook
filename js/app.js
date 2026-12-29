@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v657';
+export const APP_BUILD = 'divebook-v658';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7958,7 +7958,11 @@ function renderTrip() {
     const schedTimes = [...new Set(
       scheduleOn(String(merged.tripDate || '')).filter((x) => x.tripName === String(merged.tripName || '').trim() && x.boatName === String(merged.boatName || '').trim() && String(x.time || '').trim()).map((x) => String(x.time).trim()),
     )];
-    if (!String(merged.tripTime || '').trim() && schedTimes.length) {
+    // Always required, not only when the schedule happens to hold a time: a
+    // ticket saved with no departure time printed a blank on the day sheet, put
+    // the guest on the boat list with no time, and left boarding with nothing to
+    // hang on. The field is on the form either way, so it can always be filled.
+    if (!String(merged.tripTime || '').trim()) {
       problems.push(getLang() === 'en' ? 'Departure time is missing — the guest has to know when the boat leaves' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام');
     }
     // Which kind of ticket it is decides the paper the guest holds and the
@@ -7997,6 +8001,18 @@ function renderTrip() {
             : `المركب عليه ${countPhrase(others.length, 'booking')} في اليوم ده — البرايفت مش ممكن غير على مركب فاضي.`,
         );
     }
+    // One way to refuse a save, so no path can refuse in silence: the line under
+    // the button carries the reason, the screen is brought to it, and a toast
+    // says the same thing. Three silent refusals in two rounds came from three
+    // paths each doing their own thing.
+    const refuseSave = (msg) => {
+      const box = $('#trip-err');
+      if (box) {
+        box.innerHTML = `<div>• ${esc(msg)}</div>`;
+        try { box.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+      }
+      toast(msg, 'err');
+    };
     if (problems.length) {
       const noTrips = !state.lists.some((l) => l.type === 'trip' && l.active !== false);
       const noBoats = !state.lists.some((l) => l.type === 'boat' && l.active !== false);
@@ -8027,7 +8043,15 @@ function renderTrip() {
     const d = String(v.tripDate || '');
     if (d && d < todayISO()) {
       const past = await askPastDate(d);
-      if (!past) return;
+      if (!past) {
+        // A refusal with no words is a button that does nothing. If he backs
+        // out of the past-date question the ticket is not written, and the
+        // screen says so where the button is.
+        refuseSave(getLang() === 'en'
+          ? 'The date is in the past — the ticket was not saved. Change the date, or confirm it is right.'
+          : 'التاريخ فات — التكت ما اتحفظش. غيّر التاريخ، أو أكّد إنه صح.');
+        return;
+      }
     }
     if (saving) return;
     saving = true;
@@ -10411,7 +10435,12 @@ function renderBooking(id) {
       // desk to wonder, so the first thing after a sale is not a warning.
       const waiting = rows.find((r) => r.id === bk.id);
       const since = waiting ? Date.parse(waiting.updatedAt || '') : NaN;
-      if (waiting && Number.isFinite(since) && Date.now() - since > 60000) el.hidden = false;
+      // A ticket that is a moment old is on its way up, and a phone that has not
+      // tried yet has not failed. The line is for a row the server has actually
+      // refused or a sync that has broken, after it has waited: at the moment of
+      // the sale it read as a failure at creation.
+      const broken = state.syncStatus === 'تعذر المزامنة' || state.syncStatus === 'الحساب مش معروف على السيرفر';
+      if (waiting && broken && Number.isFinite(since) && Date.now() - since > 60000) el.hidden = false;
     } catch (e) {
       /* the line stays hidden: not knowing is not the same as claiming */
     }

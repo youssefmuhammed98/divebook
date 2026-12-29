@@ -1269,6 +1269,17 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      squeezed onto one. */
   .md-sheet + .md-sheet { break-before: page; page-break-before: always; }
 
+  /* The questionnaire fills the sheet it is printed on. The questions stopped at
+     the top half of the page and the rest of the sheet was blank, on every copy:
+     now the grid takes the height that is left under the header and the rows
+     share it, so the same form reads as one page of questions instead of a
+     table with a hole under it. The physician's half spreads the same way. */
+  .a4.page-md .md-sheet { display: flex; flex-direction: column; min-height: 266mm; }
+  .a4.page-md .md-grid { flex: 1 1 auto; }
+  .a4.page-md .md-grid td { vertical-align: middle; }
+  .a4.page-md .md-remarks { flex: 1 1 auto; display: flex; flex-direction: column; }
+  .a4.page-md .md-remarks i { flex: 1 1 auto; }
+
   /* RL-01 — the release. Twelve numbered declarations, each with its own
      initial box, and the signatures under them. The initials column is narrow
      because a box a pen has to land in is narrow. */
@@ -3559,7 +3570,15 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
    in the same row as those two heads. The two-column layout put E, F and G in a
    second column and left half the paper empty; this one column fills it. */
 @media print {
-  .a4.page-md .md-page2 .md-bcols.md-bcols-one { column-count: 1 !important; column-gap: 0 !important; display: block !important; }
+  /* One column, and a full-height one. This said `display: block` and overrode
+     the flex column above it, so the boxes stacked from the top of a 183mm
+     block and pages 3 and 4 ended at their last question with half the sheet
+     white under it. The column is a flex column again: the boxes share the
+     height that is left under the head, so the last row lands just above the
+     foot and the paper reads like page 1. */
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one { column-count: 1 !important; column-gap: 0 !important; display: flex !important; flex-direction: column !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one > .md-bsec { flex: 1 1 auto !important; display: flex !important; flex-direction: column !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one > .md-bsec > .md-bgrid { height: 100% !important; }
   .a4.page-md .md-page2 .md-bsec { margin: 0 0 1.3mm !important; break-inside: avoid; }
   .a4.page-md .md-page2 .md-bgrid { table-layout: fixed; border-collapse: collapse; }
   .a4.page-md .md-page2 .md-bgrid col.md-yesno,

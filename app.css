@@ -232,6 +232,14 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .stat-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .stat-grid.stat-grid.one { grid-template-columns: minmax(0, 1fr); }
 .stat { position: relative; background: var(--card); border-radius: 16px; padding: 27px 8px 14px; text-align: center; }
+/* One row of three cards is one shape: the same height and the same baseline,
+   so a long money figure steps down inside its card instead of making that card
+   taller than its neighbours. */
+.stat-grid.home-band { align-items: stretch; }
+.stat-grid.home-band .stat { display: flex; flex-direction: column; justify-content: center; min-height: 97px; padding: 14px 8px; }
+.stat-grid.home-band .stat b { font-size: 24px; }
+.stat-grid.home-band .stat.rev .rev-fig.main { font-size: 24px; }
+.stat-grid.home-band .stat.rev .rev-fig.sub { font-size: 15px; }
 .stat b { display: block; font-size: 26px; font-weight: 800; color: var(--amber); line-height: 1.25; }
 .stat.rev b { color: var(--amber); }
 .stat span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
@@ -1713,6 +1721,12 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 
 /* An empty day under an open dropdown needs room to be read. */
 #list-body .empty { padding-top: 26px; }
+/* The last card used to run under the floating tab bar: the list ends above it. */
+#list-body { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+/* The filters fill whole rows: the date takes one, then a pair, then a pair.
+   The old 2-2-1 left «كل المراكب» alone on a line of its own. */
+.filters.f-list { grid-template-columns: 1fr 1fr; }
+.filters.f-list .f-date-shell { grid-column: 1 / -1; }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */

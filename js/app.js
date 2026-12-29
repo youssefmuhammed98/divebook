@@ -9409,9 +9409,9 @@ async function boatListSetupSheet(pairs, onSave) {
     blocks.push(`<div class="card" data-bl="${esc(q.date)}|${esc(q.boatName)}|${esc(q.tripName)}">
       <h3 class="section">${esc(q.boatName)} — ${esc(q.tripName)} <span class="muted">${esc(fmtDate(q.date))}</span></h3>
       <div class="field-grid">
-        ${f('guide1', 'Guide 1', st.guide1)}${f('guide2', 'Guide 2', st.guide2)}${f('guide3', 'Guide 3', st.guide3)}
+        ${f('guide1', 'جايد ١', st.guide1)}${f('guide2', 'جايد ٢', st.guide2)}${f('guide3', 'جايد ٣', st.guide3)}${f('cameraMan', 'الكاميرا مان', st.cameraMan)}
         ${f('cameraMan', 'Camera man', st.cameraMan)}
-        ${f('site1', 'Site 1', siteOr(st.site1, ds[0]))}${f('site2', 'Site 2', siteOr(st.site2, ds[1]))}${f('site3', 'Site 3', siteOr(st.site3, ds[2]))}
+        ${f('site1', 'الموقع ١', siteOr(st.site1, ds[0]))}${f('site2', 'الموقع ٢', siteOr(st.site2, ds[1]))}${f('site3', 'الموقع ٣', siteOr(st.site3, ds[2]))}
       </div>
     </div>`);
   }
@@ -11138,6 +11138,22 @@ function renderEditBooking(id) {
     });
     if (!okToSave) return;
     await patchBk(bk.id, changes);
+    // A price moved on a day that is already closed: the close's own «الباقي»
+    // moves with it, and the log has to say so. A cancel and a collection both
+    // write a «بعد التقفيل» line; the price edit did not, so a closed day could
+    // change its balance with no line saying who changed it.
+    if (changes.price !== undefined) {
+      const closedDay = String(bk.tripDate || '').slice(0, 10);
+      const isClosed = (state.daycloses || []).some((r) => String(r.date || '').slice(0, 10) === closedDay);
+      if (isClosed) {
+        const before = Math.round(Number(bk.price || 0) * 100) / 100;
+        const after = Math.round(Number(changes.price) * 100) / 100;
+        await logEvent(
+          `بعد التقفيل: سعر تكت ${logWho(bk)} اتغيّر ${money(before, bk.currency)} ← ${money(after, bk.currency)}`,
+          { kind: 'afterclose', targetId: closedDay, serial: bk.serial || '', amount: Math.round((after - before) * 100) / 100, currency: bk.currency },
+        );
+      }
+    }
     for (const key of keys) {
       if (key === 'noPassport') {
         await logEvent(`عدّل تكت ${logWho(bk)} — بقى معاه باسبور`, { kind: 'booking', targetId: bk.id });
@@ -11762,11 +11778,14 @@ async function boatListSheet({ date, groups }) {
     const rows = boatRows(g.rows);
     body.innerHTML = `<div class="card">
         <div class="field-grid">
-          ${field('guide', 'Guide', st.guide1, false, true)}
-          ${field('site1', 'Site 1', siteOr(st.site1, defaultSitesOf(g.tripName)[0]))}
-          ${field('site2', 'Site 2', siteOr(st.site2, defaultSitesOf(g.tripName)[1]))}
-          ${field('site3', 'Site 3', siteOr(st.site3, defaultSitesOf(g.tripName)[2]))}
-          ${field('departure', 'Departure', st.departure, true)}
+          ${field('guide1', 'جايد ١', st.guide1)}
+          ${field('guide2', 'جايد ٢', st.guide2)}
+          ${field('guide3', 'جايد ٣', st.guide3)}
+          ${field('cameraMan', 'الكاميرا مان', st.cameraMan)}
+          ${field('site1', 'الموقع ١', siteOr(st.site1, defaultSitesOf(g.tripName)[0]))}
+          ${field('site2', 'الموقع ٢', siteOr(st.site2, defaultSitesOf(g.tripName)[1]))}
+          ${field('site3', 'الموقع ٣', siteOr(st.site3, defaultSitesOf(g.tripName)[2]))}
+          ${field('departure', 'الميعاد', st.departure, true)}
         </div>
       </div>
       <div class="card bl-rows">
@@ -11786,11 +11805,23 @@ async function boatListSheet({ date, groups }) {
     if (isSeller()) return toast(t('قائمة المركب بتتطبع من حساب المساعد أو المدير'), 'err');
     const g = trips[at];
     const val = (n) => String((body.querySelector(`[name="${n}"]`) || {}).value || '').trim();
-    const setup = { guide: val('guide'), site1: val('site1'), site2: val('site2'), site3: val('site3'), departure: val('departure') };
+    // The crew the boat list asks for: three guides and the cameraman, written
+    // on the form and printed on the sheet. One «Guide» box for a boat that
+    // carries three was the gap he found on the paper.
+    const setup = {
+      guide1: val('guide1'),
+      guide2: val('guide2'),
+      guide3: val('guide3'),
+      cameraMan: val('cameraMan'),
+      site1: val('site1'),
+      site2: val('site2'),
+      site3: val('site3'),
+      departure: val('departure'),
+    };
     if (save) {
       try {
         const prev = await tripSetupFor(date, g.boatName, g.tripName);
-        await saveTripSetup(date, g.boatName, g.tripName, { ...prev, guide1: setup.guide, site1: setup.site1, site2: setup.site2, site3: setup.site3, departure: setup.departure });
+        await saveTripSetup(date, g.boatName, g.tripName, { ...prev, ...setup });
       } catch (e) {}
     }
     const rows = boatRows(g.rows);

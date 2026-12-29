@@ -2057,6 +2057,16 @@ const TICKET_LANGS = {
     note: 'Show this ticket at the desk and on the boat. Each dive and depth goes on the diving list. Not a medical or a release.',
     air: 'Air', nx32: 'Nitrox 32', nx36: 'Nitrox 36',
   },
+  ar: {
+    kind: 'غوص', guestCopy: 'نسخة الضيف', officeCopy: 'نسخة المكتب', cut: 'قص',
+    guest: 'الضيف', trip: 'الرحلة', date: 'التاريخ', boat: 'المركب', time: 'الميعاد',
+    hotelRoom: 'الفندق / الأوضة', pax: 'أفراد', adult: 'فرد', child: 'طفل', infant: 'رضيع',
+    dob: 'تاريخ الميلاد', passport: 'الباسبور / الهوية',
+    seller: 'البائع', level: 'المستوى', certifiedBy: 'معتمد من', divesSoFar: 'عدد الغوصات',
+    lastDive: 'آخر غوصة', gas: 'الهوا', boxNo: 'رقم البوكس', price: 'السعر', paid: 'المدفوع', balance: 'الباقي',
+    note: 'ورّي التكت ده على الريسيبشن وعلى المركب. كل غوصة وعمقها بيتكتبوا في الدايف لست. الورقة دي مش إقرار طبي ومش إخلاء مسؤولية.',
+    air: 'هوا', nx32: 'نيتروكس 32', nx36: 'نيتروكس 36',
+  },
   de: {
     kind: 'TAUCHEN', guestCopy: 'GASTKOPIE', officeCopy: 'BÜROKOPIE', cut: 'SCHNITT',
     guest: 'Gast', trip: 'Fahrt', date: 'Datum', boat: 'Boot', time: 'Uhrzeit',
@@ -2744,12 +2754,15 @@ function ppCell(r) {
   return esc(num);
 }
 
-export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', lang = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
   // one switch governs both.
-  const ar = PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+  // The sheet prints in the language picked on the print action; with nothing
+  // picked it stays English, which is the rule the papers were printed under
+  // before there was a choice.
+  const ar = (lang === 'ar' || lang === 'en') ? lang === 'ar' : PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
   const W = (a, e) => (ar ? a : e);
   const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
   const DC_COUNT_AR = {

@@ -1159,6 +1159,10 @@ export async function boot() {
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
   state.lastCurrency = (await meta.get('lastCurrency')) || 'EUR';
+  // The language the last paper was printed in. A seller prints a tourist's
+  // ticket in English and the manager's day close in Arabic, so the choice
+  // belongs to the paper and not to the app's own language.
+  state.printLang = (await meta.get('printLang')) || '';
   state.syncEverOk = !!(await meta.get('syncOkOnce'));
   // A phone that has never finished a sync is not broken: it is still fetching
   // the centre. Home says so until the first pull lands, so a seller opening
@@ -9181,7 +9185,11 @@ function ticketPanel(bk) {
       return `<div class="warn">${esc(t('رقم الباسبور مش متأكد منه — راجعه من الباسبور قبل الطباعة.'))}</div>
         <button class="cyan" id="pp-ok">${esc(t('راجعت الرقم من الباسبور'))}</button>`;
     })()}
-    ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
+    ${sendable ? `<div class="seg s2 print-lang" id="tk-plang" style="margin:10px 0 0">
+      <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
+      <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
+    </div>
+    <div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>` : ''}`;
 }
 
 function dailyPanel(bk) {
@@ -10401,6 +10409,13 @@ function renderBooking(id) {
         toast(t('اتسجل إنك راجعت الرقم'));
         renderBooking(bk.id);
       };
+    const tkLang = $('#tk-plang');
+    if (tkLang)
+      for (const b of tkLang.querySelectorAll('[data-plang]'))
+        b.onclick = async () => {
+          await setPaperLang(b.dataset.plang);
+          for (const x of tkLang.querySelectorAll('[data-plang]')) x.classList.toggle('on', x === b);
+        };
     const pt = $('#print-ticket');
     if (pt)
       pt.onclick = async () => {
@@ -10412,7 +10427,7 @@ function renderBooking(id) {
         // sheet it always had.
         await lockSerial(bk, 'printed');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: paperLang() });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
@@ -12722,6 +12737,18 @@ function moneyFp() {
   return `${count}/${sum}/${(state.payments || []).length}/${(state.bookings || []).length}`;
 }
 
+// Which language the next paper prints in: the one picked on the print action,
+// or — until one is picked — the app's own language under the standing rule.
+function paperLang() {
+  return state.printLang === 'ar' ? 'ar' : 'en';
+}
+async function setPaperLang(v) {
+  state.printLang = v === 'ar' ? 'ar' : 'en';
+  try {
+    await meta.set('printLang', state.printLang);
+  } catch (e) {}
+}
+
 // The ticket line's date: day and month, no weekday and no year — the screen
 // already says the date at the top. It lives here, not inside the close screen,
 // because the single-seller screen prints the same line and used to throw
@@ -13085,6 +13112,10 @@ function renderClose() {
       sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`
     } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
+      <div class="seg s2 print-lang" id="cl-plang">
+        <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
+        <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
+      </div>
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
       <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
@@ -13140,6 +13171,18 @@ function renderClose() {
     };
   if (reasonInput) reasonInput.oninput = () => (closeReason = reasonInput.value);
   drawDiff();
+  const bindPaperLang = (sel, after) => {
+    const wrap = $(sel);
+    if (!wrap) return;
+    for (const b of wrap.querySelectorAll('[data-plang]')) {
+      b.onclick = async () => {
+        await setPaperLang(b.dataset.plang);
+        for (const x of wrap.querySelectorAll('[data-plang]')) x.classList.toggle('on', x === b);
+        if (after) after();
+      };
+    }
+  };
+  bindPaperLang('#cl-plang');
   $('#cl-print').onclick = () => {
     // A sheet that leaves the building with a figure that was still being
     // written is worse than a sheet that waits: the paper is signed, and the
@@ -13151,6 +13194,7 @@ function renderClose() {
       // The paper follows the app's language: Arabic for an Arabic manager,
       // English for an English one. paperDay() picks the same day either way.
       dateLabel: paperDay(date),
+      lang: paperLang(),
       dayAr: dayNameAr(date),
       dayEn: dayNameEn(date),
       sellerName: picked === 'all' ? 'All sellers' : pickedName,
@@ -18039,7 +18083,7 @@ const PAPERS = [
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: paperLang() });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
@@ -18070,6 +18114,7 @@ const PAPERS = [
         printDayClose({
           centre: state.centre,
           dateLabel: paperDay(d),
+          lang: paperLang(),
           dayAr: dayNameAr(d),
           dayEn: dayNameEn(d),
           sellerName: who,

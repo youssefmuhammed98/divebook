@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v655';
+export const APP_BUILD = 'divebook-v657';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1644,6 +1644,12 @@ function route(hash) {
   // A stopped account shows one screen and nothing else: no bookings, no
   // accounts, no selling into a phone the centre has switched off.
   if (state.account && accountStopped()) return renderStopped();
+  // A screen a role may not open is closed at the door, not only left out of the
+  // buttons: typing the address is one tap away.
+  if (state.account && isAssistant() && (path === 'close' || path === 'accseller')) {
+    toast('تقفيل اليوم مش من شغل المساعد — المدير أو المحاسب');
+    return goHome();
+  }
   // The subscription has run out, or the owner has stopped the centre: every
   // account at the centre stops on the same screen, manager and seller alike.
   // Checked on every navigation, not only at boot, because a centre suspended
@@ -3681,9 +3687,28 @@ function pinSheet(account) {
   let pin = '';
   let locked = null;
   const dots = $('#pin-dots', s.el);
+  // The line under the dots. A toast is gone in under two seconds and a redraw
+  // takes it with it; the sentence about the wrong PIN stayed on the screen only
+  // from the second attempt, so the first wrong digit looked like a keypad that
+  // does nothing.
+  const pinMsg = (text) => {
+    let el = document.getElementById('pin-msg');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'pin-msg';
+      el.className = 'err center';
+      el.style.margin = '2px 0 6px';
+      const pad = document.getElementById('keypad');
+      if (pad && pad.parentNode) pad.parentNode.insertBefore(el, pad);
+      else if (dots && dots.parentNode) dots.parentNode.insertBefore(el, dots.nextSibling);
+    }
+    el.textContent = text;
+  };
   const paint = () => {
     if (!dots) return;
     [...dots.querySelectorAll('i')].forEach((d, i) => d.classList.toggle('on', i < pin.length));
+    if (pin.length) pinMsg('');
   };
   paint();
   const backBtn = $('#pin-back');
@@ -3819,19 +3844,21 @@ function pinSheet(account) {
           next = { n: 0, until: Date.now() + minutes * 60000, blocks: blocks + 1 };
         }
         await pinLockSet(account.id, next);
+        const left = PIN_FREE_TRIES - n;
+        const wrongLine =
+          next.until > Date.now()
+            ? `${t('الرقم السري غلط')} — ${t('الحساب مقفول مؤقتًا')}`
+            : `${t('الرقم السري غلط')} — ${
+                getLang() === 'en'
+                  ? `${arDigits(left)} ${left === 1 ? 'try' : 'tries'} left`
+                  : `فاضل ${arDigits(left)} ${left === 1 ? 'محاولة' : 'محاولات'}`
+              }`;
+        pinMsg(wrongLine);
         if (next.until > Date.now()) {
           await lockNow();
           toast(`${t('الرقم السري غلط')} — ${t('الحساب مقفول مؤقتًا')}`, 'err');
         } else {
-          const left = PIN_FREE_TRIES - n;
-          toast(
-            `${t('الرقم السري غلط')} — ${
-              getLang() === 'en'
-                ? `${arDigits(left)} ${left === 1 ? 'try' : 'tries'} left`
-                : `فاضل ${arDigits(left)} ${left === 1 ? 'محاولة' : 'محاولات'}`
-            }`,
-            'err',
-          );
+          toast(wrongLine, 'err');
         }
         return;
       }
@@ -4176,8 +4203,15 @@ function syncLine() {
   if (!syncBroken()) return '';
   // The account the server does not know is said as itself: «مش بتتزامن» sent
   // him looking at his connection while the fault was a missing account row.
-  if (state.syncStatus === 'الحساب مش معروف على السيرفر')
-    return `<div class="sync-row bad"><span id="sync-chip">الحساب مش معروف على السيرفر — المدير يضيفه من لوحة أوكتود</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+  if (state.syncStatus === 'الحساب مش معروف على السيرفر') {
+    // A brand-new account is not on the server for the first few seconds, and
+    // the sentence sent the manager to the Octode panel, which is where
+    // subscriptions live, not staff. Accounts are made in the app's own
+    // «الحسابات» screen, so that is where it points — and while the first pull
+    // is still running it says nothing at all, because nothing is wrong yet.
+    if (!state.syncEverOk && state.awaitingFirstPull) return '';
+    return `<div class="sync-row bad"><span id="sync-chip">الحساب لسه موصلش للسيرفر — المدير يضيفه من «الحسابات» في التطبيق</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
+  }
   const worked = !!state.syncEverOk;
   return worked
     ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
@@ -4448,7 +4482,7 @@ function paintSync() {
       const r = await syncNow({ force: true });
       toast(
         r.error === 401
-          ? 'الحساب مش معروف على السيرفر — المدير يضيفه من لوحة أوكتود'
+          ? 'الحساب لسه موصلش للسيرفر — المدير يضيفه من «الحسابات» في التطبيق'
           : r.error
             ? 'المزامنة فشلت'
             : r.offline
@@ -4720,6 +4754,12 @@ function bindHandover(root = $('#app')) {
 
 function renderHome() {
   if (!state.account) return renderLogin();
+  // Nothing has come back from the server yet on this phone. The day's figures
+  // are unknown, not zero: a manager who signs in and reads «0 رحلة · €0» has
+  // been told his centre sold nothing today, which is a claim, not a blank. It
+  // says it is fetching instead, and only while the first answer is still out.
+  const waitedMs = state.firstPullSince ? Date.now() - state.firstPullSince : 0;
+  const firstPull = !state.syncEverOk && !!state.awaitingFirstPull && waitedMs < 12000;
   const mine = visibleBookings();
   // A cancelled guest is not on the boat and his money is not in the day: the
   // counts on this card have to say the same thing the revenue already does.
@@ -4744,6 +4784,20 @@ function renderHome() {
   // The same head count the day sheet and the coast guard's notice print, so the
   // number on the phone and the number on the paper are one number.
   const guests = sum(today, (b) => headsOf(b));
+  // What is still owed on today's tickets, per currency. The assistant's screen
+  // carries a balance and nothing else about money: the collections, the
+  // refunds and the cash in the drawer are not his to read.
+  const dueFigs = (() => {
+    const m = new Map();
+    for (const b of today) {
+      const cur = b.currency || currency();
+      const left = Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
+      if (!left) continue;
+      m.set(cur, Math.round(((m.get(cur) || 0) + left) * 100) / 100);
+    }
+    if (!m.size) m.set(currency(), 0);
+    return [...m.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
+  })();
   // Revenue is counted in the money the guest actually paid: one figure per
   // currency on today's bookings. Nothing is converted here, so the card can
   // never show one number that is really two currencies added together.
@@ -4829,8 +4883,10 @@ function renderHome() {
       ['#/closes', ' ' + t('سجل تقفيل الأيام')],
     );
   if (isAssistant())
+    // No close for the assistant. It is the screen that writes the day's count,
+    // and a count is the manager's or the accountant's signature: he was able to
+    // open it from his own home and rewrite the number on a closed day.
     job.push(
-      ['#/close', ' ' + t('تقفيل اليوم')],
       ['#/report', ' ' + t('تقرير مبيعات')],
       ['#/excel', ' تصدير Excel'],
       ['#/owed', ' ' + t('الباقي')],
@@ -4879,19 +4935,30 @@ function renderHome() {
               </button>`,
             )
             .join('')
-        : `<div class="empty">${esc(t('مفيش رحلات متسجلة النهاردة'))}${
+        : `<div class="empty">${firstPull ? esc(t('بنجيب رحلات النهاردة…')) : esc(t('مفيش رحلات متسجلة النهاردة'))}${
             cancelledToday.length
               ? esc(` · ${cancelledToday.length} ${cancelledToday.length === 1 ? t('حجز اتلغى') : t('حجوزات اتلغت')}`)
               : ''
           }</div>`}
     </div>
     <div id="sync-note">${syncNote()}</div>
-    ${isSeller() ? `<div class="stat-grid home-band">
+    ${firstPull ? `<div class="stat-grid home-band">
+      <div class="stat"><b class="rev-figs">…</b><span>${esc(t('رحلات النهاردة'))}</span></div>
+      <div class="stat"><b class="rev-figs">…</b><span>${esc(t('ضيوف النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">…</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+    </div>
+    <p class="hint center">${esc(t('بنجيب أرقام النهاردة من السيرفر — ثانية واحدة.'))}</p>` : ''}
+    ${isSeller() && !firstPull ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
-    ${isManager() || isAccountant() || isAssistant() ? `<div class="stat-grid home-band">
+    ${isAssistant() && !firstPull ? `<div class="stat-grid home-band">
+      <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
+      <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
+      <div class="stat rev money inrow"><b class="rev-figs">${dueFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('الباقي النهاردة'))}</span></div>
+    </div>` : ''}
+    ${(isManager() || isAccountant()) && !firstPull ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
@@ -6866,10 +6933,14 @@ function selectField(name, label, value, options, opts = {}) {
 
 function renderTrip() {
   if (!canSell()) return goHome();
-  const draft = state.draft;
+  let draft = state.draft;
   if (!draft) {
-    toast('مفيش تكت في النص — ابدأ تكت جديد', 'warn');
-    return (location.hash = '#/list');
+    // A seller pressing «تكت» to start one was sent to the bookings list with
+    // nothing to add there, and the only door into this form was «مش معاه
+    // باسبور». The form opens with an empty draft instead: the step tabs above
+    // it are the way through, and nothing is written until he saves.
+    state.draft = { id: uid(), createdAt: new Date().toISOString(), tripDate: todayISO(), pax: 1, guests: [], currency: currency() };
+    draft = state.draft;
   }
 
   const trips = [...new Set(state.bookings.map((x) => x.tripName).filter(Boolean))];
@@ -9622,7 +9693,11 @@ function licenceStopWord() {
 
 function licenceStops(go) {
   const stop = state.licence && state.licence.mode === 'readonly';
-  return stop && (go === '#/new' || go === '#/owed') ? ' disabled title="الاشتراك موقوف"' : '';
+  // Reading what is still owed is not a write, and it was the one control the
+  // accountant presses all day: a suspended centre kept the button disabled, so
+  // «الفلوس اللي لسه متحصّلتش» did nothing at all on his screen. Only the door
+  // to a new ticket closes.
+  return stop && go === '#/new' ? ' disabled title="الاشتراك موقوف"' : '';
 }
 
 // What a suspended centre may still do, and what it may not.
@@ -11388,6 +11463,7 @@ function renderList(arg, query) {
 
   page(
     `<h2 class="section">الحجوزات</h2>
+    ${canSell() ? `<div class="btn-row" style="margin:0 0 10px"><button class="primary" data-go="#/new">＋ ${esc(t('حجز جديد'))}</button></div>` : ''}
     <div class="filters f-list">
       <span class="date-shell f-date-shell">
         <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">
@@ -11481,10 +11557,23 @@ function renderList(arg, query) {
               // money used to leave them in: a header saying «3 حجوزات» over a
               // total that carried a cancelled fourth. One set of rows, both
               // figures.
+              // A seller's line is his own money, the same money his close and
+              // his home show: what HE collected on these tickets, not what the
+              // tickets cost. The ticket total and his collection were printed
+              // side by side and disagreed by every pound the manager took.
+              const meId = isSeller() ? state.account && state.account.id : null;
+              const paidOn = (r) => {
+                if (!meId) return Number(r.amountPaid || 0);
+                return Math.round(
+                  (state.payments || [])
+                    .filter((x) => x && x.bookingId === r.id && x.byId === meId && !x.refund)
+                    .reduce((n, x) => n + Number(x.amount || 0), 0) * 100,
+                ) / 100;
+              };
               for (const r of rows.filter((x) => !x.cancelled)) {
                 const cur = r.currency || currency();
                 const e = m.get(cur) || { cur, paid: 0, price: 0 };
-                e.paid = Math.round((e.paid + Number(r.amountPaid || 0)) * 100) / 100;
+                e.paid = Math.round((e.paid + paidOn(r)) * 100) / 100;
                 e.price = Math.round((e.price + Number(r.price || 0)) * 100) / 100;
                 m.set(cur, e);
               }
@@ -11506,7 +11595,7 @@ function renderList(arg, query) {
                   const over = Math.max(0, Math.round((e.paid - e.price) * 100) / 100);
                   return `<div class="sum-line">
                     <span class="sum-cell"><i>${esc(t('إجمالي'))}</i><b dir="ltr">${esc(money(e.price, e.cur))}</b></span>
-                    <span class="sum-cell"><i>${esc(t('محصّل'))}</i><b dir="ltr">${esc(money(e.paid, e.cur))}</b></span>
+                    ${isAssistant() ? '' : `<span class="sum-cell"><i>${esc(t('محصّل'))}</i><b dir="ltr">${esc(money(e.paid, e.cur))}</b></span>`}
                     <span class="sum-cell"><i>${esc(t('الباقي'))}</i><b dir="ltr">${esc(money(due, e.cur))}</b></span>
                     ${over > 0 ? `<span class="sum-cell over"><i>${esc(t('دفع زيادة'))}</i><b dir="ltr">${esc(money(over, e.cur))}</b></span>` : ''}
                   </div>`;
@@ -14367,6 +14456,14 @@ async function renderSellers() {
         ${textField('n-pin', t('الرقم السري (4 أرقام)'), '', { span2: true, type: 'password', pin: true })}
       </div>
       <button class="primary" id="n-add">＋ أضف الموظف</button>
+      ${
+        // The proof that the press worked, where the press was. The row lands
+        // above, off-screen on a phone, and a toast is gone in two seconds: he
+        // pressed twice and made two identical accountants.
+        state.staffAdded && Date.now() - state.staffAdded.at < 120000
+          ? `<div class="ok-line" id="staff-ok">اتضاف «${esc(state.staffAdded.name)}» — ${esc(staffLabel(state.staffAdded.role))} · ظاهر في القايمة فوق</div>`
+          : ''
+      }
     </div>
     <p class="hint">الرقم السري بيتحفظ مشفّر ومش بيظهر تاني. لو نسيه، اعمله رقم جديد من فوق.</p>
     <p class="hint">البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.</p>`,
@@ -14441,13 +14538,18 @@ async function renderSellers() {
   });
   }
 
-  $('#n-add').onclick = async () => {
-    if (await licenceLock('إضافة موظف مقفولة')) return;
+  $('#n-add').onclick = async (ev) => {
+    // One press, one account: the button shuts the moment it is pressed, so a
+    // second tap on a phone that has not redrawn yet cannot make a twin.
+    const btn = ev && ev.currentTarget;
+    if (btn && btn.disabled) return;
+    if (btn) btn.disabled = true;
+    if (await licenceLock('إضافة موظف مقفولة')) { if (btn) btn.disabled = false; return; }
     const name = $('[name="n-name"]').value.trim();
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;
-    if (!name) return fieldError($('[name="n-name"]'), t('اكتب الاسم'));
-    if (!isPin(pin)) return fieldError($('[name="n-pin"]'), t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'));
+    if (!name) { if (btn) btn.disabled = false; return fieldError($('[name="n-name"]'), t('اكتب الاسم')); }
+    if (!isPin(pin)) { if (btn) btn.disabled = false; return fieldError($('[name="n-pin"]'), t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits')); }
     const rec = await newPinRecord(String(pin));
     const id = uid();
     const centreKey = await meta.get('centreKey');
@@ -14474,6 +14576,7 @@ async function renderSellers() {
     // If the server did not know this manager's token yet, the bulk push is what
     // makes the new account reachable from another phone.
     const onServer = !!(pushed && !pushed.error);
+    state.staffAdded = { name, role, at: Date.now() };
     if (!onServer) flushVerifiers().catch(() => {});
     syncNow();
     toast(onServer ? `اتضاف ${name} — ${staffLabel(role)}` : `اتضاف ${name} على الجهاز — السيرفر مش متاح دلوقتي، والشاشة زي ما هي`, onServer ? 'ok' : 'warn');

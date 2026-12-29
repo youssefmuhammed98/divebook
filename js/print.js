@@ -585,12 +585,17 @@ function sheetFrame({ centre = {}, title, sub = '', dateLabel = '', printTime = 
         // The footer reads in the direction of the sheet: the page number closes
         // the line on the side the eye ends. An English sheet puts the maker and
         // the site first, then the centre and the form number, then the page.
-        const nameSpan = `<span class="sf-name" dir="auto">${esc(centreName)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>`;
-        const contact = contactLine(centre);
-        const od = '<span class="sf-od">Octode</span>';
-        const page = pages ? `<span>${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : '';
-        const parts = footEn ? [od, contact, nameSpan, page] : [nameSpan, contact, od, page];
-        return parts.filter(Boolean).join('');
+        // The code is the one thing on this line an inspector reads off the
+        // paper, so it is never the part that gets shortened: the centre's name
+        // wraps, the code and the revision stay whole.
+        const nameSpan = `<span class="sf-name"><span class="sf-cn" dir="auto">${esc(centreName)}</span>${form ? `<span class="sf-code"> &nbsp;·&nbsp; ${esc(form)}</span>` : ''}${rev ? `<span class="sf-code"> &nbsp;·&nbsp; ${arFrame ? 'مراجعة' : 'Rev.'} ${esc(rev)}</span>` : ''}</span>`;
+        const contact = `<span class="sf-contact">${contactLine(centre)}</span>`;
+        // Three zones, three cells: who and which form, how to reach them, and
+        // the maker with the page number under it on its own line. As one
+        // nowrap row the three ran into each other, and the centre's email was
+        // printed over by «Octode Page 1 of 2».
+        const page = pages ? `<span class="sf-page">${arFrame ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : '';
+        return `<span class="sf-zone sf-zone-a">${nameSpan}</span><span class="sf-zone sf-zone-b">${contact}</span><span class="sf-zone sf-zone-c"><span class="sf-od">Octode</span>${page}</span>`;
       })()}
     </div>
   </div>`;
@@ -623,11 +628,13 @@ function familyHead(centre = {}, title = '', sub = '', { dateLabel = '', printTi
 // The foot every paper shares, and the only place the maker's name is printed.
 function familyFoot(centre = {}, form = '', { rev = '01', pageNo = 0, pages = 0, ar = false, ru = false, de = false, doc = '' } = {}) {
   const name = String(centre.name || '');
+  // The same three zones as the frame's foot, for the papers that build their
+  // own pages: name and code, contact, then the maker with the page number on
+  // its own line. The code is never the part that gets shortened.
   return `<div class="sf-foot">
-      <span>${esc(name)}${form ? ` &nbsp;·&nbsp; ${esc(form)}` : ''}${rev ? ` &nbsp;·&nbsp; ${ar ? 'مراجعة' : 'Rev.'} ${esc(rev)}` : ''}</span>
-      ${contactLine(centre)}
-      <span class="sf-od">Octode</span>
-      ${pages ? `<span>${doc ? `${esc(doc)} &nbsp;·&nbsp; ` : ''}${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : ru ? `Страница ${arD(pageNo)} из ${arD(pages)}` : de ? `Seite ${arD(pageNo)} von ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}
+      <span class="sf-zone sf-zone-a"><span class="sf-name"><span class="sf-cn">${esc(name)}</span>${form ? `<span class="sf-code"> &nbsp;·&nbsp; ${esc(form)}</span>` : ''}${rev ? `<span class="sf-code"> &nbsp;·&nbsp; ${ar ? 'مراجعة' : 'Rev.'} ${esc(rev)}</span>` : ''}</span></span>
+      <span class="sf-zone sf-zone-b"><span class="sf-contact">${contactLine(centre)}</span></span>
+      <span class="sf-zone sf-zone-c"><span class="sf-od">Octode</span>${pages ? `<span class="sf-page">${doc ? `${esc(doc)} &nbsp;·&nbsp; ` : ''}${ar ? `صفحة ${arD(pageNo)} من ${arD(pages)}` : ru ? `Страница ${arD(pageNo)} из ${arD(pages)}` : de ? `Seite ${arD(pageNo)} von ${arD(pages)}` : `Page ${arD(pageNo)} of ${arD(pages)}`}</span>` : ''}</span>
     </div>`;
 }
 

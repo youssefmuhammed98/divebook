@@ -1861,6 +1861,8 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
   gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--muted);
 }
 .rcp-meta > span:last-child { text-align: end; }
+.rt-fail { margin-top: 8px; font-size: 12.5px; color: #ff9a90; }
+.rt-fail .link { color: #ff9a90; text-decoration: underline; font-family: inherit; font-size: 12.5px; }
 .sync-row.bad { color: #ff7b72; }
 .sync-row.bad .link { color: #ff7b72; text-decoration: underline; }
 

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v681';
+export const APP_BUILD = 'divebook-v682';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -10559,7 +10559,7 @@ async function pullRatings(force) {
       const s = getSession();
       const out = await fetchRatings(centreKey, s && s.accountId, s && s.accountKey);
       if (out && Array.isArray(out.ratings)) state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
-      else if (out && (out.error === 401 || out.error === 403))
+      else if (out && (out.error === 401 || out.error === 403 || out.error === 429))
         // A centre that has not reached the server yet, or an account the
         // server does not know yet, has no ratings — it has not failed. Saying
         // «مش عارف أقرا التقييمات» on a centre that was made five minutes ago
@@ -10629,12 +10629,15 @@ function renderRatings() {
         })
         .join('')
     : `<div class="card"><div class="empty">${esc(
+        boat ? t('مفيش تقييمات على المركب ده') : t('مفيش تقييمات لسه — الضيف بيقيّم من صفحة تذكره بعد الرحلة'),
+      )}${
+        // A call that failed says so on its own line and offers the retry, and
+        // the screen above it still stands: one error card on an empty page told
+        // him nothing about the centre and hid the numbers he came for.
         held && held.error
-          ? t('مش عارف أقرا التقييمات دلوقتي — جرّب تاني')
-          : boat
-            ? t('مفيش تقييمات على المركب ده')
-            : t('مفيش تقييمات لسه — الضيف بيقيّم من صفحة تذكره بعد الرحلة'),
-      )}</div></div>`;
+          ? `<div class="rt-fail">${esc(t('مش عارف أقرا التقييمات دلوقتي'))} <button class="link" id="rt-retry">${esc(t('جرّب تاني'))}</button></div>`
+          : ''
+      }</div></div>`;
   page(
     `<h2 class="section">${esc(t('التقييمات'))}<span class="rt-sub">${esc(t('آخر ٣٠ يوم'))}</span></h2>
     ${chips}
@@ -10642,6 +10645,12 @@ function renderRatings() {
     ${rows}`,
     { active: '', back: '#/home' },
   );
+  const retry = $('#rt-retry');
+  if (retry)
+    retry.onclick = () => {
+      state.ratings = null;
+      pullRatings(true).then(ratingsRefresh);
+    };
   if (!held || !held.at) return;
 }
 

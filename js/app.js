@@ -4415,7 +4415,10 @@ function repaintNow() {
     // nothing tapped. The form also keeps its own copy now, but the shortest
     // road is not to touch it at all.
     const here = String(location.hash || '#/home');
-    if (/^#\/(trip|review|new|edit)(\/|\?|$)/.test(here)) return;
+    // A screen holding a form he is typing in is never redrawn under him. The
+    // sellers screen was not on this list, and a sync landing while he typed a
+    // new employee wiped the name and the PIN by itself.
+    if (/^#\/(trip|review|new|edit|sellers)(\/|\?|$)/.test(here)) return;
     route(here);
   } catch (e) {}
 }
@@ -11723,8 +11726,10 @@ async function boatListSheet({ date, groups }) {
     <p class="hint">${esc(t('المركب والرحلة والجايد والمواقع من ورق اليوم. الأسماء والغرف بتتسحب من التكتات، وتقدر تطبع على طول من غير ما تلمس حاجة.'))}</p>
     <div class="btn-row trip-pick" id="bl-pick"></div>
     <div id="bl-body"></div>
-    <button class="primary" id="bl-go">${icon('print')} ${esc(t('اطبع البوت لست'))}</button>
-    <button class="ghost bl-skip" id="bl-skip">${esc(t('تخطي — اطبع زي ما هو'))}</button>`,
+    <div class="btn-row">
+      <button class="primary" id="bl-go">${icon('print')} ${esc(t('اطبع البوت لست'))}</button>
+      <button class="ghost" id="bl-skip">${esc(t('اطبع زي ما هو'))}</button>
+    </div>`,
     { full: true },
   );
   const body = sh.el.querySelector('#bl-body');
@@ -13537,11 +13542,13 @@ function renderToday() {
 
   page(
     `<h2 class="section">${esc(t('تكتات النهاردة'))} — ${esc(fmtDate(day))}</h2>
-    <div class="stat-grid">
+    <div class="stat-grid two">
       <div class="stat">${statCard(live.length, 'booking')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${revFigs(live, 'price')}</b><span>${esc(t('محجوز النهاردة'))}</span></div>
-      <div class="stat rev money" style="grid-column:1/-1"><b class="rev-figs">${(allMoney.length ? allMoney : [{ cur: currency(), total: 0 }]).map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}</span></div>
+    </div>
+    <div class="stat-grid one">
+      <div class="stat rev money"><b class="rev-figs">${revFigs(live, 'price')}</b><span>${esc(t('محجوز النهاردة'))}</span></div>
+      <div class="stat rev money"><b class="rev-figs">${(allMoney.length ? allMoney : [{ cur: currency(), total: 0 }]).map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('تحصيل النهاردة'))}</span></div>
     </div>
     <h2 class="section">${esc(t('البائعين النهاردة'))}</h2>
     <div class="table-wrap"><table class="mini money-table"><thead><tr>
@@ -14015,10 +14022,23 @@ async function renderSellers() {
     }
     // If the server did not know this manager's token yet, the bulk push is what
     // makes the new account reachable from another phone.
-    if (!pushed || pushed.error) flushVerifiers().catch(() => {});
+    const onServer = !!(pushed && !pushed.error);
+    if (!onServer) flushVerifiers().catch(() => {});
     syncNow();
-    toast(pushed && pushed.error ? 'اتضاف على الجهاز — السيرفر مش متاح دلوقتي' : 'اتضاف');
+    toast(onServer ? `اتضاف ${name} — ${staffLabel(role)}` : `اتضاف ${name} على الجهاز — السيرفر مش متاح دلوقتي، والشاشة زي ما هي`, onServer ? 'ok' : 'warn');
     renderSellers();
+    // The form is not wiped under his hands: what he typed stays until the add
+    // is confirmed. A name that reached the phone but not the server keeps its
+    // fields, so he can press again instead of typing the employee twice.
+    if (!onServer) {
+      const back = (sel, val) => {
+        const el = $(sel);
+        if (el) el.value = val;
+      };
+      back('[name="n-name"]', name);
+      back('[name="n-role"]', role);
+      back('[name="n-pin"]', String(pin));
+    }
   };
 
   // The lock check, after the screen is up and every button on it is bound.

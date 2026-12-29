@@ -208,6 +208,17 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 .card.tight { padding: 6px 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+/* The row holds whatever number of tiles it is given. Two tiles in a three-slot
+   row left a third of the screen empty beside them — «طلع خانه» — on the day's
+   tickets screen and anywhere else a screen shows two figures instead of three.
+   One tile takes the whole row for the same reason. */
+.stat-grid:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-grid:has(> :first-child:last-child) { grid-template-columns: minmax(0, 1fr); }
+/* The day's tickets screen says the same thing with a row of two tiles and a
+   row of wide cards, so each row is its own grid: two tiles take half each
+   instead of leaving a third of the screen empty beside them. */
+.stat-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.stat-grid.stat-grid.one { grid-template-columns: minmax(0, 1fr); }
 .stat { position: relative; background: var(--card); border-radius: 16px; padding: 27px 8px 14px; text-align: center; }
 .stat b { display: block; font-size: 26px; font-weight: 800; color: var(--amber); line-height: 1.25; }
 .stat.rev b { color: var(--amber); }

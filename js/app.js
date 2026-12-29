@@ -15657,6 +15657,13 @@ function renderAccounts() {
   // written with the receiver's own account, his name and the time, and it is
   // the only thing that marks the tickets as handed.
   bindHandoverConfirm(document);
+  // The two files the accountant is paid to produce had no handler at all: the
+  // buttons were drawn and nothing was behind them. They call the same writer
+  // the Excel screen uses.
+  const dayX = $('#ac-day-xlsx');
+  if (dayX) dayX.onclick = () => { try { accountsXlsx('day', date); } catch (e) { toast('مش عارف أجهّز الملف — جرّب تاني', 'err'); } };
+  const monX = $('#ac-month-xlsx');
+  if (monX) monX.onclick = () => { try { accountsXlsx('month', date); } catch (e) { toast('مش عارف أجهّز الملف — جرّب تاني', 'err'); } };
 }
 
 // ---------------------------------------------------------------------------
@@ -15724,8 +15731,14 @@ function accountsXlsx(kind, date) {
       .filter((r) => r.date >= from && r.date <= to)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at || '').localeCompare(String(b.at || '')))
       .map((r) => {
-        const paid = (r.paid || []).map((x) => `${x.cur} ${r2(x.total)}`).join(' · ');
-        return [r.date, r.sellerName || '', r.allSellers ? 'كل البائعين' : 'بائع', fmtTime(r.at), Number(r.tickets || 0), paid, '', Number(r.counted || 0), Number(r.diff || 0), r.reason || ''];
+        const list = r.paid || [];
+        // One currency is the ordinary case, and it belongs in two cells: the
+        // figure under «محصّل» and its code under «العملة». Writing «EUR 165» in
+        // the amount cell left the currency column empty and pushed «اللي عدّه»
+        // and the rest a column left of their heads.
+        const paid = list.length === 1 ? r2(list[0].total) : list.map((x) => `${x.cur} ${r2(x.total)}`).join(' · ');
+        const cur = list.length === 1 ? list[0].cur : '';
+        return [r.date, r.sellerName || '', r.allSellers ? 'كل البائعين' : 'بائع', fmtTime(r.at), Number(r.tickets || 0), paid, cur, Number(r.counted || 0), Number(r.diff || 0), r.reason || ''];
       });
     return { name: 'التقفيل', rows: [cols, ...rows] };
   };
@@ -15852,11 +15865,37 @@ function accountsXlsx(kind, date) {
       else cell.inn = r2(cell.inn + r.amount);
       bySeller.set(key, cell);
     }
+    // A seller who owes money and collected nothing in the month was missing
+    // from this sheet entirely: the ledger only knows money that moved, and the
+    // debt is on the tickets. He is added here with his balance, and every row
+    // carries a «الباقي» column so the sheet can be read against the screen.
+    const dueOf = (seller, cur) =>
+      r2(
+        (state.bookings || [])
+          .filter((b) => b && !b.cancelled && !b.writtenOff && b.sellerName === seller && (b.currency || currency()) === cur)
+          .filter((b) => String(b.tripDate || '') >= from && String(b.tripDate || '') <= to)
+          .reduce((n, b) => n + Math.max(0, Number(b.price || 0) - Number(b.amountPaid || 0)), 0),
+      );
+    const owing = new Map();
+    for (const b of state.bookings || []) {
+      if (!b || b.cancelled || b.writtenOff) continue;
+      if (String(b.tripDate || '') < from || String(b.tripDate || '') > to) continue;
+      const due = Math.max(0, Number(b.price || 0) - Number(b.amountPaid || 0));
+      if (due <= 0.004) continue;
+      const cur = b.currency || currency();
+      const key = `${b.sellerName || '—'}||${cur}`;
+      owing.set(key, { seller: b.sellerName || '—', cur, due: r2(((owing.get(key) || {}).due || 0) + due) });
+    }
+    for (const [key, cell] of owing) {
+      const have = bySeller.get(key);
+      if (have) have.due = cell.due;
+      else bySeller.set(key, { seller: cell.seller, cur: cell.cur, inn: 0, out: 0, due: cell.due });
+    }
     const sellerRows = [...bySeller.values()]
       .sort((a, b) => String(a.seller).localeCompare(String(b.seller)) || curRank(a.cur) - curRank(b.cur))
-      .map((c) => [c.seller, c.cur, c.inn, c.out, r2(c.inn - c.out)]);
+      .map((c) => [c.seller, c.cur, c.inn, c.out, r2(c.inn - c.out), Number(c.due || 0)]);
     sheets.push({ name: 'الشهر', rows: [cols, ...rows, [], ...tot] });
-    sheets.push({ name: 'البائعين', rows: [['البائع', 'العملة', 'تحصيل', 'استرجاع', 'الصافي'], ...sellerRows] });
+    sheets.push({ name: 'البائعين', rows: [['البائع', 'العملة', 'تحصيل', 'استرجاع', 'الصافي', 'الباقي'], ...sellerRows] });
     sheets.push(paySheet(from, to));
     sheets.push(closeSheet(from, to));
   }

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v685';
+export const APP_BUILD = 'divebook-v686';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -169,11 +169,13 @@ const isAccountant = () => !!state.account && state.account.role === 'accountant
 // added the money moves to him and the manager is out of it again.
 // An accountant who is stopped, or who has no PIN yet, cannot sign in and cannot
 // confirm: he counts as none, and the manager receives in his place.
-// An account can sign in when it has a PIN on it: the phone keeps a verifier,
-// and an account made but never given a PIN has none.
-const pinIsSet = (a) => !!String((a && (a.verifier || a.pinv || a.pin)) || '').trim();
-const accountantSeats = () =>
-  (state.accounts || []).filter((a) => a && a.active !== false && a.role === 'accountant' && pinIsSet(a));
+// Whether an accountant can sign in is not knowable from another phone: the
+// verifier that proves a PIN lives on that account's own device and on the
+// server, never in the copy the other phones hold. So the rule reads the one
+// thing every phone can see: is there an accountant account at all, and is it
+// still on. A stopped accountant counts as none; a centre that never made one
+// counts as none; the account form will not create an accountant without a PIN.
+const accountantSeats = () => (state.accounts || []).filter((a) => a && a.active !== false && a.role === 'accountant');
 const hasAccountant = () => accountantSeats().length > 0;
 // Who receives the money now: the accountant when the centre has one, the
 // manager when it does not.
@@ -10555,7 +10557,7 @@ let sheetsBoat = '';
 // live. No money: his answer, «كل البيانات ماعدا السعر والباقي».
 // What the guest's page carries, and the version of that shape: a page written
 // by an older shape is rewritten the next time its ticket is opened.
-const GUEST_SNAP_V = 4;
+const GUEST_SNAP_V = 5;
 
 function guestSnapshotOf(b) {
   const cur = b.currency || currency();
@@ -10584,6 +10586,11 @@ function guestSnapshotOf(b) {
     trip: b.tripName || '',
     boat: b.boatName || '',
     date: fmtDateEn(b.tripDate),
+    // The trip day as a date, not only as the words printed on the page: the
+    // guest's feedback card opens at nine in the morning on that day, and
+    // without this the worker had no day to compare and the card never opened
+    // at all — the whole ratings screen waited on a card no guest could reach.
+    tripDate: String(b.tripDate || '').slice(0, 10),
     time: timeText(b.tripTime, b.slot) || '',
     hotel: b.hotel || '',
     room: b.room || '',

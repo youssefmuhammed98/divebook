@@ -157,7 +157,12 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
     // paper's own type goes on the cells first, so what is measured is what the
     // printer will draw.
     area.querySelectorAll('.bl-grid td, .bl-grid th, .rf-grid td, .rf-grid th').forEach((el) => {
-      el.style.fontSize = (el.tagName === 'TH' ? (el.closest('.bl-grid') ? 8.5 : 6.4) : 10.4) + 'px';
+      // The boat list's headings are measured at the size the paper sets them:
+      // 8pt, the same as the cells under them. A heading measured smaller than
+      // it prints is a heading the fitter then shrinks for no reason.
+      el.style.fontSize = el.tagName === 'TH'
+        ? (el.closest('.bl-grid') ? '8pt' : '6.4px')
+        : '10.4px';
     });
   }
   // The centre's logo is the only image on the sheet, and it is already the
@@ -264,6 +269,12 @@ function fitCells(root, probing) {
   root
     .querySelectorAll('.bl-grid tbody td, .rf-grid tbody td, .bl-grid thead th, .rf-grid thead th')
     .forEach((el) => {
+      // A boat list heading is not shrunk to fit: it wraps onto a second line
+      // inside its own column and keeps the sheet's type size. Shrinking it was
+      // what printed DATE / BOAT NAME / TRIP NAME / CAMERA MAN a third smaller
+      // than the cells they stand over — a heading is read first, so it is the
+      // last thing on the sheet that may be made small.
+      if (el.tagName === 'TH' && el.closest('.bl-grid')) return;
       const cs = getComputedStyle(el);
       // Offscreen the cell carries the screen padding, not the paper one: a
       // paper cell keeps about 2mm for its own padding, and a fit that forgets
@@ -402,9 +413,17 @@ function contactLine(centre = {}) {
   // element as well as in the stylesheet: a phone number printed beside an
   // Arabic name came out with its digits reversed («4567 123 100 20+»), and a
   // guest cannot ring a number written backwards.
+  //
+  // A part is never broken across two lines. The line breaks between the parts,
+  // at the separator, so a website or a mailbox stays one word on the paper: the
+  // foot used to print «desk@bluereef-» over «hurghada.com», which is not the
+  // centre's address. A mailbox too long for the zone breaks once, after its
+  // «@», because that is the one place a reader still reads it as one address.
   return `<span class="doc-contact" dir="ltr" style="unicode-bidi:isolate">${parts
-    .map((p) => `<span dir="ltr" style="unicode-bidi:isolate">${esc(p)}</span>`)
-    .join(' &nbsp;·&nbsp; ')}</span>`;
+    .map((p) => (/@/.test(p)
+      ? (() => { const [box, host] = p.split('@'); return `<span class="cf-mail" dir="ltr" style="unicode-bidi:isolate"><span class="cf-part">${esc(box)}@</span><wbr><span class="cf-part">${esc(host)}</span></span>`; })()
+      : `<span class="cf-part" dir="ltr" style="unicode-bidi:isolate">${esc(p)}</span>`))
+    .join(' <span class="cf-sep">·</span> ')}</span>`;
 }
 
 function brandHead(centre = {}) {
@@ -985,10 +1004,12 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   // heading on it is a paper the guide has to explain at the gangway.
   const snorkel = rows.length ? rows.every((r) => r && r.snorkelOnly) : false;
   const PER_SHEET = 20;
-  // The paper ends at the next ten above the last guest, not at a full sheet:
-  // 61 guests used to print a fourth page carrying one name and nineteen empty
-  // numbered rows.
-  const padded = Math.max(5, Math.ceil(Math.max(rows.length, 1) / 5) * 5);
+  // The sheet carries the boat's guests and no one else: a sheet padded to the
+  // next five printed four empty numbered lines under a boat of six, which the
+  // manager reads as a paper that lost four names. The rows are the guests, and
+  // they take the height of the page between them, so the sheet still ends at
+  // its foot instead of stopping two thirds down.
+  const padded = Math.max(1, rows.length);
   const total = Math.max(1, Math.ceil(padded / PER_SHEET));
   // The sheet has a column for the first name and a column for the rest. A
   // guest written into one box ("Ahmed Mohamed Hassan") is split here: the

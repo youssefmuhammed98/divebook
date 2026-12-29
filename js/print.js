@@ -2744,7 +2744,7 @@ function ppCell(r) {
   return esc(num);
 }
 
-export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
@@ -2915,7 +2915,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   // is the first minus the second, and the note about other days qualifies the
   // first, never the card.
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش داخل النهاردة، على أي تكت', 'Cash in today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">${dayAr ? W(`كاش داخل ${dayAr}، على أي تكت`, `Cash in on ${dayEn}, on any ticket`) : W('كاش داخل النهاردة، على أي تكت', 'Cash in today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
         cashGrossList.length ? cashFigs(cashGrossList) : `<b dir="ltr">${esc(money1(0, currency))}</b>`
       }</span>${
         cashOlder.length ? `<span class="dc-cash-old">${W('منها', 'of which')} <span dir="ltr">${cashFigs(cashOlder)}</span> ${W('على تكتات من أيام تانية', 'is on tickets from other days')}</span>` : ''
@@ -2923,7 +2923,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         cashOutList.length
           ? `<span class="dc-cash-old">${W('رجع للضيوف كاش', 'Cash back to guests')} <span dir="ltr">${cashFigs(cashOutList)}</span></span>`
           : ''
-      }<span class="dc-cash-old">${W('اللي في إيدك النهاردة', 'In your hand today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
+      }<span class="dc-cash-old">${dayAr ? W(`اللي في إيدك ${dayAr}`, `In your hand on ${dayEn}`) : W('اللي في إيدك النهاردة', 'In your hand today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
     : '';
   // The count he wrote down, on the same paper the drawer figure is on: the
   // sheet he hands over carries what the box should hold and what he counted,

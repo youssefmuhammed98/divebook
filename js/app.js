@@ -12722,6 +12722,16 @@ function moneyFp() {
   return `${count}/${sum}/${(state.payments || []).length}/${(state.bookings || []).length}`;
 }
 
+// The ticket line's date: day and month, no weekday and no year — the screen
+// already says the date at the top. It lives here, not inside the close screen,
+// because the single-seller screen prints the same line and used to throw
+// «shortDay is not defined» when it had a ticket to draw.
+function shortDay(iso) {
+  return arabicDateLong(String(iso || '').slice(0, 10))
+    .replace(/^\S+\s+/, '')
+    .replace(/\s+\d{4}$/, '');
+}
+
 function renderClose() {
   // This screen is the one that carries print rules of its own: pressing the
   // phone's print here prints the record, not the app around it.
@@ -12770,10 +12780,6 @@ function renderClose() {
     // «الاثنين 28 ديسمبر 2026» is too long for the ticket line and broke after
   // the year. The screen already says the date at the top, so the ticket line
   // carries the day and the month only.
-  const shortDay = (iso) =>
-    arabicDateLong(String(iso || '').slice(0, 10))
-      .replace(/^\S+\s+/, '')
-      .replace(/\s+\d{4}$/, '');
   const d = closeData(date, sellerId);
   const f = d.sums;
   page(
@@ -12896,7 +12902,7 @@ function renderClose() {
       // had nowhere to write it and no way to save his day.
       if (!cash.length && !drawer.length) {
         return `<div class="card cash-card">
-      <div class="drawer-big"><span>${getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه'}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
+      <div class="drawer-big"><span>${dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date)}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
       ${countedBlock}
     </div>`;
       }
@@ -12962,8 +12968,8 @@ function renderClose() {
         // The lines have to reconcile: cash in is cash, the drawer is cash, and
         // the card money that made the day worth closing is named as itself.
         return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه')}</span><b dir="ltr">${figs(zero)}</b></div>
-      <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
+      <div class="drawer-big"><span>${esc(dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date))}</span><b dir="ltr">${figs(zero)}</b></div>
+      <p class="cash-line">${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
       ${countedBlock}
       ${notCashLine}
     </div>`;
@@ -12990,8 +12996,8 @@ function renderClose() {
         .map((r) => ({ cur: r.cur, total: Math.round((Number(r.total || 0) + (backMap.get(r.cur) || 0)) * 100) / 100 }))
         .sort(byCur);
       return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه')}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
-      <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
+      <div class="drawer-big"><span>${esc(dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date))}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
+      <p class="cash-line">${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
       ${
         older.length
           ? `<p class="cash-line">${esc(getLang() === 'en' ? 'of it' : 'منها')} ${figs(older)} ${esc(getLang() === 'en' ? 'came from tickets from other days, not today\'s.' : 'على تكتات من أيام تانية، مش تكتات النهاردة.')}</p>`
@@ -13076,7 +13082,7 @@ function renderClose() {
       'مفيش استرجاع في اليوم ده',
     )}
     <p class="hint">${
-      sellerId ? `الأرقام دي على تكتات النهاردة اللي عليها اسم ${esc(pickedName)}.` : 'الأرقام دي على تكتات النهاردة لكل البائعين.'
+      sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`
     } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
@@ -13145,6 +13151,8 @@ function renderClose() {
       // The paper follows the app's language: Arabic for an Arabic manager,
       // English for an English one. paperDay() picks the same day either way.
       dateLabel: paperDay(date),
+      dayAr: dayNameAr(date),
+      dayEn: dayNameEn(date),
       sellerName: picked === 'all' ? 'All sellers' : pickedName,
       printTime: fmtTime(new Date().toISOString()),
       live: d.liveRows,
@@ -15191,11 +15199,38 @@ function sellerHandedOn(date, sellerId) {
 // it always had, any other day puts its own date in place of it. One helper for
 // the whole screen and the files, so no line is left saying «النهاردة» over a
 // date field that says otherwise.
+// The chosen day as a short name — «28 ديسمبر» / «28 December» — and empty
+// when the chosen day is today, because then the word «النهاردة» is right.
+function dayNameAr(iso) {
+  const d = String(iso || '').slice(0, 10);
+  if (!d || d === todayISO()) return '';
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  return m && day ? `${day} ${AR_MONTH[m - 1] || ''}`.trim() : '';
+}
+function dayNameEn(iso) {
+  const d = String(iso || '').slice(0, 10);
+  if (!d || d === todayISO()) return '';
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  return m && day ? `${day} ${EN_MONTH[m - 1] || ''}`.trim() : '';
+}
+// A line that carries its own English wording (not a dictionary entry): the
+// same swap in both languages, and the original text untouched on today.
+function dayPhrase(ar, en, iso) {
+  const arName = dayNameAr(iso);
+  if (!arName) return getLang() === 'en' ? en : ar;
+  const enName = dayNameEn(iso);
+  const A = String(ar).includes('النهاردة') ? String(ar).replace('النهاردة', arName) : `${ar} ${arName}`;
+  const E = /today/i.test(en) ? String(en).replace(/today/i, enName) : `${en} ${enName}`;
+  return getLang() === 'en' ? E : A;
+}
+
 function dayWords(label, iso, lang) {
   const d = String(iso || '').slice(0, 10);
   const m = Number(d.slice(5, 7));
   const day = Number(d.slice(8, 10));
-  if (!d || d === todayISO() || !m || !day) return t(label);
+  if (!d || d === todayISO() || !m || !day) return (lang || getLang()) === 'en' ? t(label) : String(label);
   const L = lang || getLang();
   const dayTxt = L === 'en' ? `${day} ${EN_MONTH[m - 1] || ''}`.trim() : `${day} ${AR_MONTH[m - 1] || ''}`.trim();
   if (L === 'en') {
@@ -15600,7 +15635,7 @@ function renderAccountSeller(arg, query) {
       ${figRow('اتبيع', sold, 'قيمة التكتات اللي كتبها، مش الفلوس اللي دخلت')}
       ${figRow('اتحصّل', collected, 'الفلوس اللي دخلت فعلًا على تكتات اليوم ده')}
       ${figRow('هيحصل كام', outstanding, 'اللي لسه على الضيوف من تكتات اليوم ده')}
-      ${figRow('في إيده من النهاردة', inHand, 'كاش عنده لسه ما اتسلّمش')}
+      ${figRow(dayWords('في إيده من النهاردة', date), inHand, 'كاش عنده لسه ما اتسلّمش')}
     </div>
     <h2 class="section">تكتاته</h2>
     <div class="card">
@@ -18035,6 +18070,8 @@ const PAPERS = [
         printDayClose({
           centre: state.centre,
           dateLabel: paperDay(d),
+          dayAr: dayNameAr(d),
+          dayEn: dayNameEn(d),
           sellerName: who,
           printTime: fmtTime(new Date().toISOString()),
           live: data.liveRows,

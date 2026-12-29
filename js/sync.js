@@ -433,7 +433,12 @@ async function run(force) {
     return { error: res.status };
   }
   const json = await res.json();
-  await store.markClean(chunk.map((r) => r.id));
+  // Only the rows the server says it wrote are clean. A row it skipped (a kind
+  // this role may not write, a licence that stopped between ticks) stays dirty
+  // and goes up again, instead of being marked sent and lost on this phone.
+  const acceptedIds = Array.isArray(json.accepted) ? new Set(json.accepted.map(String)) : null;
+  const sent = acceptedIds ? chunk.map((r) => r.id).filter((id) => acceptedIds.has(String(id))) : chunk.map((r) => r.id);
+  await store.markClean(sent);
   // Patches that are up have done their work: they are kept for a day in case a
   // phone that was off asks for them again, then dropped.
   store.dropCleanPatches().catch(() => {});

@@ -359,7 +359,10 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
    browser's. The ticket's serial box was a raw white control on a dark sheet
    because the field styling only ever reached `.form input`, and every control
    that lives outside a form fell back to the browser. */
-.sheet input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+/* The two boxes of the one-control phone field are not fields of their own:
+   they carry no border, no padding and no background, so the generic field rule
+   leaves them alone and the field around them is the only thing you see. */
+.sheet input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]):not(.cc):not(.phone-num),
 .input-wrap input {
   width: 100%; margin-top: 6px; padding: 13px 14px; font-size: 16px;
   border: 1px solid var(--line); border-radius: 13px; background: var(--field);
@@ -683,14 +686,14 @@ table.mini tr:last-child td { border-bottom: none; }
   border: 1px solid var(--line); border-radius: 12px; background: var(--field);
 }
 .phone-one .cc {
-  width: 100%; height: 44px; border: none; background: transparent;
+  width: 100%; height: 46px; border: none; background: transparent;
   text-align: center; color: var(--text); font-size: 15px; font-weight: 600;
-  padding: 0;
+  padding: 0; margin: 0;
 }
 .phone-one .cc-div { width: 1px; height: 24px; background: var(--line); }
 .phone-one .phone-num {
-  width: 100%; height: 44px; border: none; background: transparent;
-  color: var(--text); font-size: 15px; text-align: start; padding: 0;
+  width: 100%; height: 46px; border: none; background: transparent;
+  color: var(--text); font-size: 15px; text-align: start; padding: 0; margin: 0;
 }
 .phone-one input:focus { outline: none; }
 .phone-one:focus-within { border-color: var(--cyan); }

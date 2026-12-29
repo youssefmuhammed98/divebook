@@ -10738,23 +10738,56 @@ function renderRating(token) {
 // send carries on by itself once it is written.
 let skipPhoneAsk = null;
 function askGuestPhone(bk, go) {
+  // One control, the same one the booking sheet carries: the code inside the
+  // field on the start side, a thin rule, then the number. Two different-looking
+  // number boxes in one app is the kind of thing he goes through the app to
+  // remove, so this is the same markup, the same 48px and the same label above.
+  const saved = String(bk.guestPhone || '');
+  const split = (() => {
+    const digits = saved.replace(/[^\d]/g, '');
+    if (!digits) return { cc: DIAL_BY_NATIONALITY[iso3(String(bk.nationality || '').toUpperCase())] || '', num: '' };
+    const codes = [...new Set(Object.values(DIAL_BY_NATIONALITY).map((c) => String(c).replace('+', '')))].sort((a, b) => b.length - a.length);
+    for (const c of codes) if (digits.startsWith(c)) return { cc: '+' + c, num: digits.slice(c.length) };
+    // A number whose code is not one of the ones the app knows is left whole in
+    // the number box: better he sees all of it than half of it moved.
+    return { cc: '', num: digits };
+  })();
   const s = sheet(`<div class="pad form">
     <h3>${esc(t('رقم واتساب الضيف'))}</h3>
     <p class="hint">${esc(t('التكت بيتبعت على الرقم ده، وبيتحفظ على التكت — والرسالة اللي قبل الرحلة بتروح عليه كمان.'))}</p>
-    <input id="gp-num" class="field" type="tel" inputmode="tel" dir="ltr" placeholder="+20 1XX XXX XXXX" autocomplete="tel" value="${esc(bk.guestPhone || '')}">
+    <div class="phone-one">
+      <input id="gp-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+20" aria-label="${esc(t('كود الدولة'))}" value="${esc(split.cc)}">
+      <span class="cc-div" aria-hidden="true"></span>
+      <input id="gp-num" class="phone-num" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" placeholder="1012345678" value="${esc(split.num)}">
+    </div>
     <button class="primary" id="gp-send" style="width:100%" disabled>${esc(t('ابعت على واتساب'))}</button>
     <button class="ghost" id="gp-skip" style="width:100%;margin-top:8px">${esc(t('من غير رقم'))}</button>
   </div>`);
   const input = $('#gp-num');
+  const ccEl = $('#gp-cc');
   const btn = $('#gp-send');
+  const codeOf = () => String(ccEl.value || '').replace(/[^\d]/g, '');
+  const numOf = () => String(input.value || '').replace(/[^\d]/g, '');
   const live = () => {
-    btn.disabled = waDigits(input.value).length < 8;
+    btn.disabled = `${codeOf()}${numOf()}`.length < 10;
   };
-  input.addEventListener('input', live);
+  // The number typed with its code in front does not repeat the code that is
+  // already in the box: the same rule the booking sheet follows.
+  const stripCode = () => {
+    const c = codeOf();
+    if (!c) return;
+    let d = numOf();
+    if (d.startsWith(c) && d.length > c.length) input.value = d.slice(c.length);
+  };
+  ccEl.addEventListener('input', live);
+  input.addEventListener('input', () => {
+    stripCode();
+    live();
+  });
   live();
   btn.onclick = async () => {
-    const num = waDigits(input.value);
-    if (num.length < 8) return;
+    const num = `${codeOf()}${numOf()}`;
+    if (num.length < 10) return;
     await patchBk(bk.id, { guestPhone: num });
     bk.guestPhone = num;
     s.close();

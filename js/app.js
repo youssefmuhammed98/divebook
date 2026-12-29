@@ -11685,7 +11685,7 @@ function renderReception() {
           ? (getLang() === 'en'
               ? `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance`
               : `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))}`)
-          : `${esc(t('مفيش باقي على حد'))}`
+          : `${esc(allOwed.length ? t('مفيش باقي في اليوم ده') : t('مفيش باقي على حد'))}`
       }</p>
       ${
         allOwed.length
@@ -11705,7 +11705,7 @@ function renderReception() {
           ? getLang() === 'en'
             ? `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance - the guest owes it at the desk.`
             : `<span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))} — الضيف بيدفعها على الاستقبال.`
-          : esc(t('مفيش باقي على حد'))
+          : esc(allOwed.length ? t('مفيش باقي في اليوم ده') : t('مفيش باقي على حد'))
       }</p>
       ${
         allOwed.length
@@ -13632,10 +13632,12 @@ function repairClose(r) {
 }
 
 function renderCloses() {
+  // The assistant runs the desk when the manager is away, and the log of the
+  // closes is part of that job: his button dropped him on home with no word.
   // The accountant reads the close log: it is where his amendments show, and his
   // home links here. Without him on this gate the button led back to home.
-  if (!(isSeller() || isManager() || isAccountant())) return goHome();
-  const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || r.sellerId === state.account.id).map(repairClose);
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
+  const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || isAssistant() || r.sellerId === state.account.id).map(repairClose);
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
   // «تعديل» now, and they carry what changed since the close before them.
@@ -13800,7 +13802,8 @@ function renderMySales() {
 // stamped today, plus the money taken at the desk when a ticket was written
 // today (what it paid, less the collections already recorded against it).
 function renderToday() {
-  if (!isManager()) return goHome();
+  // The day's tickets are the desk's own list; the assistant runs the desk.
+  if (!(isManager() || isAssistant())) return goHome();
   const day = todayISO();
   const made = state.bookings
     .filter((b) => b.tripDate === day)
@@ -14900,8 +14903,11 @@ let cdwsSel = null;
 async function cdwsSelection() {
   if (cdwsSel) return cdwsSel;
   const saved = (await meta.get('cdwsSel').catch(() => null)) || {};
+  // The notice is for the day he is working. It opened on a date he had picked
+  // two days earlier and told him to change a date he never chose; today is the
+  // default, and the field is right there when he needs another day.
   cdwsSel = {
-    date: /^\d{4}-\d{2}-\d{2}$/.test(String(saved.date || '')) ? saved.date : todayISO(),
+    date: todayISO(),
     boat: String(saved.boat || ''),
   };
   return cdwsSel;
@@ -15933,8 +15939,10 @@ function renderExcel() {
   // The manager and the assistant manager take the file; the seller has his own
   // month. The assistant runs the desk when the manager is away, and a desk that
   // cannot export its own day is not running anything.
-  if (!(isManager() || isAssistant())) return goHome();
-  const canAll = isManager();
+  // The accountant is the seat that hands the centre's numbers to an
+  // accountant: the file is his job, and the screen sent him home.
+  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
+  const canAll = isManager() || isAccountant();
   page(
     `<h2 class="section">تصدير Excel</h2>
     <div class="card form">

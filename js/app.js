@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v680';
+export const APP_BUILD = 'divebook-v681';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12395,6 +12395,14 @@ async function markAboardNext(bk) {
   return true;
 }
 
+// «€ 0» is the app's own order for money in a running line; on this sheet the
+// figure is read first: «الباقي 0 €».
+function flipMoney(text) {
+  const raw = String(text == null ? '' : text);
+  const m = raw.match(/^[\u2066-\u2069\s]*([^\d\s\u2066-\u2069]+)\s*([\d][\d.,]*)[\u2066-\u2069\s]*$/);
+  return m ? `${m[2]} ${m[1]}` : raw;
+}
+
 function renderReception() {
   if (!(isAssistant() || isManager())) return goHome();
   const date = state.receptionDate || todayISO();
@@ -12499,48 +12507,50 @@ function renderReception() {
     </div>
     <p class="hint">${esc(t('الدايف لست للغطس — الجايد بيكتب الأوقات والأعماق بالقلم.'))}</p>
 
-    <h2 class="section">${esc(isToday ? t('رحلات النهارده') : t('رحلات اليوم'))}</h2>
-    <div class="card sheet-rows">
-      ${groups.length ? groups.map(tripRow).join('') : `<div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div>`}
-    </div>
+    <h2 class="section">${esc(isToday ? t('رحلات النهارده') : t('رحلات اليوم'))}${isToday ? ` <span class="rcp-date">${esc(fmtDate(date))}</span>` : ''}</h2>
 
     ${
       // Arrival, on the screen he is already standing on. The camera is one way
       // in, not the only one: a guest at the desk is one tap on his name, with
       // no camera and no network.
+      //
+      // Two lines per guest, never a cut name. The name takes the whole width
+      // and wraps; the room and the serial sit under it on two fixed positions,
+      // the same two on every row. Four columns on a phone could only fit by
+      // cutting the name and the hotel, and a receptionist reading «Uiiii…»
+      // cannot check a passport against it.
       live.length
-        ? `<div class="card" id="board-list">
-      <div class="gt-head"><span>${esc(t('الاسم'))}</span><span>${esc(t('السريل'))}</span><span>${esc(t('غرفة'))}</span><span>${esc(t('الرحلة'))}</span></div>
-      ${live
-        .map((b) => {
-          // Two guests with the same name are two different people on the boat,
-          // and this is the screen the assistant boards them from. Every row
-          // printed the boat and the trip, which are the same words on every
-          // line of one departure, so two «Ahmed»s read as one row repeated.
-          // The serial is the number printed on the ticket the guest is holding,
-          // so the man at the gangway can match the paper in his hand to the
-          // row under his thumb; the room only means something at reception,
-          // where nobody is boarding. The room is kept beside it, after the
-          // serial, when the ticket has one.
-          // One row, four columns, the same widths on every line. Laid out as a
-          // name over a run-on subtitle, every row was a different height and
-          // nothing lined up down the page — the receptionist could not run a
-          // finger down it. Long names are cut with an ellipsis inside their
-          // own cell, so a row never grows because a guest has a long name.
-          const name = `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
-          return `<div class="gt-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
-            <span class="gt-name" dir="auto">${esc(name)}</span>
-            <span class="gt-serial" dir="ltr">${esc(b.serial || '—')}</span>
-            <span class="gt-room">${esc(b.room || '—')}</span>
-            <span class="gt-trip" dir="auto">${esc(b.tripName || b.boatName || '—')}</span>
-          </div>`;
+        ? `<div class="rcp" id="board-list">
+      ${groups
+        .map((g) => {
+          const gGuests = g.rows.reduce((n, b) => n + partySize(b), 0);
+          const gDue = flipMoney(moneyTotals(dueOf(g.rows.filter((b) => !b.writtenOff)), 'amountPaid'));
+          const when = g.time ? ` · <span class="nw" dir="ltr">${esc(timeText(g.time, g.slot))}</span>` : '';
+          const guestsHtml = g.rows
+            .map((b) => {
+              const name = `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+              return `<div class="rcp-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+                <div class="rcp-name" dir="auto">${esc(name)}</div>
+                <div class="rcp-meta"><span>${esc(t('غرفة'))} ${esc(b.room || '—')}</span><span class="nw" dir="ltr">${esc(b.serial || '—')}</span></div>
+              </div>`;
+            })
+            .join('');
+          return `<div class="rcp-band">
+            <div class="rcp-trip" dir="auto">${esc(g.boatName || '—')} · ${esc(g.tripName || '—')}${when}</div>
+            <div class="rcp-nums"><span>${esc(countPhrase(gGuests, 'guest'))}</span><span>${esc(t('الباقي'))} <b class="nw" dir="ltr">${esc(gDue)}</b></span></div>
+          </div>${guestsHtml}`;
         })
         .join('')}
     </div>`
-        : ''
+        : `<div class="card"><div class="empty">${esc(t('مفيش حجوزات في اليوم ده لسه — اختار يوم تاني من التاريخ فوق.'))}</div></div>`
     }`,
     { active: 'reception', back: '#/home' },
   );
+
+  // A sheet that goes on the desk is a paper, and a paper does not carry a
+  // build number: «Octode» stays as the maker's line.
+  const footBuild = document.querySelector('.screen-foot .foot-build');
+  if (footBuild) footBuild.remove();
 
   const boardList = $('#board-list');
   if (boardList)

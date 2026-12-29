@@ -1836,6 +1836,31 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .gt-serial { color: var(--muted); font-size: 11.5px; }
 .gt-room { color: var(--muted); text-align: center; font-size: 12px; }
 .gt-trip { color: var(--muted); }
+/* The reception sheet: two lines per guest, so a name is never cut.
+   A tinted band per trip (name in full, then the count and the balance on two
+   fixed positions), then that trip's guests: the name across the full width on
+   its own line, the room and the serial under it on the same two positions on
+   every row. No hotel here — it lives on the printed paper. */
+.rcp-date { font-size: 12px; color: var(--muted-2); font-weight: 500; }
+.rcp-band {
+  background: rgba(255, 255, 255, .04); border-radius: 12px; padding: 14px;
+  margin: 22px 0 2px;
+}
+.rcp-band:first-child { margin-top: 6px; }
+.rcp-trip { font-size: 14px; font-weight: 700; color: var(--text); overflow-wrap: anywhere; }
+.rcp-nums {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px; margin-top: 6px; font-size: 11.5px; color: var(--muted);
+}
+.rcp-nums > span:last-child { text-align: end; }
+.rcp-row { padding: 12px 0; border-bottom: 1px solid rgba(255, 255, 255, .06); }
+.rcp-row:last-child { border-bottom: none; }
+.rcp-name { font-size: 13.5px; font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
+.rcp-meta {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 8px; margin-top: 4px; font-size: 11.5px; color: var(--muted);
+}
+.rcp-meta > span:last-child { text-align: end; }
 .sync-row.bad { color: #ff7b72; }
 .sync-row.bad .link { color: #ff7b72; text-decoration: underline; }
 

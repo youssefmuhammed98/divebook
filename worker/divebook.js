@@ -827,7 +827,10 @@ async function accountsRoute(request, env) {
   for (const a of accounts || []) {
     if (!a || typeof a.id !== "string" || !a.verifier)
       continue;
-    if (!["manager", "assistant", "seller"].includes(a.role))
+    // Every seat the app can create has to exist here. The accountant was added
+    // to the app and skipped here in silence, so his phone presented an account
+    // the server had never heard of and every sync answered 401.
+    if (!["manager", "assistant", "seller", "accountant"].includes(a.role))
       continue;
     stmts.push(
       env.DB.prepare(
@@ -951,6 +954,10 @@ async function identify(env, centre, body, opts = {}) {
           return kind === "formprint";
         if (role === "seller")
           return !CONFIG_KINDS.includes(kind) && kind !== "account";
+        // The accountant reconciles the cash: the day close and the log line
+        // that says who changed what. He writes no ticket, no price, no account.
+        if (role === "accountant")
+          return kind === "dayclose" || kind === "log";
         return false;
       }
     };

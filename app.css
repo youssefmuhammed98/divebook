@@ -1628,6 +1628,16 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .money-notes .mn { display: flex; align-items: baseline; gap: 8px; background: var(--field); border: 1px solid var(--line); border-radius: 12px; padding: 7px 12px; }
 .money-notes .mn-l { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: var(--muted-2); }
 .money-notes .mn-s { font-size: 11px; color: var(--muted); }
+
+/* «السعر» is a field he types in and «المدفوع» is a figure he cannot type: the
+   two sat side by side at different heights, one in a box and one bare, and read
+   as two different kinds of thing. The figure wears the field's own box, so the
+   pair reads as one row. */
+.field-grid .kv {
+  display: flex; align-items: center; height: 48px; box-sizing: border-box;
+  padding: 0 14px; border: 1px solid var(--line); border-radius: 13px;
+  background: var(--field); font-size: 16px; color: var(--text);
+}
 .money-notes .mn-v { font-size: 15px; font-weight: 700; color: #eaf4fb; }
 
 /* The ticket's three amounts, one under the other so they can be compared at a

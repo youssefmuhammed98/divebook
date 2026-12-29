@@ -1495,7 +1495,17 @@ function onSyncStatus(r) {
     // the last round trip answered: «متزامن» under the sync address is the app
     // claiming the data is safe when nothing leaves the phone. The line follows
     // the licence, not the request.
-    state.syncStatus = syncStopped() ? 'المزامنة متوقفة لحد ما الاشتراك يتسجل' : r.error ? 'تعذر المزامنة' : r.offline ? 'بدون نت' : 'متزامن';
+    // A 401 is not «sync broke»: it is the server saying it does not know this
+    // account, and that has its own sentence and its own fix.
+    state.syncStatus = syncStopped()
+      ? 'المزامنة متوقفة لحد ما الاشتراك يتسجل'
+      : r.error === 401
+        ? 'الحساب مش معروف على السيرفر'
+        : r.error
+          ? 'تعذر المزامنة'
+          : r.offline
+            ? 'بدون نت'
+            : 'متزامن';
     // A sync that came back clean means the server is reachable: any ticket
     // written with a provisional number takes a real one now.
     if (!r.error && !r.offline) renumberProvisional();
@@ -2456,6 +2466,19 @@ function bottomNav(active = '') {
 }
 
 document.addEventListener('click', (e) => {
+  // A two-button choice writes the hidden field beside it: the same control the
+  // guest type and the dive/snorkel pair use, so gender is not a native
+  // dropdown that reads «— / M / F» in the middle of an Arabic form.
+  const sexBtn = e.target.closest('[data-sex]');
+  if (sexBtn) {
+    const wrap = sexBtn.closest('[data-sexseg]');
+    if (wrap) {
+      for (const x of wrap.querySelectorAll('[data-sex]')) x.classList.toggle('on', x === sexBtn);
+      const hid = wrap.parentElement.querySelector('input[name="sex"], [data-f="sex"]');
+      if (hid) hid.value = sexBtn.dataset.sex;
+    }
+    return;
+  }
   const b = e.target.closest('[data-back]');
   if (b) {
     location.hash = b.dataset.back;
@@ -4066,7 +4089,7 @@ async function applyAppName() {
 }
 
 function syncBroken() {
-  return state.syncStatus === 'تعذر المزامنة';
+  return state.syncStatus === 'تعذر المزامنة' || state.syncStatus === 'الحساب مش معروف على السيرفر';
 }
 
 // A phone that has never synced has not failed: there is simply nothing there
@@ -4074,6 +4097,10 @@ function syncBroken() {
 // and has stopped, which is the one he can act on.
 function syncLine() {
   if (!syncBroken()) return '';
+  // The account the server does not know is said as itself: «مش بتتزامن» sent
+  // him looking at his connection while the fault was a missing account row.
+  if (state.syncStatus === 'الحساب مش معروف على السيرفر')
+    return `<div class="sync-row bad"><span id="sync-chip">الحساب مش معروف على السيرفر — المدير يضيفه من لوحة أوكتود</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
   const worked = !!state.syncEverOk;
   return worked
     ? `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن</span><button class="link" id="sync-now">جرّب تاني</button></div>`
@@ -4098,7 +4125,7 @@ function scopeNote() {
     // manager's own phone pushes, and only a manager or the centre's first
     // registration can write it — so the fix is in the Octode panel, not on this
     // phone, and the line says that instead.
-    return `<div class="sync-note-row bad" id="role-mismatch"><span>السيرفر فاكر إن الحساب ده بائع — التطبيق بيوريك حجوزاتك انت بس، مش حجوزات السنتر. صلاحية الحساب على السيرفر بتتظبط من لوحة أوكتود، أو من اللي عملّك الاشتراك.</span></div>`;
+    return `<div class="sync-note-row bad" id="role-mismatch"><span>الحساب ده متسجل على السيرفر إنه بائع، والتليفون شايفه مدير — عشان كده الحجوزات اللي بتشوفها ناقصة. المدير بيظبط الدور من لوحة أوكتود على الكمبيوتر، وبعدها كل حجوزات السنتر هتظهر هنا لوحدها.</span></div>`;
   return '';
 }
 
@@ -4275,7 +4302,13 @@ function paintSync() {
     btn.onclick = async () => {
       const r = await syncNow({ force: true });
       toast(
-        r.error ? 'المزامنة فشلت' : r.offline ? 'مفيش نت' : `تم (${r.pushed || 0}↑ ${r.pulled || 0}↓)`,
+        r.error === 401
+          ? 'الحساب مش معروف على السيرفر — المدير يضيفه من لوحة أوكتود'
+          : r.error
+            ? 'المزامنة فشلت'
+            : r.offline
+              ? 'مفيش نت'
+              : `تم (${r.pushed || 0}↑ ${r.pulled || 0}↓)`,
         r.error ? 'err' : 'ok',
       );
       await reload();
@@ -4674,12 +4707,12 @@ function renderHome() {
     ${isSeller() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isManager() || isAccountant() || isAssistant() ? `<div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
@@ -6668,7 +6701,13 @@ function renderTrip() {
              ${textField('lastName', 'اسم العائلة', '', { required: true })}
              ${textField('dob', 'تاريخ الميلاد', '', { type: 'date' })}
              <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
-             ${selectField('sex', 'الجنس', '', [['', '—'], ['M', 'ذكر'], ['F', 'أنثى']])}
+             <div class="field-block"><span class="lbl-row">${esc(t('الجنس'))}</span>
+               <div class="seg s2 mini" data-sexseg>
+                 <button type="button" class="seg-item" data-sex="M">${esc(t('ذكر'))}</button>
+                 <button type="button" class="seg-item" data-sex="F">${esc(t('أنثى'))}</button>
+               </div>
+               <input type="hidden" name="sex" value="">
+             </div>
              <!-- Beside the gender, where the card had a bare half: a guest
                   booked without a passport still often has the number in his
                   hand, and the seller types it here instead of leaving the
@@ -6993,7 +7032,13 @@ function renderTrip() {
         </div>
         <div class="field-grid guest-fields">
           <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
-          <label>الجنس<select data-f="sex"><option value="">—</option><option value="M"${g.sex === 'M' ? ' selected' : ''}>M</option><option value="F"${g.sex === 'F' ? ' selected' : ''}>F</option></select></label>
+          <div class="field-block"><span class="lbl-row">${esc(t('الجنس'))}</span>
+            <div class="seg s2 mini" data-sexseg>
+              <button type="button" class="seg-item${g.sex === 'M' ? ' on' : ''}" data-sex="M">${esc(t('ذكر'))}</button>
+              <button type="button" class="seg-item${g.sex === 'F' ? ' on' : ''}" data-sex="F">${esc(t('أنثى'))}</button>
+            </div>
+            <input type="hidden" data-f="sex" value="${esc(g.sex || '')}">
+          </div>
           <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
           <label>رقم الباسبور (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
           ${diver ? guestDiveHtml(g) : ''}
@@ -10017,19 +10062,7 @@ function renderBooking(id) {
           .join('')}
       </div>
         <p class="hint">${t2('سعر واحد للعائلة', 'One price for the family')}: ${esc(money(bk.price, bk.currency))}. ${esc(t2('قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.', 'The boat list prints one line per guest — the medical declaration is written and signed on the centre\'s own sheet.'))}</p>
-        ${
-          canDrop || (editable && !bk.cancelled)
-            ? `<div class="pax-line"><span class="lbl-row">${esc(t('كبير ولا طفل'))}</span>${gs
-                .map((g, i) => {
-                  const kind = g.paxType || (i === 0 ? bk.paxType : '') || '';
-                  return `<button class="chip-btn pax-btn ${kind === 'child' ? 'child' : ''}" data-guest-pax="${i}">${esc(
-                    guestName(g) || `#${i + 1}`,
-                  )}: ${esc(kind === 'child' ? t('طفل') : t('كبير'))}</button>`;
-                })
-                .join('')}</div>
-              <div class="hint">${esc(t('دوس على الاسم لو هو طفل أو كبير.'))}</div>`
-            : ''
-        }</div>`;
+        </div>`;
     })()}
     ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
@@ -13524,7 +13557,10 @@ function renderToday() {
 }
 
 function renderManager() {
-  if (!isManager()) return goHome();
+  // The accountant's middle tab points here, so this screen is his too: the
+  // dashboard of the day, its money and the way to the reports. His tab used to
+  // be dead because the seat was added to the app and not to this gate.
+  if (!(isManager() || isAccountant())) return goHome();
   const all = state.bookings;
   // A cancelled ticket is not a departure and not a guest on the boat. The
   // revenue card already left its money out, so counting it here made the
@@ -13654,7 +13690,9 @@ function revenueSheet(today) {
 function renderReport() {
   // The assistant manager runs the desk when the manager is away: the report is
   // the day's numbers, and a desk that cannot read them is not running anything.
-  if (!(isManager() || isAssistant())) return goHome();
+  // The accountant reads this report: it is the only place that answers «what
+  // did each seller sell, and what did he collect» for a range of days.
+  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
   // The picker is the staff list, not the bookings: a seller he added this
   // morning shows up before he has sold anything, and a seller with no sales
   // still gets his own (empty) report.
@@ -13853,7 +13891,7 @@ async function renderSellers() {
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''
-                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف${qmark('stop')}</button>`
+                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>`
             }
           </div>
         </div>`,
@@ -13906,7 +13944,13 @@ async function renderSellers() {
   on($('#app'), 'click', '[data-off]', async (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.off);
     if (!acc) return;
-    const go = await askOk({ title: 'توقف الحساب؟', body: `${acc.name} — مش هيقدر يدخل تاني، وحجوزاته بتفضل زي ما هي.`, ok: 'وقفه' });
+    // The confirmation is where a stop is explained now: a «؟» beside the
+    // button explained it in a bubble that opened somewhere else on the screen.
+    const go = await askOk({
+      title: 'توقف الحساب؟',
+      body: `${acc.name} — الحساب بيتقفل من الدخول، وحجوزاته وتكاته بتفضل مكانها زي ما هي، ويفضل في تقارير الشهور اللي اشتغل فيها. تقدر ترجّعه في أي وقت.`,
+      ok: 'وقفه',
+    });
     if (!go) return;
     await store.patch('account', acc.id, { active: false, deactivatedAt: new Date().toISOString() });
     await logEvent(`وقف حساب ${acc.name}`, { kind: 'account', targetId: acc.id });
@@ -15127,7 +15171,7 @@ function renderAccounts() {
     <div class="stat-grid home-band">
       <div class="stat">${statCard(Number(all.bookings || 0), 'booking')}</div>
       <div class="stat">${statCard(Number(all.guests || 0), 'guest')}</div>
-      <div class="stat rev money inrow">${qmark('paid')}<b class="rev-figs" dir="ltr">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b><span>${esc(t('تحصيل'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs" dir="ltr">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b><span>${esc(t('تحصيل'))}</span></div>
     </div>
     <div class="card">
       <div class="kv">
@@ -16701,8 +16745,9 @@ function collectSheet(bk) {
     <h3>${esc(t('تحصيل'))}</h3>
     <p class="hint">${esc(t('الباقي على التكت'))} ${esc(money(due, cur))} — ${esc(t('السعر'))} ${esc(money(bk.price, cur))} · ${esc(t('المدفوع'))} ${esc(money(bk.amountPaid, cur))}</p>
     <label>${esc(t('المبلغ المحصّل'))} <span class="muted">(${esc(cur)})</span>
-      <input id="col-amount" type="number" inputmode="decimal" step="0.01" min="0" dir="ltr" autocomplete="off">
+      <input id="col-amount" type="number" inputmode="decimal" step="0.01" min="0" max="${due}" dir="ltr" autocomplete="off">
     </label>
+    <p class="hint" id="col-max-note">${esc(t('الباقي على التكت'))} ${esc(money(due, cur))} — ${esc(t('متقدرش تسجّل أكتر من كده'))}</p>
     <div class="field-block"><span class="lbl-row">طريقة الدفع</span>
       <div class="seg s3" id="col-method">
         ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="seg-item${i === 0 ? ' on' : ''}" data-method="${esc(k)}">${esc(label)}</button>`).join('')}
@@ -17206,9 +17251,6 @@ async function renderCentreInfo() {
       <label>عنوان السنتر — بيطلع تحت الاسم على كل ورقة
         <input id="ci-addr" dir="auto" placeholder="الشارع والمنطقة، مثال: شارع النصر، الغردقة" value="${esc(state.centre.address || '')}">
       </label>
-      <label>كود الورق — ٤ حروف إنجليزي، بيطلع في رقم كل ورقة (مثال: MRZT-DS-01)
-        <input id="ci-formcode" dir="ltr" style="text-align:left" maxlength="4" autocapitalize="characters" spellcheck="false" value="${esc(state.centre.code || '')}">
-      </label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
       <div class="hint" id="ci-mail-state">${esc(
         mailBroken()
@@ -17251,7 +17293,7 @@ async function renderCentreInfo() {
         <div id="s-code-wrap"><button class="ghost" id="s-code-show" type="button">${esc(t('اعرض كود السنتر'))}</button></div>
       </div>
     </div>
-    <p class="hint" id="s-storage"></p>`,
+    `,
     { active: 'settings', back: '#/settings' },
   );
   const syncSave = $('#s-sync-save');
@@ -17287,11 +17329,6 @@ async function renderCentreInfo() {
         };
     });
   }
-  storageEstimate().then((est) => {
-    if (!est) return;
-    const el = $('#s-storage');
-    if (el) el.textContent = `مستخدم ${(est.usage / 1048576).toFixed(1)} ميجا من ${(est.quota / 1048576).toFixed(0)} ميجا`;
-  });
   // The file field wears the app's own face: the browser's «Choose File» button
   // is the one control on this screen that still looked like a browser.
   const logoEl = $('#ci-logo');
@@ -17315,10 +17352,9 @@ async function renderCentreInfo() {
         // slash stripped. It prints the way he wrote it.
         website: $('#ci-site').value.trim(),
         address: $('#ci-addr').value.trim(),
-        // The four letters that go in front of every form number on the paper
-        // («MRZT-DS-01»). Left empty, the papers print the bare code («DS-01»)
-        // rather than anyone else's initials.
-        code: String($('#ci-formcode').value || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4),
+        // The paper code is no longer a field on this screen: whatever the
+        // centre already had stays as it is (the spread above keeps it), and a
+        // centre that never had one prints the bare form number.
         // Kept for the guest's copy of the ticket and for the centre's own
         // records. Nothing sends mail from here: this is an address, not a
         // mail service.

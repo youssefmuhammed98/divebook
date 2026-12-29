@@ -47,7 +47,21 @@ export function defsFoot(W) {
 // written beside its English in this file, so turning the papers back to the
 // app's language is this one switch — but until he says so, it stays off.
 export const PAPERS_FOLLOW_APP_LANGUAGE = false;
-const P = (ar, en) => (PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? ar : en);
+// The language the paper being printed was asked for, picked on the print
+// action itself and remembered between prints. Nothing picked means the paper
+// keeps its old rule: English, whatever language the app is in.
+let askedLang = '';
+function usePaperLang(lang) {
+  askedLang = lang === 'ar' || lang === 'en' ? lang : '';
+  return askedLang;
+}
+// True when the paper being built prints in Arabic: the language asked for it,
+// or — with none asked — the app's own language under the standing rule.
+const arNow = (lang) => {
+  const l = lang === 'ar' || lang === 'en' ? lang : askedLang;
+  return l ? l === 'ar' : PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+};
+const P = (ar, en) => (arNow() ? ar : en);
 
 // A printed count agrees with itself: one booking, two bookings. The paper is
 // read by people who will notice «1 bookings», so every English count on every
@@ -799,8 +813,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // الاسم و حط رقم الغرفة»). The room finds the guest on the boat list, and the
   // width the name took is what the hotel and the trip now use to wrap.
   const colgroup = `<colgroup>
-      <col style="width:5.0%"><col style="width:12.5%"><col style="width:7.2%"><col style="width:13.5%">
-      <col style="width:11.0%"><col style="width:14.0%"><col style="width:5.6%"><col style="width:5.0%">
+      <col style="width:5.0%"><col style="width:12.5%"><col style="width:7.2%"><col style="width:12.8%">
+      <col style="width:11.0%"><col style="width:13.3%"><col style="width:7.0%"><col style="width:5.0%">
       <col style="width:5.0%"><col style="width:5.0%"><col style="width:9.0%"><col style="width:7.2%">
     </colgroup>`;
   const thead = `<thead><tr>
@@ -845,7 +859,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const foot =
       pageIdx === total - 1
         ? `<tfoot><tr class="ds-tfoot">
-            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
+            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${P(
+              `${arCount(rows.length, ['حجز', 'حجزان', 'حجوزات', 'حجزاً'])} · ${arCount(guests, ['ضيف', 'ضيفان', 'ضيوف', 'ضيفاً'])}`,
+              `${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}`,
+            )}</span></td>
             <td class="num">${owed}</td><td></td>
           </tr></tfoot>`
         : '';
@@ -853,15 +870,15 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       ${sheetFrame({
         centre,
         title: P('ورقة اليوم', 'Day Sheet'),
-        sub: P('الصعود / المراكب / الفلوس', 'Boarding / Boats / Money'),
+        sub: P('الرحلات / المراكب / الفلوس', 'Boarding / Boats / Money'),
         dateLabel: paperDate(date),
         printTime: clockNow(),
         form: formNo(centre, 'DS-01'),
-        frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
+        frameLang: arNow() ? 'ar' : 'en',
         pages: total,
         pageNo: pageIdx + 1,
         body: `<div class="ds-legend">${P(
-          `غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
+          `غطس · سنركل &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
           `DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
         )}</div>
         ${pageIdx === 0
@@ -875,8 +892,9 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   return pages.map((p, i) => { const html = pageHtml(p, i, seen); seen += p.length; return html; }).join('');
 }
 
-export function printDailyBoatSheet(opts) {
-  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: P('rtl', 'ltr') });
+export function printDailyBoatSheet(opts = {}) {
+  usePaperLang(opts.lang);
+  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: arNow() ? 'rtl' : 'ltr' });
 }
 
 // --- BL-01 Boat List / Bootsliste ----------------------------------
@@ -996,7 +1014,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <tr>
           <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
           <td dir="auto"><span>${P('المركب', 'Boat Name')}</span>${boatField(boatName)}</td>
-          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b></td>
+          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b><span class="bl-count">${rows.length ? `${rows.length} ${P('ضيف', 'guests')}` : ''}</span></td>
           <td dir="auto"><span>${P('الكاميرا مان', 'Camera Man')}</span><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
@@ -1079,6 +1097,10 @@ const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 function paperDate(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return String(iso || '');
+  // An Arabic paper writes its month in Arabic, with the same Latin figures:
+  // «28 ديسمبر 2026». An English month under an Arabic head reads as a paper
+  // that was translated word by word.
+  if (arNow()) return `${d} ${AR_MO[m - 1]} ${y}`;
   return `${d} ${MON_EN[m - 1]} ${y}`;
 }
 
@@ -2057,6 +2079,16 @@ const TICKET_LANGS = {
     note: 'Show this ticket at the desk and on the boat. Each dive and depth goes on the diving list. Not a medical or a release.',
     air: 'Air', nx32: 'Nitrox 32', nx36: 'Nitrox 36',
   },
+  ar: {
+    kind: 'غوص', guestCopy: 'نسخة الضيف', officeCopy: 'نسخة المكتب', cut: 'قص',
+    guest: 'الضيف', trip: 'الرحلة', date: 'التاريخ', boat: 'المركب', time: 'الميعاد',
+    hotelRoom: 'الفندق / الأوضة', pax: 'أفراد', adult: 'فرد', child: 'طفل', infant: 'رضيع',
+    dob: 'تاريخ الميلاد', passport: 'الباسبور / الهوية',
+    seller: 'البائع', level: 'المستوى', certifiedBy: 'معتمد من', divesSoFar: 'عدد الغوصات',
+    lastDive: 'آخر غوصة', gas: 'الهوا', boxNo: 'رقم البوكس', price: 'السعر', paid: 'المدفوع', balance: 'الباقي',
+    note: 'ورّي التكت ده على الريسيبشن وعلى المركب. كل غوصة وعمقها بيتكتبوا في الدايف لست. الورقة دي مش إقرار طبي ومش إخلاء مسؤولية.',
+    air: 'هوا', nx32: 'نيتروكس 32', nx36: 'نيتروكس 36',
+  },
   de: {
     kind: 'TAUCHEN', guestCopy: 'GASTKOPIE', officeCopy: 'BÜROKOPIE', cut: 'SCHNITT',
     guest: 'Gast', trip: 'Fahrt', date: 'Datum', boat: 'Boot', time: 'Uhrzeit',
@@ -2190,6 +2222,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
 }
 
 export function printDiveTicket({ centre = {}, b = {}, currency = 'EUR', lang = 'en' }) {
+  usePaperLang(lang);
   const html = `<div class="dt-sheet">
     ${ticketCopy({ centre, b, copy: 'guest', currency, lang })}
     <div class="dt-cut"><i></i><span>${(TICKET_LANGS[lang] || TICKET_LANGS.en).cut}</span><i></i></div>
@@ -2235,12 +2268,17 @@ function softBreak(text, every = 12) {
     .join('');
 }
 
-export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
+export function printSalesReport({ centre, sellerName, from, to, rows, currency, lang = '' }) {
+  usePaperLang(lang);
   // One paper, two languages, chosen by the language the app is in: the sales
   // report is the manager's own sheet, so it is Arabic for an Arabic manager
   // and English all the way through for an English one. Never half and half.
-  const ar = PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+  const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
+  // «6 تذاكر», never «6 تذكرة»: the count carries its own plural, and the
+  // number is printed once.
+  const ticketsWord = (n) =>
+    ar ? arCount(n, ['تذكرة', 'تذكرتين', 'تذاكر', 'تذكرة']) : `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
   // the three money figures side by side. A cancelled ticket keeps its line and
@@ -2346,7 +2384,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
       </tr></thead>
       <tbody>${body || `<tr><td dir="auto" colspan="11" class="empty">${W('لا توجد حجوزات في هذه الفترة', 'No bookings in this period')}</td></tr>`}</tbody>
       <tfoot>
-        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
+        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
       </tfoot>
     </table>
     `;
@@ -2412,8 +2450,8 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
         centre,
         title: W('تقرير مبيعات بائع', 'Seller sales report'),
         sub: ar
-          ? `${sellerName || 'الكل'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`
-          : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${fmtDate(from)} to ${fmtDate(to)}`,
+          ? `${sellerName || 'الكل'} — من ${paperDate(from)} إلى ${paperDate(to)}`
+          : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${paperDate(from)} to ${paperDate(to)}`,
         dateLabel: ar ? arabicDay(to) : englishDay(to),
         printTime: clockNow(),
         form: formNo(centre, 'SR-01'),
@@ -2433,7 +2471,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
                   'sr-page-total',
                 )
               : ''
-          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})`, 'sr-day-total') : ''}</tfoot></table>${last ? defsFoot(W) : ''}`,
+          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})`, 'sr-day-total') : ''}</tfoot></table>${last ? defsFoot(W) : ''}`,
       })}</div>`;
     })
     .join('');
@@ -2445,7 +2483,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency 
 function textPageHtml({ centre, date, title, subtitle, text }) {
   return `${header(centre, title, subtitle || fmtDate(date))}
     <pre class="cdws-text">${esc(text || '')}</pre>
-    <footer class="doc-foot"><div>${esc(centre.name || '')}${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</div><div>${esc(fmtDate(date))} &nbsp;·&nbsp; Octode</div></footer>`;
+    <footer class="doc-foot"><div>${esc(centre.name || '')}${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</div><div>${esc(paperDate(date))} &nbsp;·&nbsp; Octode</div></footer>`;
 }
 
 export function printTextPage(opts) {
@@ -2550,7 +2588,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
       centre,
       title: 'Daily Trip Notice',
       sub: p ? 'CDWS — Coast Guard · continued' : 'CDWS — Coast Guard',
-      dateLabel: fmtDate(date),
+      dateLabel: paperDate(date),
       printTime: clockNow(),
       form: 'CDWS',
       pages,
@@ -2644,15 +2682,22 @@ function englishDay(iso) {
   return `${EN_DAYS[dt.getUTCDay()]} ${d} ${EN_MONTHS[m - 1]} ${y}`;
 }
 
-function arCount(n, [one, two, few, many]) {
+function arWord(n, [one, two, few, many]) {
   const v = Math.abs(Number(n) || 0);
   if (v <= 1) return one;
   if (v === 2) return two;
-  if (v <= 10) return `${arD(v)} ${few}`;
-  return `${arD(v)} ${many}`;
+  if (v <= 10) return few;
+  return many;
+}
+function arCount(n, words) {
+  const v = Math.abs(Number(n) || 0);
+  if (v <= 1) return words[0];
+  if (v === 2) return words[1];
+  return `${arD(v)} ${arWord(n, words)}`;
 }
 
-export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
+export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null, lang = '' }) {
+  usePaperLang(lang);
   // Two documents, not one. A single document carrying both papers does not lay
   // out: Chrome gives every page its own sheet size but lays the whole document
   // out at the width of the first page rule, so a landscape boat list inside a
@@ -2744,12 +2789,16 @@ function ppCell(r) {
   return esc(num);
 }
 
-export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', lang = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
   // one switch governs both.
-  const ar = PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+  // The sheet prints in the language picked on the print action; with nothing
+  // picked it stays English, which is the rule the papers were printed under
+  // before there was a choice.
+  usePaperLang(lang);
+  const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
   const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
   const DC_COUNT_AR = {
@@ -2763,11 +2812,11 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
       const f = DC_COUNT[kind] || DC_COUNT.booking;
       return `${Math.abs(Number(n) || 0)} ${Number(n) === 1 ? f[0] : f[1]}`;
     }
-    return `${Math.abs(Number(n) || 0)} ${arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking)}`;
+    return arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking);
   };
   const dcBox = (n, kind) => {
     const v = Math.abs(Number(n) || 0);
-    const word = ar ? arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking) : (v === 1 ? (DC_COUNT[kind] || DC_COUNT.booking)[0] : (DC_COUNT[kind] || DC_COUNT.booking)[1]);
+    const word = ar ? arWord(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking) : (v === 1 ? (DC_COUNT[kind] || DC_COUNT.booking)[0] : (DC_COUNT[kind] || DC_COUNT.booking)[1]);
     return `<div class="dc-box"><b>${v}</b><span>${esc(word)}</span></div>`;
   };
   const DC_METHOD_AR = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
@@ -2915,7 +2964,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
   // is the first minus the second, and the note about other days qualifies the
   // first, never the card.
   const cashLine = cash && cash.length
-    ? `<div class="dc-cashline"><span class="dc-cash-lb">${W('كاش داخل النهاردة، على أي تكت', 'Cash in today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
+    ? `<div class="dc-cashline"><span class="dc-cash-lb">${dayAr ? W(`كاش داخل ${dayAr}، على أي تكت`, `Cash in on ${dayEn}, on any ticket`) : W('كاش داخل النهاردة، على أي تكت', 'Cash in today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
         cashGrossList.length ? cashFigs(cashGrossList) : `<b dir="ltr">${esc(money1(0, currency))}</b>`
       }</span>${
         cashOlder.length ? `<span class="dc-cash-old">${W('منها', 'of which')} <span dir="ltr">${cashFigs(cashOlder)}</span> ${W('على تكتات من أيام تانية', 'is on tickets from other days')}</span>` : ''
@@ -2923,7 +2972,7 @@ export function printDayClose({ centre = {}, dateLabel = '', sellerName = '', pr
         cashOutList.length
           ? `<span class="dc-cash-old">${W('رجع للضيوف كاش', 'Cash back to guests')} <span dir="ltr">${cashFigs(cashOutList)}</span></span>`
           : ''
-      }<span class="dc-cash-old">${W('اللي في إيدك النهاردة', 'In your hand today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
+      }<span class="dc-cash-old">${dayAr ? W(`اللي في إيدك ${dayAr}`, `In your hand on ${dayEn}`) : W('اللي في إيدك النهاردة', 'In your hand today')} <span dir="ltr">${cashFigs(drawerList)}</span></span></div>`
     : '';
   // The count he wrote down, on the same paper the drawer figure is on: the
   // sheet he hands over carries what the box should hold and what he counted,
@@ -3115,8 +3164,14 @@ function ticketExpiryTag(b) {
 // this is the paper that says so. The money never goes to a «drawer» — it goes
 // to the person named on the slip, with their role, and that person signs it.
 // One slip per handover: a seller who hands over twice in a day gets two.
+//
+// One paper in two languages: every line carries its Arabic and its English, so
+// the sheet is the same sheet whoever prints it and nothing has to be chosen
+// before printing. The Arabic leads and the English sits under it in the
+// quieter type; the figures and the serials stay Latin either way.
 export function handoverSlipHtml({
   centre = {},
+  date = '',
   dateLabel = '',
   printTime = '',
   trip = '',
@@ -3126,11 +3181,12 @@ export function handoverSlipHtml({
   receiverRole = '',
   tickets = [],
   totals = [],
-  lang = 'ar',
 } = {}) {
-  const ar = lang === 'ar';
-  const W = (a, e) => (ar ? a : e);
-  const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
+  const B = (ar, en) => `${ar} <i class="hs-en">${en}</i>`;
+  const money1 = (v, cur) => moneyEn(v, cur);
+  // The date is written by the sheet, in the sheet's own language. A caller
+  // that has only a string can still pass it.
+  const dateText = date ? paperDate(date) : dateLabel;
   // The slip IS the handover: every ticket on it is handed by definition, and a
   // ticket whose money is not being handed does not belong on the sheet. So the
   // rows are the handed ones and the total is their sum, computed here and never
@@ -3144,8 +3200,8 @@ export function handoverSlipHtml({
   const curList = [...byCur.entries()].map(([cur, total]) => ({ cur, total }));
   const shown = curList.length ? curList : totals;
   const curLine = shown.length
-    ? shown.map((r) => `<span class="hs-cur">${esc(money1(r.total, r.cur))}</span>`).join('')
-    : `<span class="hs-cur">${esc(money1(0, 'EUR'))}</span>`;
+    ? shown.map((r) => `<span class="hs-cur" dir="ltr">${esc(money1(r.total, r.cur))}</span>`).join('')
+    : `<span class="hs-cur" dir="ltr">${esc(money1(0, 'EUR'))}</span>`;
   const rows = handed.length
     ? handed
         .map(
@@ -3153,53 +3209,49 @@ export function handoverSlipHtml({
         <td class="hs-ser" dir="ltr">${esc(padSerial(t.serial) || '—')}</td>
         <td class="hs-guest">${esc(paperName(t.guest) || '—')}</td>
         <td class="hs-money" dir="ltr">${esc(money1(t.amount, t.cur || 'EUR'))}</td>
-        <td class="hs-flag">${W('اتسلّم', 'handed')}</td>
+        <td class="hs-flag">${B('اتسلّم', 'handed')}</td>
       </tr>`,
         )
         .join('')
-    : `<tr><td colspan="4" class="hs-empty">${W('مفيش تكتات على الورقة دي', 'No tickets on this slip')}</td></tr>`;
+    : `<tr><td colspan="4" class="hs-empty">${B('مفيش تكتات على الورقة دي', 'No tickets on this slip')}</td></tr>`;
   const field = (label, value, cls = '') =>
-    `<div class="hs-f${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><b dir="auto">${esc(value || '—')}</b></div>`;
+    `<div class="hs-f${cls ? ' ' + cls : ''}"><span>${label}</span><b dir="auto">${esc(value || '—')}</b></div>`;
   const body = `
     <div class="hs-info">
-      ${field(W('التاريخ', 'Date'), dateLabel)}
-      ${field(W('الرحلة', 'Trip'), trip)}
-      ${field(W('المركب', 'Boat'), boat)}
-      ${field(W('السيلر', 'Seller'), sellerName)}
-      ${field(W('عدد التكتات', 'Tickets'), String(handed.length))}
-      ${field(W('المستلم', 'Received by'), receiverName + (receiverRole ? ' — ' + receiverRole : ''))}
+      ${field(B('التاريخ', 'Date'), dateText)}
+      ${field(B('الرحلة', 'Trip'), trip)}
+      ${field(B('المركب', 'Boat'), boat)}
+      ${field(B('السيلر', 'Seller'), sellerName)}
+      ${field(B('عدد التكتات', 'Tickets'), String(handed.length))}
+      ${field(B('المستلم', 'Received by'), receiverName + (receiverRole ? ' — ' + receiverRole : ''))}
     </div>
     <div class="hs-total">
-      <span>${W('المبلغ المسلَّم', 'Amount handed over')}</span>
+      <span>${B('المبلغ المسلَّم', 'Amount handed over')}</span>
       <div class="hs-curs">${curLine}</div>
     </div>
     <table class="hs-table">
       <thead><tr>
-        <th class="hs-ser">${W('السيريال', 'Serial')}</th>
-        <th class="hs-guest">${W('الضيف', 'Guest')}</th>
-        <th class="hs-money">${W('المبلغ', 'Amount')}</th>
-        <th class="hs-flag">${W('الحالة', 'Status')}</th>
+        <th class="hs-ser">${B('السيريال', 'Serial')}</th>
+        <th class="hs-guest">${B('الضيف', 'Guest')}</th>
+        <th class="hs-money">${B('المبلغ', 'Amount')}</th>
+        <th class="hs-flag">${B('الحالة', 'Status')}</th>
       </tr></thead>
       <tbody>${rows}${Array.from({ length: Math.max(0, 12 - handed.length) }, () => '<tr class="hs-blank"><td></td><td></td><td></td><td></td></tr>').join('')}</tbody>
     </table>
     <div class="hs-hand">
-      <div class="hs-hand-line"><span>${W('سلّمت لـ', 'Handed to')}</span><b dir="auto">${W('الشخص المذكور فوق', 'the person named above')}</b></div>
-      <div class="hs-hand-note">${W('المبلغ اللي فوق اتسلّم للشخص المكتوب فوق، وهو اللي بيوقّع تحت.', 'The amount above was handed to the person named above, who signs below.')}</div>
+      <div class="hs-hand-line"><span>سلّمت لـ</span><b dir="auto">الشخص المذكور فوق</b></div>
+      <div class="hs-hand-en">Handed to the person named above.</div>
+      <div class="hs-hand-note">المبلغ اللي فوق اتسلّم للشخص المكتوب فوق، وهو اللي بيوقّع تحت.</div>
+      <div class="hs-hand-en">The amount above was handed to the person named above, who signs below.</div>
     </div>
     <div class="hs-sign">
-      <div class="hs-sign-box"><span>${W('السيلر', 'Seller')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(sellerName || '')}</b></div>
-      <div class="hs-sign-box"><span>${W('المستلم', 'Received by')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(receiverName || '')}${receiverRole ? ` — ${esc(receiverRole)}` : ''}</b></div>
+      <div class="hs-sign-box"><span>${B('السيلر', 'Seller')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(sellerName || '')}</b></div>
+      <div class="hs-sign-box"><span>${B('المستلم', 'Received by')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(receiverName || '')}${receiverRole ? ` — ${esc(receiverRole)}` : ''}</b></div>
     </div>`;
-  // The sheet carries its own direction: the app is an Arabic screen, so an
-  // English slip inside it came out right-to-left with its labels clipped at
-  // the edge. The wrapper sets the direction the words are actually written in.
   const sheet = sheetFrame({
     centre,
-    title: W('ورقة تسليم نقدية', 'Cash Handover Slip'),
-    sub: '',
-    // The date is on the body, next to the trip and the boat, where the person
-    // reading the sheet needs it. The top strip carries the print time only, so
-    // the same date is not printed twice on one paper.
+    title: 'ورقة تسليم نقدية',
+    sub: 'Cash Handover Slip',
     dateLabel: '',
     printTime,
     form: 'HO-01',
@@ -3208,29 +3260,49 @@ export function handoverSlipHtml({
     pages: 1,
     pageNo: 1,
     extraClass: 'hs-sheet',
-    frameLang: ar ? 'ar' : 'en',
-    footEn: !ar,
+    frameLang: 'ar',
   });
-  return `<div class="hs-dir" dir="${ar ? 'rtl' : 'ltr'}">${sheet}</div>`;
+  return `<div class="hs-dir" dir="rtl">${sheet}</div>`;
 }
 
 export function printHandoverSlip(opts = {}) {
-  const html = handoverSlipHtml(opts);
-  const area = $('#print-area');
-  if (!area) return;
-  setPaper(false);
-  area.innerHTML = html;
-  window.print();
+  // A portrait A4 like the app's other papers, printed through the same path so
+  // it gets the same page rule, the same measurement and the same cleanup.
+  usePaperLang('ar');
+  printDoc(handoverSlipHtml(opts), { page: 'page-ho', paper: 'portrait', dir: 'rtl' });
 }
 
-export function printTicketPlaceholder({ centre, b, currency }) {
-  // The paper ticket is English whatever the app language is: it is the guest's
-  // copy, and the guest is not reading the seller's screen.
+// Every slip of a day in one job: one page each, the same paper repeated, so the
+// office prints the day's handovers with one button instead of five dialogs.
+export function printHandoverSlips(list = []) {
+  const slips = (list || []).filter(Boolean);
+  if (!slips.length) return;
+  usePaperLang('ar');
+  const pages = slips.map((o) => `<div class="hs-page">${handoverSlipHtml(o)}</div>`).join('');
+  printDoc(pages, { page: 'page-ho', paper: 'portrait', dir: 'rtl' });
+}
+
+export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {
+  // The paper ticket follows the language picked on the print action: English
+  // unless the desk asked for Arabic, because the guest's copy is the guest's.
+  usePaperLang(lang);
+  const ar = arNow(lang);
+  const L = ar
+    ? {
+        name: 'الضيف', guests: 'الضيوف', trip: 'الرحلة', boat: 'المركب', date: 'التاريخ', time: 'الوقت',
+        room: 'الأوضة', hotel: 'الفندق', adults: 'أفراد', infants: 'رضّع', seller: 'السيلر', price: 'السعر',
+        paid: 'المدفوع', balance: 'الباقي', overpaid: 'زيادة', dive: 'غوص', snorkel: 'سنركل', cut: 'قص',
+      }
+    : {
+        name: 'Name', guests: 'Guests', trip: 'Trip', boat: 'Boat', date: 'Date', time: 'Time',
+        room: 'Room', hotel: 'Hotel', adults: 'Pax', infants: 'Inf', seller: 'Seller', price: 'Price',
+        paid: 'Paid', balance: 'Balance', overpaid: 'Overpaid', dive: 'DIVE', snorkel: 'SNORKEL', cut: 'CUT',
+      };
   const hasMoney = b.price != null && b.price !== '';
   const overpaid = hasMoney ? Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100) : 0;
   const due = hasMoney ? Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100) : null;
-  // The guest's copy is English, so its money is written the English way: the
-  // Latin code, never the Arabic pound sign the screens use.
+  // The money is written the Latin way on both tickets: the currency code and
+  // Latin figures, so a figure is read the same way on either language.
   const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, b.currency || currency));
   const party = partyOf(b);
   // Two tickets on one sheet, cut down the middle: the guest takes one and the
@@ -3240,35 +3312,36 @@ export function printTicketPlaceholder({ centre, b, currency }) {
     <div class="print-ticket-card">
       <div class="print-ticket-head">
         ${brandHead(centre)}
-        <div class="print-ticket-badge">${b.snorkelOnly ? 'SNORKEL' : 'DIVE'}</div>
+        <div class="print-ticket-badge">${b.snorkelOnly ? L.snorkel : L.dive}</div>
       </div>
       ${contactLine(centre) ? `<div class="print-ticket-contact">${contactLine(centre)}</div>` : ''}
       <div class="print-ticket-grid">
-        <div><span>${party.length > 1 ? `Guests (${party.length})` : 'Name'}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}${ticketExpiryTag(b)}</b></div>
-        <div><span>Trip</span><b>${esc(b.tripName)}</b></div>
-        <div><span>Boat</span>${boatField(b.boatName)}</div>
-        <div><span>Date</span><b>${esc(paperDate(b.tripDate))}</b></div>
-        <div><span>Time</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
-        <div><span>Room</span><b>${esc(b.room)}</b></div>
-        <div><span>Hotel</span><b>${esc(b.hotel || '—')}</b></div>
-        <div><span>Pax / Inf</span><b dir="ltr">${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
-        <div><span>Seller</span><b>${esc(b.sellerName || '')}</b></div>
+        <div><span>${party.length > 1 ? `${L.guests} (${party.length})` : L.name}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}${ticketExpiryTag(b)}</b></div>
+        <div><span>${L.trip}</span><b>${esc(b.tripName)}</b></div>
+        <div><span>${L.boat}</span>${boatField(b.boatName)}</div>
+        <div><span>${L.date}</span><b>${esc(paperDate(b.tripDate))}</b></div>
+        <div><span>${L.time}</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
+        <div><span>${L.room}</span><b>${esc(b.room)}</b></div>
+        <div><span>${L.hotel}</span><b>${esc(b.hotel || '—')}</b></div>
+        <div><span>${L.adults}</span><b>${esc(b.pax || 1)}</b></div>
+        <div><span>${L.infants}</span><b>${esc(b.infants || 0)}</b></div>
+        <div><span>${L.seller}</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
       <div class="print-ticket-qr">
         ${qrSvg(ticketPayload(b), { size: 120 })}
         <div class="print-ticket-money">
-          <div class="ptm-row"><span>Price</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
-          <div class="ptm-row"><span>Paid</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
-          <div class="ptm-row due"><span>Balance</span><b>${esc(cash(due))}</b></div>
-          ${overpaid > 0 ? `<div class="ptm-row"><span>Overpaid</span><b>${esc(cash(overpaid))}</b></div>` : ''}
+          <div class="ptm-row"><span>${L.price}</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
+          <div class="ptm-row"><span>${L.paid}</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
+          <div class="ptm-row due"><span>${L.balance}</span><b>${esc(cash(due))}</b></div>
+          ${overpaid > 0 ? `<div class="ptm-row"><span>${L.overpaid}</span><b>${esc(cash(overpaid))}</b></div>` : ''}
           <div class="print-ticket-serial" dir="ltr">${esc(padSerial(b.serial))}</div>
         </div>
       </div>
       <div class="print-ticket-foot">Powered by Octode</div>
     </div>`;
   printDoc(
-    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT</span></div>${card}</div>`,
-    { dir: 'ltr', page: 'page-ticket-pair' },
+    `<div class="ticket-pair"${ar ? ' dir="rtl"' : ''}>${card}<div class="ticket-cut"><span>${L.cut}</span></div>${card}</div>`,
+    { dir: ar ? 'rtl' : 'ltr', page: 'page-ticket-pair' },
   );
 }
 

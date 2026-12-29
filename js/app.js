@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v651';
+export const APP_BUILD = 'divebook-v653';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -47,6 +47,8 @@ import {
   printCdwsNotice,
   tripIsSnorkel,
   printTicketPlaceholder,
+  printHandoverSlip,
+  printHandoverSlips,
   clearPrintArea,
   shareTicket,
   ticketFile,
@@ -1159,6 +1161,10 @@ export async function boot() {
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
   state.lastCurrency = (await meta.get('lastCurrency')) || 'EUR';
+  // The language the last paper was printed in. A seller prints a tourist's
+  // ticket in English and the manager's day close in Arabic, so the choice
+  // belongs to the paper and not to the app's own language.
+  state.printLang = (await meta.get('printLang')) || '';
   state.syncEverOk = !!(await meta.get('syncOkOnce'));
   // A phone that has never finished a sync is not broken: it is still fetching
   // the centre. Home says so until the first pull lands, so a seller opening
@@ -4479,10 +4485,14 @@ function handoverCard() {
   const pending = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending');
   const figList = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
   const pendingBlock = pending.length
-    ? `<div class="card handover-due" style="border-color:rgba(240,180,41,.5)">
-        <div class="drawer-big"><span>${esc(t('مستني تأكيد المحاسب'))}</span><b dir="ltr">${figList(pending.flatMap((h) => h.amount || []))}</b></div>
+    ? pending
+        .map(
+          (h) => `<div class="card handover-due" style="border-color:rgba(240,180,41,.5)">
+        <div class="drawer-big"><span>${esc(t('مستني تأكيد المحاسب'))}</span><b dir="ltr">${figList(h.amount || [])}</b></div>
         <p class="hint" style="margin:8px 0 0">${esc(t('سلّمت المبلغ ده ومستني المحاسب يأكّد إنه استلمه. مش بيتحسب إنه اتسلّم غير لما يأكّد من حسابه.'))}</p>
-      </div>`
+      </div>`,
+        )
+        .join('')
     : '';
   if (!due.length) return pendingBlock;
   return `${pendingBlock}<div class="card handover-due">
@@ -4506,6 +4516,7 @@ function handBox(b) {
 }
 
 function bindHandover(root = $('#app')) {
+  bindHandoverConfirm(root);
   for (const btn of root.querySelectorAll('[data-hand]')) {
     btn.onclick = async (e) => {
       e.preventDefault();
@@ -4725,7 +4736,7 @@ function renderHome() {
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
-    </div>${refundLine}${machineCard(null)}` : ''}
+    </div>${pendingHandoverRows()}${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
     ${(() => {
@@ -9181,7 +9192,7 @@ function ticketPanel(bk) {
       return `<div class="warn">${esc(t('رقم الباسبور مش متأكد منه — راجعه من الباسبور قبل الطباعة.'))}</div>
         <button class="cyan" id="pp-ok">${esc(t('راجعت الرقم من الباسبور'))}</button>`;
     })()}
-    ${sendable ? '<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>' : ''}`;
+    ${sendable ? `<div class="btn-row"><button class="ghost" id="print-ticket"> طباعة التكت (A4)</button></div>` : ''}`;
 }
 
 function dailyPanel(bk) {
@@ -10412,16 +10423,16 @@ function renderBooking(id) {
         // sheet it always had.
         await lockSerial(bk, 'printed');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
-        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
       };
     const pds = $('#print-ds');
     if (pds)
       pds.onclick = () => {
-        printDailyBoatSheet({ centre: state.centre, date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency() });
+        printDailyBoatSheet({ centre: state.centre, date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency(), lang: 'en' });
         logFormPrint('DS-01', { date: bk.tripDate, boatName: '', tripName: '', count: visibleBookings().filter((b) => b.tripDate === bk.tripDate).length });
       };
     const pbl = $('#print-bl');
@@ -11431,7 +11442,7 @@ function renderList(arg, query) {
         if (!dated.length) return toast(t('مفيش حجوزات في الفلتر'), 'err');
         const d = date || dated[0].tripDate || todayISO();
         const sheetRows = rows.filter((b) => b.tripDate === d);
-        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(sheetRows), currency: currency() });
+        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(sheetRows), currency: currency(), lang: 'en' });
         logFormPrint('DS-01', { date: d, boatName: '', tripName: '', count: sheetRows.length });
         if (!date) toast(`${t('ورقة اليوم')}: ${fmtDate(d)}`, 'ok');
       };
@@ -11712,7 +11723,7 @@ function renderReception() {
   if (dsBtn)
     dsBtn.onclick = () => {
       if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
-      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
+      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency(), lang: 'en' });
       logFormPrint('DS-01', { date, boatName: '', tripName: '', count: live.length });
     };
   const blBtn = $('#p-bl');
@@ -12266,7 +12277,7 @@ async function renderSheets() {
       if (nothingToPrint) return noGuests();
       // Whatever the filter is showing is what prints: one boat chosen means
       // that boat's sheet, even when it has no guests on it.
-      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
+      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency(), lang: 'en' });
       logFormPrint('DS-01', { date, boatName: boatFilter, tripName: '', count: liveRows.length });
     };
     // One button, one print job for the whole morning: the day sheet, a boat
@@ -12301,6 +12312,7 @@ async function renderSheets() {
             date,
             groups,
             currency: currency(),
+            lang: 'en',
             boats,
             notices,
             onFinished: () => {
@@ -12722,6 +12734,127 @@ function moneyFp() {
   return `${count}/${sum}/${(state.payments || []).length}/${(state.bookings || []).length}`;
 }
 
+// Which language the next paper prints in: the one picked on the print action,
+// or — until one is picked — the app's own language under the standing rule.
+function paperLang() {
+  return state.printLang === 'ar' ? 'ar' : 'en';
+}
+// The language choice sits on the print action itself, beside the button that
+// prints: a paper is printed by whoever is holding the phone at that moment,
+// and the last choice is remembered for the next one.
+function printLangSeg(id) {
+  return `<div class="seg s2 print-lang" id="${id}">
+      <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
+      <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
+    </div>`;
+}
+function bindPrintLang(sel) {
+  const wrap = typeof sel === 'string' ? $(sel) : sel;
+  if (!wrap) return;
+  for (const b of wrap.querySelectorAll('[data-plang]')) {
+    b.onclick = async () => {
+      await setPaperLang(b.dataset.plang);
+      for (const x of wrap.querySelectorAll('[data-plang]')) x.classList.toggle('on', x === b);
+    };
+  }
+}
+// The slip for one handover, built from the handover record itself: the
+// tickets that were handed, the money on each, the day, and who takes it. A
+// pending handover has no receiver yet — that line is signed by hand — so the
+// slip prints it empty rather than guessing a name.
+function handoverSlipFor(h) {
+  const rows = (h.tickets || []).map((id) => state.bookings.find((b) => b.id === id)).filter(Boolean);
+  const trips = [...new Set(rows.map((b) => b.tripName).filter(Boolean))];
+  const boats = [...new Set(rows.map((b) => b.boatName).filter(Boolean))];
+  const confirmed = h.status === 'confirmed';
+  const recRole = confirmed ? h.receiverRole : '';
+  return {
+    centre: state.centre,
+    date: String(h.day || String(h.at || '').slice(0, 10)).slice(0, 10),
+    printTime: fmtTime(h.at || new Date().toISOString()),
+    trip: trips.length === 1 ? trips[0] : '',
+    boat: boats.length === 1 ? boats[0] : '',
+    sellerName: h.sellerName || '',
+    receiverName: confirmed ? h.receiverName || '' : '',
+    receiverRole: recRole ? roleLabel(recRole) : '',
+    tickets: rows.map((b) => ({
+      serial: b.serial,
+      guest: `${b.firstName || ''} ${b.lastName || ''}`.trim() || b.guestName || '',
+      amount: ticketCash(b),
+      cur: b.currency || currency(),
+    })),
+    totals: h.amount || [],
+    lang: paperLang(),
+  };
+}
+// «استلمت € 190 من ريم»: one line per pending handover, the height of a stat
+// tile, and one small action at the end of it. The slip is not printed from
+// here: the papers live in التقارير, under «أوراق التسليم».
+function pendingHandoverRows() {
+  if (!(isManager() || isAccountant())) return '';
+  const rows = (state.handovers || []).filter((h) => h.status === 'pending');
+  if (!rows.length) return '';
+  return `<h2 class="section">${esc(t('مستني تأكيدك'))}</h2>
+    <div class="card ho-list">
+      ${rows
+        .map(
+          (h) => `<div class="ho-row">
+        <div class="ho-row-main">
+          <span class="ho-row-who">${esc(t('استلمت'))} <b dir="ltr">${esc(moneyLine(h.amount || []))}</b> ${esc(t('من'))} <b dir="auto">${esc(h.sellerName || '')}</b></span>
+          <span class="ho-row-meta">${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}</span>
+        </div>
+        <button class="chip-btn" data-hv="${esc(h.id)}" type="button">${esc(t('تأكيد'))}</button>
+      </div>`,
+        )
+        .join('')}
+    </div>`;
+}
+
+// The confirmation that closes the seller's line, wherever the row is shown: the
+// home screen and the accounts screen print the same line and the same button.
+function bindHandoverConfirm(root = $('#app')) {
+  for (const btn of root.querySelectorAll('[data-hv]')) {
+    btn.onclick = async () => {
+      const hv = (state.handovers || []).find((h) => h.id === btn.dataset.hv);
+      if (!hv || hv.status !== 'pending') return;
+      const me2 = state.account || {};
+      const ok = await askOk({
+        title: `${t('استلمت من')} ${hv.sellerName || ''}؟`,
+        body: `${moneyLine(hv.amount || [])} — ${countPhrase((hv.tickets || []).length, 'ticket')}. ${t('التأكيد بيتكتب باسمك ووقته، وبيه يتقفل خط البائع.')}`,
+        ok: t('استلمت'),
+      });
+      if (!ok) return;
+      const at = new Date().toISOString();
+      for (const tid of hv.tickets || []) {
+        await patchBk(tid, { handover: { at, byId: me2.id, byName: me2.name, byRole: me2.role || '' } });
+      }
+      await store.put('handover', { ...hv, status: 'confirmed', receiverId: me2.id, receiverName: me2.name, receiverRole: me2.role || '', confirmedAt: at }, hv.id);
+      await logEvent(`${t('استلم')} ${me2.name} ${moneyLine(hv.amount || [])} ${t('من')} ${hv.sellerName || ''}`, { kind: 'handover', targetId: hv.id });
+      await reload();
+      syncNow();
+      toast(t('اتسجل الاستلام'), 'ok');
+      route(location.hash || '#/home');
+    };
+  }
+}
+
+async function setPaperLang(v) {
+  state.printLang = v === 'ar' ? 'ar' : 'en';
+  try {
+    await meta.set('printLang', state.printLang);
+  } catch (e) {}
+}
+
+// The ticket line's date: day and month, no weekday and no year — the screen
+// already says the date at the top. It lives here, not inside the close screen,
+// because the single-seller screen prints the same line and used to throw
+// «shortDay is not defined» when it had a ticket to draw.
+function shortDay(iso) {
+  return arabicDateLong(String(iso || '').slice(0, 10))
+    .replace(/^\S+\s+/, '')
+    .replace(/\s+\d{4}$/, '');
+}
+
 function renderClose() {
   // This screen is the one that carries print rules of its own: pressing the
   // phone's print here prints the record, not the app around it.
@@ -12770,10 +12903,6 @@ function renderClose() {
     // «الاثنين 28 ديسمبر 2026» is too long for the ticket line and broke after
   // the year. The screen already says the date at the top, so the ticket line
   // carries the day and the month only.
-  const shortDay = (iso) =>
-    arabicDateLong(String(iso || '').slice(0, 10))
-      .replace(/^\S+\s+/, '')
-      .replace(/\s+\d{4}$/, '');
   const d = closeData(date, sellerId);
   const f = d.sums;
   page(
@@ -12896,7 +13025,7 @@ function renderClose() {
       // had nowhere to write it and no way to save his day.
       if (!cash.length && !drawer.length) {
         return `<div class="card cash-card">
-      <div class="drawer-big"><span>${getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه'}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
+      <div class="drawer-big"><span>${dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date)}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
       ${countedBlock}
     </div>`;
       }
@@ -12962,8 +13091,8 @@ function renderClose() {
         // The lines have to reconcile: cash in is cash, the drawer is cash, and
         // the card money that made the day worth closing is named as itself.
         return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه')}</span><b dir="ltr">${figs(zero)}</b></div>
-      <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
+      <div class="drawer-big"><span>${esc(dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date))}</span><b dir="ltr">${figs(zero)}</b></div>
+      <p class="cash-line">${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
       ${countedBlock}
       ${notCashLine}
     </div>`;
@@ -12990,8 +13119,8 @@ function renderClose() {
         .map((r) => ({ cur: r.cur, total: Math.round((Number(r.total || 0) + (backMap.get(r.cur) || 0)) * 100) / 100 }))
         .sort(byCur);
       return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(getLang() === 'en' ? 'In your hand today — what you hand over' : 'اللي في إيدك النهاردة — اللي هتسلّمه')}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
-      <p class="cash-line">${esc(getLang() === 'en' ? 'Cash in today, any ticket' : 'كاش دخل النهاردة، على أي تكت')} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
+      <div class="drawer-big"><span>${esc(dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date))}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
+      <p class="cash-line">${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
       ${
         older.length
           ? `<p class="cash-line">${esc(getLang() === 'en' ? 'of it' : 'منها')} ${figs(older)} ${esc(getLang() === 'en' ? 'came from tickets from other days, not today\'s.' : 'على تكتات من أيام تانية، مش تكتات النهاردة.')}</p>`
@@ -13076,9 +13205,13 @@ function renderClose() {
       'مفيش استرجاع في اليوم ده',
     )}
     <p class="hint">${
-      sellerId ? `الأرقام دي على تكتات النهاردة اللي عليها اسم ${esc(pickedName)}.` : 'الأرقام دي على تكتات النهاردة لكل البائعين.'
+      sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`
     } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
     <div class="stack">
+      <div class="seg s2 print-lang" id="cl-plang">
+        <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
+        <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
+      </div>
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
       <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
@@ -13134,6 +13267,18 @@ function renderClose() {
     };
   if (reasonInput) reasonInput.oninput = () => (closeReason = reasonInput.value);
   drawDiff();
+  const bindPaperLang = (sel, after) => {
+    const wrap = $(sel);
+    if (!wrap) return;
+    for (const b of wrap.querySelectorAll('[data-plang]')) {
+      b.onclick = async () => {
+        await setPaperLang(b.dataset.plang);
+        for (const x of wrap.querySelectorAll('[data-plang]')) x.classList.toggle('on', x === b);
+        if (after) after();
+      };
+    }
+  };
+  bindPaperLang('#cl-plang');
   $('#cl-print').onclick = () => {
     // A sheet that leaves the building with a figure that was still being
     // written is worse than a sheet that waits: the paper is signed, and the
@@ -13145,6 +13290,9 @@ function renderClose() {
       // The paper follows the app's language: Arabic for an Arabic manager,
       // English for an English one. paperDay() picks the same day either way.
       dateLabel: paperDay(date),
+      lang: paperLang(),
+      dayAr: dayNameAr(date),
+      dayEn: dayNameEn(date),
       sellerName: picked === 'all' ? 'All sellers' : pickedName,
       printTime: fmtTime(new Date().toISOString()),
       live: d.liveRows,
@@ -13766,11 +13914,57 @@ function renderReport() {
         ${textField('r-from', 'من', first, { type: 'date' })}
         ${textField('r-to', 'إلى', todayISO(), { type: 'date' })}
       </div>
+      ${printLangSeg('rp-plang')}
       <button class="primary" id="r-print"> طباعة التقرير (A4)</button>
     </div>
-    <div id="r-preview"></div>`,
+    <div id="r-preview"></div>
+    <h2 class="section">${esc(t('أوراق التسليم'))}</h2>
+    <div class="card" id="r-ho"></div>`,
     { active: 'manager', back: '#/manager' },
   );
+  const paintHandovers = () => {
+  // «أوراق التسليم»: the paper for every handover the receiver has confirmed,
+  // one line each with its own print, and one button for the whole range. The
+  // slip prints both languages on the sheet, so there is nothing to choose.
+  const from = ($('[name=r-from]') || {}).value || '';
+  const to = ($('[name=r-to]') || {}).value || '';
+  const hoRows = (state.handovers || [])
+    .filter((h) => h.status === 'confirmed')
+    .filter((h) => {
+      const d = String(h.day || String(h.at || '').slice(0, 10)).slice(0, 10);
+      return (!from || d >= from) && (!to || d <= to);
+    })
+    .sort((a, b) => (String(a.at || '') < String(b.at || '') ? 1 : -1));
+  const hoBox = $('#r-ho');
+  if (hoBox) {
+    hoBox.innerHTML = hoRows.length
+      ? `<div class="ho-list">
+          ${hoRows
+            .map(
+              (h) => `<div class="ho-row">
+            <div class="ho-row-main">
+              <span class="ho-row-who"><b dir="ltr">${esc(moneyLine(h.amount || []))}</b> ${esc(t('من'))} <b dir="auto">${esc(h.sellerName || '')}</b></span>
+              <span class="ho-row-meta">${esc(fmtDate(String(h.day || String(h.at || '').slice(0, 10)).slice(0, 10)))} · ${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}${
+                h.receiverName ? ` · ${esc(t('استلمها'))} ${esc(h.receiverName)}` : ''
+              }</span>
+            </div>
+            <button class="chip-btn print" data-hp="${esc(h.id)}" type="button">${icon('print')} ${esc(t('اطبع'))}</button>
+          </div>`,
+            )
+            .join('')}
+        </div>
+        <button class="ghost" id="r-ho-all" type="button">${icon('print')} ${esc(t('اطبع كل الأوراق'))}</button>`
+      : `<div class="empty">${esc(t('مفيش أوراق تسليم في المدى ده'))}</div>`;
+    for (const btn of hoBox.querySelectorAll('[data-hp]')) {
+      btn.onclick = () => {
+        const hv = hoRows.find((h) => h.id === btn.dataset.hp);
+        if (hv) printHandoverSlip(handoverSlipFor(hv));
+      };
+    }
+    const allHo = $('#r-ho-all');
+    if (allHo) allHo.onclick = () => printHandoverSlips(hoRows.map(handoverSlipFor));
+  }
+  };
   const paint = () => {
     const sellerId = $('#r-seller').value;
     const from = $('[name=r-from]').value;
@@ -13873,9 +14067,12 @@ function renderReport() {
         to,
         rows,
         currency: currency(),
+        lang: paperLang(),
       });
     };
+    paintHandovers();
   };
+  bindPrintLang('#rp-plang');
   ['#r-seller', '[name=r-from]', '[name=r-to]'].forEach((s) => {
     $(s).oninput = paint;
     $(s).onchange = paint;
@@ -15183,6 +15380,65 @@ function sellerHandedOn(date, sellerId) {
   return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
 }
 
+// The collection's own word for the day it is counting. Today reads exactly as
+// it always has — «تحصيل النهاردة» — and any other day names itself, so a screen
+// or a file read a week later never calls an old day «النهاردة». Latin digits,
+// like every other figure the app prints.
+// Any of the accounts card's words that carry «النهاردة»: today keeps the word
+// it always had, any other day puts its own date in place of it. One helper for
+// the whole screen and the files, so no line is left saying «النهاردة» over a
+// date field that says otherwise.
+// The chosen day as a short name — «28 ديسمبر» / «28 December» — and empty
+// when the chosen day is today, because then the word «النهاردة» is right.
+function dayNameAr(iso) {
+  const d = String(iso || '').slice(0, 10);
+  if (!d || d === todayISO()) return '';
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  return m && day ? `${day} ${AR_MONTH[m - 1] || ''}`.trim() : '';
+}
+function dayNameEn(iso) {
+  const d = String(iso || '').slice(0, 10);
+  if (!d || d === todayISO()) return '';
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  return m && day ? `${day} ${EN_MONTH[m - 1] || ''}`.trim() : '';
+}
+// A line that carries its own English wording (not a dictionary entry): the
+// same swap in both languages, and the original text untouched on today.
+function dayPhrase(ar, en, iso) {
+  const arName = dayNameAr(iso);
+  if (!arName) return getLang() === 'en' ? en : ar;
+  const enName = dayNameEn(iso);
+  const A = String(ar).includes('النهاردة') ? String(ar).replace('النهاردة', arName) : `${ar} ${arName}`;
+  const E = /today/i.test(en) ? String(en).replace(/today/i, enName) : `${en} ${enName}`;
+  return getLang() === 'en' ? E : A;
+}
+
+function dayWords(label, iso, lang) {
+  const d = String(iso || '').slice(0, 10);
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  if (!d || d === todayISO() || !m || !day) return (lang || getLang()) === 'en' ? t(label) : String(label);
+  const L = lang || getLang();
+  const dayTxt = L === 'en' ? `${day} ${EN_MONTH[m - 1] || ''}`.trim() : `${day} ${AR_MONTH[m - 1] || ''}`.trim();
+  if (L === 'en') {
+    const en = t(label);
+    return /today/i.test(en) ? en.replace(/today/i, dayTxt) : `${en} ${dayTxt}`;
+  }
+  return String(label).includes('النهاردة') ? String(label).replace('النهاردة', dayTxt) : `${label} ${dayTxt}`;
+}
+
+function collectedDayLabel(iso, lang) {
+  const d = String(iso || '').slice(0, 10);
+  const today = !d || d === todayISO();
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  if (today || !m || !day) return t('تحصيل النهاردة');
+  const L = lang || getLang();
+  return L === 'en' ? `Collected ${day} ${EN_MONTH[m - 1] || ''}`.trim() : `تحصيل ${day} ${AR_MONTH[m - 1] || ''}`.trim();
+}
+
 function renderAccounts() {
   if (!(isAccountant() || isManager())) return goHome();
   const date = accountsDate || todayISO();
@@ -15218,23 +15474,7 @@ function renderAccounts() {
   page(
     `<h2 class="section">الحسابات</h2>
     <div class="filters"><input type="date" id="ac-date" value="${esc(date)}"></div>
-    ${pendingH.length
-      ? `<h2 class="section">مستني تأكيدك</h2>
-    <div class="card">
-      ${pendingH
-        .map(
-          (h) => `<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-          <b style="font-size:15px">${esc(h.sellerName || '—')}</b>
-          <b dir="ltr" style="font-size:15px">${accountsFig(h.amount || [])}</b>
-        </div>
-        <div style="font-size:12px;opacity:.65;margin-top:3px">${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}</div>
-        <button class="primary" style="margin-top:8px" data-hv="${esc(h.id)}" type="button">${esc(t('استلمت من'))} ${esc(h.sellerName || '')}</button>
-      </div>`,
-        )
-        .join('')}
-    </div>`
-      : ''}
+    ${pendingH.length ? pendingHandoverRows() : ''}
     <div class="stat-grid home-band">
       <div class="stat">${statCard(Number(all.bookings || 0), 'booking')}</div>
       <div class="stat">${statCard(Number(all.guests || 0), 'guest')}</div>
@@ -15258,11 +15498,11 @@ function renderAccounts() {
             <span style="opacity:.7;font-size:12.5px">${esc(countPhrase(r.tickets, 'ticket'))}</span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px">
-            <span>${esc(t('تحصيل النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.collected)}</b></span>
+            <span>${esc(collectedDayLabel(date))} <b dir="ltr" style="display:inline-block">${accountsFig(r.collected)}</b></span>
             <span>${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.due)}</b></span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;font-size:12.5px;opacity:.8">
-            <span>${esc(t('في إيده من النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.inHand)}</b></span>
+            <span>${esc(dayWords('في إيده من النهاردة', date))} <b dir="ltr" style="display:inline-block">${accountsFig(r.inHand)}</b></span>
           </div>
         </div>`,
             )
@@ -15270,9 +15510,9 @@ function renderAccounts() {
         : `<div class="empty">${esc(t('مفيش حركة في اليوم ده'))}</div>`}
       <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding-top:10px">
         <b>${esc(t('الإجمالي'))}</b>
-        <span style="font-size:13px">${esc(t('تحصيل النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b></span>
+        <span style="font-size:13px">${esc(collectedDayLabel(date))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b></span>
         <span style="font-size:13px">${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('due'))}</b></span>
-        <span style="font-size:12.5px;opacity:.8">${esc(t('في إيده من النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(totalsInHand)}</b></span>
+        <span style="font-size:12.5px;opacity:.8">${esc(dayWords('في إيده من النهاردة', date))} <b dir="ltr" style="display:inline-block">${accountsFig(totalsInHand)}</b></span>
       </div>
     </div>
     <div class="quick-row">
@@ -15292,33 +15532,7 @@ function renderAccounts() {
   // «استلمت من [السيلر]» — the confirmation that closes the seller's line. It is
   // written with the receiver's own account, his name and the time, and it is
   // the only thing that marks the tickets as handed.
-  for (const btn of document.querySelectorAll('[data-hv]')) {
-    btn.onclick = async () => {
-      const hv = (state.handovers || []).find((h) => h.id === btn.dataset.hv);
-      if (!hv || hv.status !== 'pending') return;
-      const me2 = state.account || {};
-      const ok = await askOk({
-        title: `${t('استلمت من')} ${hv.sellerName || ''}؟`,
-        body: `${moneyLine(hv.amount || [])} — ${countPhrase((hv.tickets || []).length, 'ticket')}. ${t('التأكيد بيتكتب باسمك ووقته، وبيه يتقفل خط البائع.')}`,
-        ok: t('استلمت'),
-      });
-      if (!ok) return;
-      const at = new Date().toISOString();
-      for (const tid of hv.tickets || []) {
-        await patchBk(tid, { handover: { at, byId: me2.id, byName: me2.name, byRole: me2.role || '' } });
-      }
-      await store.put('handover', { ...hv, status: 'confirmed', receiverId: me2.id, receiverName: me2.name, receiverRole: me2.role || '', confirmedAt: at }, hv.id);
-      await logEvent(`${t('استلم')} ${me2.name} ${moneyLine(hv.amount || [])} ${t('من')} ${hv.sellerName || ''}`, { kind: 'handover', targetId: hv.id });
-      await reload();
-      syncNow();
-      toast(t('اتسجل الاستلام'), 'ok');
-      renderAccounts();
-    };
-  }
-  const day = $('#ac-day-xlsx');
-  if (day) day.onclick = () => accountsXlsx('day', date);
-  const month = $('#ac-month-xlsx');
-  if (month) month.onclick = () => accountsXlsx('month', date);
+  bindHandoverConfirm(document);
 }
 
 // ---------------------------------------------------------------------------
@@ -15418,7 +15632,7 @@ function accountsXlsx(kind, date) {
     // Per seller, on the day: what he collected and what is still in his hand.
     // «هيخصّل كام» is the column the accountant reads first: what each seller
     // still has to bring in from that day's tickets.
-    const sellersCols = ['البائع', 'العملة', 'تحصيل النهاردة', 'هيخصّل كام', 'سلّم النهاردة', 'في إيده'];
+    const sellersCols = ['البائع', 'العملة', collectedDayLabel(d0, 'ar'), 'هيخصّل كام', dayWords('سلّم النهاردة', d0, 'ar'), 'في إيده'];
     const sellerRows = [];
     for (const sel of sellerChoices()) {
       const sums = closeData(d0, sel.id).sums;
@@ -15568,7 +15782,7 @@ function renderAccountSeller(arg, query) {
       ${figRow('اتبيع', sold, 'قيمة التكتات اللي كتبها، مش الفلوس اللي دخلت')}
       ${figRow('اتحصّل', collected, 'الفلوس اللي دخلت فعلًا على تكتات اليوم ده')}
       ${figRow('هيحصل كام', outstanding, 'اللي لسه على الضيوف من تكتات اليوم ده')}
-      ${figRow('في إيده من النهاردة', inHand, 'كاش عنده لسه ما اتسلّمش')}
+      ${figRow(dayWords('في إيده من النهاردة', date), inHand, 'كاش عنده لسه ما اتسلّمش')}
     </div>
     <h2 class="section">تكتاته</h2>
     <div class="card">
@@ -17972,11 +18186,11 @@ const PAPERS = [
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم الباسبور الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency() });
+          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
-        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
         logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
       };
     },
@@ -18003,6 +18217,9 @@ const PAPERS = [
         printDayClose({
           centre: state.centre,
           dateLabel: paperDay(d),
+          lang: paperLang(),
+          dayAr: dayNameAr(d),
+          dayEn: dayNameEn(d),
           sellerName: who,
           printTime: fmtTime(new Date().toISOString()),
           live: data.liveRows,
@@ -18029,7 +18246,9 @@ const PAPERS = [
           <label><span class="lbl-row">${esc(t('إلى'))}</span><span class="input-wrap"><input id="pw-sr-to" type="date" value="${todayISO()}"></span></label>
         </div>
         ${paperSellerSelectHtml('pw-sr-seller')}
+        ${printLangSeg('pw-plang')}
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التقرير'))}</button></div>`;
+      bindPrintLang(body.querySelector('#pw-plang'));
       body.querySelector('#pw-go').onclick = () => {
         const from = body.querySelector('#pw-sr-from').value || `${todayISO().slice(0, 7)}-01`;
         const to = body.querySelector('#pw-sr-to').value || todayISO();
@@ -18041,7 +18260,7 @@ const PAPERS = [
           .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
         if (!rows.length) return toast(t('مفيش حجوزات في المدى ده — التقرير فاضي'), 'err');
         const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'كل البائعين';
-        printSalesReport({ centre: state.centre, sellerName: who, from, to, rows, currency: currency() });
+        printSalesReport({ centre: state.centre, sellerName: who, from, to, rows, currency: currency(), lang: paperLang() });
         logFormPrint('SR-01', { date: to, boatName: '', tripName: '', count: rows.length });
       };
     },

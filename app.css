@@ -205,6 +205,18 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 /* --- cards, stats, trips --------------------------------------------- */
 
 .card { background: var(--card); border-radius: var(--radius); padding: var(--pad-card); margin-bottom: var(--gap); }
+/* «استلمت € 190 من ريم»: one line per pending handover, the height of a stat
+   tile, with the confirm at the end of the line. A handover waiting for a
+   signature is a sentence and one tap, not a block that takes half the screen. */
+.ho-list { padding: 4px 14px; }
+.ho-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.ho-row:last-child { border-bottom: none; }
+.ho-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ho-row-who { font-size: 13px; line-height: 1.35; color: #cfe2ee; }
+.ho-row-who b { font-size: 14.5px; color: var(--text); }
+.ho-row-meta { font-size: 11.5px; opacity: .62; }
+.ho-row .chip-btn { flex: none; }
+.ho-row .chip-btn.print { color: var(--cyan); }
 .card.tight { padding: 6px 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -1288,6 +1300,7 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-rl .rl-grid td.rl-n { font-weight: 700; font-size: 9pt; }
   .a4.page-rl .rl-grid td.rl-d { line-height: 1.28; }
   .rl-init { display: inline-block; width: 12mm; border-bottom: 1px solid #000; height: 3.2mm; }
+  .bl-count { display: inline-block; margin-inline-start: 2mm; font-size: 7pt; opacity: .8; }
   .rl-line { font-size: 8.4pt; margin: 3mm 0 0; }
   .a4.page-rl .md-sign { margin-top: 4mm; }
   .a4.page-rl .md-sign tr { height: 8mm; }
@@ -2154,7 +2167,9 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-fig { white-space: nowrap; line-height: 1.25; }
 
 .dc-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; }
-.dc-table th, .dc-table td { border: .4pt solid #c3cdd4; padding: 1.05mm .7mm; vertical-align: middle; text-align: right; line-height: 1.22; }
+/* The gutter, and the direction the sheet is written in: `right` here put an
+   English sheet's names against the column line and read as an Arabic table. */
+.dc-table th, .dc-table td { border: .4pt solid #c3cdd4; padding: 1.05mm 1.4mm; vertical-align: middle; text-align: start; line-height: 1.22; }
 .dc-table thead th { background: #e8eef3; color: #0d2b47; font-weight: 700; font-size: 7.1pt; line-height: 1.2; }
 .dc-table tbody tr:nth-child(even) td { background: #fafcfd; }
 .dc-table tfoot td { background: #eef3f6; font-weight: 700; border-top: .9pt solid #0d2b47; }
@@ -2174,7 +2189,14 @@ p.money-line .ml-fig { white-space: nowrap; }
 .dc-table .dc-empty { text-align: center; color: #66757f; padding: 3mm; }
 
 .dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }
-.dc-mini th, .dc-mini td { border: .4pt solid #c3cdd4; padding: 1.1mm .7mm; text-align: right; vertical-align: middle; }
+.dc-mini th, .dc-mini td { border: .4pt solid #c3cdd4; padding: 1.1mm 1.4mm; text-align: start; vertical-align: middle; }
+/* Figures line up on the right so a column of money can be added down the page
+   with the eye; words stay on the sheet's own side. Pax is a number, so it goes
+   with the figures. */
+.dc-table th.dc-num, .dc-table td.dc-num,
+.dc-table th.dc-money, .dc-table td.dc-money,
+.dc-mini th.dc-money, .dc-mini td.dc-money,
+.dc-table td.num, .dc-table th.num { text-align: right; }
 .dc-mini .dc-mini-head { background: #0d2b47; color: #fff; font-size: 8pt; letter-spacing: .3pt; border-color: #0d2b47; }
 .dc-mini thead + thead th { background: #e8eef3; color: #0d2b47; font-size: 7.1pt; }
 .dc-mini .dc-money { text-align: left; white-space: nowrap; direction: ltr; }
@@ -2787,7 +2809,7 @@ body.no-nav .topstrip { display: none; }
 .a4.page-md .md-bsec { margin: 1.6mm 0 0; }
 .a4.page-md .md-bhead { display: block; font-size: 7.6pt; letter-spacing: .2px; margin: 0 0 .6mm; }
 .a4.page-md .md-bgrid th { font-size: 6.8pt; padding: .4mm .5mm; }
-.a4.page-md .md-bgrid td { font-size: 6.6pt; padding: .2mm 1mm; line-height: 1.13; }
+.a4.page-md .md-bgrid td { font-size: 6.6pt; padding: .2mm 1.5mm; line-height: 1.13; }
 /* Seven boxes of follow-up questions fit one sheet in two columns; one column
    pushed boxes F and G onto a third page. */
 .a4.page-md .md-bcols { column-count: 2; column-gap: 6mm; }
@@ -2827,9 +2849,9 @@ body.no-nav .topstrip { display: none; }
    a doctor can still read across a desk. Every box keeps its yes/no pair. */
 .a4.page-md .md-page2 { font-size: 6.3pt; line-height: 1.1; }
 .a4.page-md .md-page2 .md-bsec { margin: .9mm 0 0; }
-.a4.page-md .md-page2 .md-bhead { font-size: 6.6pt; padding: .35mm .7mm; margin-bottom: .3mm; }
-.a4.page-md .md-page2 .md-bgrid td { font-size: 6.2pt; line-height: 1.08; padding: .28mm .5mm; }
-.a4.page-md .md-page2 .md-bgrid th { font-size: 5.8pt; padding: .22mm .35mm; }
+.a4.page-md .md-page2 .md-bhead { font-size: 8.2pt; padding: .4mm .7mm; margin-bottom: .3mm; }
+.a4.page-md .md-page2 .md-bgrid td { font-size: 7.6pt; line-height: 1.16; padding: .3mm 1.4mm; }
+.a4.page-md .md-page2 .md-bgrid th { font-size: 7.2pt; padding: .22mm 1.2mm; }
 .a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm; }
 .a4.page-md .md-page2 .md-bcols { column-gap: 4mm; }
 /* Russian runs longer than English or German on the same questions, and it was
@@ -3052,7 +3074,7 @@ body.no-nav .topstrip { display: none; }
   #print-area .grid td { font-size: 9pt; line-height: 1.3; padding: 1.1mm .8mm; }
   /* The landscape sheets carry twenty rows on one page, so the row keeps the
      height the page can afford and the padding comes out of it. */
-  #print-area.page-bl .grid td { font-size: 8.5pt; line-height: 1.0; padding: .2mm .7mm; height: 4.5mm; }
+  #print-area.page-bl .grid td { font-size: 8.5pt; line-height: 1.0; padding: .2mm 1.4mm; height: 4.5mm; }
   #print-area.page-bl .form-title { margin-bottom: 1.8mm; }
   #print-area.page-bl .form-title .ft-en { font-size: 17pt; }
   #print-area.page-bl .sf-head { margin-bottom: 1.8mm; }
@@ -3061,7 +3083,7 @@ body.no-nav .topstrip { display: none; }
   #print-area.page-bl .hdr b { min-height: 3mm; font-size: 9pt; }
   #print-area.page-bl .form-note { margin-top: 1.2mm; font-size: 7.4pt; line-height: 1.25; }
   #print-area.page-bl .form-foot { margin-top: 1.8mm; }
-  #print-area.page-bl .grid th { font-size: 8pt; line-height: 1.15; padding: .45mm .7mm; }
+  #print-area.page-bl .grid th { font-size: 8pt; line-height: 1.15; padding: .45mm 1.4mm; }
   #print-area.page-bl .hdr td { padding: .8mm 1.4mm; }
   #print-area.page-bl .hdr span { font-size: 8pt; }
   #print-area.page-bl .form-note { font-size: 8pt; }
@@ -3249,8 +3271,13 @@ body.no-nav .topstrip { display: none; }
      air above and below its text. Twenty guests still print on one landscape
      sheet at that height, and the two name columns took five points of width
      from the number, the date, the country, the sex, the room and the sites. */
-  .a4.page-bl .bl-grid td { height: 6.2mm; font-size: 11px; padding: .8mm .9mm; line-height: 1.18; }
-  .a4.page-bl .bl-grid th { font-size: 7pt; padding: .6mm .6mm; }
+  /* A name that ends on the column line reads as one word with the next
+     column: «AnnaWeber» across the divider. Every cell keeps its own gutter,
+     and the text starts at the cell's own edge for the sheet's direction, so
+     an English sheet is left-aligned and an Arabic one right-aligned without
+     either inheriting the other. */
+  .a4.page-bl .bl-grid td { height: 6.2mm; font-size: 11px; padding: .8mm 1.7mm; line-height: 1.18; text-align: start; }
+  .a4.page-bl .bl-grid th { font-size: 7pt; padding: .6mm 1.7mm; text-align: start; }
   .a4.page-bl .hdr td { padding: .7mm 1.2mm; }
   .a4.page-bl .form-note { font-size: 6.6pt; margin-top: .8mm; }
   .a4.page-bl .sf-head { padding-bottom: 1.4mm; }
@@ -3315,6 +3342,8 @@ body.no-nav .topstrip { display: none; }
 }
 @media print {
   /* Each page of the day close is a sheet of its own, with its own foot. */
+  .hs-page { break-after: page; page-break-after: always; }
+  .hs-page:last-child { break-after: auto; page-break-after: auto; }
   .dc-page { break-after: page; page-break-after: always; }
   .dc-page:last-child { break-after: auto; page-break-after: auto; }
   .dc-table tfoot tr.dc-page-total td { background: #f2f6f9; font-weight: 700; }
@@ -3448,9 +3477,9 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
 @media print {
   .a4.page-md .md-page2 { font-size: 6.3pt !important; line-height: 1.1 !important; }
   .a4.page-md .md-page2 .md-bsec { margin: .8mm 0 0 !important; break-inside: avoid; }
-  .a4.page-md .md-page2 .md-bhead { font-size: 6.6pt !important; padding: .35mm .7mm !important; margin: 0 0 .3mm !important; }
-  .a4.page-md .md-page2 .md-bgrid td { font-size: 6.2pt !important; line-height: 1.08 !important; padding: .26mm .5mm !important; }
-  .a4.page-md .md-page2 .md-bgrid th { font-size: 5.8pt !important; padding: .2mm .35mm !important; }
+  .a4.page-md .md-page2 .md-bhead { font-size: 8.2pt !important; padding: .4mm .7mm !important; margin: 0 0 .3mm !important; }
+  .a4.page-md .md-page2 .md-bgrid td { font-size: 7.6pt !important; line-height: 1.16 !important; padding: .3mm 1.4mm !important; }
+  .a4.page-md .md-page2 .md-bgrid th { font-size: 7.2pt !important; padding: .22mm 1.2mm !important; }
   .a4.page-md .md-page2 .md-bcols { column-gap: 4mm !important; }
   .a4.page-md .md-page2 .md-hdr td { padding: .3mm .8mm !important; }
   .a4.page-md .md-page2 .md-hdr b { min-height: 3mm !important; }
@@ -4145,14 +4174,55 @@ label.check input { flex: 0 0 auto; }
 .hs-sheet .hs-table .hs-guest { width: 34%; }
 .hs-sheet .hs-table .hs-money { width: 20%; white-space: nowrap; }
 .hs-sheet .hs-table .hs-flag { width: 20%; }
+/* A right-to-left slip lines its columns up the same way its words read: the
+   head of every column sits at the right edge of its cell, with the figures
+   under it, so a column of amounts is one column and not a staircase. */
+.hs-dir[dir="rtl"] .hs-sheet .hs-table th,
+.hs-dir[dir="rtl"] .hs-sheet .hs-table td { text-align: right; }
+.hs-dir[dir="rtl"] .hs-sheet .hs-table td.hs-ser,
+.hs-dir[dir="rtl"] .hs-sheet .hs-table td.hs-money { direction: ltr; unicode-bidi: embed; }
 .hs-sheet .hs-empty { text-align: center; color: #6b8291; padding: 6mm 0; }
+/* The English half of every line on the slip: the Arabic leads and this sits
+   under it, smaller and quieter, so the sheet is one paper in two languages
+   rather than two papers side by side. */
+.hs-sheet .hs-en { font-style: normal; font-weight: 500; font-size: .78em; color: #6b8291; white-space: nowrap; }
 .hs-sheet .hs-hand { border: .3mm dashed #9aa7b1; border-radius: 2mm; padding: 3mm 4mm; margin-bottom: 6mm; }
 .hs-sheet .hs-hand-line { display: flex; align-items: baseline; gap: 3mm; font-size: 11pt; }
 .hs-sheet .hs-hand-line span { font-size: 9pt; color: #4a6272; }
 .hs-sheet .hs-hand-line b { font-size: 13pt; font-weight: 800; color: #10222e; }
 .hs-sheet .hs-hand-line i { font-size: 9.5pt; color: #4a6272; font-style: normal; }
 .hs-sheet .hs-hand-note { font-size: 8.5pt; color: #5b7482; margin-top: 2mm; }
+/* The English of the hand-over line sits under its Arabic on a line of its own:
+   two sentences interleaved on one line read as neither language. */
+.hs-sheet .hs-hand-en { font-size: 8.5pt; color: #6b8291; margin-top: 1.4mm; direction: ltr; text-align: right; }
 .hs-sheet .hs-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: auto; }
 .hs-sheet .hs-sign-box span { font-size: 9pt; color: #4a6272; }
 .hs-sheet .hs-sign-line { border-bottom: .4mm solid #10222e; height: 14mm; margin: 1mm 0 1.5mm; }
 .hs-sheet .hs-sign-box b { font-size: 9.5pt; color: #10222e; }
+
+/* --- MD-01, the physician's page: the doctor's type ---------------------
+   He read the printed page and said the words are far too small. The rows,
+   the box headings and the YES/NO heads were set at 6.2pt, 6.6pt and 5.8pt,
+   and several later rules kept putting them back there. One block at the end
+   of the sheet sets them once: the question line at 7.8pt, the box heading at
+   8.6pt, the YES/NO head at 7.4pt. The height comes from the row padding and
+   the space between the boxes, not from the words, and the page still holds
+   A to D on page 3 and E to G on page 4 with nothing spilling. */
+@media print {
+  .a4.page-md .md-page2 .md-bgrid td { font-size: 7.8pt !important; line-height: 1.18 !important; padding: .34mm .5mm !important; }
+  .a4.page-md .md-page2 .md-bgrid thead th.md-bhead { font-size: 8.6pt !important; padding: .5mm .8mm !important; }
+  .a4.page-md .md-page2 .md-bgrid thead th.md-yesno-h { font-size: 7.4pt !important; padding: .4mm .2mm !important; }
+}
+
+/* The physician's page set its question line at 5.1pt, its box heading at 7pt
+   and its YES/NO head at 6.2pt through rules scoped to the one-column block,
+   which is why the sizes above never reached the paper. These sit at the end
+   and carry the same scope, so the words on pages 3 and 4 are the size the
+   doctor can read at arm's length: 7.8pt, 8.6pt and 7.4pt. Russian and German
+   keep their tighter setting — their lines run longer and they were fitted to
+   the same sheet. */
+@media print {
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one:not(.md-lang-ru):not(.md-lang-de) .md-bgrid tbody td.md-q { font-size: 7.8pt !important; line-height: 1.18 !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one:not(.md-lang-ru):not(.md-lang-de) .md-bgrid thead th.md-bhead { font-size: 8.6pt !important; }
+  .a4.page-md .md-page2 .md-bcols.md-bcols-one:not(.md-lang-ru):not(.md-lang-de) .md-bgrid thead th.md-yesno-h { font-size: 7.4pt !important; }
+}

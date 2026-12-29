@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v692';
+export const APP_BUILD = 'divebook-v693';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3678,24 +3678,28 @@ function renderLogin() {
       // screen makes, so a device that has joined a centre has everything it
       // needs — and a centre on the other side of a failing call must never be
       // left at a spinner that never resolves.
-      for (const wait of [0, 2000, 4000]) {
+      for (const wait of [0, 1500, 3000]) {
         await new Promise((r) => setTimeout(r, wait));
         const got = await pullStaffList();
         if (got) return;
       }
-      if (spinText) spinText.textContent = t('مش قادرين نوصل للسيرفر عشان نجيب حسابات السنتر — جرّب تاني.');
+      if (spinText) spinText.textContent = joinWaitSentence();
       retry.disabled = false;
       retry.textContent = t('حاول تاني');
     };
   if (people.length === 0) {
     (async () => {
-      for (const wait of [2000, 3000, 5000, 8000, 10000]) {
+      // A phone with no signal and a phone holding the wrong code fail the same
+      // way, and the screen used to say «still fetching» for half a minute
+      // before saying anything at all. Ten seconds, then a sentence that names
+      // the likely cause and leaves the retry where it is.
+      for (const wait of [2000, 3000, 5000]) {
         await new Promise((r) => setTimeout(r, wait));
         if ((location.hash || '#/login') !== '#/login' || state.account) return;
         if (await pullStaffList()) return;
       }
       const spinText = $('#login-pull-text');
-      if (spinText) spinText.textContent = t('مش قادرين نوصل للسيرفر عشان نجيب حسابات السنتر — جرّب تاني.');
+      if (spinText) spinText.textContent = joinWaitSentence();
     })();
   }
   wireLangPill(renderLogin);
@@ -10118,6 +10122,16 @@ function licenceStopWord() {
 function writesBlocked() {
   const lic = state.licence;
   return !!(lic && lic.mode === 'readonly');
+}
+
+// Why the staff list did not arrive, said plainly. A spinner that never ends is
+// a screen with nothing on it; a sentence that names the two things it can be —
+// the connection, or the code — is something the person can act on.
+function joinWaitSentence() {
+  const off = typeof navigator !== 'undefined' && navigator.onLine === false;
+  return off
+    ? t('مفيش نت على التليفون — جرّب لما الشبكة ترجع.')
+    : t('مش قادرين نجيب حسابات السنتر — يا إما النت فصل، يا إما الكود مش صح. جرّب تاني.');
 }
 
 function licenceStops(go) {

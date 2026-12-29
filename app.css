@@ -1845,7 +1845,13 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    enough not to compete with the last card, and always the same shape. */
 .screen-foot {
   display: flex; flex-direction: column; align-items: center; gap: 1px;
-  margin-top: auto;
+  /* The last thing on the page, on every screen: pinned just above the bottom
+     bar instead of sitting wherever the content happened to end. On a short
+     screen the foot used to float with a band of empty page under it. The page
+     already reserves the bar's height, so nothing is hidden by it. */
+  position: fixed; inset-inline: 0;
+  bottom: calc(var(--nav-top, 92px) + 12px);
+  margin: 0 auto; max-width: 520px; z-index: 4; pointer-events: none;
   /* The document reserves the bar's height once, so the foot does not reserve it
      again: doing both left a dead band under the last line of every short
      screen. It sits at the bottom of the screen it belongs to. */

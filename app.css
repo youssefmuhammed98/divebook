@@ -1860,6 +1860,9 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 
 /* B — a card per trip */
 .gt-b { padding: 10px 8px; }
+/* Inside a card the same four columns have less room, so the serial — which
+   never truncates — takes the space the name and the hotel give up. */
+.gt-b .gt-head, .gt-b .gt-row { grid-template-columns: minmax(0, .9fr) 58px minmax(0, 1.75fr) minmax(0, .5fr); }
 .gt-b .gt-block {
   border: 1px solid var(--line); border-radius: 14px; overflow: hidden;
   margin-top: 14px; padding: 0 8px 4px;

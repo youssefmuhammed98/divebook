@@ -2240,10 +2240,14 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
   // The divers on the ticket, in the order the seller typed them. A snorkel
   // ticket has no divers card at all, and a guest with nothing known about his
   // diving still gets his name and whatever the centre does know.
+  // The count of dives is the one diving fact the seller already types on the
+  // booking, and the ticket never showed it. It rides beside the certificate,
+  // and a diver with a count and no certificate is still a diver.
+  const divesWord = (n) => (String(n) === '1' ? '1 dive' : `${n} dives`);
   const divers = [];
   if (!snorkel) {
-    if (value(b.certLevel) || value(b.certOrg) || value(b.lastDiveDate)) {
-      divers.push({ name: guestName, level: value(b.certLevel), org: value(b.certOrg), last: value(b.lastDiveDate) });
+    if (value(b.certLevel) || value(b.certOrg) || value(b.lastDiveDate) || value(b.loggedDives)) {
+      divers.push({ name: guestName, level: value(b.certLevel), org: value(b.certOrg), dives: value(b.loggedDives), last: value(b.lastDiveDate) });
     }
     for (const g of Array.isArray(b.guests) ? b.guests : []) {
       const nm = `${(g && g.firstName) || ''} ${(g && g.lastName) || ''}`.trim();
@@ -2252,13 +2256,16 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
       // The lead guest is the first name on the ticket already, and the booking
       // keeps him in the guest list as well: he was printed twice.
       if (nm === guestName) continue;
-      divers.push({ name: stripEmoji(nm), level: value(g.certLevel), org: value(g.certOrg), last: value(g.lastDiveDate) });
+      divers.push({ name: stripEmoji(nm), level: value(g.certLevel), org: value(g.certOrg), dives: value(g.loggedDives), last: value(g.lastDiveDate) });
     }
   }
   const diverLine = (d) => {
     const bits = [];
     if (d.level) bits.push(`<i class="tk-lvl">${esc(d.level)}</i>`);
     if (d.org) bits.push(esc(d.org));
+    // No number typed means no line: never «0 dives» and never a dash for a
+    // diver the seller said nothing about.
+    if (d.dives) bits.push(esc(divesWord(d.dives)));
     if (d.last) bits.push(`last dive ${esc(shortDate(d.last))}`);
     return `<div class="tk-diver"><b dir="auto">${esc(d.name)}</b>${bits.length ? `<span>${bits.join(' <i class="tk-dot">\u00b7</i> ')}</span>` : ''}</div>`;
   };
@@ -3527,14 +3534,15 @@ export async function ticketCanvas(b, centre) {
     const t = v == null ? '' : String(v).trim();
     return t && t !== '\u2014' ? t : '';
   };
+  const divesWord = (n) => (String(n) === '1' ? '1 dive' : `${n} dives`);
   const divers = [];
   if (!snorkel) {
-    if (value(b.certLevel) || value(b.certOrg) || value(b.lastDiveDate)) divers.push({ name, level: value(b.certLevel), org: value(b.certOrg), last: value(b.lastDiveDate) });
+    if (value(b.certLevel) || value(b.certOrg) || value(b.lastDiveDate) || value(b.loggedDives)) divers.push({ name, level: value(b.certLevel), org: value(b.certOrg), dives: value(b.loggedDives), last: value(b.lastDiveDate) });
     for (const g of Array.isArray(b.guests) ? b.guests : []) {
       const nm = `${(g && g.firstName) || ''} ${(g && g.lastName) || ''}`.trim();
       if (!nm || nm === name) continue;
       if (g.paxType === 'child' || g.paxType === 'infant') continue;
-      divers.push({ name: stripEmoji(nm), level: value(g.certLevel), org: value(g.certOrg), last: value(g.lastDiveDate) });
+      divers.push({ name: stripEmoji(nm), level: value(g.certLevel), org: value(g.certOrg), dives: value(g.loggedDives), last: value(g.lastDiveDate) });
     }
   }
   const grid = [
@@ -3773,6 +3781,7 @@ export async function ticketCanvas(b, centre) {
       const bits = [];
       if (d.level) bits.push(d.level);
       if (d.org) bits.push(d.org);
+      if (d.dives) bits.push(divesWord(d.dives));
       if (d.last) bits.push(`last dive ${shortDate(d.last)}`);
       if (bits.length) {
         const line = bits.join(' \u00b7 ');

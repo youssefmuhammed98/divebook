@@ -6368,7 +6368,7 @@ function bindCountryControls(root) {
 function textField(name, label, value, opts = {}) {
   if (opts.type === 'date') return dateField(name, label, value, opts);
   return `<label class="${opts.span2 ? 'span2' : ''}">
-    <span class="lbl-row">${esc(label)}${opts.check ? `<span class="chip" data-chip="${opts.check}"></span>` : ''}</span>
+    ${label || opts.check ? `<span class="lbl-row">${esc(label)}${opts.check ? `<span class="chip" data-chip="${opts.check}"></span>` : ''}</span>` : ''}
     <span class="input-wrap">
       <input name="${name}" value="${esc(value || '')}" ${opts.type ? `type="${opts.type}"` : ''} ${opts.type === 'time' ? 'dir="ltr"' : ''} ${opts.required ? 'required' : ''}
         ${opts.ltr ? 'dir="ltr" class="ltr"' : ''} ${opts.maxlength ? `maxlength="${opts.maxlength}"` : ''}
@@ -6777,10 +6777,18 @@ const draftKey = () => `draft:${(state.account && state.account.id) || 'none'}`;
 // without, not the ones that always carry a default: the trip, the boat, the
 // currency and the payment method are on a form nobody has typed into.
 const TICKET_FIELDS = ['firstName', 'lastName', 'price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber'];
+// A value the form put there itself is not a form somebody filled in. «المدفوع»
+// shows a real 0 from the moment the sheet opens, because an empty box on a
+// money field reads as broken; that 0 is nothing taken, not something typed.
+function typedIn(k, v) {
+  const s = String(v == null ? '' : v).trim();
+  if (k === 'amountPaid') return s !== '' && Number(s) !== 0;
+  return s !== '';
+}
 function ticketInProgress() {
   const d = state.tripDraft;
   if (!d) return false;
-  return TICKET_FIELDS.some((k) => String(d[k] == null ? '' : d[k]).trim() !== '');
+  return TICKET_FIELDS.some((k) => typedIn(k, d[k]));
 }
 async function saveDraft(values) {
   try {
@@ -7220,7 +7228,7 @@ function renderTrip() {
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
           ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'المدفوع', '', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          ${textField('amountPaid', 'المدفوع', '0', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
           <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
             <div class="counter">
@@ -7238,6 +7246,7 @@ function renderTrip() {
             <span class="lbl-row">${esc(t('وقت الرحلة — البوت بيمشي الساعة كام'))}</span>
             <div class="seg s3 mini" id="time-chips" hidden></div>
             ${textField('tripTime', '', '', { type: 'time', required: true })}
+            <span class="hint" id="time-hint" hidden>مفيش ميعاد على الجدول — اكتب ميعاد القلع.</span>
           </div>
           <div class="span2 field-block">
             <span class="lbl-row">واتساب السائح</span>
@@ -7687,7 +7696,11 @@ function renderTrip() {
     const curEl = form.querySelector('[name="currency"]');
     const typed = String(paidEl && paidEl.value != null ? paidEl.value : '').trim();
     const price = Number(priceEl && priceEl.value ? priceEl.value : 0) || 0;
-    if (!price && typed === '') {
+    // The paid box carries a real 0 from the start. With no price and nothing
+    // but that 0, there is no ticket to summarise yet, so the strip stays off
+    // the empty sheet: a row of zeros above an empty form is noise, not a
+    // summary.
+    if (!price && (typed === '' || Number(typed) === 0)) {
       payLine.textContent = '';
       return;
     }
@@ -7860,7 +7873,7 @@ function renderTrip() {
     state.draftOpen = true;
   let draftWrite = Promise.resolve();
   const MEANINGFUL = ['firstName', 'lastName', 'price', 'amountPaid', 'room', 'hotel', 'dob', 'nationality', 'passportNumber', 'priceAskPrice', 'priceAskReason'];
-    const filled = MEANINGFUL.some((k) => String(state.tripDraft[k] == null ? '' : state.tripDraft[k]).trim() !== '');
+    const filled = MEANINGFUL.some((k) => typedIn(k, state.tripDraft[k]));
     if (!state.continueDraft && !filled) return;
     clearTimeout(keepT);
     // Written on every keystroke, not on a timer. A 250 ms debounce meant the
@@ -8017,15 +8030,23 @@ function renderTrip() {
     const dt = form.querySelector('[name="tripDate"]').value;
     const el = form.querySelector('[name="tripTime"]');
     const chips = form.querySelector('#time-chips');
-    if (!el || !tn || !bn || !dt) return;
     // Every departure the day's schedule has for this trip and boat, in order
     // and without repeats. Two of them is the normal case on this coast, and
     // the ticket must carry the one the guest is on.
-    const times = [...new Set(
+    const times = !tn || !bn || !dt ? [] : [...new Set(
       scheduleOn(dt)
         .filter((x) => x.tripName === tn && x.boatName === bn && String(x.time || '').trim())
         .map((x) => String(x.time).trim()),
     )].sort();
+    // The box is required and can be empty: on a centre that has not put a
+    // departure on the schedule yet, and on the first ticket of the morning
+    // before a trip is picked. A blank required field with nothing to read is
+    // the void he keeps pointing at, so the line under it says what to type.
+    // Two departures on the schedule are their own prompt — the chips — and
+    // then the line would be noise.
+    const hint = form.querySelector('#time-hint');
+    if (hint) hint.hidden = times.length >= 2 || String((el && el.value) || '').trim() !== '';
+    if (!el || !tn || !bn || !dt) return;
     if (chips) {
       chips.hidden = times.length < 2;
       chips.innerHTML = times.length < 2 ? '' : times.map((tm) => `<button type="button" class="seg-item${el.value === tm ? ' on' : ''}" data-time="${esc(tm)}">${esc(timeText(tm, ''))}</button>`).join('');
@@ -8048,7 +8069,11 @@ function renderTrip() {
 
   };
   const timeEl = form.querySelector('[name="tripTime"]');
-  if (timeEl) timeEl.addEventListener('input', () => { timeEl.dataset.typed = '1'; });
+  if (timeEl) timeEl.addEventListener('input', () => {
+    timeEl.dataset.typed = '1';
+    const hint = form.querySelector('#time-hint');
+    if (hint) hint.hidden = String(timeEl.value || '').trim() !== '';
+  });
   for (const name of ['tripName', 'boatName', 'tripDate']) {
     const el = form.querySelector(`[name="${name}"]`);
     if (el) el.addEventListener('change', () => {
@@ -10469,7 +10494,7 @@ let sheetsBoat = '';
 // live. No money: his answer, «كل البيانات ماعدا السعر والباقي».
 // What the guest's page carries, and the version of that shape: a page written
 // by an older shape is rewritten the next time its ticket is opened.
-const GUEST_SNAP_V = 3;
+const GUEST_SNAP_V = 4;
 
 function guestSnapshotOf(b) {
   const cur = b.currency || currency();
@@ -10481,12 +10506,13 @@ function guestSnapshotOf(b) {
   const divers = (() => {
     if (b.snorkelOnly) return [];
     const out = [];
-    if (b.certLevel || b.certOrg || b.lastDiveDate) out.push({ name: lead, level: b.certLevel || '', org: b.certOrg || '', last: b.lastDiveDate || '' });
+    const divesOf = (x) => (x == null || x === '' ? '' : String(x));
+    if (b.certLevel || b.certOrg || b.lastDiveDate || divesOf(b.loggedDives)) out.push({ name: lead, level: b.certLevel || '', org: b.certOrg || '', dives: divesOf(b.loggedDives), last: b.lastDiveDate || '' });
     for (const g of Array.isArray(b.guests) ? b.guests : []) {
       const nm = `${(g && g.firstName) || ''} ${(g && g.lastName) || ''}`.trim();
       if (!nm || nm === lead) continue;
       if (g.paxType === 'child' || g.paxType === 'infant') continue;
-      out.push({ name: nm, level: g.certLevel || '', org: g.certOrg || '', last: g.lastDiveDate || '' });
+      out.push({ name: nm, level: g.certLevel || '', org: g.certOrg || '', dives: divesOf(g.loggedDives), last: g.lastDiveDate || '' });
     }
     return out.slice(0, 12);
   })();

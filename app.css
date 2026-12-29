@@ -694,7 +694,11 @@ table.mini tr:last-child td { border-bottom: none; }
 }
 .phone-one input:focus { outline: none; }
 .phone-one:focus-within { border-color: var(--cyan); }
-.field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* The line under «وقت الرحلة» belongs to its own field: it sits close to the
+   box it explains and clear of the next field's label, so the two never read
+   as one paragraph. */
+#time-hint { margin: 6px 0 12px; }
+.field-block .lbl-row { font-size: 12.5px; color: var(--muted); line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Every picker field is exactly one field tall, and so is every field beside
    it. The label is the button's own text, not a child element, so there is no
    inner box that can grow or wrap: one line, one height, nothing to clip. */

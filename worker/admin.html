@@ -166,7 +166,9 @@ header.top{
   padding:12px 0;
 }
 header.top .wrap{display:flex;align-items:center;gap:10px}
-header.top img{width:32px;height:32px;border-radius:9px}
+/* The Octode mark is drawn as cells, not a photograph: at 32px it has to keep
+   its squares instead of being smeared into a gold blob. */
+header.top img{width:32px;height:32px;border-radius:9px;image-rendering:pixelated}
 header.top b{font-size:16px}
 header.top .who{flex:1;min-width:0}
 header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-top:-2px}
@@ -528,6 +530,14 @@ const PLAN_LABEL = {
 };
 // One money format for the whole panel: the same number he charges in, with the
 // currency he charges in, wherever an amount is written.
+// An id shortened for a line on screen. A missing id used to be interpolated
+// straight into the label and printed «undefined…», so a blank is the answer
+// here, never the word.
+function shortId(v, keep = 18) {
+  const s = String(v == null ? '' : v).trim();
+  if (!s || s === 'undefined' || s === 'null') return '';
+  return s.length > keep ? s.slice(0, keep) + '…' : s;
+}
 const egp = (n) => (Number(n || 0) ? Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0') + ' ج.م';
 const STATE_AR = { active: 'شغال', suspended: 'موقوف', retired: 'متشال' };
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1161,7 +1171,7 @@ async function openCentre(centre) {
   $('cp-sub').textContent = name;
   const devRows = (d.devices || []).length
     ? d.devices.map((x) =>
-        '<div class="row"><div class="who"><div class="mono" style="font-size:12.5px">' + esc(String(x.device).slice(0, 12)) + '…</div>' +
+        '<div class="row"><div class="who"><div class="mono" style="font-size:12.5px">' + esc(shortId(x.device, 12) || 'جهاز') + '</div>' +
         '<div class="who-sub">أول مرة ' + esc(when(x.first_seen)) + ' · آخر مرة ' + esc(when(x.last_seen)) + '</div></div>' +
         '<button class="ghost" data-rm="' + esc(x.device) + '">شيل</button></div>',
       ).join('')
@@ -1192,7 +1202,7 @@ async function openCentre(centre) {
   const devCount = (d.devices || []).length;
   const devCap = lic.deviceCap || 8;
   const devLine = (d.devices || []).length
-    ? d.devices.map((x) => '<div class="kv sub"><span class="mono" dir="ltr">' + esc(String(x.device).slice(0, 10)) + '…</span><b>' + esc(whenAr(x.last_seen) || '—') + '</b></div>').join('')
+    ? d.devices.map((x) => '<div class="kv sub"><span class="mono" dir="ltr">' + esc(shortId(x.device, 10) || 'جهاز') + '</span><b>' + esc(whenAr(x.last_seen) || '—') + '</b></div>').join('')
     : '<div class="kv sub"><span>مفيش أجهزة مسجلة لسه</span><b></b></div>';
   const ident =
     '<div class="card" id="cp-ident"><h3>بيانات السنتر</h3>' +
@@ -1217,7 +1227,7 @@ async function openCentre(centre) {
 
   body.innerHTML =
     '<div class="cp-head">' + logo + '<div class="who"><b>' + esc(name) + '</b>' +
-    '<span class="mono">' + esc(String(d.centre).slice(0, 20)) + '…</span></div>' +
+    (shortId(d.centre || lic.centre) ? '<span class="mono">' + esc(shortId(d.centre || lic.centre)) + '</span>' : '') + '</div>' +
     '<span class="pill ' + (state ? 'on' : 'off') + '">' + (state ? 'شغال' : 'موقوف') + '</span></div>' +
     ident +
 
@@ -1292,7 +1302,7 @@ async function openCentre(centre) {
     if (cap < now) {
       const ordered = (d.devices || []).slice().sort((a, b) => String(b.last_seen).localeCompare(String(a.last_seen)));
       const losing = ordered[cap];
-      const label = losing ? String(losing.device).slice(0, 10) + '… (آخر مرة ' + when(losing.last_seen) + ')' : 'أقدم موبايل';
+      const label = losing ? (shortId(losing.device, 10) || 'جهاز') + ' (آخر مرة ' + when(losing.last_seen) + ')' : 'أقدم موبايل';
       const ok = await askType({
         title: 'تنزّل الحد لـ ' + cap + '؟',
         body: 'مسجل ' + now + ' جهاز. الموبايل اللي هيخسر مكانه: ' + label + '. مش هيقدر يفتح بيانات السنتر غير لما تكتب الكود تاني.',

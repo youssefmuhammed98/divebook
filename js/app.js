@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v665';
+export const APP_BUILD = 'divebook-v666';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -230,6 +230,7 @@ async function reload() {
     await migrateManagerPhone().catch(() => 0);
     await migrateNames().catch(() => 0);
     await migrateDropBoatMaster().catch(() => 0);
+    await migrateDemoCleanup().catch(() => 0);
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
@@ -1014,6 +1015,112 @@ async function migrateLists() {
 
 async function seedLists() {
   await markListsSeeded();
+}
+
+// The demo centre the sales video is filmed on arrived with the reviewers' own
+// test rows in it and with the machine's name on two of its accounts. None of
+// that can be put right from inside the app: its licence was closed, and a closed
+// licence refuses every write without a word, so the delete sheet answered and
+// nothing happened, and an account's name has no field to edit it in.
+//
+// This is the one pass that clears it, and it writes nothing new: it removes,
+// re-points and renames, and only where the names match exactly. It must never
+// create a list row or a departure — a centre that installs this build is a
+// customer's centre, not the demo, and no customer's app may arrive carrying
+// another centre's boats, hotels or trips.
+//
+// A hotel, a boat or a trip is only a name written on a ticket, never a link to
+// the record, so removing a test row cannot break an old ticket, the day sheet,
+// the boat list or a report: they keep the names they were printed with.
+const DEMO_CLEANUP = 'v3';
+const DEMO_TEST_NAMES = { hotel: 'test hotel', boat: 'test boat', trip: 'test trip' };
+// Which real name a test name becomes, so a ticket that names a test row keeps a
+// name that exists in the lists after the pass. Only applied when that real name
+// is on this centre's own lists: a pass may not write a name a centre never had.
+const DEMO_TEST_TO_REAL = {
+  'test hotel': 'Steigenberger Makadi',
+  'test boat': 'Sea Star',
+  'test trip': 'Orange Bay',
+};
+const DEMO_MANAGER_NAME = 'مدير أوديت ٣';
+const DEMO_MANAGER_NEW = 'أحمد سامي';
+const DEMO_SELLER_NAME = 'بائع ٣';
+const DEMO_SELLER_NEW = 'محمد فتحي';
+
+async function migrateDemoCleanup() {
+  if ((await meta.get('demoCleanup').catch(() => '')) === DEMO_CLEANUP) return 0;
+  let moved = 0;
+  let gone = 0;
+  let renamed = 0;
+
+  const lists = await store.list('list').catch(() => []);
+  const isTestRow = (l) => {
+    const want = DEMO_TEST_NAMES[l.type];
+    return !!want && String(l.name || '').trim().toLowerCase() === want;
+  };
+  const realNames = new Set(lists.filter((l) => !isTestRow(l)).map((l) => String(l.name || '').trim()));
+
+  // 1. a booking or a schedule entry that names a test row moves to the real row
+  //    of its kind, and only when that real row is on this centre's lists
+  const swap = (v) => {
+    const real = DEMO_TEST_TO_REAL[String(v || '').trim().toLowerCase()];
+    return real && realNames.has(real) ? real : v;
+  };
+  for (const bk of await store.list('booking').catch(() => [])) {
+    const changes = {};
+    if (swap(bk.tripName) !== bk.tripName) changes.tripName = swap(bk.tripName);
+    if (swap(bk.boatName) !== bk.boatName) changes.boatName = swap(bk.boatName);
+    if (swap(bk.hotel) !== bk.hotel) changes.hotel = swap(bk.hotel);
+    if (Object.keys(changes).length) {
+      await store.patch('booking', bk.id, changes).catch(() => null);
+      moved++;
+    }
+  }
+  for (const sc of await store.list('schedule').catch(() => [])) {
+    const changes = {};
+    if (swap(sc.tripName) !== sc.tripName) changes.tripName = swap(sc.tripName);
+    if (swap(sc.boatName) !== sc.boatName) changes.boatName = swap(sc.boatName);
+    if (Object.keys(changes).length) {
+      await store.patch('schedule', sc.id, changes).catch(() => null);
+      moved++;
+    }
+  }
+
+  // 2. a test row goes only when its own type has a real row standing behind it,
+  //    or removing it would empty the list and leave the picker with nothing
+  for (const item of lists) {
+    if (!isTestRow(item)) continue;
+    if (!lists.some((l) => l.type === item.type && !isTestRow(l))) continue;
+    await store.remove(item.id).catch(() => null);
+    gone++;
+  }
+
+  // 3. the two names on the login card
+  for (const acc of await store.list('account').catch(() => [])) {
+    const name = String(acc.name || '').trim();
+    const role = String(acc.role || '');
+    if (role === 'manager' && name === DEMO_MANAGER_NAME) {
+      await store.patch('account', acc.id, { name: DEMO_MANAGER_NEW }).catch(() => null);
+      renamed++;
+    }
+    if (role === 'seller' && name === DEMO_SELLER_NAME) {
+      await store.patch('account', acc.id, { name: DEMO_SELLER_NEW }).catch(() => null);
+      renamed++;
+    }
+  }
+
+  // The flag is the promise that there is nothing left to do, so it is only set
+  // when the rows really went. A phone whose licence has the writes closed
+  // refuses them without a word, and a pass that marked itself done anyway would
+  // never run again: it stays unset and the next load tries once more.
+  const left = (await store.list('list').catch(() => [])).filter(isTestRow);
+  const stillOld = (await store.list('account').catch(() => [])).some((acc) => {
+    const name = String(acc.name || '').trim();
+    const role = String(acc.role || '');
+    return (role === 'manager' && name === DEMO_MANAGER_NAME) || (role === 'seller' && name === DEMO_SELLER_NAME);
+  });
+  if (!left.length && !stillOld) await meta.set('demoCleanup', DEMO_CLEANUP).catch(() => null);
+  return moved + gone + renamed;
 }
 
 // A printed form is recorded as printed, by whom and for which trip. The
@@ -7753,7 +7860,38 @@ function renderTrip() {
   // The departure time is the schedule's, not the seller's memory: when the
   // trip, the boat and the date name a departure on the day's schedule, the
   // ticket takes that time. Typing one stops the app from touching it again.
+  // A trip that has exactly one boat on the day's schedule has one possible
+  // answer, so the form gives it instead of sitting half-filled and waiting for
+  // a step the seller has no way of knowing about: the time comes from the
+  // schedule, and the schedule is filed under the boat as well as the trip.
+  const fillBoatFromSchedule = () => {
+    const tnEl = form.querySelector('[name="tripName"]');
+    const bnEl = form.querySelector('[name="boatName"]');
+    const dtEl = form.querySelector('[name="tripDate"]');
+    if (!tnEl || !bnEl || !dtEl) return;
+    const tn = String(tnEl.value || '').trim();
+    const dt = String(dtEl.value || '').trim();
+    if (!tn || !dt) return;
+    if (String(bnEl.value || '').trim()) return;
+    const boats = [...new Set(
+      scheduleOn(dt)
+        .filter((x) => x.tripName === tn && String(x.time || '').trim())
+        .map((x) => String(x.boatName || '').trim())
+        .filter(Boolean),
+    )];
+    if (boats.length !== 1) return;
+    bnEl.value = boats[0];
+    const btn = form.querySelector('#pick-boat');
+    if (btn) {
+      btn.firstChild.nodeValue = boats[0];
+      btn.classList.toggle('pick-unset', false);
+    }
+    bnEl.dispatchEvent(new Event('input', { bubbles: true }));
+    bnEl.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+
   const prefillTime = () => {
+    fillBoatFromSchedule();
     const tn = form.querySelector('[name="tripName"]').value.trim();
     const bn = form.querySelector('[name="boatName"]').value.trim();
     const dt = form.querySelector('[name="tripDate"]').value;

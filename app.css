@@ -1727,6 +1727,14 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    The old 2-2-1 left «كل المراكب» alone on a line of its own. */
 .filters.f-list { grid-template-columns: 1fr 1fr; }
 .filters.f-list .f-date-shell { grid-column: 1 / -1; }
+/* Two equal columns and nothing stepping in or out: the date across the top,
+   the two chips as one pair, the two selects as the pair under them. The
+   generic «an odd last child takes the whole row» rule is for the other filter
+   blocks — here the last control is the second half of a pair. */
+.filters.f-list > *:last-child:nth-child(odd) { grid-column: auto; }
+/* The count under the block is a caption, not another control: air above it,
+   the same quiet grey it already had. */
+#list-body .list-total { margin-top: 12px; }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
@@ -1744,6 +1752,14 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin: 10px 0 4px;
+}
+/* The one chip that is the counter's main job carries the amber the removed
+   bookings button had, so the door to a new ticket is the loudest thing in the
+   row without a second button above the filters. */
+.quick-row.job-row .quick.job.quick-primary {
+  background: var(--amber);
+  color: var(--amber-ink);
+  border-color: transparent;
 }
 .quick-row.job-row .quick.job {
   font-weight: 700;

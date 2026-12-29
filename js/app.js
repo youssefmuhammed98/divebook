@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v666';
+export const APP_BUILD = 'divebook-v667';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4963,8 +4963,10 @@ function renderHome() {
   const cancelAsks = state.bookings.filter((b) => b.cancelAsk && !b.cancelled);
   const priceAsks = state.bookings.filter((b) => b.priceAsk && !b.cancelled);
   const owedToday = moneyTotals(dueOf(today), 'amountPaid');
-  // «حجز جديد» is the big button under the trip list, so it is not repeated
-  // here, and «مسح QR للصعود» is here and not in the row below.
+  // The manager's door to a new ticket is the first chip of his own row, in the
+  // colour the bookings button used to carry: there is no button under the trip
+  // list and none at the top of the bookings screen any more. «مسح QR للصعود»
+  // is here and not in the row below.
   // What is still owed, with a count only when somebody owes something, and
   // one search that reaches tickets from any month.
   const owedCount = owedBookings().length;
@@ -4994,6 +4996,9 @@ function renderHome() {
     // and a count is the manager's or the accountant's signature: he was able to
     // open it from his own home and rewrite the number on a closed day.
     job.push(
+      // A new ticket is his counter job, and the button that used to open one
+      // from the bookings screen is gone: this is his own door to it.
+      ['#/new', ' حجز جديد'],
       ['#/report', ' ' + t('تقرير مبيعات')],
       ['#/excel', ' تصدير Excel'],
       ['#/owed', ' ' + t('الباقي')],
@@ -5014,7 +5019,7 @@ function renderHome() {
   const quick = [];
   // The scan and the Excel file are the manager's here; the assistant reaches
   // the scan from his own row, and a seller has neither.
-  if (isManager()) quick.push(['#/new', ' مسح باسبور — تكت جديد'], ['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
+  if (isManager()) quick.push(['#/new', ' حجز جديد'], ['#/scan', ' مسح QR للصعود'], ['#/excel', ' تصدير Excel']);
   if (isManager()) {
     // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same
     // screen, and two doors to one room read as two different rooms.
@@ -5088,7 +5093,7 @@ function renderHome() {
       return `${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     <h2 class="section">شغلك النهارده</h2>
-    <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
+    <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job${go === '#/new' ? ' quick-primary' : ''}" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
     })()}
     `,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
@@ -11630,7 +11635,6 @@ function renderList(arg, query) {
 
   page(
     `<h2 class="section">الحجوزات</h2>
-    ${canSell() ? `<div class="btn-row" style="margin:0 0 10px"><button class="primary" data-go="#/new">＋ ${esc(t('حجز جديد'))}</button></div>` : ''}
     <div class="filters f-list">
       <span class="date-shell f-date-shell">
         <input type="date" id="f-date" value="${esc(startDate)}" aria-label="التاريخ">

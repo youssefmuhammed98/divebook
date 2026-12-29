@@ -162,8 +162,27 @@ const isAccountant = () => !!state.account && state.account.role === 'accountant
 // figure in the reports and the close, but he does not take the money from the
 // seller's hand: his own words are «المحاسب هوا اللي بيستلم الفلوس، المدير مش
 // بيستلم فلوس».
-const isReceiver = (a) => !!a && a.active !== false && a.role === 'accountant';
+// Cash is received by the accountant. A centre that has no accountant account
+// has nobody to hand it to, so the manager receives it: his word tonight,
+// «المدير». It is decided by whether an accountant exists at all, never by a
+// setting somebody has to remember to change, so the moment an accountant is
+// added the money moves to him and the manager is out of it again.
+// An accountant who is stopped, or who has no PIN yet, cannot sign in and cannot
+// confirm: he counts as none, and the manager receives in his place.
+// An account can sign in when it has a PIN on it: the phone keeps a verifier,
+// and an account made but never given a PIN has none.
+const pinIsSet = (a) => !!String((a && (a.verifier || a.pinv || a.pin)) || '').trim();
+const accountantSeats = () =>
+  (state.accounts || []).filter((a) => a && a.active !== false && a.role === 'accountant' && pinIsSet(a));
+const hasAccountant = () => accountantSeats().length > 0;
+// Who receives the money now: the accountant when the centre has one, the
+// manager when it does not.
+const receiverRole = () => (hasAccountant() ? 'accountant' : 'manager');
+const isReceiver = (a) => !!a && a.active !== false && a.role === receiverRole();
 const receiverList = () => (state.accounts || []).filter(isReceiver);
+// Is the account on the screen the one that receives? Used by every screen that
+// shows «مستني تأكيدك» and the confirm button.
+const iReceive = () => !!state.account && state.account.active !== false && state.account.role === receiverRole();
 // The manager writes tickets from the desk as well — not always, but often
 // enough that sending him home from «مسح باسبور» was a hole he would find on his
 // first walk-in. He keeps every manager power and gains the seller's flow; his
@@ -4890,7 +4909,11 @@ function handoverCard() {
   if (!due.length) return pendingBlock;
   return `${pendingBlock}<div class="card handover-due">
     <div class="drawer-big"><span>${esc(t('عليك تسلّم — كل الأيام'))}</span><b dir="ltr">${figList(due)}</b></div>
-    <p class="hint" style="margin:8px 0 10px">${esc(t('سلّم المبلغ ده للمحاسب. هو اللي بيأكّد الاستلام من حسابه، والورقة بتتطبع بعدها.'))}</p>
+    <p class="hint" style="margin:8px 0 10px">${esc(
+      hasAccountant()
+        ? t('سلّم المبلغ ده للمحاسب. هو اللي بيأكّد الاستلام من حسابه، والورقة بتتطبع بعدها.')
+        : t('سلّم المبلغ ده للمدير. هو اللي بيأكّد الاستلام من حسابه، والورقة بتتطبع بعدها.'),
+    )}</p>
     <button class="primary" id="handover-yes" type="button">${esc(t('سلّمت'))}</button>
   </div>`;
 }
@@ -13757,8 +13780,9 @@ function handoverSlipFor(h) {
 // tile, and one small action at the end of it. The slip is not printed from
 // here: the papers live in التقارير, under «أوراق التسليم».
 function pendingHandoverRows() {
-  // The accountant's block alone: the manager does not receive cash.
-  if (!isAccountant()) return '';
+  // Whoever receives the money right now sees the rows waiting on him: the
+  // accountant when the centre has one, the manager when it does not.
+  if (!iReceive()) return '';
   const rows = (state.handovers || []).filter((h) => h.status === 'pending');
   if (!rows.length) return '';
   return `<h2 class="section">${esc(t('مستني تأكيدك'))}</h2>

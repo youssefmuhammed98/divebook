@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v691';
+export const APP_BUILD = 'divebook-v692';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3039,6 +3039,16 @@ async function switchCentreTo(newKey) {
   setSession(null);
   state.account = null;
   await meta.set('lastSeq', back ? Number(back.lastSeq) || 0 : 0).catch(() => null);
+  // A queue and a sync cursor belong to the centre that wrote them. The rows are
+  // cleared above, but the cursors were not, and a cursor is a claim about what
+  // this phone has already seen: carried into another centre it starts that
+  // centre's pull past rows it has never held, and the strip went on saying
+  // «something is waiting» about a centre the phone had already left. Every
+  // per-account cursor, the last-sync time and the last error start again with
+  // the centre that is arriving, not the one that left.
+  await meta.set('syncCursors', {}).catch(() => null);
+  await meta.set('lastSync', '1970-01-01T00:00:00.000Z').catch(() => null);
+  await meta.set('lastSyncError', null).catch(() => null);
   // The arriving centre's own rows come back first, then the server fills in
   // what this phone has never held.
   if (back && Array.isArray(back.records) && back.records.length) {
@@ -4651,7 +4661,13 @@ async function paintStripSync() {
   el.dataset.state = 'bad';
   el.dataset.dot = '1';
   el.textContent = '';
-  el.title = getLang() === 'en' ? 'Rows on this phone have not reached the server — tap to try again' : 'فيه صفوف لسه ما وصلتش للسيرفر — دوس تحاول تاني';
+  // Which centre these rows belong to. A phone that has opened more than one
+  // centre was told «something is waiting» with no way to know which centre's
+  // work was waiting, and the natural reading was the one on screen.
+  const here = String((state.centre && state.centre.name) || '').trim();
+  el.title = getLang() === 'en'
+    ? `Rows on this phone have not reached the server${here ? ' — ' + here : ''} — tap to try again`
+    : `فيه صفوف لسه ما وصلتش للسيرفر${here ? ' — ' + here : ''} — دوس تحاول تاني`;
   const retry = async () => {
     const r = await syncNow({ force: true });
     await paintStripSync();

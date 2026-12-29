@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v675';
+export const APP_BUILD = 'divebook-v676';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12505,7 +12505,8 @@ function renderReception() {
       // in, not the only one: a guest at the desk is one tap on his name, with
       // no camera and no network.
       live.length
-        ? `<div class="card sheet-rows" id="board-list">
+        ? `<div class="card" id="board-list">
+      <div class="gt-head"><span>${esc(t('الاسم'))}</span><span>${esc(t('السريل'))}</span><span>${esc(t('غرفة'))}</span><span>${esc(t('الرحلة'))}</span></div>
       ${live
         .map((b) => {
           // Two guests with the same name are two different people on the boat,
@@ -12517,11 +12518,17 @@ function renderReception() {
           // row under his thumb; the room only means something at reception,
           // where nobody is boarding. The room is kept beside it, after the
           // serial, when the ticket has one.
-          const sub = [b.serial || b.boatName || '', b.room ? `${t('غرفة')} ${b.room}` : '', b.tripName || '']
-            .filter(Boolean)
-            .join(' · ');
-          return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
-            <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(sub)}</span></div>
+          // One row, four columns, the same widths on every line. Laid out as a
+          // name over a run-on subtitle, every row was a different height and
+          // nothing lined up down the page — the receptionist could not run a
+          // finger down it. Long names are cut with an ellipsis inside their
+          // own cell, so a row never grows because a guest has a long name.
+          const name = `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+          return `<div class="gt-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
+            <span class="gt-name" dir="auto">${esc(name)}</span>
+            <span class="gt-serial" dir="ltr">${esc(b.serial || '—')}</span>
+            <span class="gt-room">${esc(b.room || '—')}</span>
+            <span class="gt-trip" dir="auto">${esc(b.tripName || b.boatName || '—')}</span>
           </div>`;
         })
         .join('')}

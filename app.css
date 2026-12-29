@@ -1813,6 +1813,29 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
+/* The reception list is a table, not a flow of rows. Every line has the same
+   four columns and the same height, so a finger can run down it: the name never
+   wraps into a second line and pushes the row taller, and a long name or a long
+   trip name is cut with an ellipsis inside its own cell. */
+.gt-head, .gt-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1.3fr) 52px minmax(0, .6fr);
+  gap: 8px; align-items: center;
+}
+.gt-head {
+  font-size: 11px; font-weight: 700; color: var(--muted-2);
+  padding: 2px 0 8px; border-bottom: 1px solid var(--line); letter-spacing: .2px;
+}
+.gt-row {
+  min-height: 46px; padding: 6px 0; border-bottom: 1px solid rgba(255,255,255,.06);
+  font-size: 13px;
+}
+.gt-row:last-child { border-bottom: none; }
+.gt-row > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.gt-name { font-weight: 700; color: var(--text); }
+.gt-serial { color: var(--muted); font-size: 11.5px; }
+.gt-room { color: var(--muted); text-align: center; font-size: 12px; }
+.gt-trip { color: var(--muted); }
 .sync-row.bad { color: #ff7b72; }
 .sync-row.bad .link { color: #ff7b72; text-decoration: underline; }
 

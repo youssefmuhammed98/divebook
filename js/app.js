@@ -15187,6 +15187,24 @@ function sellerHandedOn(date, sellerId) {
 // it always has — «تحصيل النهاردة» — and any other day names itself, so a screen
 // or a file read a week later never calls an old day «النهاردة». Latin digits,
 // like every other figure the app prints.
+// Any of the accounts card's words that carry «النهاردة»: today keeps the word
+// it always had, any other day puts its own date in place of it. One helper for
+// the whole screen and the files, so no line is left saying «النهاردة» over a
+// date field that says otherwise.
+function dayWords(label, iso, lang) {
+  const d = String(iso || '').slice(0, 10);
+  const m = Number(d.slice(5, 7));
+  const day = Number(d.slice(8, 10));
+  if (!d || d === todayISO() || !m || !day) return t(label);
+  const L = lang || getLang();
+  const dayTxt = L === 'en' ? `${day} ${EN_MONTH[m - 1] || ''}`.trim() : `${day} ${AR_MONTH[m - 1] || ''}`.trim();
+  if (L === 'en') {
+    const en = t(label);
+    return /today/i.test(en) ? en.replace(/today/i, dayTxt) : `${en} ${dayTxt}`;
+  }
+  return String(label).includes('النهاردة') ? String(label).replace('النهاردة', dayTxt) : `${label} ${dayTxt}`;
+}
+
 function collectedDayLabel(iso, lang) {
   const d = String(iso || '').slice(0, 10);
   const today = !d || d === todayISO();
@@ -15276,7 +15294,7 @@ function renderAccounts() {
             <span>${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.due)}</b></span>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;font-size:12.5px;opacity:.8">
-            <span>${esc(t('في إيده من النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.inHand)}</b></span>
+            <span>${esc(dayWords('في إيده من النهاردة', date))} <b dir="ltr" style="display:inline-block">${accountsFig(r.inHand)}</b></span>
           </div>
         </div>`,
             )
@@ -15286,7 +15304,7 @@ function renderAccounts() {
         <b>${esc(t('الإجمالي'))}</b>
         <span style="font-size:13px">${esc(collectedDayLabel(date))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b></span>
         <span style="font-size:13px">${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('due'))}</b></span>
-        <span style="font-size:12.5px;opacity:.8">${esc(t('في إيده من النهاردة'))} <b dir="ltr" style="display:inline-block">${accountsFig(totalsInHand)}</b></span>
+        <span style="font-size:12.5px;opacity:.8">${esc(dayWords('في إيده من النهاردة', date))} <b dir="ltr" style="display:inline-block">${accountsFig(totalsInHand)}</b></span>
       </div>
     </div>
     <div class="quick-row">
@@ -15432,7 +15450,7 @@ function accountsXlsx(kind, date) {
     // Per seller, on the day: what he collected and what is still in his hand.
     // «هيخصّل كام» is the column the accountant reads first: what each seller
     // still has to bring in from that day's tickets.
-    const sellersCols = ['البائع', 'العملة', collectedDayLabel(d0, 'ar'), 'هيخصّل كام', 'سلّم النهاردة', 'في إيده'];
+    const sellersCols = ['البائع', 'العملة', collectedDayLabel(d0, 'ar'), 'هيخصّل كام', dayWords('سلّم النهاردة', d0, 'ar'), 'في إيده'];
     const sellerRows = [];
     for (const sel of sellerChoices()) {
       const sums = closeData(d0, sel.id).sums;

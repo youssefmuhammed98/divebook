@@ -2276,7 +2276,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
     <div class="tk-card">
       <div class="tk-top">
         <span class="tk-serial" dir="ltr">${esc(padSerial(b.serial))}</span>
-        <span class="tk-pill">${esc(`${heads} ${party} \u00b7 ${kindWord}`)}</span>
+        <span class="tk-pill">${esc(`${heads} ${party}`)}</span>
       </div>
       <div class="tk-name" dir="auto">${esc(guestName)}</div>
       <div class="tk-route">
@@ -3679,7 +3679,9 @@ export async function ticketCanvas(b, centre) {
   x.fillStyle = MUTED;
   x.font = font('normal', 25);
   x.fillText(serialTxt, M + P, cy + 22);
-  const pillTxt = `${heads} ${party} \u00b7 ${kindWord}`;
+  // The pill counts the party only: the word Dive is on the route row, and a
+  // ticket that says it twice says it in two places that can disagree.
+  const pillTxt = `${heads} ${party}`;
   x.font = font('bold', 23);
   const pillW = x.measureText(pillTxt).width + 38;
   round(M + CW - P - pillW, cy - 12, pillW, 44, 22, '#0f3252', '#1d4363');

@@ -1286,10 +1286,9 @@ export function guestPageHtml(snap, rating = null) {
   // The party word follows the trip: a dive ticket carries divers, a snorkel
   // ticket carries guests, and one of either is written in the singular.
   const paxWord = snap.snorkel === true ? (pax === 1 ? "guest" : "guests") : (pax === 1 ? "diver" : "divers");
-  const chips = [
-    pax > 0 ? `<span class="chip">${pax} ${paxWord}</span>` : "",
-    snap.snorkel === true ? `<span class="chip sn">Snorkel</span>` : snap.snorkel === false ? `<span class="chip dv">Dive</span>` : "",
-  ].filter(Boolean).join("");
+  // The pill counts the party and nothing else: the word Dive or Snorkel is on
+  // the route row below, and the page should not say it twice.
+  const chips = [pax > 0 ? `<span class="chip">${pax} ${paxWord}</span>` : ""].filter(Boolean).join("");
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">

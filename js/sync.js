@@ -374,7 +374,16 @@ async function run(force) {
   const cursors = (await meta.get('syncCursors')) || {};
   const cursorKey = (session && session.accountId) || 'centre';
   const legacySeq = Number((await meta.get('lastSeq')) || 0) || 0;
-  const cur = cursors[cursorKey] || (legacySeq ? { seq: legacySeq, id: null, role: null } : { seq: 0, id: null, role: null });
+  let cur = cursors[cursorKey] || (legacySeq ? { seq: legacySeq, id: null, role: null } : { seq: 0, id: null, role: null });
+  // One read of the whole scope, once per phone, after this build. Until it, a
+  // seller's pull carried only his own rows and the centre's lists, so the
+  // manager's confirmation of his handover, the accountant's price and every
+  // other role's edit on his tickets were filtered out of the answer while the
+  // cursor moved past them. Those rows are inside the cursor now, and no later
+  // sync would ever ask for them again. Reading from zero costs one answer per
+  // phone and puts every phone back in agreement with the centre.
+  const readScopeV = Number((await meta.get('readScopeV')) || 0) || 0;
+  if (readScopeV < 2) cur = { seq: 0, id: null, role: cur.role };
   const lastSeq = Number(cur.seq) || 0;
   // The id that goes with the seq, so a batch cut at the page boundary is
   // resumed exactly where it stopped instead of past its tail.
@@ -432,6 +441,7 @@ async function run(force) {
   // dropped before it is written (see applyRemote).
   const ownCentre = await centreIdFor(centreKey).catch(() => null);
   const changed = await store.applyRemote(json.changes || [], ownCentre);
+  if (readScopeV < 2) await meta.set('readScopeV', 2);
   // Only forward to a version we were actually handed rows for.
   if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) {
     const answeredRole = json.role || cur.role || null;

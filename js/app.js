@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v687';
+export const APP_BUILD = 'divebook-v688';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4893,9 +4893,17 @@ function ticketCashOf(b, who) {
 
 function handoverDue(sellerId) {
   const by = new Map();
+  // Money he has already said he handed over is not in his hand any more, even
+  // while the receiver has not confirmed: it belongs to the pending row, and
+  // counting it here as well showed the same cash twice and told him to hand
+  // over money he had already given.
+  const pendingIds = new Set(
+    (state.handovers || []).filter((h) => h && h.status === 'pending' && h.sellerId === sellerId).flatMap((h) => h.tickets || []),
+  );
   for (const b of state.bookings || []) {
     if (!b || b.sellerId !== sellerId) continue;
     if (ticketHanded(b)) continue;
+    if (pendingIds.has(b.id)) continue;
     const cash = ticketCashOf(b, sellerId);
     if (Math.round(cash * 100) === 0) continue;
     const cur = b.currency || currency();
@@ -10705,12 +10713,14 @@ function renderRatings() {
       <div class="rt-big">${list.length ? rtNum(overall, true) : '—'}</div>
       <div class="rt-cap">${esc(t('متوسط التقييم'))}${list.length ? ' · ' + esc(rtNum(list.length)) + ' ' + esc(t('ضيف')) : ''}</div>
     </div>
-    <div class="rt-cats">
-      ${RT_CATS.map(([label, k]) => {
-        const v = avg(list, k);
-        return `<div class="rt-cat"><span class="rt-cat-l">${esc(t(label))}</span><span class="rt-cat-v">${v ? rtNum(v, true) : '—'}</span></div>`;
-      }).join('')}
-    </div>`;
+    ${
+      // One question, one number. The guest answers a single overall score on
+      // his own page; five parts were drawn beside it that most guests never
+      // filled, so the centre read a row of dashes under a 5.0 and thought the
+      // screen was broken. The parts stay in the data for the ratings already
+      // stored, and nothing is drawn from them here.
+      ''
+    }`;
   const chips = boats.length
     ? `<div class="rt-filters">
         <button class="rt-chip${boat ? '' : ' on'}" data-rtboat="">${esc(t('كل الرحلات'))}</button>
@@ -10787,12 +10797,7 @@ function renderRating(token) {
       </div>
       ${facts.length ? `<div class="rt-pills">${facts.map((f) => `<span class="rt-pill">${esc(f)}</span>`).join('')}</div>` : ''}
     </div>
-    <div class="card rt-cats-card">
-      <div class="rt-card-label">${esc(t('الفئات'))}</div>
-      ${RT_CATS.map(([label, k]) => `<div class="rt-cat-row"><span class="rt-cat-l">${esc(t(label))}</span><span class="rt-faces">${[1, 2, 3, 4, 5]
-        .map((n) => rtFace(n, Number(r[k] || 0) === n))
-        .join('')}</span></div>`).join('')}
-    </div>
+    ${''}
     ${
       chips.length || r.comment
         ? `<div class="card rt-said">

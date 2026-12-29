@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v652';
+export const APP_BUILD = 'divebook-v653';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -9218,7 +9218,7 @@ function dailyPanel(bk) {
           )}</div></div>`
         : '';
     })()}
-    ${canPrint ? '<button class="primary" id="print-ds"> ورقة اليوم — A4 (DS-01)</button>' : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}`;
+    ${canPrint ? `${printLangSeg('dp-plang')}<button class="primary" id="print-ds"> ورقة اليوم — A4 (DS-01)</button>` : '<p class="hint">ورقة اليوم بتتطبع من حساب المساعد أو المدير.</p>'}`;
 }
 
 // The stored value is M / F / X and never changes; the word on screen comes
@@ -10409,6 +10409,7 @@ function renderBooking(id) {
         toast(t('اتسجل إنك راجعت الرقم'));
         renderBooking(bk.id);
       };
+    bindPrintLang('#dp-plang');
     const tkLang = $('#tk-plang');
     if (tkLang)
       for (const b of tkLang.querySelectorAll('[data-plang]'))
@@ -10431,12 +10432,12 @@ function renderBooking(id) {
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
-        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency(), lang: paperLang() });
       };
     const pds = $('#print-ds');
     if (pds)
       pds.onclick = () => {
-        printDailyBoatSheet({ centre: state.centre, date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency() });
+        printDailyBoatSheet({ centre: state.centre, date: bk.tripDate, groups: dayGroups(bk.tripDate), currency: currency(), lang: paperLang() });
         logFormPrint('DS-01', { date: bk.tripDate, boatName: '', tripName: '', count: visibleBookings().filter((b) => b.tripDate === bk.tripDate).length });
       };
     const pbl = $('#print-bl');
@@ -11357,10 +11358,11 @@ function renderList(arg, query) {
       }
       ${isSeller()
         ? ''
-        : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
+        : `${printLangSeg('ls-plang')}<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
       <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
     bindCancelQueue($('#list-body'));
     bindHandover($('#list-body'));
+    bindPrintLang('#ls-plang');
     const owedBtn = $('#f-owed');
     if (owedBtn) {
       owedBtn.classList.toggle('on', onlyOwed);
@@ -11446,7 +11448,7 @@ function renderList(arg, query) {
         if (!dated.length) return toast(t('مفيش حجوزات في الفلتر'), 'err');
         const d = date || dated[0].tripDate || todayISO();
         const sheetRows = rows.filter((b) => b.tripDate === d);
-        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(sheetRows), currency: currency() });
+        printDailyBoatSheet({ centre: state.centre, date: d, groups: groupDayRows(sheetRows), currency: currency(), lang: paperLang() });
         logFormPrint('DS-01', { date: d, boatName: '', tripName: '', count: sheetRows.length });
         if (!date) toast(`${t('ورقة اليوم')}: ${fmtDate(d)}`, 'ok');
       };
@@ -11650,6 +11652,7 @@ function renderReception() {
 
     <h2 class="section">ورق اليوم</h2>
     <div class="stack">
+      ${printLangSeg('rc-plang')}
       <button class="primary" id="p-ds">${icon('print')} ${esc(t('ورقة اليوم'))} — ${esc(formNo(state.centre, 'DS-01'))} (A4)</button>
       <button class="primary" id="p-bl">${icon('print')} ${esc(t2('البوت لست (A4)', 'Boat list (A4)'))}</button>
       <button class="primary" id="p-dl">${icon('print')} ${esc(t('الدايف لست'))} — ${esc(formNo(state.centre, 'DL-01'))} (A4)</button>
@@ -11723,11 +11726,12 @@ function renderReception() {
       btn.title = 'مفيش حجوزات في اليوم ده';
     }
   }
+  bindPrintLang('#rc-plang');
   const dsBtn = $('#p-ds');
   if (dsBtn)
     dsBtn.onclick = () => {
       if (!live.length) return toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
-      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
+      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency(), lang: paperLang() });
       logFormPrint('DS-01', { date, boatName: '', tripName: '', count: live.length });
     };
   const blBtn = $('#p-bl');
@@ -12213,12 +12217,14 @@ async function renderSheets() {
             اختار مركب فوق عشان تطبع قائمته وتسجّل بيانات الرحلة — الورقة بتطلع فاضية عادي.</div></div>`}
       <h2 class="section">حزمة الصبح</h2>
       <div class="stack">
+        ${printLangSeg('pk-plang')}
         <button class="primary" id="p-pack"> اطبع كل ورق الصبح — ورقة اليوم + بوت لست وإشعار لكل مركب</button>
         <p class="hint pack-status" id="pack-status" aria-live="polite"></p>
       </div>
       <p class="hint">كله بيطلع في مرة واحدة، مستند واحد: ورقة اليوم، وبعدها قائمة كل مركب عليه ضيوف، وبعدها إشعار CDWS لكل مركب من دول — مش للمركب المختار بس.</p>
       <h2 class="section">الطباعة</h2>
       <div class="stack">
+        ${printLangSeg('tp-plang')}
         <button class="ghost" id="p-ds">${esc(formNo(state.centre, 'DS-01'))} — ${esc(t('ورقة اليوم'))} ${esc(t('لوحدها'))}</button>
       </div>
       <p class="hint center">ورقة اليوم بتطلع A4 طولي، وبتتملى لآخر الصفحة: لو المراكب أكتر من اللي الورقة تشيله، الباقي بيكمل على ورقة تانية بنفس رؤوس الأعمدة.<br>
@@ -12277,11 +12283,12 @@ async function renderSheets() {
       clearPrintArea();
       toast('مفيش حجوزات في اليوم ده — مفيش ورقة تتطبع', 'err');
     };
+    bindPrintLang('#tp-plang');
     $('#p-ds').onclick = () => {
       if (nothingToPrint) return noGuests();
       // Whatever the filter is showing is what prints: one boat chosen means
       // that boat's sheet, even when it has no guests on it.
-      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency() });
+      printDailyBoatSheet({ centre: state.centre, date, groups, currency: currency(), lang: paperLang() });
       logFormPrint('DS-01', { date, boatName: boatFilter, tripName: '', count: liveRows.length });
     };
     // One button, one print job for the whole morning: the day sheet, a boat
@@ -12316,6 +12323,7 @@ async function renderSheets() {
             date,
             groups,
             currency: currency(),
+            lang: paperLang(),
             boats,
             notices,
             onFinished: () => {
@@ -12741,6 +12749,25 @@ function moneyFp() {
 // or — until one is picked — the app's own language under the standing rule.
 function paperLang() {
   return state.printLang === 'ar' ? 'ar' : 'en';
+}
+// The language choice sits on the print action itself, beside the button that
+// prints: a paper is printed by whoever is holding the phone at that moment,
+// and the last choice is remembered for the next one.
+function printLangSeg(id) {
+  return `<div class="seg s2 print-lang" id="${id}">
+      <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
+      <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
+    </div>`;
+}
+function bindPrintLang(sel) {
+  const wrap = typeof sel === 'string' ? $(sel) : sel;
+  if (!wrap) return;
+  for (const b of wrap.querySelectorAll('[data-plang]')) {
+    b.onclick = async () => {
+      await setPaperLang(b.dataset.plang);
+      for (const x of wrap.querySelectorAll('[data-plang]')) x.classList.toggle('on', x === b);
+    };
+  }
 }
 async function setPaperLang(v) {
   state.printLang = v === 'ar' ? 'ar' : 'en';
@@ -13818,6 +13845,7 @@ function renderReport() {
         ${textField('r-from', 'من', first, { type: 'date' })}
         ${textField('r-to', 'إلى', todayISO(), { type: 'date' })}
       </div>
+      ${printLangSeg('rp-plang')}
       <button class="primary" id="r-print"> طباعة التقرير (A4)</button>
     </div>
     <div id="r-preview"></div>`,
@@ -13925,9 +13953,11 @@ function renderReport() {
         to,
         rows,
         currency: currency(),
+        lang: paperLang(),
       });
     };
   };
+  bindPrintLang('#rp-plang');
   ['#r-seller', '[name=r-from]', '[name=r-to]'].forEach((s) => {
     $(s).oninput = paint;
     $(s).onchange = paint;
@@ -18087,7 +18117,7 @@ const PAPERS = [
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
-        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency() });
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency(), lang: paperLang() });
         logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
       };
     },
@@ -18143,7 +18173,9 @@ const PAPERS = [
           <label><span class="lbl-row">${esc(t('إلى'))}</span><span class="input-wrap"><input id="pw-sr-to" type="date" value="${todayISO()}"></span></label>
         </div>
         ${paperSellerSelectHtml('pw-sr-seller')}
+        ${printLangSeg('pw-plang')}
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع التقرير'))}</button></div>`;
+      bindPrintLang(body.querySelector('#pw-plang'));
       body.querySelector('#pw-go').onclick = () => {
         const from = body.querySelector('#pw-sr-from').value || `${todayISO().slice(0, 7)}-01`;
         const to = body.querySelector('#pw-sr-to').value || todayISO();
@@ -18155,7 +18187,7 @@ const PAPERS = [
           .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));
         if (!rows.length) return toast(t('مفيش حجوزات في المدى ده — التقرير فاضي'), 'err');
         const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'كل البائعين';
-        printSalesReport({ centre: state.centre, sellerName: who, from, to, rows, currency: currency() });
+        printSalesReport({ centre: state.centre, sellerName: who, from, to, rows, currency: currency(), lang: paperLang() });
         logFormPrint('SR-01', { date: to, boatName: '', tripName: '', count: rows.length });
       };
     },

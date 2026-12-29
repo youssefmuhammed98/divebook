@@ -47,7 +47,21 @@ export function defsFoot(W) {
 // written beside its English in this file, so turning the papers back to the
 // app's language is this one switch — but until he says so, it stays off.
 export const PAPERS_FOLLOW_APP_LANGUAGE = false;
-const P = (ar, en) => (PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? ar : en);
+// The language the paper being printed was asked for, picked on the print
+// action itself and remembered between prints. Nothing picked means the paper
+// keeps its old rule: English, whatever language the app is in.
+let askedLang = '';
+function usePaperLang(lang) {
+  askedLang = lang === 'ar' || lang === 'en' ? lang : '';
+  return askedLang;
+}
+// True when the paper being built prints in Arabic: the language asked for it,
+// or — with none asked — the app's own language under the standing rule.
+const arNow = (lang) => {
+  const l = lang === 'ar' || lang === 'en' ? lang : askedLang;
+  return l ? l === 'ar' : PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+};
+const P = (ar, en) => (arNow() ? ar : en);
 
 // A printed count agrees with itself: one booking, two bookings. The paper is
 // read by people who will notice «1 bookings», so every English count on every
@@ -799,8 +813,8 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   // الاسم و حط رقم الغرفة»). The room finds the guest on the boat list, and the
   // width the name took is what the hotel and the trip now use to wrap.
   const colgroup = `<colgroup>
-      <col style="width:5.0%"><col style="width:12.5%"><col style="width:7.2%"><col style="width:13.5%">
-      <col style="width:11.0%"><col style="width:14.0%"><col style="width:5.6%"><col style="width:5.0%">
+      <col style="width:5.0%"><col style="width:12.5%"><col style="width:7.2%"><col style="width:12.8%">
+      <col style="width:11.0%"><col style="width:13.3%"><col style="width:7.0%"><col style="width:5.0%">
       <col style="width:5.0%"><col style="width:5.0%"><col style="width:9.0%"><col style="width:7.2%">
     </colgroup>`;
   const thead = `<thead><tr>
@@ -845,7 +859,10 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
     const foot =
       pageIdx === total - 1
         ? `<tfoot><tr class="ds-tfoot">
-            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}</span></td>
+            <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${P(
+              `${rows.length} ${arCount(rows.length, ['حجز', 'حجزين', 'حجوزات', 'حجز'])} · ${guests} ${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}`,
+              `${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}`,
+            )}</span></td>
             <td class="num">${owed}</td><td></td>
           </tr></tfoot>`
         : '';
@@ -857,11 +874,11 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         dateLabel: paperDate(date),
         printTime: clockNow(),
         form: formNo(centre, 'DS-01'),
-        frameLang: PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? 'ar' : 'en',
+        frameLang: arNow() ? 'ar' : 'en',
         pages: total,
         pageNo: pageIdx + 1,
         body: `<div class="ds-legend">${P(
-          `غطس = Dive · سنركل = Snorkel &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
+          `غطس · سنركل &nbsp;|&nbsp; كبار · صغار · رضّع &nbsp;|&nbsp; الباقي = لسه ما اتدفعش`,
           `DIV = Dive · SNK = Snorkel &nbsp;|&nbsp; Adl · Chd · Inf &nbsp;|&nbsp; Balance = still unpaid`,
         )}</div>
         ${pageIdx === 0
@@ -875,8 +892,9 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
   return pages.map((p, i) => { const html = pageHtml(p, i, seen); seen += p.length; return html; }).join('');
 }
 
-export function printDailyBoatSheet(opts) {
-  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: P('rtl', 'ltr') });
+export function printDailyBoatSheet(opts = {}) {
+  usePaperLang(opts.lang);
+  printDoc(dailySheetHtml(opts), { page: 'page-ds', dir: arNow() ? 'rtl' : 'ltr' });
 }
 
 // --- BL-01 Boat List / Bootsliste ----------------------------------
@@ -2245,11 +2263,11 @@ function softBreak(text, every = 12) {
     .join('');
 }
 
-export function printSalesReport({ centre, sellerName, from, to, rows, currency }) {
+export function printSalesReport({ centre, sellerName, from, to, rows, currency, lang = '' }) {
   // One paper, two languages, chosen by the language the app is in: the sales
   // report is the manager's own sheet, so it is Arabic for an Arabic manager
   // and English all the way through for an English one. Never half and half.
-  const ar = PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+  const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
@@ -2662,7 +2680,8 @@ function arCount(n, [one, two, few, many]) {
   return `${arD(v)} ${many}`;
 }
 
-export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null }) {
+export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null, lang = '' }) {
+  usePaperLang(lang);
   // Two documents, not one. A single document carrying both papers does not lay
   // out: Chrome gives every page its own sheet size but lays the whole document
   // out at the width of the first page rule, so a landscape boat list inside a
@@ -3139,9 +3158,9 @@ export function handoverSlipHtml({
   receiverRole = '',
   tickets = [],
   totals = [],
-  lang = 'ar',
+  lang = '',
 } = {}) {
-  const ar = lang === 'ar';
+  const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
   const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
   // The slip IS the handover: every ticket on it is handed by definition, and a
@@ -3228,22 +3247,34 @@ export function handoverSlipHtml({
 }
 
 export function printHandoverSlip(opts = {}) {
-  const html = handoverSlipHtml(opts);
-  const area = $('#print-area');
-  if (!area) return;
-  setPaper(false);
-  area.innerHTML = html;
-  window.print();
+  // A portrait A4 like the app's other papers, printed through the same path so
+  // it gets the same page rule, the same measurement and the same cleanup. The
+  // old body reached for a print area of its own and threw on a screen that did
+  // not have one.
+  const ar = arNow(opts.lang);
+  printDoc(handoverSlipHtml(opts), { page: 'page-ho', paper: 'portrait', dir: ar ? 'rtl' : 'ltr' });
 }
 
-export function printTicketPlaceholder({ centre, b, currency }) {
-  // The paper ticket is English whatever the app language is: it is the guest's
-  // copy, and the guest is not reading the seller's screen.
+export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {
+  // The paper ticket follows the language picked on the print action: English
+  // unless the desk asked for Arabic, because the guest's copy is the guest's.
+  const ar = arNow(lang);
+  const L = ar
+    ? {
+        name: 'الضيف', guests: 'الضيوف', trip: 'الرحلة', boat: 'المركب', date: 'التاريخ', time: 'الوقت',
+        room: 'الأوضة', hotel: 'الفندق', pax: 'أفراد / رضّع', seller: 'السيلر', price: 'السعر',
+        paid: 'المدفوع', balance: 'الباقي', overpaid: 'زيادة', dive: 'غوص', snorkel: 'سنركل', cut: 'قص',
+      }
+    : {
+        name: 'Name', guests: 'Guests', trip: 'Trip', boat: 'Boat', date: 'Date', time: 'Time',
+        room: 'Room', hotel: 'Hotel', pax: 'Pax / Inf', seller: 'Seller', price: 'Price',
+        paid: 'Paid', balance: 'Balance', overpaid: 'Overpaid', dive: 'DIVE', snorkel: 'SNORKEL', cut: 'CUT',
+      };
   const hasMoney = b.price != null && b.price !== '';
   const overpaid = hasMoney ? Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100) : 0;
   const due = hasMoney ? Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100) : null;
-  // The guest's copy is English, so its money is written the English way: the
-  // Latin code, never the Arabic pound sign the screens use.
+  // The money is written the Latin way on both tickets: the currency code and
+  // Latin figures, so a figure is read the same way on either language.
   const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, b.currency || currency));
   const party = partyOf(b);
   // Two tickets on one sheet, cut down the middle: the guest takes one and the
@@ -3253,35 +3284,35 @@ export function printTicketPlaceholder({ centre, b, currency }) {
     <div class="print-ticket-card">
       <div class="print-ticket-head">
         ${brandHead(centre)}
-        <div class="print-ticket-badge">${b.snorkelOnly ? 'SNORKEL' : 'DIVE'}</div>
+        <div class="print-ticket-badge">${b.snorkelOnly ? L.snorkel : L.dive}</div>
       </div>
       ${contactLine(centre) ? `<div class="print-ticket-contact">${contactLine(centre)}</div>` : ''}
       <div class="print-ticket-grid">
-        <div><span>${party.length > 1 ? `Guests (${party.length})` : 'Name'}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}${ticketExpiryTag(b)}</b></div>
-        <div><span>Trip</span><b>${esc(b.tripName)}</b></div>
-        <div><span>Boat</span>${boatField(b.boatName)}</div>
-        <div><span>Date</span><b>${esc(paperDate(b.tripDate))}</b></div>
-        <div><span>Time</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
-        <div><span>Room</span><b>${esc(b.room)}</b></div>
-        <div><span>Hotel</span><b>${esc(b.hotel || '—')}</b></div>
-        <div><span>Pax / Inf</span><b dir="ltr">${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
-        <div><span>Seller</span><b>${esc(b.sellerName || '')}</b></div>
+        <div><span>${party.length > 1 ? `${L.guests} (${party.length})` : L.name}</span><b>${esc(party.map(fullName).filter(Boolean).join(' · '))}${ticketExpiryTag(b)}</b></div>
+        <div><span>${L.trip}</span><b>${esc(b.tripName)}</b></div>
+        <div><span>${L.boat}</span>${boatField(b.boatName)}</div>
+        <div><span>${L.date}</span><b>${esc(paperDate(b.tripDate))}</b></div>
+        <div><span>${L.time}</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
+        <div><span>${L.room}</span><b>${esc(b.room)}</b></div>
+        <div><span>${L.hotel}</span><b>${esc(b.hotel || '—')}</b></div>
+        <div><span>${L.pax}</span><b dir="ltr">${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
+        <div><span>${L.seller}</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
       <div class="print-ticket-qr">
         ${qrSvg(ticketPayload(b), { size: 120 })}
         <div class="print-ticket-money">
-          <div class="ptm-row"><span>Price</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
-          <div class="ptm-row"><span>Paid</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
-          <div class="ptm-row due"><span>Balance</span><b>${esc(cash(due))}</b></div>
-          ${overpaid > 0 ? `<div class="ptm-row"><span>Overpaid</span><b>${esc(cash(overpaid))}</b></div>` : ''}
+          <div class="ptm-row"><span>${L.price}</span><b>${esc(cash(hasMoney ? b.price : null))}</b></div>
+          <div class="ptm-row"><span>${L.paid}</span><b>${esc(cash(hasMoney ? b.amountPaid : null))}</b></div>
+          <div class="ptm-row due"><span>${L.balance}</span><b>${esc(cash(due))}</b></div>
+          ${overpaid > 0 ? `<div class="ptm-row"><span>${L.overpaid}</span><b>${esc(cash(overpaid))}</b></div>` : ''}
           <div class="print-ticket-serial" dir="ltr">${esc(padSerial(b.serial))}</div>
         </div>
       </div>
       <div class="print-ticket-foot">Powered by Octode</div>
     </div>`;
   printDoc(
-    `<div class="ticket-pair">${card}<div class="ticket-cut"><span>CUT</span></div>${card}</div>`,
-    { dir: 'ltr', page: 'page-ticket-pair' },
+    `<div class="ticket-pair"${ar ? ' dir="rtl"' : ''}>${card}<div class="ticket-cut"><span>${L.cut}</span></div>${card}</div>`,
+    { dir: ar ? 'rtl' : 'ltr', page: 'page-ticket-pair' },
   );
 }
 

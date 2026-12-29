@@ -4160,6 +4160,13 @@ label.check input { flex: 0 0 auto; }
 .hs-sheet .hs-table .hs-guest { width: 34%; }
 .hs-sheet .hs-table .hs-money { width: 20%; white-space: nowrap; }
 .hs-sheet .hs-table .hs-flag { width: 20%; }
+/* A right-to-left slip lines its columns up the same way its words read: the
+   head of every column sits at the right edge of its cell, with the figures
+   under it, so a column of amounts is one column and not a staircase. */
+.hs-dir[dir="rtl"] .hs-sheet .hs-table th,
+.hs-dir[dir="rtl"] .hs-sheet .hs-table td { text-align: right; }
+.hs-dir[dir="rtl"] .hs-sheet .hs-table td.hs-ser,
+.hs-dir[dir="rtl"] .hs-sheet .hs-table td.hs-money { direction: ltr; unicode-bidi: embed; }
 .hs-sheet .hs-empty { text-align: center; color: #6b8291; padding: 6mm 0; }
 .hs-sheet .hs-hand { border: .3mm dashed #9aa7b1; border-radius: 2mm; padding: 3mm 4mm; margin-bottom: 6mm; }
 .hs-sheet .hs-hand-line { display: flex; align-items: baseline; gap: 3mm; font-size: 11pt; }

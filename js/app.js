@@ -2108,7 +2108,7 @@ function countPhrase(n, kind) {
 // Every count card has the same shape: the numeral large, its word small under
 // it, both always — so a card that reads «1» is the same card as one that reads
 // «26», and neither turns into a sentence in the numeral's slot.
-function statCard(n, kind) {
+function statCard(n, kind, opts) {
   const v = Math.abs(Number(n) || 0);
   const forms = COUNT_NOUNS[kind];
   if (!forms) throw new Error('no count noun for: ' + kind);
@@ -2116,7 +2116,10 @@ function statCard(n, kind) {
   // label's row: a marker that sits in the line drags the word off the card's
   // centre, and the number above it then looks misplaced. The marker explains
   // the word in one line and takes no space from it.
-  const mark = qmark(kind);
+  // A card can say no to the marker: on the home the three figures are labels
+  // the manager reads at a glance, and a marker that opens nothing (or opens
+  // somewhere else on the screen) is worse than no marker at all.
+  const mark = opts && opts.noMark ? '' : qmark(kind);
   // A count reads like a money figure: grouped from a thousand up, so «1,240
   // ضيف» is read as twelve hundred, not as a wall of digits.
   const shown = v >= 1000 ? v.toLocaleString('en-US') : String(v);
@@ -4427,7 +4430,7 @@ function machineCard(sellerId) {
   const card = cardOn(day, sellerId || null);
   if (!card.length) return '';
   const figs = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
-  return `<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}${qmark('machine')}</span><b dir="ltr">${figs(card)}</b></div>`;
+  return `<div class="home-cash"><span>${esc(t('الماكينة النهاردة'))}</span><b dir="ltr">${figs(card)}</b></div>`;
 }
 
 // What a seller still owes the drawer: the cash he took on his own tickets and
@@ -4604,7 +4607,7 @@ function renderHome() {
       .sort(byCur)
       .map(([cur, total]) => money(total, cur));
     if (!figs.length) return '';
-    return `<div class="home-cash"><span>${esc(t('رجع للضيوف النهاردة'))}${qmark('refund')}</span><b dir="ltr">${figs
+    return `<div class="home-cash"><span>${esc(t('رجع للضيوف النهاردة'))}</span><b dir="ltr">${figs
       .map((f) => `<span class="nw">${esc(f)}</span>`)
       .join(' · ')}</b></div>`;
   })();
@@ -4705,13 +4708,13 @@ function renderHome() {
     </div>
     <div id="sync-note">${syncNote()}</div>
     ${isSeller() ? `<div class="stat-grid home-band">
-      <div class="stat">${statCard(myTrips.length, 'trip')}</div>
-      <div class="stat">${statCard(guests, 'guest')}</div>
+      <div class="stat">${statCard(myTrips.length, 'trip', { noMark: true })}</div>
+      <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isManager() || isAccountant() || isAssistant() ? `<div class="stat-grid home-band">
-      <div class="stat">${statCard(trips.length, 'trip')}</div>
-      <div class="stat">${statCard(guests, 'guest')}</div>
+      <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
+      <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
@@ -5709,6 +5712,13 @@ function renderReview() {
 // own date input keeps the value (ISO) and the picker, and a plain echo over it
 // shows the day first. The value never changes shape, so nothing downstream has
 // to be converted.
+// A money figure that is not his to type — «المدفوع» and «الباقي» on the edit
+// screen — wears the same box as the field beside it. They used to be a bare
+// .kv at another height, so the price row read as a field and two notes.
+function readMoneyField(id, label, text) {
+  return `<label><span class="lbl-row">${esc(label)}</span><span class="input-wrap"><input id="${esc(id)}" value="${esc(text)}" readonly tabindex="-1" dir="ltr"></span></label>`;
+}
+
 function dateField(name, label, value, opts = {}) {
   return `<label class="${opts.span2 ? 'span2' : ''}">
     <span class="lbl-row">${esc(label)}</span>
@@ -10989,8 +10999,8 @@ function renderEditBooking(id) {
       <div class="card">
         <div class="field-grid">
           ${textField('price', 'السعر', bk.price, { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY, required: true })}
-          <div class="field-block"><span class="lbl-row">${esc(t('المدفوع'))}</span><div class="kv">${money(bk.amountPaid, bk.currency)}</div></div>
-          <div class="field-block"><span class="lbl-row">${esc(t('الباقي'))}</span><div class="kv" id="edit-due">${money(due, bk.currency)}</div></div>
+          ${readMoneyField('paid-shown', t('المدفوع'), money(bk.amountPaid, bk.currency))}
+          ${readMoneyField('edit-due', t('الباقي'), money(due, bk.currency))}
         </div>
         <p class="hint">${esc(t('السعر بيتغير من هنا، والتغيير بيتسجل في سجل الحركة باسمك وبالقيمة القديمة. المدفوع بيتغير من زرار التحصيل في التكت.'))}</p>
       </div>
@@ -11010,7 +11020,7 @@ function renderEditBooking(id) {
     priceEl.addEventListener('input', () => {
       const p = readNumber(priceEl.value);
       const left = Math.max(0, Math.round(((Number.isFinite(p) ? p : 0) - Number(bk.amountPaid || 0)) * 100) / 100);
-      dueEl.textContent = money(left, bk.currency);
+      dueEl.value = money(left, bk.currency);
     });
   const seg = $('#edit-mode');
   for (const b of seg.querySelectorAll('[data-mode]')) {

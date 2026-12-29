@@ -606,7 +606,7 @@ table.mini tr:last-child td { border-bottom: none; }
 .phone-row { display: grid; grid-template-columns: 88px minmax(0, 1fr); gap: 8px; align-items: start; }
 .phone-row .cc { text-align: center; }
 .phone-row label { margin: 0; }
-.field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); }
+.field-block .lbl-row { font-size: 12.5px; color: var(--muted-2); line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Every picker field is exactly one field tall, and so is every field beside
    it. The label is the button's own text, not a child element, so there is no
    inner box that can grow or wrap: one line, one height, nothing to clip. */
@@ -1634,10 +1634,15 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    as two different kinds of thing. The figure wears the field's own box, so the
    pair reads as one row. */
 .field-grid .kv {
-  display: flex; align-items: center; height: 48px; box-sizing: border-box;
+  display: flex; align-items: center; height: 48px; margin-top: 6px; box-sizing: border-box;
   padding: 0 14px; border: 1px solid var(--line); border-radius: 13px;
   background: var(--field); font-size: 16px; color: var(--text);
 }
+/* The label above a field is one line, always: a label that wrapped made the
+   box below it sit lower than its neighbour, and the price row read as three
+   things at three heights instead of one row. */
+.field-grid .field-block > .lbl-row { display: block; line-height: 18px; height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.field-grid .field-block input:not([type="checkbox"]):not([type="radio"]), .field-grid .field-block .kv { height: 48px; box-sizing: border-box; }
 .money-notes .mn-v { font-size: 15px; font-weight: 700; color: #eaf4fb; }
 
 /* The ticket's three amounts, one under the other so they can be compared at a

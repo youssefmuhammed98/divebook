@@ -152,6 +152,10 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
    included. Hidden means hidden, whatever else the element's classes say. */
 [hidden] { display: none !important; }
 .hint { color: var(--muted-2); font-size: 12.5px; margin-top: 8px; display: block; line-height: 1.5; }
+/* A hidden hint is hidden. `display: block` above outranks the browser's own
+   `[hidden] { display: none }`, so a line that was told to go stayed on the
+   screen and contradicted the field it was explaining. */
+.hint[hidden], #time-hint[hidden], #time-chips[hidden] { display: none; }
 /* The line under «افتح البيانات» on the new-device screen: what it is doing, or
    why it did not work. It keeps its height so the button does not jump. */
 #join-msg { min-height: 2.6em; }

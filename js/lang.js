@@ -147,6 +147,7 @@ export const DICT = {
   // An empty list speaks to the person reading it: a seller reads his own
   // tickets, the manager reads the centre.
   'مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.': 'No day has been closed yet. The accountant or the manager closes your day, and it appears here as soon as he does.',
+  'اليوم اتقفل للسنتر — مفيش تكتات ليك فيه. الأيام اللي اتقفلت:': 'The day was closed for the centre and you had no tickets in it. Days closed:',
   'مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.': 'No day has been closed yet. The first close you make appears here with its date and number.',
   // A refund is named by the ticket it came off, so a struck row's price and a
   // refund of the same number can never read as the same money twice.

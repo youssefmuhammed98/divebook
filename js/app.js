@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v686';
+export const APP_BUILD = 'divebook-v687';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2636,7 +2636,12 @@ function bottomNav(active = '') {
     ? { key: 'new', go: '#/new', icon: icon('scan'), label: 'مسح جواز السفر' }
     : isAssistant()
       ? { key: 'reception', go: '#/reception', icon: icon('doc'), label: 'ورقة الرسابشن' }
-      : { key: 'manager', go: '#/manager', icon: icon('chart'), label: 'التقارير' };
+      : isAccountant()
+        // The accountant's middle slot is his own money desk, not the manager's
+        // board: the board is the manager's view of the centre, and the money he
+        // answers for is on الحسابات.
+        ? { key: 'accounts', go: '#/accounts', icon: icon('chart'), label: 'الحسابات' }
+        : { key: 'manager', go: '#/manager', icon: icon('chart'), label: 'التقارير' };
   const item = (key, go, icon, label, cls = '') =>
     `<button class="nav-item ${cls} ${active === key ? 'on' : ''}" data-go="${go}">
       <span class="nav-ic">${icon}</span><span class="nav-lb">${label}</span>
@@ -14634,11 +14639,26 @@ function renderCloses() {
               </div>`;
             })
             .join('')}</div>`
-        : `<div class="card"><div class="empty">${
-            isSeller()
-              ? esc(t('مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.'))
-              : esc(t('مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.'))
-          }</div></div>`
+        : (() => {
+            // A seller with no tickets on a day the centre did close was told
+            // «no day has been closed yet», which is not what happened: the day
+            // was closed, he simply had nothing in it. The days the centre
+            // closed are named, with the reason his own log is empty.
+            const centreDays = isSeller()
+              ? [...new Set((state.daycloses || []).map((r) => String(r.date || '').slice(0, 10)).filter(Boolean))].sort().reverse().slice(0, 14)
+              : [];
+            if (centreDays.length)
+              return `<div class="card"><div class="empty">${esc(
+                t('اليوم اتقفل للسنتر — مفيش تكتات ليك فيه. الأيام اللي اتقفلت:'),
+              )}</div><div class="close-days">${centreDays
+                .map((d) => `<span class="nw">${esc(fmtDate(d))}</span>`)
+                .join(' · ')}</div></div>`;
+            return `<div class="card"><div class="empty">${esc(
+              isSeller()
+                ? t('مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.')
+                : t('مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.'),
+            )}</div></div>`;
+          })()
     }`,
     { active: '', back: '#/close' },
   );
@@ -14802,10 +14822,10 @@ function renderToday() {
 }
 
 function renderManager() {
-  // The accountant's middle tab points here, so this screen is his too: the
-  // dashboard of the day, its money and the way to the reports. His tab used to
-  // be dead because the seat was added to the app and not to this gate.
-  if (!(isManager() || isAccountant())) return goHome();
+  // The manager's own board: the centre's day, its money, the ranking and the
+  // papers he signs. The accountant has his own money screens — الحسابات, the
+  // close, what is still owed — and does not read this one.
+  if (!isManager()) return goHome();
   const all = state.bookings;
   // A cancelled ticket is not a departure and not a guest on the boat. The
   // revenue card already left its money out, so counting it here made the

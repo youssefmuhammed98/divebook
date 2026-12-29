@@ -2178,6 +2178,13 @@ p.money-line .ml-fig { white-space: nowrap; }
 
 .dc-mini { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 7.7pt; margin-top: 2mm; }
 .dc-mini th, .dc-mini td { border: .4pt solid #c3cdd4; padding: 1.1mm 1.4mm; text-align: start; vertical-align: middle; }
+/* Figures line up on the right so a column of money can be added down the page
+   with the eye; words stay on the sheet's own side. Pax is a number, so it goes
+   with the figures. */
+.dc-table th.dc-num, .dc-table td.dc-num,
+.dc-table th.dc-money, .dc-table td.dc-money,
+.dc-mini th.dc-money, .dc-mini td.dc-money,
+.dc-table td.num, .dc-table th.num { text-align: right; }
 .dc-mini .dc-mini-head { background: #0d2b47; color: #fff; font-size: 8pt; letter-spacing: .3pt; border-color: #0d2b47; }
 .dc-mini thead + thead th { background: #e8eef3; color: #0d2b47; font-size: 7.1pt; }
 .dc-mini .dc-money { text-align: left; white-space: nowrap; direction: ltr; }

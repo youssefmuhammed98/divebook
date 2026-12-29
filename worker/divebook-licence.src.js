@@ -300,11 +300,6 @@ function sameSecret(a, b) {
   return diff === 0;
 }
 
-async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
-  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 // Two ways in: the long key he keeps in his password manager, and the recovery
 // code he writes on paper. The code is stored only as a hash, so a copy of the
 // database cannot be used to open the panel.

@@ -860,7 +860,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       pageIdx === total - 1
         ? `<tfoot><tr class="ds-tfoot">
             <td colspan="10">${P('إجمالي الباقي', 'Total remaining')} <span class="ds-foot-count">${P(
-              `${rows.length} ${arCount(rows.length, ['حجز', 'حجزين', 'حجوزات', 'حجز'])} · ${guests} ${arCount(guests, ['ضيف', 'ضيفين', 'ضيوف', 'ضيف'])}`,
+              `${arCount(rows.length, ['حجز', 'حجزان', 'حجوزات', 'حجزاً'])} · ${arCount(guests, ['ضيف', 'ضيفان', 'ضيوف', 'ضيفاً'])}`,
               `${enPlural(rows.length, 'booking', 'bookings')} &nbsp;·&nbsp; ${enPlural(guests, 'guest', 'guests')}`,
             )}</span></td>
             <td class="num">${owed}</td><td></td>
@@ -870,7 +870,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       ${sheetFrame({
         centre,
         title: P('ورقة اليوم', 'Day Sheet'),
-        sub: P('الصعود / المراكب / الفلوس', 'Boarding / Boats / Money'),
+        sub: P('الرحلات / المراكب / الفلوس', 'Boarding / Boats / Money'),
         dateLabel: paperDate(date),
         printTime: clockNow(),
         form: formNo(centre, 'DS-01'),
@@ -1097,6 +1097,10 @@ const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 function paperDate(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return String(iso || '');
+  // An Arabic paper writes its month in Arabic, with the same Latin figures:
+  // «28 ديسمبر 2026». An English month under an Arabic head reads as a paper
+  // that was translated word by word.
+  if (arNow()) return `${d} ${AR_MO[m - 1]} ${y}`;
   return `${d} ${MON_EN[m - 1]} ${y}`;
 }
 
@@ -2218,6 +2222,7 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
 }
 
 export function printDiveTicket({ centre = {}, b = {}, currency = 'EUR', lang = 'en' }) {
+  usePaperLang(lang);
   const html = `<div class="dt-sheet">
     ${ticketCopy({ centre, b, copy: 'guest', currency, lang })}
     <div class="dt-cut"><i></i><span>${(TICKET_LANGS[lang] || TICKET_LANGS.en).cut}</span><i></i></div>
@@ -2264,11 +2269,16 @@ function softBreak(text, every = 12) {
 }
 
 export function printSalesReport({ centre, sellerName, from, to, rows, currency, lang = '' }) {
+  usePaperLang(lang);
   // One paper, two languages, chosen by the language the app is in: the sales
   // report is the manager's own sheet, so it is Arabic for an Arabic manager
   // and English all the way through for an English one. Never half and half.
   const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
+  // «6 تذاكر», never «6 تذكرة»: the count carries its own plural, and the
+  // number is printed once.
+  const ticketsWord = (n) =>
+    ar ? arCount(n, ['تذكرة', 'تذكرتين', 'تذاكر', 'تذكرة']) : `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
   // the three money figures side by side. A cancelled ticket keeps its line and
@@ -2374,7 +2384,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
       </tr></thead>
       <tbody>${body || `<tr><td dir="auto" colspan="11" class="empty">${W('لا توجد حجوزات في هذه الفترة', 'No bookings in this period')}</td></tr>`}</tbody>
       <tfoot>
-        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
+        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
       </tfoot>
     </table>
     `;
@@ -2440,8 +2450,8 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
         centre,
         title: W('تقرير مبيعات بائع', 'Seller sales report'),
         sub: ar
-          ? `${sellerName || 'الكل'} — من ${fmtDate(from)} إلى ${fmtDate(to)}`
-          : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${fmtDate(from)} to ${fmtDate(to)}`,
+          ? `${sellerName || 'الكل'} — من ${paperDate(from)} إلى ${paperDate(to)}`
+          : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${paperDate(from)} to ${paperDate(to)}`,
         dateLabel: ar ? arabicDay(to) : englishDay(to),
         printTime: clockNow(),
         form: formNo(centre, 'SR-01'),
@@ -2461,7 +2471,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
                   'sr-page-total',
                 )
               : ''
-          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${live.length} ${W('تذكرة', live.length === 1 ? 'ticket' : 'tickets')})`, 'sr-day-total') : ''}</tfoot></table>${last ? defsFoot(W) : ''}`,
+          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})`, 'sr-day-total') : ''}</tfoot></table>${last ? defsFoot(W) : ''}`,
       })}</div>`;
     })
     .join('');
@@ -2473,7 +2483,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
 function textPageHtml({ centre, date, title, subtitle, text }) {
   return `${header(centre, title, subtitle || fmtDate(date))}
     <pre class="cdws-text">${esc(text || '')}</pre>
-    <footer class="doc-foot"><div>${esc(centre.name || '')}${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</div><div>${esc(fmtDate(date))} &nbsp;·&nbsp; Octode</div></footer>`;
+    <footer class="doc-foot"><div>${esc(centre.name || '')}${contactLine(centre) ? ' &nbsp;·&nbsp; ' + contactLine(centre) : ''}</div><div>${esc(paperDate(date))} &nbsp;·&nbsp; Octode</div></footer>`;
 }
 
 export function printTextPage(opts) {
@@ -2578,7 +2588,7 @@ function cdwsNoticeHtml({ centre = {}, date, boatName, tripName, setup = {}, row
       centre,
       title: 'Daily Trip Notice',
       sub: p ? 'CDWS — Coast Guard · continued' : 'CDWS — Coast Guard',
-      dateLabel: fmtDate(date),
+      dateLabel: paperDate(date),
       printTime: clockNow(),
       form: 'CDWS',
       pages,
@@ -2672,12 +2682,18 @@ function englishDay(iso) {
   return `${EN_DAYS[dt.getUTCDay()]} ${d} ${EN_MONTHS[m - 1]} ${y}`;
 }
 
-function arCount(n, [one, two, few, many]) {
+function arWord(n, [one, two, few, many]) {
   const v = Math.abs(Number(n) || 0);
   if (v <= 1) return one;
   if (v === 2) return two;
-  if (v <= 10) return `${arD(v)} ${few}`;
-  return `${arD(v)} ${many}`;
+  if (v <= 10) return few;
+  return many;
+}
+function arCount(n, words) {
+  const v = Math.abs(Number(n) || 0);
+  if (v <= 1) return words[0];
+  if (v === 2) return words[1];
+  return `${arD(v)} ${arWord(n, words)}`;
 }
 
 export function printMorningPack({ centre = {}, date, groups = [], currency = 'EUR', boats = [], notices = [], onFinished = null, lang = '' }) {
@@ -2781,7 +2797,8 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // The sheet prints in the language picked on the print action; with nothing
   // picked it stays English, which is the rule the papers were printed under
   // before there was a choice.
-  const ar = (lang === 'ar' || lang === 'en') ? lang === 'ar' : PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar';
+  usePaperLang(lang);
+  const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
   const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
   const DC_COUNT_AR = {
@@ -2795,11 +2812,11 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       const f = DC_COUNT[kind] || DC_COUNT.booking;
       return `${Math.abs(Number(n) || 0)} ${Number(n) === 1 ? f[0] : f[1]}`;
     }
-    return `${Math.abs(Number(n) || 0)} ${arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking)}`;
+    return arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking);
   };
   const dcBox = (n, kind) => {
     const v = Math.abs(Number(n) || 0);
-    const word = ar ? arCount(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking) : (v === 1 ? (DC_COUNT[kind] || DC_COUNT.booking)[0] : (DC_COUNT[kind] || DC_COUNT.booking)[1]);
+    const word = ar ? arWord(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking) : (v === 1 ? (DC_COUNT[kind] || DC_COUNT.booking)[0] : (DC_COUNT[kind] || DC_COUNT.booking)[1]);
     return `<div class="dc-box"><b>${v}</b><span>${esc(word)}</span></div>`;
   };
   const DC_METHOD_AR = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
@@ -3149,6 +3166,7 @@ function ticketExpiryTag(b) {
 // One slip per handover: a seller who hands over twice in a day gets two.
 export function handoverSlipHtml({
   centre = {},
+  date = '',
   dateLabel = '',
   printTime = '',
   trip = '',
@@ -3190,11 +3208,15 @@ export function handoverSlipHtml({
         )
         .join('')
     : `<tr><td colspan="4" class="hs-empty">${W('مفيش تكتات على الورقة دي', 'No tickets on this slip')}</td></tr>`;
+  // The date is written by the sheet, in the sheet's own language: an Arabic
+  // slip with «28 Dec 2026» on it is the same fault as an English month in a
+  // table. A caller that has only a string can still pass it.
+  const dateText = date ? paperDate(date) : dateLabel;
   const field = (label, value, cls = '') =>
     `<div class="hs-f${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><b dir="auto">${esc(value || '—')}</b></div>`;
   const body = `
     <div class="hs-info">
-      ${field(W('التاريخ', 'Date'), dateLabel)}
+      ${field(W('التاريخ', 'Date'), dateText)}
       ${field(W('الرحلة', 'Trip'), trip)}
       ${field(W('المركب', 'Boat'), boat)}
       ${field(W('السيلر', 'Seller'), sellerName)}
@@ -3251,6 +3273,7 @@ export function printHandoverSlip(opts = {}) {
   // it gets the same page rule, the same measurement and the same cleanup. The
   // old body reached for a print area of its own and threw on a screen that did
   // not have one.
+  usePaperLang(opts.lang);
   const ar = arNow(opts.lang);
   printDoc(handoverSlipHtml(opts), { page: 'page-ho', paper: 'portrait', dir: ar ? 'rtl' : 'ltr' });
 }
@@ -3258,16 +3281,17 @@ export function printHandoverSlip(opts = {}) {
 export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {
   // The paper ticket follows the language picked on the print action: English
   // unless the desk asked for Arabic, because the guest's copy is the guest's.
+  usePaperLang(lang);
   const ar = arNow(lang);
   const L = ar
     ? {
         name: 'الضيف', guests: 'الضيوف', trip: 'الرحلة', boat: 'المركب', date: 'التاريخ', time: 'الوقت',
-        room: 'الأوضة', hotel: 'الفندق', pax: 'أفراد / رضّع', seller: 'السيلر', price: 'السعر',
+        room: 'الأوضة', hotel: 'الفندق', adults: 'أفراد', infants: 'رضّع', seller: 'السيلر', price: 'السعر',
         paid: 'المدفوع', balance: 'الباقي', overpaid: 'زيادة', dive: 'غوص', snorkel: 'سنركل', cut: 'قص',
       }
     : {
         name: 'Name', guests: 'Guests', trip: 'Trip', boat: 'Boat', date: 'Date', time: 'Time',
-        room: 'Room', hotel: 'Hotel', pax: 'Pax / Inf', seller: 'Seller', price: 'Price',
+        room: 'Room', hotel: 'Hotel', adults: 'Pax', infants: 'Inf', seller: 'Seller', price: 'Price',
         paid: 'Paid', balance: 'Balance', overpaid: 'Overpaid', dive: 'DIVE', snorkel: 'SNORKEL', cut: 'CUT',
       };
   const hasMoney = b.price != null && b.price !== '';
@@ -3295,7 +3319,8 @@ export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {
         <div><span>${L.time}</span><b>${esc(b.tripTime ? timeText(b.tripTime, b.slot) : '—')}</b></div>
         <div><span>${L.room}</span><b>${esc(b.room)}</b></div>
         <div><span>${L.hotel}</span><b>${esc(b.hotel || '—')}</b></div>
-        <div><span>${L.pax}</span><b dir="ltr">${esc(b.pax || 1)} / ${esc(b.infants || 0)}</b></div>
+        <div><span>${L.adults}</span><b>${esc(b.pax || 1)}</b></div>
+        <div><span>${L.infants}</span><b>${esc(b.infants || 0)}</b></div>
         <div><span>${L.seller}</span><b>${esc(b.sellerName || '')}</b></div>
       </div>
       <div class="print-ticket-qr">

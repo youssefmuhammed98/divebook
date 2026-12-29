@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v682';
+export const APP_BUILD = 'divebook-v683';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6886,7 +6886,9 @@ function bindGuestPhone(form) {
     let d = digitsOf(phone.value);
     const was = (lastCode || code).replace('+', '');
     if (was && d.startsWith(was)) d = d.slice(was.length);
-    phone.value = d ? `${code} ${d}`.trim() : '';
+    // No space inside the number: one run of digits with its code in front, so
+    // what is saved and sent is one string the messaging app can dial.
+    phone.value = d ? `${code}${d}` : '';
     lastCode = code;
   };
   cc.oninput = normalize;
@@ -7239,9 +7241,10 @@ function renderTrip() {
           </div>
           <div class="span2 field-block">
             <span class="lbl-row">واتساب السائح</span>
-            <div class="phone-row">
-              <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+49" aria-label="كود الدولة">
-              ${textField('guestPhone', '', '', { ltr: true, placeholder: '151 1234567' })}
+            <div class="phone-one">
+              <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+20" aria-label="كود الدولة">
+              <span class="cc-div" aria-hidden="true"></span>
+              <input name="guestPhone" id="guest-phone" class="phone-num" type="tel" dir="ltr" inputmode="tel" autocomplete="off" placeholder="1012345678">
             </div>
             <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
           </div>

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v688';
+export const APP_BUILD = 'divebook-v689';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4961,6 +4961,10 @@ function bindHandover(root = $('#app')) {
       e.stopPropagation();
       const bk = state.bookings.find((x) => x.id === btn.dataset.id);
       if (!bk || !isSeller() || !state.account || bk.sellerId !== state.account.id) return;
+      if (writesBlocked()) {
+        toast(`${licenceStopWord()} — ${t('الحفظ مقفول')}`, 'err');
+        return;
+      }
       const yes = btn.dataset.hand === 'yes';
       if (yes === ticketHanded(bk)) return;
       await patchBk(bk.id, { handover: yes ? { at: stampLocal(), byId: state.account.id, byName: state.account.name } : null });
@@ -10090,6 +10094,16 @@ function licenceStopWord() {
   return t(state.licence && state.licence.reason === 'deleted' ? 'السنتر ده مقفول' : 'الاشتراك موقوف');
 }
 
+// A device the subscription has stopped may read and print, and may not write.
+// The store refuses the write, but a screen that offers the button anyway takes
+// the press, shows a success line and keeps nothing: an accountant who confirms
+// a handover on a stopped device is told the money is in and the money is not.
+// Every cash control asks this first and says why, in the banner's own words.
+function writesBlocked() {
+  const lic = state.licence;
+  return !!(lic && lic.mode === 'readonly');
+}
+
 function licenceStops(go) {
   const stop = state.licence && state.licence.mode === 'readonly';
   // Reading what is still owed is not a write, and it was the one control the
@@ -13849,7 +13863,8 @@ function pendingHandoverRows() {
           <span class="ho-row-who">${esc(t('استلمت'))} <b dir="ltr">${esc(moneyLine(h.amount || []))}</b> ${esc(t('من'))} <b dir="auto">${esc(h.sellerName || '')}</b></span>
           <span class="ho-row-meta">${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}</span>
         </div>
-        <button class="chip-btn" data-hv="${esc(h.id)}" type="button">${esc(t('تأكيد'))}</button>
+        <button class="chip-btn" data-hv="${esc(h.id)}" type="button"${writesBlocked() ? ` disabled title="${esc(licenceStopWord())}"` : ''}>${esc(t('تأكيد'))}</button>
+        ${writesBlocked() ? `<p class="hint" style="margin:0">${esc(licenceStopWord())} — ${esc(t('التأكيد مش هيتسجل غير لما الاشتراك يرجع.'))}</p>` : ''}
       </div>`,
         )
         .join('')}
@@ -13863,6 +13878,12 @@ function bindHandoverConfirm(root = $('#app')) {
     btn.onclick = async () => {
       const hv = (state.handovers || []).find((h) => h.id === btn.dataset.hv);
       if (!hv || hv.status !== 'pending') return;
+      // A stopped device takes the press and keeps nothing. It says so instead of
+      // writing a confirmation it cannot send and reporting that it did.
+      if (writesBlocked()) {
+        toast(`${licenceStopWord()} — ${t('التأكيد مش هيتسجل غير لما الاشتراك يرجع.')}`, 'err');
+        return;
+      }
       const me2 = state.account || {};
       const ok = await askOk({
         title: `${t('استلمت من')} ${hv.sellerName || ''}؟`,
@@ -18206,6 +18227,7 @@ function logTextFor(text) {
 function canCollect(b) {
   // A written-off balance is closed: taking money against it would put cash in
   // the drawer for a debt the centre already decided to drop.
+  if (writesBlocked()) return false;
   return !!b && !b.cancelled && !b.writtenOff && dueOfBooking(b) > 0.004 && (isManager() || canEdit(b));
 }
 

@@ -1004,13 +1004,11 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   // heading on it is a paper the guide has to explain at the gangway.
   const snorkel = rows.length ? rows.every((r) => r && r.snorkelOnly) : false;
   const PER_SHEET = 20;
-  // The sheet carries the boat's guests and no one else: a sheet padded to the
-  // next five printed four empty numbered lines under a boat of six, which the
-  // manager reads as a paper that lost four names. The rows are the guests, and
-  // they take the height of the page between them, so the sheet still ends at
-  // its foot instead of stopping two thirds down.
-  const padded = Math.max(1, rows.length);
-  const total = Math.max(1, Math.ceil(padded / PER_SHEET));
+  // Twenty numbered lines on every sheet, whatever the boat holds: that is the
+  // paper the guide carries, and the empty lines are where a walk-in is written
+  // at the gangway. Guests fill from row one; a boat bigger than twenty carries
+  // on to a second sheet with the same head and its own page number.
+  const total = Math.max(1, Math.ceil(Math.max(rows.length, 1) / PER_SHEET));
   // The sheet has a column for the first name and a column for the rest. A
   // guest written into one box ("Ahmed Mohamed Hassan") is split here: the
   // first word goes in the first column, everything after it in the second, so
@@ -1042,7 +1040,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
         <tr>
           <td dir="auto"><span>${P('التاريخ', 'Date')}</span><b>${esc(paperDate(date))}</b></td>
           <td dir="auto"><span>${P('المركب', 'Boat Name')}</span>${boatField(boatName)}</td>
-          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b><span class="bl-count">${rows.length ? `${rows.length} ${P('ضيف', 'guests')}` : ''}</span></td>
+          <td dir="auto"><span>${P('الرحلة', 'Trip Name')}</span><b>${esc(tripName || '')}</b></td>
           <td dir="auto"><span>${P('الكاميرا مان', 'Camera Man')}</span><b>${esc(setup.cameraMan || '')}</b></td>
         </tr>
         <tr>
@@ -1062,7 +1060,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   for (let p = 0; p < total; p++) {
     const chunk = rows.slice(p * PER_SHEET, p * PER_SHEET + PER_SHEET);
     const body = [];
-    const onThisSheet = p === total - 1 ? padded - p * PER_SHEET : PER_SHEET;
+    const onThisSheet = PER_SHEET;
     for (let i = 0; i < onThisSheet; i++) body.push(rowHtml(chunk[i], p * PER_SHEET + i + 1));
     sheets.push(sheetFrame({
       centre,

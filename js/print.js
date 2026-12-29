@@ -980,7 +980,7 @@ function boatListHtml({ centre = {}, date, boatName, tripName, setup = {}, rows 
   const rowHtml = (r, number) => `<tr>
       <td dir="auto" class="c">${number}</td>
       <td dir="auto"><span class="bl-first">${r ? esc(nameParts(r).first) : ''}</span></td>
-      <td dir="auto">${r ? esc(nameParts(r).last) : ''}${r ? (() => { const a = r.activity === 'snorkel' || r.activity === 'dive' ? r.activity : r.snorkelOnly === true ? 'snorkel' : r.snorkelOnly === false ? 'dive' : ''; return a ? `<span class="bl-act">${a === 'snorkel' ? P('سنوركل', 'Snorkel') : P('غطس', 'Dive')}</span>` : ''; })() : ''}</td>
+      <td dir="auto">${r ? esc(nameParts(r).last) : ''}</td>
       <td dir="auto" class="c">${r ? esc(r.room || '') : ''}</td>
       <td dir="auto" class="bl-hotel">${r ? esc(r.hotel || '') : ''}</td>
       <td dir="auto" class="c">${r ? esc(fmtDate(r.dob)) || (r.noPassport ? '—' : '') : ''}</td>

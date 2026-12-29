@@ -4,6 +4,10 @@
 export const WELCOME_LOCALE = { en: 'en-GB', de: 'de-DE', ru: 'ru-RU', ar: 'ar-EG' };
 
 export function welcomeLang(b = {}) {
+  // A language the seller picked himself wins over the passport: he may know
+  // the guest speaks English whatever his nationality says.
+  const forced = String((b && b.waLang) || '').trim().toLowerCase();
+  if (WELCOME_LOCALE[forced]) return forced;
   const nat = String(b.nationality || '').trim().toUpperCase();
   // German for Germany, Austria and Switzerland; Russian for Russia, Belarus
   // and Kazakhstan. Ukraine stays on English on purpose: a Ukrainian guest may
@@ -127,8 +131,62 @@ export function closingLine(centre = {}, lang = 'en') {
   return T.closingLine(`\u2066${solid}\u2069`);
 }
 
+// The WhatsApp message: six lines, and the same six in every language. One
+// greeting, one booking line, the ticket, one line about keeping it, one about
+// the rating, and one contact line that carries the close. Nothing repeats:
+// the boat is named once, the link once, the number once.
+const isoIn = (x) => (/[\u0600-\u06FF]/.test(x) ? `\u2067${x}\u2069` : `\u2066${x}\u2069`);
+export const WA_LINES = {
+  ar: {
+    greet: (g) => `أهلاً ${g}،`,
+    trip: (t, b, d) => `حجزك مؤكد: رحلة ${isoIn(t)} على متن ${isoIn(b)} بتاريخ ${isoIn(d)}.`,
+    ticket: (u) => `تكت الحجز: ${u}`,
+    keep: 'احتفظ باللينك واعرضه عند الاستقبال وعند الصعود؛ فيه كل ما تحتاجه في يوم الرحلة.',
+    rate: 'وفي آخر الرحلة تقدر تحط تقييمك للتجربة من نفس اللينك.',
+    contact: (p) => `ولأي استفسار قبل الرحلة راسلنا على واتساب ${p}، ونتمنى لك يوماً جميلاً وتجربة جديدة معنا في الماء.`,
+    close: 'نتمنى لك يوماً جميلاً وتجربة جديدة معنا في الماء.',
+  },
+  en: {
+    greet: (g) => `Dear ${g},`,
+    trip: (t, b, d) => `Your booking is confirmed: ${t}, on board ${b}, on ${d}.`,
+    ticket: (u) => `Your ticket: ${u}`,
+    keep: 'Keep this link and show it at reception and when you board; everything you need for the day is in it.',
+    rate: 'At the end of the day you can rate your trip from the same link.',
+    contact: (p) => `For anything you need before the trip, message us on WhatsApp at ${p}. We wish you a lovely day and a new experience with us on the water.`,
+    close: 'We wish you a lovely day and a new experience with us on the water.',
+  },
+  de: {
+    greet: (g) => `Guten Tag ${g},`,
+    trip: (t, b, d) => `Ihre Buchung ist bestätigt: ${t} am ${d} mit dem Boot ${b}.`,
+    ticket: (u) => `Ihr Ticket: ${u}`,
+    keep: 'Bitte behalten Sie diesen Link und zeigen Sie ihn am Empfang und beim Einsteigen; alles, was Sie für den Tag brauchen, finden Sie darin.',
+    rate: 'Am Ende des Tages können Sie Ihre Fahrt über denselben Link bewerten.',
+    contact: (p) => `Wenn Sie vor der Fahrt etwas brauchen, schreiben Sie uns auf WhatsApp: ${p}. Wir wünschen Ihnen einen schönen Tag und ein neues Erlebnis mit uns auf dem Wasser.`,
+    close: 'Wir wünschen Ihnen einen schönen Tag und ein neues Erlebnis mit uns auf dem Wasser.',
+  },
+  ru: {
+    greet: (g) => `Здравствуйте, ${g}!`,
+    trip: (t, b, d) => `Ваше бронирование подтверждено: ${t}, катер «${b}», ${d}.`,
+    ticket: (u) => `Ваш билет: ${u}`,
+    keep: 'Сохраните эту ссылку и покажите её на ресепшене и при посадке: в ней всё, что нужно в этот день.',
+    rate: 'В конце дня вы сможете оценить поездку по той же ссылке.',
+    contact: (p) => `Если перед поездкой вам что-то понадобится, напишите нам в WhatsApp: ${p}. Желаем вам прекрасного дня и нового опыта вместе с нами на воде.`,
+    close: 'Желаем вам прекрасного дня и нового опыта вместе с нами на воде.',
+  },
+};
+
 export function whatsappMessage(b, centre = {}, url = '') {
-  const parts = welcomeMessage(b, centre, url);
-  const line = closingLine(centre, welcomeLang(b));
-  return parts ? `${parts}\n\n${line}` : line;
+  const lang = welcomeLang(b);
+  const L = WA_LINES[lang] || WA_LINES.en;
+  const guest = [b.firstName, b.lastName].map((x) => String(x || '').trim()).filter(Boolean).join(' ');
+  const phone = String((centre && centre.phone) || '').trim().replace(/ /g, '\u00a0');
+  const lines = [
+    guest ? L.greet(guest) : '',
+    L.trip(String(b.tripName || '').trim(), String(b.boatName || '').trim(), welcomeDate(b.tripDate, lang)),
+    url ? L.ticket(url) : '',
+    L.keep,
+    L.rate,
+    phone ? L.contact(`\u2066${phone}\u2069`) : L.close,
+  ];
+  return lines.filter(Boolean).join('\n');
 }

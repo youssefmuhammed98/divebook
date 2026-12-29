@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v683';
+export const APP_BUILD = 'divebook-v684';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -27,7 +27,7 @@ if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
 import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow, sendCentreMessage } from './licence.js';
-import { welcomeParts, welcomeMessage, whatsappMessage } from './welcome.js';
+import { welcomeParts, welcomeMessage, whatsappMessage, welcomeLang } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { MONEY_RULES } from './rules.js';
 import { DEFAULT_SYNC_URL } from './config.js';
@@ -10755,6 +10755,11 @@ function askGuestPhone(bk, go) {
   const s = sheet(`<div class="pad form">
     <h3>${esc(t('رقم واتساب الضيف'))}</h3>
     <p class="hint">${esc(t('التكت بيتبعت على الرقم ده، وبيتحفظ على التكت — والرسالة اللي قبل الرحلة بتروح عليه كمان.'))}</p>
+    <div class="seg mini" id="gp-lang" style="margin-bottom:10px">
+      ${[['ar', 'عربي'], ['en', 'English'], ['de', 'Deutsch'], ['ru', 'Русский']]
+        .map(([k, label]) => `<button type="button" class="seg-item${welcomeLang(bk) === k ? ' on' : ''}" data-lang="${k}">${esc(label)}</button>`)
+        .join('')}
+    </div>
     <div class="phone-one">
       <input id="gp-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+20" aria-label="${esc(t('كود الدولة'))}" value="${esc(split.cc)}">
       <span class="cc-div" aria-hidden="true"></span>
@@ -10779,6 +10784,18 @@ function askGuestPhone(bk, go) {
     let d = numOf();
     if (d.startsWith(c) && d.length > c.length) input.value = d.slice(c.length);
   };
+  // The language the message goes in: chosen from the passport, and his to
+  // change here, the same way the country code is. The choice is written on the
+  // ticket so the send, the reminder and anything else use the same language.
+  let waLang = welcomeLang(bk);
+  const langBox = $('#gp-lang');
+  if (langBox)
+    langBox.querySelectorAll('[data-lang]').forEach((btn) => {
+      btn.onclick = () => {
+        waLang = btn.dataset.lang;
+        langBox.querySelectorAll('[data-lang]').forEach((x) => x.classList.toggle('on', x === btn));
+      };
+    });
   ccEl.addEventListener('input', live);
   input.addEventListener('input', () => {
     stripCode();
@@ -10788,8 +10805,9 @@ function askGuestPhone(bk, go) {
   btn.onclick = async () => {
     const num = `${codeOf()}${numOf()}`;
     if (num.length < 10) return;
-    await patchBk(bk.id, { guestPhone: num });
+    await patchBk(bk.id, welcomeLang(bk) === waLang ? { guestPhone: num } : { guestPhone: num, waLang });
     bk.guestPhone = num;
+    bk.waLang = waLang;
     s.close();
     await reload();
     go();

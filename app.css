@@ -1288,6 +1288,12 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
   .a4.page-rl .rl-grid td.rl-n { font-weight: 700; font-size: 9pt; }
   .a4.page-rl .rl-grid td.rl-d { line-height: 1.28; }
   .rl-init { display: inline-block; width: 12mm; border-bottom: 1px solid #000; height: 3.2mm; }
+  /* One trip, one boat: every guest on the sheet says whether he is on the
+     boat to dive or to snorkel, beside his own name. It is the mark the guide
+     reads at the gangway, so it sits in the name cell and takes no new column:
+     the sheet's own shape stays as it is. */
+  .bl-act { display: inline-block; margin-inline-start: 2.2mm; padding: .1mm 1.1mm; border: .4pt solid #555; border-radius: 1mm; font-size: 6.4pt; letter-spacing: .2px; white-space: nowrap; }
+  .bl-count { display: inline-block; margin-inline-start: 2mm; font-size: 7pt; opacity: .8; }
   .rl-line { font-size: 8.4pt; margin: 3mm 0 0; }
   .a4.page-rl .md-sign { margin-top: 4mm; }
   .a4.page-rl .md-sign tr { height: 8mm; }

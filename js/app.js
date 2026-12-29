@@ -48,6 +48,7 @@ import {
   tripIsSnorkel,
   printTicketPlaceholder,
   printHandoverSlip,
+  printHandoverSlips,
   clearPrintArea,
   shareTicket,
   ticketFile,
@@ -4489,7 +4490,6 @@ function handoverCard() {
           (h) => `<div class="card handover-due" style="border-color:rgba(240,180,41,.5)">
         <div class="drawer-big"><span>${esc(t('مستني تأكيد المحاسب'))}</span><b dir="ltr">${figList(h.amount || [])}</b></div>
         <p class="hint" style="margin:8px 0 0">${esc(t('سلّمت المبلغ ده ومستني المحاسب يأكّد إنه استلمه. مش بيتحسب إنه اتسلّم غير لما يأكّد من حسابه.'))}</p>
-        ${handoverPrintBlock(h)}
       </div>`,
         )
         .join('')
@@ -4516,7 +4516,7 @@ function handBox(b) {
 }
 
 function bindHandover(root = $('#app')) {
-  bindHandoverPrint(root);
+  bindHandoverConfirm(root);
   for (const btn of root.querySelectorAll('[data-hand]')) {
     btn.onclick = async (e) => {
       e.preventDefault();
@@ -4736,7 +4736,7 @@ function renderHome() {
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
-    </div>${refundLine}${machineCard(null)}` : ''}
+    </div>${pendingHandoverRows()}${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${isAccountant() ? '' : `<p class="hint center">${esc(t('الرحلة كاملة: مسح ← رحلة ← تكت ← ورقتين'))}</p>`}
     ${(() => {
@@ -12787,27 +12787,57 @@ function handoverSlipFor(h) {
     lang: paperLang(),
   };
 }
-// The paper, the control beside it, and nothing else: the language is picked on
-// the print action, the same way the close and the sales report do it.
-function handoverPrintBlock(h) {
-  const id = 'hp-' + String(h.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-  return `<div class="ho-print-block" style="margin-top:8px">
-      ${printLangSeg(id)}
-      <button class="ghost" data-hp="${esc(h.id)}" type="button">${icon('print')} ${esc(t('اطبع ورقة التسليم'))}</button>
+// «استلمت € 190 من ريم»: one line per pending handover, the height of a stat
+// tile, and one small action at the end of it. The slip is not printed from
+// here: the papers live in التقارير, under «أوراق التسليم».
+function pendingHandoverRows() {
+  if (!(isManager() || isAccountant())) return '';
+  const rows = (state.handovers || []).filter((h) => h.status === 'pending');
+  if (!rows.length) return '';
+  return `<h2 class="section">${esc(t('مستني تأكيدك'))}</h2>
+    <div class="card ho-list">
+      ${rows
+        .map(
+          (h) => `<div class="ho-row">
+        <div class="ho-row-main">
+          <span class="ho-row-who">${esc(t('استلمت'))} <b dir="ltr">${esc(moneyLine(h.amount || []))}</b> ${esc(t('من'))} <b dir="auto">${esc(h.sellerName || '')}</b></span>
+          <span class="ho-row-meta">${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}</span>
+        </div>
+        <button class="chip-btn" data-hv="${esc(h.id)}" type="button">${esc(t('تأكيد'))}</button>
+      </div>`,
+        )
+        .join('')}
     </div>`;
 }
-function bindHandoverPrint(root = $('#app')) {
-  for (const btn of root.querySelectorAll('[data-hp]')) {
-    const block = btn.closest('.ho-print-block');
-    if (block) bindPrintLang(block.querySelector('.print-lang'));
-    btn.onclick = () => {
-      const hv = (state.handovers || []).find((x) => x.id === btn.dataset.hp);
-      if (!hv) return toast(t('مش لاقي التسليم ده'), 'err');
-      printHandoverSlip(handoverSlipFor(hv));
-      logFormPrint('HO-01', { date: String(hv.day || '').slice(0, 10), boatName: '', tripName: '', count: (hv.tickets || []).length });
+
+// The confirmation that closes the seller's line, wherever the row is shown: the
+// home screen and the accounts screen print the same line and the same button.
+function bindHandoverConfirm(root = $('#app')) {
+  for (const btn of root.querySelectorAll('[data-hv]')) {
+    btn.onclick = async () => {
+      const hv = (state.handovers || []).find((h) => h.id === btn.dataset.hv);
+      if (!hv || hv.status !== 'pending') return;
+      const me2 = state.account || {};
+      const ok = await askOk({
+        title: `${t('استلمت من')} ${hv.sellerName || ''}؟`,
+        body: `${moneyLine(hv.amount || [])} — ${countPhrase((hv.tickets || []).length, 'ticket')}. ${t('التأكيد بيتكتب باسمك ووقته، وبيه يتقفل خط البائع.')}`,
+        ok: t('استلمت'),
+      });
+      if (!ok) return;
+      const at = new Date().toISOString();
+      for (const tid of hv.tickets || []) {
+        await patchBk(tid, { handover: { at, byId: me2.id, byName: me2.name, byRole: me2.role || '' } });
+      }
+      await store.put('handover', { ...hv, status: 'confirmed', receiverId: me2.id, receiverName: me2.name, receiverRole: me2.role || '', confirmedAt: at }, hv.id);
+      await logEvent(`${t('استلم')} ${me2.name} ${moneyLine(hv.amount || [])} ${t('من')} ${hv.sellerName || ''}`, { kind: 'handover', targetId: hv.id });
+      await reload();
+      syncNow();
+      toast(t('اتسجل الاستلام'), 'ok');
+      route(location.hash || '#/home');
     };
   }
 }
+
 async function setPaperLang(v) {
   state.printLang = v === 'ar' ? 'ar' : 'en';
   try {
@@ -13887,9 +13917,54 @@ function renderReport() {
       ${printLangSeg('rp-plang')}
       <button class="primary" id="r-print"> طباعة التقرير (A4)</button>
     </div>
-    <div id="r-preview"></div>`,
+    <div id="r-preview"></div>
+    <h2 class="section">${esc(t('أوراق التسليم'))}</h2>
+    <div class="card" id="r-ho"></div>`,
     { active: 'manager', back: '#/manager' },
   );
+  const paintHandovers = () => {
+  // «أوراق التسليم»: the paper for every handover the receiver has confirmed,
+  // one line each with its own print, and one button for the whole range. The
+  // slip prints both languages on the sheet, so there is nothing to choose.
+  const from = ($('[name=r-from]') || {}).value || '';
+  const to = ($('[name=r-to]') || {}).value || '';
+  const hoRows = (state.handovers || [])
+    .filter((h) => h.status === 'confirmed')
+    .filter((h) => {
+      const d = String(h.day || String(h.at || '').slice(0, 10)).slice(0, 10);
+      return (!from || d >= from) && (!to || d <= to);
+    })
+    .sort((a, b) => (String(a.at || '') < String(b.at || '') ? 1 : -1));
+  const hoBox = $('#r-ho');
+  if (hoBox) {
+    hoBox.innerHTML = hoRows.length
+      ? `<div class="ho-list">
+          ${hoRows
+            .map(
+              (h) => `<div class="ho-row">
+            <div class="ho-row-main">
+              <span class="ho-row-who"><b dir="ltr">${esc(moneyLine(h.amount || []))}</b> ${esc(t('من'))} <b dir="auto">${esc(h.sellerName || '')}</b></span>
+              <span class="ho-row-meta">${esc(fmtDate(String(h.day || String(h.at || '').slice(0, 10)).slice(0, 10)))} · ${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}${
+                h.receiverName ? ` · ${esc(t('استلمها'))} ${esc(h.receiverName)}` : ''
+              }</span>
+            </div>
+            <button class="chip-btn print" data-hp="${esc(h.id)}" type="button">${icon('print')} ${esc(t('اطبع'))}</button>
+          </div>`,
+            )
+            .join('')}
+        </div>
+        <button class="ghost" id="r-ho-all" type="button">${icon('print')} ${esc(t('اطبع كل الأوراق'))}</button>`
+      : `<div class="empty">${esc(t('مفيش أوراق تسليم في المدى ده'))}</div>`;
+    for (const btn of hoBox.querySelectorAll('[data-hp]')) {
+      btn.onclick = () => {
+        const hv = hoRows.find((h) => h.id === btn.dataset.hp);
+        if (hv) printHandoverSlip(handoverSlipFor(hv));
+      };
+    }
+    const allHo = $('#r-ho-all');
+    if (allHo) allHo.onclick = () => printHandoverSlips(hoRows.map(handoverSlipFor));
+  }
+  };
   const paint = () => {
     const sellerId = $('#r-seller').value;
     const from = $('[name=r-from]').value;
@@ -13995,6 +14070,7 @@ function renderReport() {
         lang: paperLang(),
       });
     };
+    paintHandovers();
   };
   bindPrintLang('#rp-plang');
   ['#r-seller', '[name=r-from]', '[name=r-to]'].forEach((s) => {
@@ -15398,24 +15474,7 @@ function renderAccounts() {
   page(
     `<h2 class="section">الحسابات</h2>
     <div class="filters"><input type="date" id="ac-date" value="${esc(date)}"></div>
-    ${pendingH.length
-      ? `<h2 class="section">مستني تأكيدك</h2>
-    <div class="card">
-      ${pendingH
-        .map(
-          (h) => `<div style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07)">
-        <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-          <b style="font-size:15px">${esc(h.sellerName || '—')}</b>
-          <b dir="ltr" style="font-size:15px">${accountsFig(h.amount || [])}</b>
-        </div>
-        <div style="font-size:12px;opacity:.65;margin-top:3px">${esc(fmtTime(h.at))} · ${esc(countPhrase((h.tickets || []).length, 'ticket'))}</div>
-        <button class="primary" style="margin-top:8px" data-hv="${esc(h.id)}" type="button">${esc(t('استلمت من'))} ${esc(h.sellerName || '')}</button>
-        ${handoverPrintBlock(h)}
-      </div>`,
-        )
-        .join('')}
-    </div>`
-      : ''}
+    ${pendingH.length ? pendingHandoverRows() : ''}
     <div class="stat-grid home-band">
       <div class="stat">${statCard(Number(all.bookings || 0), 'booking')}</div>
       <div class="stat">${statCard(Number(all.guests || 0), 'guest')}</div>
@@ -15473,34 +15532,7 @@ function renderAccounts() {
   // «استلمت من [السيلر]» — the confirmation that closes the seller's line. It is
   // written with the receiver's own account, his name and the time, and it is
   // the only thing that marks the tickets as handed.
-  bindHandoverPrint(document);
-  for (const btn of document.querySelectorAll('[data-hv]')) {
-    btn.onclick = async () => {
-      const hv = (state.handovers || []).find((h) => h.id === btn.dataset.hv);
-      if (!hv || hv.status !== 'pending') return;
-      const me2 = state.account || {};
-      const ok = await askOk({
-        title: `${t('استلمت من')} ${hv.sellerName || ''}؟`,
-        body: `${moneyLine(hv.amount || [])} — ${countPhrase((hv.tickets || []).length, 'ticket')}. ${t('التأكيد بيتكتب باسمك ووقته، وبيه يتقفل خط البائع.')}`,
-        ok: t('استلمت'),
-      });
-      if (!ok) return;
-      const at = new Date().toISOString();
-      for (const tid of hv.tickets || []) {
-        await patchBk(tid, { handover: { at, byId: me2.id, byName: me2.name, byRole: me2.role || '' } });
-      }
-      await store.put('handover', { ...hv, status: 'confirmed', receiverId: me2.id, receiverName: me2.name, receiverRole: me2.role || '', confirmedAt: at }, hv.id);
-      await logEvent(`${t('استلم')} ${me2.name} ${moneyLine(hv.amount || [])} ${t('من')} ${hv.sellerName || ''}`, { kind: 'handover', targetId: hv.id });
-      await reload();
-      syncNow();
-      toast(t('اتسجل الاستلام'), 'ok');
-      renderAccounts();
-    };
-  }
-  const day = $('#ac-day-xlsx');
-  if (day) day.onclick = () => accountsXlsx('day', date);
-  const month = $('#ac-month-xlsx');
-  if (month) month.onclick = () => accountsXlsx('month', date);
+  bindHandoverConfirm(document);
 }
 
 // ---------------------------------------------------------------------------

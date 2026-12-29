@@ -3164,6 +3164,11 @@ function ticketExpiryTag(b) {
 // this is the paper that says so. The money never goes to a «drawer» — it goes
 // to the person named on the slip, with their role, and that person signs it.
 // One slip per handover: a seller who hands over twice in a day gets two.
+//
+// One paper in two languages: every line carries its Arabic and its English, so
+// the sheet is the same sheet whoever prints it and nothing has to be chosen
+// before printing. The Arabic leads and the English sits under it in the
+// quieter type; the figures and the serials stay Latin either way.
 export function handoverSlipHtml({
   centre = {},
   date = '',
@@ -3176,11 +3181,12 @@ export function handoverSlipHtml({
   receiverRole = '',
   tickets = [],
   totals = [],
-  lang = '',
 } = {}) {
-  const ar = arNow(lang);
-  const W = (a, e) => (ar ? a : e);
-  const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
+  const B = (ar, en) => `${ar} <i class="hs-en">${en}</i>`;
+  const money1 = (v, cur) => moneyEn(v, cur);
+  // The date is written by the sheet, in the sheet's own language. A caller
+  // that has only a string can still pass it.
+  const dateText = date ? paperDate(date) : dateLabel;
   // The slip IS the handover: every ticket on it is handed by definition, and a
   // ticket whose money is not being handed does not belong on the sheet. So the
   // rows are the handed ones and the total is their sum, computed here and never
@@ -3194,8 +3200,8 @@ export function handoverSlipHtml({
   const curList = [...byCur.entries()].map(([cur, total]) => ({ cur, total }));
   const shown = curList.length ? curList : totals;
   const curLine = shown.length
-    ? shown.map((r) => `<span class="hs-cur">${esc(money1(r.total, r.cur))}</span>`).join('')
-    : `<span class="hs-cur">${esc(money1(0, 'EUR'))}</span>`;
+    ? shown.map((r) => `<span class="hs-cur" dir="ltr">${esc(money1(r.total, r.cur))}</span>`).join('')
+    : `<span class="hs-cur" dir="ltr">${esc(money1(0, 'EUR'))}</span>`;
   const rows = handed.length
     ? handed
         .map(
@@ -3203,57 +3209,49 @@ export function handoverSlipHtml({
         <td class="hs-ser" dir="ltr">${esc(padSerial(t.serial) || '—')}</td>
         <td class="hs-guest">${esc(paperName(t.guest) || '—')}</td>
         <td class="hs-money" dir="ltr">${esc(money1(t.amount, t.cur || 'EUR'))}</td>
-        <td class="hs-flag">${W('اتسلّم', 'handed')}</td>
+        <td class="hs-flag">${B('اتسلّم', 'handed')}</td>
       </tr>`,
         )
         .join('')
-    : `<tr><td colspan="4" class="hs-empty">${W('مفيش تكتات على الورقة دي', 'No tickets on this slip')}</td></tr>`;
-  // The date is written by the sheet, in the sheet's own language: an Arabic
-  // slip with «28 Dec 2026» on it is the same fault as an English month in a
-  // table. A caller that has only a string can still pass it.
-  const dateText = date ? paperDate(date) : dateLabel;
+    : `<tr><td colspan="4" class="hs-empty">${B('مفيش تكتات على الورقة دي', 'No tickets on this slip')}</td></tr>`;
   const field = (label, value, cls = '') =>
-    `<div class="hs-f${cls ? ' ' + cls : ''}"><span>${esc(label)}</span><b dir="auto">${esc(value || '—')}</b></div>`;
+    `<div class="hs-f${cls ? ' ' + cls : ''}"><span>${label}</span><b dir="auto">${esc(value || '—')}</b></div>`;
   const body = `
     <div class="hs-info">
-      ${field(W('التاريخ', 'Date'), dateText)}
-      ${field(W('الرحلة', 'Trip'), trip)}
-      ${field(W('المركب', 'Boat'), boat)}
-      ${field(W('السيلر', 'Seller'), sellerName)}
-      ${field(W('عدد التكتات', 'Tickets'), String(handed.length))}
-      ${field(W('المستلم', 'Received by'), receiverName + (receiverRole ? ' — ' + receiverRole : ''))}
+      ${field(B('التاريخ', 'Date'), dateText)}
+      ${field(B('الرحلة', 'Trip'), trip)}
+      ${field(B('المركب', 'Boat'), boat)}
+      ${field(B('السيلر', 'Seller'), sellerName)}
+      ${field(B('عدد التكتات', 'Tickets'), String(handed.length))}
+      ${field(B('المستلم', 'Received by'), receiverName + (receiverRole ? ' — ' + receiverRole : ''))}
     </div>
     <div class="hs-total">
-      <span>${W('المبلغ المسلَّم', 'Amount handed over')}</span>
+      <span>${B('المبلغ المسلَّم', 'Amount handed over')}</span>
       <div class="hs-curs">${curLine}</div>
     </div>
     <table class="hs-table">
       <thead><tr>
-        <th class="hs-ser">${W('السيريال', 'Serial')}</th>
-        <th class="hs-guest">${W('الضيف', 'Guest')}</th>
-        <th class="hs-money">${W('المبلغ', 'Amount')}</th>
-        <th class="hs-flag">${W('الحالة', 'Status')}</th>
+        <th class="hs-ser">${B('السيريال', 'Serial')}</th>
+        <th class="hs-guest">${B('الضيف', 'Guest')}</th>
+        <th class="hs-money">${B('المبلغ', 'Amount')}</th>
+        <th class="hs-flag">${B('الحالة', 'Status')}</th>
       </tr></thead>
       <tbody>${rows}${Array.from({ length: Math.max(0, 12 - handed.length) }, () => '<tr class="hs-blank"><td></td><td></td><td></td><td></td></tr>').join('')}</tbody>
     </table>
     <div class="hs-hand">
-      <div class="hs-hand-line"><span>${W('سلّمت لـ', 'Handed to')}</span><b dir="auto">${W('الشخص المذكور فوق', 'the person named above')}</b></div>
-      <div class="hs-hand-note">${W('المبلغ اللي فوق اتسلّم للشخص المكتوب فوق، وهو اللي بيوقّع تحت.', 'The amount above was handed to the person named above, who signs below.')}</div>
+      <div class="hs-hand-line"><span>سلّمت لـ</span><b dir="auto">الشخص المذكور فوق</b></div>
+      <div class="hs-hand-en">Handed to the person named above.</div>
+      <div class="hs-hand-note">المبلغ اللي فوق اتسلّم للشخص المكتوب فوق، وهو اللي بيوقّع تحت.</div>
+      <div class="hs-hand-en">The amount above was handed to the person named above, who signs below.</div>
     </div>
     <div class="hs-sign">
-      <div class="hs-sign-box"><span>${W('السيلر', 'Seller')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(sellerName || '')}</b></div>
-      <div class="hs-sign-box"><span>${W('المستلم', 'Received by')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(receiverName || '')}${receiverRole ? ` — ${esc(receiverRole)}` : ''}</b></div>
+      <div class="hs-sign-box"><span>${B('السيلر', 'Seller')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(sellerName || '')}</b></div>
+      <div class="hs-sign-box"><span>${B('المستلم', 'Received by')}</span><div class="hs-sign-line"></div><b dir="auto">${esc(receiverName || '')}${receiverRole ? ` — ${esc(receiverRole)}` : ''}</b></div>
     </div>`;
-  // The sheet carries its own direction: the app is an Arabic screen, so an
-  // English slip inside it came out right-to-left with its labels clipped at
-  // the edge. The wrapper sets the direction the words are actually written in.
   const sheet = sheetFrame({
     centre,
-    title: W('ورقة تسليم نقدية', 'Cash Handover Slip'),
-    sub: '',
-    // The date is on the body, next to the trip and the boat, where the person
-    // reading the sheet needs it. The top strip carries the print time only, so
-    // the same date is not printed twice on one paper.
+    title: 'ورقة تسليم نقدية',
+    sub: 'Cash Handover Slip',
     dateLabel: '',
     printTime,
     form: 'HO-01',
@@ -3262,20 +3260,26 @@ export function handoverSlipHtml({
     pages: 1,
     pageNo: 1,
     extraClass: 'hs-sheet',
-    frameLang: ar ? 'ar' : 'en',
-    footEn: !ar,
+    frameLang: 'ar',
   });
-  return `<div class="hs-dir" dir="${ar ? 'rtl' : 'ltr'}">${sheet}</div>`;
+  return `<div class="hs-dir" dir="rtl">${sheet}</div>`;
 }
 
 export function printHandoverSlip(opts = {}) {
   // A portrait A4 like the app's other papers, printed through the same path so
-  // it gets the same page rule, the same measurement and the same cleanup. The
-  // old body reached for a print area of its own and threw on a screen that did
-  // not have one.
-  usePaperLang(opts.lang);
-  const ar = arNow(opts.lang);
-  printDoc(handoverSlipHtml(opts), { page: 'page-ho', paper: 'portrait', dir: ar ? 'rtl' : 'ltr' });
+  // it gets the same page rule, the same measurement and the same cleanup.
+  usePaperLang('ar');
+  printDoc(handoverSlipHtml(opts), { page: 'page-ho', paper: 'portrait', dir: 'rtl' });
+}
+
+// Every slip of a day in one job: one page each, the same paper repeated, so the
+// office prints the day's handovers with one button instead of five dialogs.
+export function printHandoverSlips(list = []) {
+  const slips = (list || []).filter(Boolean);
+  if (!slips.length) return;
+  usePaperLang('ar');
+  const pages = slips.map((o) => `<div class="hs-page">${handoverSlipHtml(o)}</div>`).join('');
+  printDoc(pages, { page: 'page-ho', paper: 'portrait', dir: 'rtl' });
 }
 
 export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {

@@ -205,6 +205,18 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
 /* --- cards, stats, trips --------------------------------------------- */
 
 .card { background: var(--card); border-radius: var(--radius); padding: var(--pad-card); margin-bottom: var(--gap); }
+/* «استلمت € 190 من ريم»: one line per pending handover, the height of a stat
+   tile, with the confirm at the end of the line. A handover waiting for a
+   signature is a sentence and one tap, not a block that takes half the screen. */
+.ho-list { padding: 4px 14px; }
+.ho-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,.07); }
+.ho-row:last-child { border-bottom: none; }
+.ho-row-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ho-row-who { font-size: 13px; line-height: 1.35; color: #cfe2ee; }
+.ho-row-who b { font-size: 14.5px; color: var(--text); }
+.ho-row-meta { font-size: 11.5px; opacity: .62; }
+.ho-row .chip-btn { flex: none; }
+.ho-row .chip-btn.print { color: var(--cyan); }
 .card.tight { padding: 6px 0; }
 
 .stat-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
@@ -3330,6 +3342,8 @@ body.no-nav .topstrip { display: none; }
 }
 @media print {
   /* Each page of the day close is a sheet of its own, with its own foot. */
+  .hs-page { break-after: page; page-break-after: always; }
+  .hs-page:last-child { break-after: auto; page-break-after: auto; }
   .dc-page { break-after: page; page-break-after: always; }
   .dc-page:last-child { break-after: auto; page-break-after: auto; }
   .dc-table tfoot tr.dc-page-total td { background: #f2f6f9; font-weight: 700; }
@@ -4168,12 +4182,19 @@ label.check input { flex: 0 0 auto; }
 .hs-dir[dir="rtl"] .hs-sheet .hs-table td.hs-ser,
 .hs-dir[dir="rtl"] .hs-sheet .hs-table td.hs-money { direction: ltr; unicode-bidi: embed; }
 .hs-sheet .hs-empty { text-align: center; color: #6b8291; padding: 6mm 0; }
+/* The English half of every line on the slip: the Arabic leads and this sits
+   under it, smaller and quieter, so the sheet is one paper in two languages
+   rather than two papers side by side. */
+.hs-sheet .hs-en { font-style: normal; font-weight: 500; font-size: .78em; color: #6b8291; white-space: nowrap; }
 .hs-sheet .hs-hand { border: .3mm dashed #9aa7b1; border-radius: 2mm; padding: 3mm 4mm; margin-bottom: 6mm; }
 .hs-sheet .hs-hand-line { display: flex; align-items: baseline; gap: 3mm; font-size: 11pt; }
 .hs-sheet .hs-hand-line span { font-size: 9pt; color: #4a6272; }
 .hs-sheet .hs-hand-line b { font-size: 13pt; font-weight: 800; color: #10222e; }
 .hs-sheet .hs-hand-line i { font-size: 9.5pt; color: #4a6272; font-style: normal; }
 .hs-sheet .hs-hand-note { font-size: 8.5pt; color: #5b7482; margin-top: 2mm; }
+/* The English of the hand-over line sits under its Arabic on a line of its own:
+   two sentences interleaved on one line read as neither language. */
+.hs-sheet .hs-hand-en { font-size: 8.5pt; color: #6b8291; margin-top: 1.4mm; direction: ltr; text-align: right; }
 .hs-sheet .hs-sign { display: grid; grid-template-columns: 1fr 1fr; gap: 12mm; margin-top: auto; }
 .hs-sheet .hs-sign-box span { font-size: 9pt; color: #4a6272; }
 .hs-sheet .hs-sign-line { border-bottom: .4mm solid #10222e; height: 14mm; margin: 1mm 0 1.5mm; }

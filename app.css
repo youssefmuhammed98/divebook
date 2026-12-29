@@ -3491,13 +3491,20 @@ body.no-nav .topstrip { display: none; }
   /* The boat list is the same page on landscape paper: as many rows as the boat
      has guests, and those rows take the sheet down to its foot. */
   #print-area.page-bl .bl-sheet { display: flex; flex-direction: column; min-height: 185mm; }
-  #print-area.page-bl .bl-grid { flex: 1 1 auto; }
+  /* The rows keep their fixed height: twenty numbered lines are the paper, and
+     they are not stretched to fill the page. The block sits where it sits and
+     the foot closes the sheet. */
   #print-area.page-bl .sf-foot { margin-top: auto; }
   /* The trip block's own headings (DATE / BOAT NAME / TRIP NAME / CAMERA MAN /
      GUIDE / SITE) read at the sheet's type size: they were set below the cells
      they stand over, and a heading smaller than its column is a caption. */
-  #print-area.page-bl .hdr span { font-size: 9pt; letter-spacing: .1px; }
-  #print-area.page-bl .hdr b { font-size: 9.5pt; }
+  /* His rule for this block: the label and its value share one line — «DATE
+     29 Dec 2026», «BOAT NAME  Sea Star» — never the value under the label. The
+     label is the bold one and the value reads regular beside it, and the lines
+     the block gives back are the room the twenty rows need. */
+  #print-area.page-bl .hdr span { display: inline; font-size: 9pt; letter-spacing: .1px; margin-inline-end: 2mm; }
+  #print-area.page-bl .hdr b { display: inline; font-size: 9.5pt; font-weight: 400; min-height: 0; }
+  #print-area.page-bl .hdr .bl-count { margin-inline-start: 2mm; }
   #print-area.page-bl .bl-grid th { font-size: 8pt; line-height: 1.2; }
   /* The print stamp column was taking sixty millimetres and squeezing the title
      block, so the physician's page subtitle broke with «page 1» alone on the

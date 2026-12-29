@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v672';
+export const APP_BUILD = 'divebook-v673';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1622,11 +1622,13 @@ function onSyncStatus(r) {
       ? 'المزامنة متوقفة لحد ما الاشتراك يتسجل'
       : r.error === 401
         ? 'الحساب مش معروف على السيرفر'
-        : r.error
-          ? 'تعذر المزامنة'
-          : r.offline
-            ? 'بدون نت'
-            : 'متزامن';
+        : r.error === 429
+          ? 'السيرفر مشغول'
+          : r.error
+            ? 'تعذر المزامنة'
+            : r.offline
+              ? 'بدون نت'
+              : 'متزامن';
     // A sync that came back clean means the server is reachable: any ticket
     // written with a provisional number takes a real one now.
     if (!r.error && !r.offline) renumberProvisional();
@@ -4333,6 +4335,9 @@ async function applyAppName() {
 
 function syncBroken() {
   if (state.syncStatus === 'الحساب مش معروف على السيرفر') return true;
+  // A busy server is a wait, not a fault: it answers 429 with the seconds it
+  // wants, and the app says so quietly and comes back by itself.
+  if (state.syncStatus === 'السيرفر مشغول') return false;
   // «البيانات مش بتتزامن» is a claim about the data, so it is only made after
   // the phone has failed to reach the server twice: one dropped request is a
   // request, not a fault.

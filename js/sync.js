@@ -477,7 +477,9 @@ export function startAutoSync(onStatus) {
     // ten, then the ordinary beat.
     if (retryTimer) clearTimeout(retryTimer);
     if (failed) {
-      const wait = fails <= 2 ? 4000 : fails <= 4 ? 10000 : 30000;
+      // A server that says it is busy asks for a wait, not for another try:
+      // knocking again in four seconds just collects another 429.
+      const wait = r && r.error === 429 ? 30000 : fails <= 2 ? 4000 : fails <= 4 ? 10000 : 30000;
       retryTimer = setTimeout(() => { tick().catch(() => {}); }, wait);
     }
   };

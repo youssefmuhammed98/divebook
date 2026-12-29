@@ -2892,6 +2892,19 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   const ar = arNow(lang);
   const W = (a, e) => (ar ? a : e);
   const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
+  // Every figure on the sheet is in the day's own money, the zeros included. A
+  // euro day that prints «EGP 0» beside «€20» reads as two currencies on one
+  // cash sheet, and the manager signs the cash line under it. The day's money is
+  // the one its tickets were written in; a day that really took two keeps each
+  // figure's own code, and only the empty boxes fall back to the centre's.
+  const sheetCur = (() => {
+    const seen = [];
+    for (const r of [...(live || []), ...(refunds || []), ...(writtenOff || [])]) {
+      const c = r && (r.cur || r.currency);
+      if (c && !seen.includes(c)) seen.push(c);
+    }
+    return seen.length === 1 ? seen[0] : currency;
+  })();
   const DC_COUNT_AR = {
     booking: ['حجز', 'حجزان', 'حجوزات', 'حجزاً'],
     trip: ['رحلة', 'رحلتان', 'رحلات', 'رحلة'],
@@ -2920,7 +2933,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // says «كل البائعين», and a real seller's name is never touched.
   const whoName = sellerName === 'All sellers' ? W('كل البائعين', 'All sellers') : sellerName;
 
-  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money1(0, currency))}</td>`;
+  const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money1(0, sheetCur))}</td>`;
   const rowList = live
     .map(
       (r) => `<tr>
@@ -2997,7 +3010,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
     return acc;
   }, []);
   const surplusBox = surplus.length
-    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money1(0, currency))}</b><span>${W('زيادة', 'overpaid')}</span></div>`
+    ? `<div class="dc-box dc-box-money"><b>${dcFigs(surplus, money1(0, sheetCur))}</b><span>${W('زيادة', 'overpaid')}</span></div>`
     : '';
   // What came in today on any ticket, and how much of it belongs to another
   // day's ticket. The band above counts today's trips; this is the drawer, and
@@ -3056,7 +3069,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // first, never the card.
   const cashLine = cash && cash.length
     ? `<div class="dc-cashline"><span class="dc-cash-lb">${dayAr ? W(`كاش داخل ${dayAr}، على أي تكت`, `Cash in on ${dayEn}, on any ticket`) : W('كاش داخل النهاردة، على أي تكت', 'Cash in today, on any ticket')}</span><span class="dc-cash-figs" dir="ltr">${
-        cashGrossList.length ? cashFigs(cashGrossList) : `<b dir="ltr">${esc(money1(0, currency))}</b>`
+        cashGrossList.length ? cashFigs(cashGrossList) : `<b dir="ltr">${esc(money1(0, sheetCur))}</b>`
       }</span>${
         cashOlder.length ? `<span class="dc-cash-old">${W('منها', 'of which')} <span dir="ltr">${cashFigs(cashOlder)}</span> ${W('على تكتات من أيام تانية', 'is on tickets from other days')}</span>` : ''
       }${
@@ -3169,10 +3182,10 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       ${dcBox(sums.guests || 0, 'guest')}
       ${dcBox(sums.cancelled || 0, 'cancel')}
       ${surplusBox}
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, currency))}</b><span>${W('اتحصّل في اليوم ده على تكتات اليوم', 'collected on this day, on this day\u2019s tickets')}</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, currency))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, currency))}</b><span>${W('مشطوب', 'written off')}</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, currency))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, sheetCur))}</b><span>${W('اتحصّل في اليوم ده على تكتات اليوم', 'collected on this day, on this day\u2019s tickets')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, sheetCur))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, sheetCur))}</b><span>${W('مشطوب', 'written off')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, sheetCur))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
     <div class="sr-note">${W(
       'الأرقام دي مش طرح بعض: المحصّل اللي اتحصّل في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. الكاش هو السطر اللي تحت.',

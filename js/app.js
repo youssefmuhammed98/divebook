@@ -10782,7 +10782,12 @@ function askGuestPhone(bk, go) {
     const c = codeOf();
     if (!c) return;
     let d = numOf();
-    if (d.startsWith(c) && d.length > c.length) input.value = d.slice(c.length);
+    if (d.startsWith(c) && d.length > c.length) d = d.slice(c.length);
+    // A number typed the way it is written at home keeps its trunk zero: +49
+    // and 0151… is not dialled, 49 and 151… is. The zero goes when a code is in
+    // the box, and only then, so a number with no code is left as he typed it.
+    if (d.startsWith('0')) d = d.replace(/^0+/, '');
+    if (d !== numOf()) input.value = d;
   };
   // The language the message goes in: chosen from the passport, and his to
   // change here, the same way the country code is. The choice is written on the

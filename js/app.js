@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v654';
+export const APP_BUILD = 'divebook-v655';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2534,21 +2534,21 @@ async function renderInvite(token) {
     // saying «no net» would send the manager to look at his router. The links
     // are switched off in this build until the service can issue them.
     if (info && info.error === 'off') {
-      bare(`${brandMark()}${brandCentre()}
+      bare(`${inviteMark(info.logo)}${brandCentre()}
         <p class="muted">اللينكات مش شغالة في النسخة دي لسه.</p>
         <div class="card"><p>الاشتراكات بتتفتح من عند صاحب التطبيق لما يفعّلها. لحد ساعتها، لو عندك كود السنتر ادخل بيه.</p></div>
         <button class="ghost" data-go="#/join">عندي كود السنتر</button>`);
       return;
     }
     const offline = !info || info.error === 'offline';
-    bare(`${brandMark()}${brandCentre()}
+    bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">${offline ? 'مفيش نت — اللينك محتاج نت عشان يتأكد.' : 'اللينك ده مش معروف. اطلب من صاحب التطبيق لينك جديد.'}</p>
       ${offline ? retry : ''}
       <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
     return;
   }
   if (info.used) {
-    bare(`${brandMark()}${brandCentre()}
+    bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">اللينك ده اتفتح خلاص.</p>
       <div class="card"><p>اللينك بيفتح مرة واحدة بس. لو انت المدير وعندك كود السنتر، ادخل بيه من «عندي كود السنتر». ولو اللينك ضاع منك، اطلب من صاحب التطبيق لينك جديد.</p></div>
       ${ownerCallHtml('primary')}
@@ -2556,7 +2556,7 @@ async function renderInvite(token) {
     return;
   }
   if (info.expired) {
-    bare(`${brandMark()}${brandCentre()}
+    bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">اللينك ده انتهى.</p>
       <div class="card"><p>اللينك بيفضل شغال ٧ أيام من يوم ما اتعمل. اطلب من صاحب التطبيق لينك جديد.</p></div>
       ${ownerCallHtml('primary')}
@@ -2566,7 +2566,7 @@ async function renderInvite(token) {
   await meta.set('inviteToken', token);
   await meta.set('invite', { name: info.name || '', phone: info.phone || '', paidUntil: info.paidUntil || '' });
   const enInv = getLang() === 'en';
-  bare(`${brandMark()}${brandCentre()}
+  bare(`${inviteMark(info.logo)}${brandCentre()}
     <div class="card">
       <b>${enInv
         ? (info.name ? `Centre «${esc(info.name)}» is open on this phone` : 'Your centre is open on this phone')
@@ -3337,6 +3337,15 @@ function brandMark() {
   return `<div class="product-lock"><svg class="oct-mark" viewBox="8 8 84 84" role="img" aria-label="Octode">${OCT_CELLS}</svg><span class="oct-word">Oct<span class="k">ode</span></span></div>`;
 }
 
+// The link's own logo. A centre that has not been created yet has no logo of
+// its own, so the owner puts one on the link and this is what the manager sees
+// when he opens it.
+function inviteMark(logo) {
+  const own = String(logo || '').trim();
+  if (!own) return brandMark();
+  return `<div class="product-lock invite-lock"><img class="brand-logo" src="${esc(own)}" alt=""></div>`;
+}
+
 function brandCentre() {
   const name = String((state.centre && state.centre.name) || '').trim();
   // The line says whose centre this is. When the centre is called Octode it
@@ -3403,6 +3412,28 @@ async function pullStaffList() {
   }
 }
 
+// When an account was added and when it was last opened on this phone, in the
+// two numbers that tell two rows apart: day/month and the time of day.
+function whenShort(iso) {
+  const d = new Date(String(iso || ''));
+  if (isNaN(d.getTime())) return '';
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+// Two people can carry the same name and the same job — «محاسب عشرة» twice sat
+// on this screen as two identical rows with the same letter in a circle, and
+// nothing on either of them said which was which. The line under the name now
+// carries the day the account was made and the last time it was opened here.
+function accMetaLine(a) {
+  const bits = [roleLabel(a.role)];
+  const added = whenShort(a.createdAt);
+  if (added) bits.push('اتضاف ' + added);
+  const seen = whenShort(a.lastLogin);
+  if (seen) bits.push('آخر دخول ' + seen);
+  return bits.join(' · ');
+}
+
 function renderLogin() {
   if (state.account) return goHome();
   const live = state.accounts.filter((a) => a.active !== false);
@@ -3423,7 +3454,7 @@ function renderLogin() {
         .map(
           (a, i) => `${i === lineAt ? '<div class="acc-sep" role="presentation"></div>' : ''}<button class="account" data-account="${esc(a.id)}">
             <span class="avatar" style="--av:${avatarColour(i)}">${esc(String(a.name || '?').slice(0, 1))}</span>
-            <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(roleLabel(a.role))}</span></span>
+            <span class="acc-main"><b>${esc(a.name)}</b><span class="role">${esc(accMetaLine(a))}</span></span>
             <span class="chev" aria-hidden="true"></span>
           </button>`,
         )
@@ -3821,6 +3852,13 @@ function pinSheet(account) {
       await pinLockSet(account.id, null);
       state.account = fresh;
       await meta.set('lastAccount', fresh.id);
+      // The chooser tells two same-named people apart by this line, so a
+      // sign-in writes it. It is the person's own phone record, not money.
+      try {
+        const at = new Date().toISOString();
+        await saveAccount(fresh.id, { lastLogin: at });
+        state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, lastLogin: at } : a));
+      } catch (e) {}
       // The key the server sees for this person, derived here from the centre
       // key plus his PIN. The PIN itself is not sent anywhere.
       try {
@@ -14288,7 +14326,7 @@ async function renderSellers() {
           (a) => `<div class="staff-row" data-acc="${esc(a.id)}">
           <div class="staff-main">
             <div class="staff-name">${esc(a.name)}${a.id === state.account.id ? ' <span class="chip ok">حسابك</span>' : ''}</div>
-            <div class="staff-role">${roleLabel(a.role)}</div>
+            <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? ' · اتضاف ' + esc(whenShort(a.createdAt)) : ''}</div>
           </div>
           <div class="staff-actions">
             <button class="chip-btn" data-join-qr="${esc(a.id)}" title="${esc(t('كود دخول'))}">${esc(t('كود'))}</button>
@@ -14297,7 +14335,8 @@ async function renderSellers() {
             ${
               a.id === state.account.id || a.role === 'manager'
                 ? ''
-                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>`
+                : `<button class="chip-btn danger" data-off="${esc(a.id)}">إيقاف</button>
+            <button class="chip-btn danger" data-del-acc="${esc(a.id)}">امسح</button>`
             }
           </div>
         </div>`,
@@ -14312,9 +14351,9 @@ async function renderSellers() {
               (a) => `<div class="staff-row">
               <div class="staff-main">
                 <div class="staff-name">${esc(a.name)}</div>
-                <div class="staff-role">${roleLabel(a.role)} · موقوف — مش بيدخل، وحجوزاته محفوظة</div>
+                <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? ' · اتضاف ' + esc(whenShort(a.createdAt)) : ''} · موقوف — مش بيدخل، وحجوزاته محفوظة</div>
               </div>
-              <div class="staff-actions"><button class="chip-btn" data-on="${esc(a.id)}">رجّعه</button></div>
+              <div class="staff-actions"><button class="chip-btn" data-on="${esc(a.id)}">رجّعه</button><button class="chip-btn danger" data-del-acc="${esc(a.id)}">امسح</button></div>
             </div>`,
             )
             .join('')}
@@ -14364,6 +14403,29 @@ async function renderSellers() {
     await reload();
     syncNow();
     toast('اتوقف');
+    renderSellers();
+  });
+  // Taking an account off the phone for good. A stopped account still sits on
+  // the chooser and in the count; this is the way to be rid of one that was made
+  // twice. The tickets it wrote keep its name, so the day's papers and the
+  // month's reports still read correctly after it is gone.
+  on($('#app'), 'click', '[data-del-acc]', async (e, t) => {
+    const acc = state.accounts.find((a) => a.id === t.dataset.delAcc);
+    if (!acc || acc.id === state.account.id || acc.role === 'manager') return;
+    const go = await askOk({
+      title: 'امسح الحساب؟',
+      body: `${acc.name} — الحساب بيتشال من التليفون ومن قايمة الدخول، ومش هيرجع تاني. تكاته وحجوزاته بتفضل باسمه في التقارير والحسابات.`,
+      ok: 'امسحه',
+      danger: true,
+    });
+    if (!go) return;
+    await store.remove(acc.id);
+    await logEvent(`مسح حساب ${acc.name}`, { kind: 'account', targetId: acc.id });
+    // The server is told it is off as well, so a pull does not put it back.
+    if (acc.verifier) await pushAccountSafe({ accountId: acc.id, name: acc.name, role: acc.role, verifier: acc.verifier, active: false }).catch(() => null);
+    await reload();
+    syncNow();
+    toast('اتمسح');
     renderSellers();
   });
   on($('#app'), 'click', '[data-on]', async (e, t) => {
@@ -18552,14 +18614,14 @@ function paperCardHtml(p) {
   </div>`;
 }
 
-// A sheet that carries the centre's money is a manager's sheet. The assistant
-// keeps the day's working papers and loses the three that show what the centre
-// took; a seller has no papers hub at all, which is the same rule that keeps
-// «التحصيل» free of amounts on his screen.
-const MONEY_PAPERS = new Set(['DS-01', 'DC-01', 'SR-01']);
+// The assistant keeps the desk's own papers, all of them: the day sheet is the
+// reception desk's paper, and the close and the report are the ones he hands the
+// manager at the end of the day. Hiding them left him with no way to print the
+// day he ran. What stays away from him is the collection sheet's own actions,
+// not the paper that lists the day. A seller has no papers hub here at all.
 function papersForRole() {
   if (!isManager() && !isAssistant()) return [];
-  return PAPERS.filter((p) => isManager() || !MONEY_PAPERS.has(p.code));
+  return PAPERS.slice();
 }
 
 function renderPapers() {

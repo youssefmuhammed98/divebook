@@ -285,6 +285,12 @@ header.top .who span{display:block;font-size:11.5px;color:var(--muted);margin-to
 
 /* ---------- renewals, search, the money, the danger zone ---------- */
 .dev-name{font-size:13.5px;font-weight:700;color:var(--text)}
+.money-total{display:block;font-size:12px;color:var(--gold);font-weight:700;margin-top:2px}
+.meta.money-line{color:var(--text)}
+.logo-prev img{width:56px;height:56px;object-fit:contain;border-radius:12px;background:#fff;margin-top:6px}
+.rcpt{background:var(--card2,#0f2438);border:1px solid var(--line,#24405a);border-radius:14px;padding:14px;margin:10px 0;line-height:1.9}
+.rcpt-title{font-weight:800;font-size:15px;margin-bottom:6px}
+.rcpt-line{font-size:13.5px}
 .renew{background:linear-gradient(180deg,rgba(226,183,90,.14),rgba(226,183,90,.05));border:1px solid rgba(226,183,90,.35);border-radius:16px;padding:12px 14px;margin:0 0 14px}
 .renew h4{margin:0 0 8px;font-size:13px;color:var(--gold);font-weight:800}
 .renew .r{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:7px 0;border-top:1px solid rgba(226,183,90,.16)}
@@ -352,9 +358,9 @@ a.tap:active{opacity:.7}
       <div><b>Octode Manager</b><span>مرة واحدة بس، بعد كده الرقم السري</span></div>
     </div>
     <div class="card">
-      <p class="sub">الصق مفتاح الإدارة، واختار رقم سري من ٤ لـ ٦ أرقام. المفتاح بيتشفر على الجهاز ده ومش بيتبعت لأي حد؛ الرقم بيفتحه.</p>
-      <label>مفتاح الإدارة</label>
-      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="الصق مفتاح الإدارة هنا">
+      <p class="sub">الصق مفتاح الإدارة أو كود الاسترجاع، واختار رقم سري من ٤ لـ ٦ أرقام. المفتاح بيتشفر على الجهاز ده ومش بيتبعت لأي حد؛ الرقم بيفتحه.</p>
+      <label>مفتاح الإدارة أو كود الاسترجاع</label>
+      <input id="key" type="password" dir="ltr" autocomplete="off" placeholder="OCT-… أو المفتاح الطويل">
       <div class="err field-err" id="key-err"></div>
       <label>الرقم السري</label>
       <input id="pin1" type="password" dir="ltr" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="من 4 لـ 6 أرقام">
@@ -365,7 +371,7 @@ a.tap:active{opacity:.7}
       <button id="setup-go">افتح</button>
       <div class="err" id="setup-err"></div>
     </div>
-    <p class="hint">المفتاح محفوظ في الـ vault باسم «Octode licence admin key». لو الرقم ضاع بعد كده، في شاشة الرقم زرار «نسيت الرقم؟» بيمسح الرقم والمفتاح من الجهاز، وترجع تلصق المفتاح وتختار رقم جديد.</p>
+    <p class="hint">المفتاح محفوظ في الـ vault باسم «Octode licence admin key». لو الرقم ضاع، «نسيت الرقم؟» بيمسحه من الجهاز وترجع تلصق المفتاح أو كود الاسترجاع وتختار رقم جديد. ولو المفتاح نفسه ضاع، كود الاسترجاع اللي في تبويب «السجل» بيدخلك بدل المفتاح.</p>
   </div>
 </main>
 
@@ -394,7 +400,7 @@ a.tap:active{opacity:.7}
   <header class="top">
     <div class="wrap">
       <img src="/admin/icon-192.png" alt="">
-      <div class="who"><b>Octode Manager</b><span id="counts">—</span></div>
+      <div class="who"><b>Octode Manager</b><span id="counts">—</span><span id="money-total" class="money-total"></span></div>
       <button class="iconbtn" id="alerts" style="position:relative" title="محتاج متابعة" aria-label="محتاج متابعة">
         <svg viewBox="0 0 24 24"><path d="M12 4a5 5 0 0 1 5 5v3.5l1.6 3H5.4L7 12.5V9a5 5 0 0 1 5-5z"/><path d="M10 18.5a2 2 0 0 0 4 0"/></svg>
         <span class="msgs-badge" id="alerts-badge" hidden></span>
@@ -436,6 +442,7 @@ a.tap:active{opacity:.7}
           <button class="ghost" id="add">+ اشتراك جديد</button>
         </span>
       </div>
+      <div class="hint" id="exp-out"></div>
       <div id="list"></div>
       <div class="err" id="listerr"></div>
     </section>
@@ -459,7 +466,23 @@ a.tap:active{opacity:.7}
         <b>السجل</b>
         <button class="ghost" id="actreload">تحديث</button>
       </div>
+      <div class="card nofill">
+        <div class="field-grid">
+          <label>السنتر<select id="log-centre"><option value="">كل السناتر</option></select></label>
+          <label>من<input type="date" id="log-from"></label>
+          <label>إلى<input type="date" id="log-to"></label>
+        </div>
+        <div class="hint" id="log-out"></div>
+      </div>
       <div class="card" id="activity"></div>
+      <!-- His own way back into this panel. Not the long key, not Instinct: one
+           code, written down and kept away from the phone. -->
+      <div class="card">
+        <h3>الوصول للوحة</h3>
+        <p class="hint" id="rec-state">بتتأكد…</p>
+        <button class="ghost" id="rec-make">اعمل كود استرجاع</button>
+        <div id="rec-out"></div>
+      </div>
     </section>
   </div>
 
@@ -499,6 +522,10 @@ const PLAN_LABEL = {
   yearly: 'سنوي — 10,000 ج.م/سنة',
   setup: 'تأسيس — 5,000 ج.م مرة واحدة',
 };
+// One money format for the whole panel: the same number he charges in, with the
+// currency he charges in, wherever an amount is written.
+const egp = (n) => (Number(n || 0) ? Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }) : '0') + ' ج.م';
+const STATE_AR = { active: 'شغال', suspended: 'موقوف', retired: 'متشال' };
 const esc = (v) => String(v == null ? '' : v).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const VAULT = 'octode-admin-vault';
 const APP_URL = 'https://octode.net/';
@@ -702,6 +729,9 @@ function enterApp() {
   splashOff();
   startIdle();
   load();
+  // The panel only asks about the recovery code once the key is open: a call
+  // before that is a call with no credential behind it.
+  if (typeof paintRecovery === 'function') paintRecovery();
   loadActivity();
 }
 $('lock').onclick = () => lock('');
@@ -885,6 +915,26 @@ async function load() {
   LICENCES = (data.licences || []).filter((l) => l.state !== 'retired');
   LOADING = false;
   paint();
+  loadMoney();
+}
+
+// The money the whole panel has taken, not only one centre: the month and the
+// year, at the top where he looks first. It used to be nowhere at all.
+async function loadMoney() {
+  const el = $('money-total');
+  if (!el) return;
+  let d;
+  try {
+    const r = await api('/v1/admin/payments');
+    if (!r.ok) throw new Error('pay');
+    d = await r.json();
+  } catch (e) { el.textContent = ''; return; }
+  const months = d.months || {};
+  const month = new Date().toISOString().slice(0, 7);
+  const year = month.slice(0, 4);
+  const mTotal = Number(months[month] || 0);
+  const yTotal = Object.keys(months).filter((k) => k.startsWith(year)).reduce((n, k) => n + Number(months[k] || 0), 0);
+  el.textContent = 'تحصيل الشهر ' + egp(mTotal) + ' · السنة ' + egp(yTotal);
 }
 
 function paint() {
@@ -988,6 +1038,10 @@ function cardHTML(l) {
     '<div class="id">' + (!state ? 'الاشتراك موقوف' : d === null ? 'مفيش تاريخ اشتراك' : d < 0 ? 'الاشتراك خلص من ' + Math.abs(d) + ' يوم' : d === 0 ? 'الاشتراك بيخلص النهارده' : 'فاضل ' + d + ' يوم في الاشتراك') + '</div>' +
     '</div><span class="pill ' + (state ? (expired ? 'off' : soon ? 'warn' : 'on') : 'off') + '">' + (state ? (expired ? 'خلص' : soon ? 'قرب يخلص' : 'شغال') : 'موقوف') + '</span></button>' +
     '<div class="meta">' + esc(prettyVals(l.plan) || '—') + ' <span class="dim">·</span> مدفوع لحد ' + esc(ddmm(l.paidUntil) || '—') + '</div>' +
+    // The money he took from this centre: the last amount he charged and what
+    // the month has brought in from it. It used to live only in the log.
+    '<div class="meta money-line">' + (Number(l.lastAmount || 0) > 0 ? 'آخر دفعة ' + esc(egp(l.lastAmount)) + (l.lastPaidAt ? ' <span class="dim">·</span> ' + esc(ddmm(l.lastPaidAt)) : '') : 'مفيش دفعة متسجلة') +
+    (Number(l.monthTotal || 0) > 0 ? ' <span class="dim">·</span> الشهر ده ' + esc(egp(l.monthTotal)) : '') + '</div>' +
     '<div class="meta dim">' + (l.devices || 0) + ' من ' + (l.deviceCap || 8) + ' جهاز' + (l.phone ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="tel:' + esc(String(l.phone).replace(/[^+0-9]/g, '')) + '">' + esc(l.phone) + '</a>' : '') +
     (l.site ? ' <span class="dim">·</span> <a class="tap" dir="ltr" href="' + esc(l.site) + '" target="_blank" rel="noopener">' + esc(String(l.site).replace(/^https?:\/\//, '').replace(/\/$/, '')) + '</a>' : '') + '</div>' +
     (l.note ? '<div class="note-line">' + esc(l.note) + '</div>' : '') +
@@ -1009,19 +1063,53 @@ $('chips').querySelectorAll('button').forEach((b) => {
     if (!LISTFAIL) paint();
   };
 });
-$('export').onclick = async () => {
+// «تصدير» writes the file from the list already on the screen, so it cannot
+// fail on a call the list did not need, and it says what it wrote: the count
+// and the file name stay on the page after the toast has gone.
+$('export').onclick = () => {
+  const out = $('exp-out');
+  if (!LICENCES.length) {
+    toast('مفيش سناتر تصدّرها');
+    if (out) out.textContent = 'مفيش سناتر في القايمة — مفيش ملف اتعمل.';
+    return;
+  }
+  toast('بيتجهّز…');
   try {
-    const r = await api('/v1/admin/export');
-    if (!r.ok) return toast('مش عارف أصدّر');
-    const blob = await r.blob();
+    const cell = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const head = ['الاسم', 'الكود', 'centre id', 'الخطة', 'مدفوع لحد', 'الحالة', 'حد الأجهزة', 'الأجهزة', 'التليفون', 'الموقع', 'آخر دفعة', 'تاريخها', 'تحصيل الشهر', 'ملاحظة'];
+    const lines = [head.map(cell).join(',')];
+    for (const l of LICENCES) {
+      lines.push([
+        l.name || '',
+        l.code || '',
+        l.centre || '',
+        PLAN_LABEL[l.plan] || l.plan || '',
+        l.paidUntil || '',
+        STATE_AR[l.state] || l.state || '',
+        String(l.deviceCap || ''),
+        String(l.devices || 0),
+        l.phone || '',
+        l.site || '',
+        Number(l.lastAmount || 0) ? egp(l.lastAmount) : '',
+        l.lastPaidAt || '',
+        Number(l.monthTotal || 0) ? egp(l.monthTotal) : '',
+        l.note || '',
+      ].map(cell).join(','));
+    }
+    const name = 'octode-centres-' + new Date().toISOString().slice(0, 10) + '.csv';
+    const blob = new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'octode-centres-' + new Date().toISOString().slice(0, 10) + '.csv';
+    a.download = name;
     document.body.appendChild(a);
     a.click();
     setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    if (out) out.textContent = 'اتصدّر ' + name + ' — ' + LICENCES.length + ' سنتر.';
     toast('اتصدّر');
-  } catch (e) { toast('مش عارف أصدّر'); }
+  } catch (e) {
+    toast('مش عارف أصدّر');
+    if (out) out.textContent = 'مش عارف أصدّر — جرّب تاني.';
+  }
 };
 
 const ddmm = (iso) => (iso ? String(iso).split('-').reverse().join('/') : '');
@@ -1088,8 +1176,9 @@ async function openCentre(centre) {
   const monthTotal = pays.filter((x) => String(x.paid_at || '').slice(0, 7) === thisMonth).reduce((a, x) => a + Number(x.amount || 0), 0);
   const payRows = pays.length
     ? pays.slice(0, 12).map((x) =>
-        '<div class="pay-row"><div><b>' + esc(money(x.amount)) + '</b>' + (x.note ? ' <span>' + esc(x.note) + '</span>' : '') + '</div>' +
-        '<span>' + esc(ddmm(x.paid_at) || '') + '</span></div>',
+        '<div class="pay-row"><div><b>' + esc(egp(x.amount)) + '</b>' + (x.note ? ' <span>' + esc(x.note) + '</span>' : '') + '</div>' +
+        '<span>' + esc(ddmm(x.paid_at) || '') + '</span>' +
+        '<button class="ghost small" data-rcpt="' + esc(String(x.id)) + '">إيصال</button></div>',
       ).join('')
     : '';
 
@@ -1139,7 +1228,7 @@ async function openCentre(centre) {
 
     '<div class="card"><h3>الفلوس</h3>' +
     (payRows || '<div class="empty">مفيش دفعات متسجلة.</div>') +
-    '<div class="sum"><span>الشهر ده</span><b>' + esc(money(monthTotal)) + '</b></div>' +
+    '<div class="sum"><span>الشهر ده</span><b>' + esc(egp(monthTotal)) + '</b></div>' +
     '<div class="cap-edit"><input id="cp-amt" type="number" inputmode="decimal" min="0" step="any" placeholder="المبلغ"><button id="cp-amt-save">سجّل دفعة</button></div>' +
     '<input id="cp-amt-date" type="date" value="' + esc(today) + '">' +
     '<input id="cp-amt-note" placeholder="ملاحظة (اختياري)">' +
@@ -1220,6 +1309,32 @@ async function openCentre(centre) {
     load(); openCentre(d.centre);
   };
 
+  // The receipt: one sheet he can copy or print and send to the centre, built
+  // from the payment row itself.
+  $('cp-body').querySelectorAll('[data-rcpt]').forEach((b) => {
+    b.onclick = () => {
+      const pay = pays.find((x) => String(x.id) === String(b.dataset.rcpt));
+      if (!pay) return;
+      const lines = [
+        'إيصال دفع — Octode',
+        'السنتر: ' + (name || ''),
+        'المبلغ: ' + egp(pay.amount),
+        'التاريخ: ' + (ddmm(pay.paid_at) || ''),
+        'الخطة: ' + (prettyVals(lic.plan) || '—'),
+        'مدفوع لحد: ' + (ddmm(lic.paidUntil) || '—'),
+        pay.note ? 'ملاحظة: ' + pay.note : '',
+      ].filter(Boolean);
+      openSheet(
+        '<h3>إيصال</h3>' +
+        '<div class="rcpt" dir="rtl">' + lines.map((x, i) => '<div class="' + (i === 0 ? 'rcpt-title' : 'rcpt-line') + '">' + esc(x) + '</div>').join('') + '</div>' +
+        '<button id="rcpt-copy">انسخ الإيصال</button>' +
+        '<button class="ghost" id="rcpt-print">اطبع</button>' +
+        '<button class="ghost" data-close>رجوع</button>',
+      );
+      $('sheet').querySelector('#rcpt-copy').onclick = () => copy(lines.join('\n'));
+      $('sheet').querySelector('#rcpt-print').onclick = () => window.print();
+    };
+  });
   $('cp-amt-save').onclick = async () => {
     const amount = Number($('cp-amt').value);
     if (!amount || amount <= 0) return toast('اكتب المبلغ');
@@ -1557,11 +1672,44 @@ function openNewCentre() {
 // code only exists once the manager's phone makes it. He writes a link instead —
 // the terms travel in it, and the first phone that opens it claims the licence
 // under its own id. One use, a week to open it.
+// A logo for the link: shrunk until it fits what the server stores, so a photo
+// straight off the phone still goes through.
+function readLogo(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(new Error('read'));
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('image'));
+      img.onload = () => {
+        let side = 512;
+        let out = '';
+        for (let i = 0; i < 6; i++) {
+          const c = document.createElement('canvas');
+          const scale = Math.min(1, side / Math.max(img.width, img.height));
+          c.width = Math.max(1, Math.round(img.width * scale));
+          c.height = Math.max(1, Math.round(img.height * scale));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          out = c.toDataURL('image/png');
+          if (out.length <= 110000) break;
+          side = Math.round(side * 0.7);
+        }
+        if (out.length > 118000) return reject(new Error('big'));
+        resolve(out);
+      };
+      img.src = String(fr.result || '');
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
 function openInvite() {
   openSheet(
     '<h3>سنتر جديد — لينك</h3>' +
     '<p class="sub">السنتر ده ما لوش كود لسه. اكتب بياناته، واللينك هو اللي بيعمل الاشتراك على أول تليفون يفتحه.</p>' +
     '<label>اسم السنتر</label><input id="i-name" dir="auto" placeholder="مثال: دهب دايفرز">' +
+    '<label>لوجو السنتر (اختياري)</label><input id="i-logo" type="file" accept="image/*">' +
+    '<div class="logo-prev" id="i-prev"></div>' +
     '<label>التليفون</label><input id="i-phone" dir="ltr" class="mono" placeholder="+20…">' +
     '<label>الخطة</label><select id="i-plan">' +
     ['monthly', 'yearly', 'setup'].map((p) => '<option value="' + p + '">' + PLAN_LABEL[p] + '</option>').join('') +
@@ -1574,6 +1722,18 @@ function openInvite() {
     '<button class="ghost" data-close>رجوع</button>' +
     '<div class="err" id="i-err"></div>',
   );
+  let LOGO = '';
+  const logoIn = $('i-logo'), logoPrev = $('i-prev');
+  logoIn.addEventListener('change', async () => {
+    const f = logoIn.files && logoIn.files[0];
+    LOGO = '';
+    logoPrev.innerHTML = '';
+    if (!f) return;
+    try {
+      LOGO = await readLogo(f);
+      logoPrev.innerHTML = '<img src="' + LOGO + '" alt="">';
+    } catch (e) { logoPrev.textContent = 'الصورة دي مش مقروءة'; }
+  });
   const paid = $('i-paid'), echo = $('i-echo');
   const paint = () => {
     echo.textContent = paid.value ? ddmm(paid.value) : 'يوم/شهر/سنة';
@@ -1592,6 +1752,7 @@ function openInvite() {
     };
     const err = $('i-err');
     if (!body.paidUntil) { err.textContent = 'اختار التاريخ'; return; }
+    if (LOGO) body.logo = LOGO;
     let out;
     try {
       const r = await api('/v1/admin/invite', { method: 'POST', body: JSON.stringify(body) });
@@ -1760,23 +1921,75 @@ const ACTION = {
   'device cap': 'حد الأجهزة',
   'device removed': 'جهاز اتشال',
   'centre details': 'بيانات السنتر',
+  'recovery code made': 'كود استرجاع',
+  'link created': 'لينك جديد',
+  'payment': 'دفعة',
+  'renewal': 'تجديد',
 };
 
+// The log was one unfiltered stream of every centre: a day of work at one
+// centre was buried under everything the others did. It now takes a centre and
+// two dates, and the filters stay where he left them while he reads.
+let LOGROWS = [];
+const logCentreName = (id) => {
+  const l = LICENCES.find((x) => x.centre === id);
+  return (l && (l.name || l.code)) || String(id || '').slice(0, 10);
+};
+function paintLogCentres() {
+  const sel = $('log-centre');
+  if (!sel) return;
+  const keep = sel.value;
+  const ids = new Set(LOGROWS.map((a) => a.centre).filter(Boolean));
+  for (const l of LICENCES) if (l.centre) ids.add(l.centre);
+  const opts = ['<option value="">كل السناتر</option>'];
+  for (const id of ids) opts.push('<option value="' + esc(id) + '">' + esc(logCentreName(id)) + '</option>');
+  sel.innerHTML = opts.join('');
+  if (keep && ids.has(keep)) sel.value = keep;
+}
+function paintActivity() {
+  const box = $('activity');
+  if (!box) return;
+  const c = ($('log-centre') && $('log-centre').value) || '';
+  const from = ($('log-from') && $('log-from').value) || '';
+  const to = ($('log-to') && $('log-to').value) || '';
+  const rows = LOGROWS.filter((a) => {
+    if (c && a.centre !== c) return false;
+    const day = String(a.at || '').slice(0, 10);
+    if (from && day && day < from) return false;
+    if (to && day && day > to) return false;
+    return true;
+  });
+  const out = $('log-out');
+  if (out) {
+    const bits = [];
+    if (c) bits.push(logCentreName(c));
+    if (from) bits.push('من ' + ddmm(from));
+    if (to) bits.push('لحد ' + ddmm(to));
+    out.textContent = bits.length
+      ? rows.length + ' حركة · ' + bits.join(' · ')
+      : rows.length + ' حركة من آخر ' + LOGROWS.length + ' — اختار سنتر أو تاريخ عشان تضيّق';
+  }
+  box.innerHTML =
+    rows
+      .map((a) => {
+        const what = detail(a);
+        return (
+          '<div class="act"><div class="who"><div class="what">' + esc(ACTION[a.action] || a.action) + '</div>' +
+          '<div class="who-sub">' + esc(logCentreName(a.centre)) + (what ? ' · ' + esc(what) : '') + '</div></div>' +
+          '<div class="when">' + esc(whenAr(a.at)) + '</div></div>'
+        );
+      })
+      .join('') || '<div class="empty">' + (LOGROWS.length ? 'مفيش حركة بالفلتر ده' : 'مفيش حركة لسه') + '</div>';
+}
 async function loadActivity() {
   let d;
   try {
-    const r = await api('/v1/admin/activity?limit=50');
+    const r = await api('/v1/admin/activity?limit=200');
     d = await r.json();
   } catch (e) { return; }
-  const rows = (d.activity || []).map((a) => {
-    const what = detail(a);
-    return (
-      '<div class="act"><div class="who"><div class="what">' + esc(ACTION[a.action] || a.action) + '</div>' +
-      '<div class="who-sub">' + esc(String(a.centre || '').slice(0, 10)) + '… ' + (what ? '· ' + esc(what) : '') + '</div></div>' +
-      '<div class="when">' + esc(whenAr(a.at)) + '</div></div>'
-    );
-  }).join('');
-  $('activity').innerHTML = rows || '<div class="empty">مفيش حركة لسه.</div>';
+  LOGROWS = d.activity || [];
+  paintLogCentres();
+  paintActivity();
 }
 
 /* tabs */
@@ -1785,7 +1998,9 @@ async function loadActivity() {
 function fillPage() {
   const sec = document.querySelector('main#app section:not(.hidden)');
   if (!sec) return;
-  const card = sec.querySelector(':scope > .card') || sec.querySelector('.card');
+  // A card of filters is not the page: stretching it to the bottom pushes the
+  // list it filters off the screen.
+  const card = sec.querySelector(':scope > .card:not(.nofill)') || sec.querySelector('.card:not(.nofill)');
   if (!card) return;
   card.style.minHeight = '';
   const tabs = document.querySelector('main#app nav.tabs');
@@ -1807,6 +2022,53 @@ function tab(which) {
 $('tabbtn-centres').onclick = () => tab('centres');
 $('tabbtn-log').onclick = () => { tab('log'); loadActivity(); };
 $('actreload').onclick = loadActivity;
+
+// The recovery code: made here, shown once, and only its hash kept on the
+// server. It opens this panel on any device in place of the long key, so the
+// day he loses the key is not the day he loses the panel.
+async function paintRecovery() {
+  const el = $('rec-state');
+  if (!el) return;
+  try {
+    const r = await api('/v1/admin/recovery');
+    const d = await r.json();
+    el.textContent = d.set
+      ? 'فيه كود استرجاع شغال، اتعمل ' + (ddmm(String(d.madeAt || '').slice(0, 10)) || 'قبل كده') + '. لو مش عارفه، اعمل واحد جديد — القديم بيقف.'
+      : 'مفيش كود استرجاع لسه. لو المفتاح ضاع، مفيش طريقة تدخل بيها غير إنك تعمل واحد من هنا الأول.';
+  } catch (e) {
+    el.textContent = 'مش عارف أشوف حالة الكود.';
+  }
+}
+$('rec-make').onclick = async () => {
+  const yes = await ask({
+    title: 'كود استرجاع جديد؟',
+    body: 'الكود القديم بيقف لو كان فيه واحد. الكود الجديد بيظهر مرة واحدة بس — اكتبه على ورق أو حطه في مدير الأرقام، بعيد عن التليفون. بيدخلك اللوحة على أي جهاز بدل المفتاح الطويل.',
+    ok: 'اعمله',
+  });
+  if (!yes) return;
+  let d;
+  try {
+    const r = await api('/v1/admin/recovery', { method: 'POST' });
+    d = await r.json();
+    if (!r.ok) return toast('مش عارف أعمله');
+  } catch (e) { return toast('مش عارف أعمله'); }
+  $('rec-out').innerHTML =
+    '<div class="rcpt"><div class="rcpt-title">كود الاسترجاع</div>' +
+    '<div class="rcpt-line mono" dir="ltr" style="font-size:17px;letter-spacing:1px">' + esc(d.code) + '</div>' +
+    '<p class="hint">اكتبه دلوقتي. مش هيظهر تاني.</p>' +
+    '<button class="ghost" id="rec-copy">انسخ الكود</button></div>';
+  $('rec-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(d.code); toast('اتنسخ'); } catch (e) { toast('انسخه بإيدك'); }
+  };
+  paintRecovery();
+  loadActivity();
+};
+// The three filters narrow the log as he sets them, without a button to press:
+// a filter that needs applying is a filter he will not use.
+for (const id of ['log-centre', 'log-from', 'log-to']) {
+  const el = $(id);
+  if (el) el.addEventListener('change', paintActivity);
+}
 $('add').onclick = () => openNewCentre();
 
 let toastTimer = null;

@@ -191,6 +191,22 @@ async function ensureSchema(env) {
   } catch (e) {
     /* the column is already there */
   }
+  // A link's own logo: a centre that does not exist yet has no logo to show, so
+  // the owner can put one on the link itself.
+  try {
+    await env.DB.prepare("ALTER TABLE invites ADD COLUMN logo TEXT NOT NULL DEFAULT ''").run();
+  } catch (e) {
+    /* the column is already there */
+  }
+  // A way back into the panel that does not need the long key and does not need
+  // anyone else: one code, made here, kept offline, and only its hash is stored.
+  try {
+    await env.DB.prepare(
+      "CREATE TABLE IF NOT EXISTS admin_recovery (id INTEGER PRIMARY KEY CHECK (id = 1), hash TEXT NOT NULL DEFAULT '', made_at TEXT NOT NULL DEFAULT '')",
+    ).run();
+  } catch (e) {
+    /* the column is already there */
+  }
   // The centre's id on the sync worker, so the server can judge the licence for
   // the centre that is actually writing, not only the one the phone names.
   try {
@@ -274,14 +290,36 @@ async function logAction(env, centre, action, before, after) {
   }
 }
 
-function adminOk(req, env) {
+function sameSecret(a, b) {
+  const x = String(a || '');
+  const y = String(b || '');
+  if (!x || x.length !== y.length) return false;
+  // Constant-time compare: a wrong secret must not be found one character at a time.
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x.charCodeAt(i) ^ y.charCodeAt(i);
+  return diff === 0;
+}
+
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+// Two ways in: the long key he keeps in his password manager, and the recovery
+// code he writes on paper. The code is stored only as a hash, so a copy of the
+// database cannot be used to open the panel.
+async function adminOk(req, env) {
   const key = req.headers.get('x-admin-key') || '';
   const want = String(env.ADMIN_KEY || '');
-  if (!want || key.length !== want.length) return false;
-  // Constant-time compare: a wrong key must not be found one character at a time.
-  let diff = 0;
-  for (let i = 0; i < want.length; i++) diff |= key.charCodeAt(i) ^ want.charCodeAt(i);
-  return diff === 0;
+  if (want && sameSecret(key, want)) return true;
+  if (!key) return false;
+  try {
+    const row = await env.DB.prepare('SELECT hash FROM admin_recovery WHERE id = 1').first();
+    if (!row || !row.hash) return false;
+    return sameSecret(await sha256Hex(key.trim().toUpperCase()), row.hash);
+  } catch (e) {
+    return false;
+  }
 }
 
 export default {
@@ -495,6 +533,7 @@ export default {
       return json({
         ok: true,
         name: inv.name || '',
+        logo: inv.logo || '',
         phone: inv.phone || '',
         plan: inv.plan || '',
         paidUntil: inv.paid_until || '',
@@ -555,7 +594,7 @@ export default {
 
     // --- admin ------------------------------------------------------------
     if (path.startsWith('/v1/admin/')) {
-      if (!adminOk(req, env)) return json({ error: 'unauthorized' }, 401);
+      if (!(await adminOk(req, env))) return json({ error: 'unauthorized' }, 401);
       await ensureSchema(env);
 
       // The owner's half of the link: he sets the terms, gets a token, and sends
@@ -572,13 +611,16 @@ export default {
         const days = Math.max(1, Math.min(30, Number((b && b.expiresDays) || 7) || 7));
         const cap = Math.max(1, Math.min(100, Number((b && b.deviceCap) || DEFAULT_DEVICE_CAP) || DEFAULT_DEVICE_CAP));
         const note = String((b && b.note) || '').slice(0, 200);
+        let logo = String((b && b.logo) || '');
+        if (logo && !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) return json({ error: 'logo must be a small image data URL' }, 400);
+        if (logo.length > 120000) return json({ error: 'logo too large', limit: 120000 }, 413);
         const token = [...crypto.getRandomValues(new Uint8Array(16))].map((x) => x.toString(16).padStart(2, '0')).join('');
         const now = new Date();
         const expiresAt = new Date(now.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
         await env.DB.prepare(
-          'INSERT INTO invites (token, name, phone, plan, paid_until, device_cap, note, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO invites (token, name, phone, plan, paid_until, device_cap, note, logo, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
         )
-          .bind(token, name, phone, plan, paidUntil, cap, note, now.toISOString(), expiresAt)
+          .bind(token, name, phone, plan, paidUntil, cap, note, logo, now.toISOString(), expiresAt)
           .run();
         await logAction(env, '', 'link created', '', `${name || '(بدون اسم)'} · ${plan} · ${paidUntil} · ${cap} أجهزة`);
         return json({ ok: true, token, expiresAt, paidUntil, plan, deviceCap: cap, name, phone, days });
@@ -699,14 +741,22 @@ export default {
         try {
         const { results } = await env.DB.prepare('SELECT centre, plan, started_at, paid_until, state, note, device_cap, code, name FROM licences ORDER BY updated_at DESC').all();
         const out = [];
+        const month = new Date().toISOString().slice(0, 7);
         for (const r of results || []) {
           const info = await env.DB.prepare('SELECT name, logo, phone, updated_at, app_ver, site, address, email, paper_code FROM centre_info WHERE centre = ?').bind(r.centre).first();
+          // What he charged this centre: the last payment and this month's
+          // total, so the list says the money instead of hiding it in the log.
+          const lastPay = await env.DB.prepare('SELECT amount, paid_at FROM payments WHERE centre = ? ORDER BY paid_at DESC, id DESC LIMIT 1').bind(r.centre).first().catch(() => null);
+          const mth = await env.DB.prepare('SELECT COALESCE(SUM(amount), 0) AS t FROM payments WHERE centre = ? AND substr(paid_at, 1, 7) = ?').bind(r.centre, month).first().catch(() => null);
           out.push({
             ...rowOut(r),
             devices: await countDevices(env, r.centre),
             // The centre's own name and logo win over anything typed here: they
             // come from the app on the centre's phone.
             name: (info && info.name) || r.name || '',
+            lastAmount: lastPay ? Number(lastPay.amount || 0) : 0,
+            lastPaidAt: (lastPay && lastPay.paid_at) || '',
+            monthTotal: mth ? Number(mth.t || 0) : 0,
             logo: (info && info.logo) || '',
             phone: (info && info.phone) || '',
             appVer: (info && info.app_ver) || '',
@@ -987,6 +1037,28 @@ export default {
           status: 200,
           headers: { 'content-type': 'text/csv; charset=utf-8', 'content-disposition': 'attachment; filename="octode-centres.csv"', 'cache-control': 'no-store' },
         });
+      }
+
+      // The owner's own way back in. A code he makes here, writes down, and
+      // keeps away from the phone: it opens the panel on any device without the
+      // long key and without anyone else's help. Only its hash is stored.
+      if (path === '/v1/admin/recovery' && req.method === 'GET') {
+        const row = await env.DB.prepare('SELECT made_at FROM admin_recovery WHERE id = 1').first();
+        return json({ set: !!(row && row.made_at), madeAt: (row && row.made_at) || '' });
+      }
+      if (path === '/v1/admin/recovery' && req.method === 'POST') {
+        const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        const bytes = crypto.getRandomValues(new Uint8Array(16));
+        let raw = '';
+        for (const b of bytes) raw += alphabet[b % alphabet.length];
+        const code = 'OCT-' + raw.slice(0, 4) + '-' + raw.slice(4, 8) + '-' + raw.slice(8, 12) + '-' + raw.slice(12, 16);
+        await env.DB.prepare(
+          'INSERT INTO admin_recovery (id, hash, made_at) VALUES (1, ?, ?) ON CONFLICT(id) DO UPDATE SET hash = excluded.hash, made_at = excluded.made_at',
+        )
+          .bind(await sha256Hex(code), new Date().toISOString())
+          .run();
+        await logAction(env, '', 'recovery code made', '', '');
+        return json({ ok: true, code });
       }
 
       if (path === '/v1/admin/activity' && req.method === 'GET') {

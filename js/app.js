@@ -9799,8 +9799,13 @@ function cancelOneSheet(bk) {
           kind = b.dataset.money;
           s.el.querySelectorAll('[data-money]').forEach((x) => x.classList.toggle('on', x === b));
           if (kind === 'refunded') {
+            // How the money went back is answered for him, the way he took it:
+            // the confirm used to stay grey until he found this second row, and
+            // a grey button that does nothing is exactly what he reported. He
+            // can still change it with one tap.
+            if (!method) method = (bk.payMethod === 'card' || bk.payMethod === 'transfer' ? bk.payMethod : 'cash');
             extra.innerHTML = `<p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
-              <div class="reason-chips" id="cx-method">${PAY_METHODS.map(([k, label]) => `<button type="button" class="chip-btn" data-method="${esc(k)}">${esc(t(label))}</button>`).join('')}</div>`;
+              <div class="reason-chips" id="cx-method">${PAY_METHODS.map(([k, label]) => `<button type="button" class="chip-btn${method === k ? ' on' : ''}" data-method="${esc(k)}">${esc(t(label))}</button>`).join('')}</div>`;
             extra.querySelectorAll('[data-method]').forEach((m) => {
               m.onclick = () => {
                 method = m.dataset.method;

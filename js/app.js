@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v700';
+export const APP_BUILD = 'divebook-v701';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1303,6 +1303,7 @@ export async function boot() {
   // the centre. Home says so until the first pull lands, so a seller opening
   // the app right after joining never reads a short day as a lost day.
   state.blockedByServer = !!(await meta.get('blockedByServer'));
+  state.refusedRows = Number(await meta.get('refusedRows')) || 0;
   state.licence = await licenceState();
   refreshLicence().then((st) => {
     const before = state.licence && state.licence.mode;
@@ -1628,6 +1629,13 @@ function onSyncStatus(r) {
     // the first one and still say the data has stopped when it really has.
     const failedNow = !!(r && (r.error || r.offline));
     state.syncFails = failedNow ? (Number(state.syncFails) || 0) + 1 : 0;
+    // What the server refused, kept on the phone so the line survives a reload:
+    // a row it will not take is a row that is not on the server, and the screen
+    // that wrote it has to say so.
+    if (r && typeof r.refused === 'number') {
+      state.refusedRows = r.refused;
+      meta.set('refusedRows', r.refused).catch(() => null);
+    }
     state.syncWhy = failedNow ? (r.offline ? 'offline' : r.error) : '';
     // The server's word on what this account is, kept so the app can say when
     // it disagrees with the screen he is looking at. A phone the server scopes
@@ -4582,6 +4590,16 @@ function syncNote() {
     )}</span></div>${
       hh ? `<div class="sync-note-row quiet" id="last-sync">${esc(t('آخر مزامنة حقيقية'))} ${hh}:${mm}</div>` : ''
     }`;
+  }
+  if (Number(state.refusedRows) > 0) {
+    // The server answered, and it said no to some of what this phone wrote. That
+    // is a different fault from a server that is down, and it used to read as
+    // one: «السيرفر وقع» sent him to try again, which is the one thing that
+    // cannot work. The rows are still on the phone and still queued.
+    const n = Number(state.refusedRows);
+    return `${scope}<div class="sync-note-row bad" id="sync-refused"><span aria-hidden="true">⚠</span><span>${esc(
+      `${n} ${n === 1 ? t('صف ما قبلوش السيرفر') : t('صفوف ما قبلوهاش السيرفر')} — لسه على التليفون`,
+    )}</span><button class="link" id="sync-now">${esc(t('جرّب تاني'))}</button></div>`;
   }
   if (!at || isNaN(at.getTime())) return scope;
   // An old timestamp is a fault, and it used to be printed in the same grey as a

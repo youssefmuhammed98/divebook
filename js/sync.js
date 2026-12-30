@@ -491,7 +491,12 @@ async function run(force) {
   const queued = Math.max(0, dirty.length - chunk.length);
   // More waiting: keep going rather than wait a whole tick for each batch.
   if (queued) setTimeout(() => { syncNow().catch(() => {}); }, 800);
-  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued };
+  // Rows the server would not take, by name. They stay in the queue (they are
+  // not in `accepted`), so the phone keeps sending them, and the screen says how
+  // many and why they are still here instead of blaming the server for being
+  // down when it answered perfectly well.
+  const refused = Array.isArray(json.refused) ? json.refused.length : 0;
+  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused };
 }
 
 let started = false;

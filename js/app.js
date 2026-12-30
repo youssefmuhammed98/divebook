@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v693';
+export const APP_BUILD = 'divebook-v694';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3309,6 +3309,13 @@ async function renderJoin(arg, query) {
       );
       return;
     }
+    // The press is answered in the same breath as it lands. Reading the centre
+    // this phone already holds and hashing both codes is a second and a half of
+    // work before any request leaves, and for that second and a half the button
+    // looked like it had been ignored — the press, the silence, then the answer.
+    // The button goes off and the line goes up now; the early return below puts
+    // the button back for the «press again to switch» question.
+    busy(true);
     // A phone that already holds a centre is about to leave it. Nothing is
     // lost — the centre stays on the phone and comes back when its own code is
     // typed again — but a seller mid-shift should not be moved to another
@@ -3327,11 +3334,11 @@ async function renderJoin(arg, query) {
             : t2('التليفون ده على سنتر تاني. اضغط «افتح السنتر» تاني للتبديل — السنتر القديم هيفضل على التليفون.', 'This phone is on another centre. Press «Open the centre» again to switch — the old centre stays on this phone.'),
           'wait',
         );
+        busy(false);
         return;
       }
     }
     pendingSwitch = null;
-    busy(true);
     const slow = setTimeout(() => say(t2('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'The server is still answering — keep the phone online a moment'), 'wait'), 6000);
     try {
       await setSyncUrl(String(data.get('url') || '').trim() || DEFAULT_SYNC_URL);

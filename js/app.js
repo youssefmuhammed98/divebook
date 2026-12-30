@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v712';
+export const APP_BUILD = 'divebook-v713';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1743,7 +1743,13 @@ function onSyncStatus(r) {
       meta.get('centreBootstrapped').then((done) => {
         if (done) return;
         meta.set('centreBootstrapped', true).catch(() => null);
-        reuploadEverything().catch(() => null);
+        // Only what this account may write and owns: a row another account
+        // wrote cannot be overwritten by this one, and pushing it is a request
+        // that can only lose. A phone that has never synced this centre holds
+        // nothing but its own work, and the manager may overwrite anything.
+        const mine = (state.account && state.account.id) || null;
+        const never = !state.lastSyncAt || String(state.lastSyncAt).startsWith('1970');
+        reuploadEverything({ mine, all: isManager() || never }).catch(() => null);
       }).catch(() => null);
       state.syncEverOk = true;
       if (state.blockedByServer) {

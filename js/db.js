@@ -327,12 +327,24 @@ export async function nextSeq(key) {
 // is in sync and the server does not have the rows: a cursor that is ahead of a
 // server that was emptied or reset. Nothing is sent here; the next sync pushes
 // the queue it finds.
-export async function markAllDirty() {
+// Everything this phone holds, marked to go up again. Not everything it can
+// see: a row another account wrote cannot be overwritten by this one, and
+// pushing it is a request that can only lose — which is how one phone filled a
+// database with dead rows. `mine` is this account, `all` is for a phone that has
+// never synced this centre (everything on it is its own) and for the manager,
+// who may overwrite anything.
+export async function markAllDirty({ mine = null, all = false } = {}) {
   const rows = await tx('records', 'readonly', (s) => s.getAll());
+  let n = 0;
   await tx('records', 'readwrite', (s) => {
-    for (const r of rows) s.put({ ...r, dirty: 1 });
+    for (const r of rows) {
+      const owned = all || !r.ownerId || (mine && String(r.ownerId) === String(mine));
+      if (!owned) continue;
+      s.put({ ...r, dirty: 1 });
+      n += 1;
+    }
   });
-  return rows.length;
+  return n;
 }
 
 // The one place a write can be stopped. The app registers a guard here at
@@ -835,7 +847,7 @@ export const store = {
             skipped++;
             return;
           }
-          s.put({ id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, iv: r.iv, ct: r.ct });
+          s.put({ id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, ownerId: r.ownerId || null, iv: r.iv, ct: r.ct });
           changed++;
         };
       }

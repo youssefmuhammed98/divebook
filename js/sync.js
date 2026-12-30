@@ -365,11 +365,19 @@ export async function syncNowFresh(opts = {}) {
   return syncNow(opts);
 }
 
+// A row the server would not overwrite is not sent again until it changes, and
+// no two attempts sit closer together than this. A phone that retries a losing
+// row every couple of seconds burns a customer's data and battery for nothing,
+// and it is the shape that filled a database with dead rows this morning.
+const RETRY_FLOOR_MS = 30000;
+let notBefore = 0;
+
 async function run(force) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey) return { skipped: true };
   if (!navigator.onLine && !force) return { offline: true };
+  if (!force && Date.now() < notBefore) return { skipped: true };
   // Nothing to sync as before a PIN is entered: the centre key alone is refused
   // once the centre has accounts, and a 403 in the log looks like a bug. A
   // forced sync is the exception, and only for a centre that has no accounts
@@ -433,7 +441,11 @@ async function run(force) {
   // a weak connection retries the same oversized batch forever: the rows stay
   // dirty and nothing ever leaves. The batch is bounded, and the rest stays in
   // the queue for the next tick, which this one schedules straight away.
-  const chunk = dirty.slice(0, PUSH_CHUNK);
+  // A row that lost to a newer copy on the server is held back until its own
+  // content changes: same id, same updatedAt means the same answer.
+  const memo = (await meta.get('lostMemo')) || {};
+  const pushable = dirty.filter((r) => memo[String(r.id)] !== r.updatedAt);
+  const chunk = pushable.slice(0, PUSH_CHUNK);
 
   const body = {
     centre,
@@ -531,6 +543,17 @@ async function run(force) {
   // Which rows, and the server's own reason for each. A count on its own told a
   // centre that something was stuck and never what, so nobody could act on it.
   const refusedDetail = Array.isArray(json.refusedDetail) ? json.refusedDetail.slice(0, 60) : [];
+  const lost = Array.isArray(json.lost) ? json.lost.map(String) : [];
+  if (lost.length) {
+    const memoNow = (await meta.get('lostMemo')) || {};
+    for (const id of lost) {
+      const row = chunk.find((c) => String(c.id) === id);
+      if (row) memoNow[id] = row.updatedAt;
+    }
+    await meta.set('lostMemo', memoNow).catch(() => null);
+    notBefore = Date.now() + RETRY_FLOOR_MS;
+  }
+  if (refused > 0) notBefore = Date.now() + RETRY_FLOOR_MS;
   return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail };
 }
 
@@ -681,8 +704,8 @@ export async function serverDeletedIds() {
   return gone;
 }
 
-export async function reuploadEverything() {
-  const n = await markAllDirty();
+export async function reuploadEverything({ mine = null, all = false } = {}) {
+  const n = await markAllDirty({ mine, all });
   await meta.set('lastSeq', 0);
   await meta.set('lastSync', '1970-01-01T00:00:00.000Z');
   const r = await syncNowFresh({ force: true });

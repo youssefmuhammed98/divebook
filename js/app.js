@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v738';
+export const APP_BUILD = 'divebook-v739';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12377,7 +12377,10 @@ function renderBooking(id) {
           refund: true,
           method: refundMethod,
         });
-        await logEvent(`${t('رجّع')} ${money(paid, cur)} ${t('للضيف — إلغاء')} ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: paid });
+        // The log says what actually went back, not what the ticket took: a part
+        // refund written as the whole amount is a lie in the one record that is
+        // read months later.
+        await logEvent(`${t('رجّع')} ${money(backAmount, cur)} ${t('للضيف — إلغاء')} ${logWho(bk)}`, { kind: 'booking', targetId: bk.id, refunded: backAmount });
       }
     } finally {
       state.moneyWrite = false;

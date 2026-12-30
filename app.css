@@ -116,8 +116,8 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      last line of a tab screen used to run under the bar on the phones where the
      bar draws taller than its 92px guess. The clearance is what the last row is
      read against, so it is measured generous rather than tight. */
-  /* The bar's own height, plus the pair of actions fixed above it, plus air. */
-  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 78px); }
+  /* The floating tab bar's height plus a gap: it is the only pinned thing. */
+  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 26px); }
   /* A tab screen ends with air, not with a row against the bar. */
   .screen-tail { height: 12px; }
 }
@@ -588,6 +588,12 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
    float in the middle of the leftover space. */
 .filters > * { min-height: 46px; }
 .filters > .chip-btn { display: flex; align-items: center; justify-content: center; height: 46px; margin: 0; }
+/* A filter chip has to say whether it is on. «كل التواريخ» sets the class in
+   the code but nothing styled it, so the pill looked the same in both states
+   and the only cue was a dimmed date box - on the one control that decides
+   which sentence an empty day prints. Cyan is the app's own on-state colour,
+   the same one the segmented controls use. */
+.filters > .chip-btn.on { background: var(--cyan); border-color: var(--cyan); color: var(--cyan-ink); font-weight: 700; }
 .filters > select { height: 46px; }
 /* An odd number of filters: the last one takes the whole row instead of sitting
    alone in a half-width cell with a gap beside it. */
@@ -673,7 +679,11 @@ button.link { background: none; border: none; color: var(--cyan); font-size: 13.
 .row-amount { font-weight: 800; color: var(--amber); white-space: nowrap; }
 .serial { font-size: 11px; color: var(--muted-2); font-weight: 500; direction: ltr; display: inline-block; }
 #sc-list { padding-bottom: 96px; }
+/* An empty state sits in the middle of the space it owns, not at the top of it
+   with a hole underneath: the block that holds it grows and centres its one
+   sentence, so a short screen still looks finished. */
 .empty { color: var(--muted); text-align: center; padding: 22px; font-size: 14px; }
+.card > .empty, #list-rows > .empty, .close-log > .empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 46vh; padding: 22px 18px; }
 .list-total { color: var(--muted); font-size: 13px; padding: 2px 4px 10px; }
 
 .kv { background: var(--card); border-radius: 16px; overflow: hidden; }
@@ -1866,17 +1876,19 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    sits at the bottom with the paper between the filters and it, and on a long
    one the list scrolls under it while it stays put, so the buttons are always
    reachable and never sit on top of the last row. */
-#list-body { display: flex; flex-direction: column; min-height: calc(100dvh - 232px); }
-#list-rows { flex: 1 1 auto; min-height: 0; }
+/* The list ends where its rows end and the print pair follows them: no screen
+   is stretched to fill the phone, so there is no band of empty paper under a
+   short day and the buttons sit where the content left them. */
+#list-body { display: block; }
+#list-rows { display: block; }
 .list-print-hint { margin: 0 0 6px; }
 /* It sticks above the floating tab bar, not on top of it: the bar is fixed at
    10px + the safe inset and is about 64px tall. */
-/* The same for the print pair on the bookings screen: fixed above the tab bar,
-   with the page keeping its room. */
-.list-print-bar {
-  position: fixed; left: 12px; right: 12px; bottom: calc(80px + var(--safe-b));
-  max-width: 496px; margin: 0 auto; padding: 8px 0; background: var(--bg); z-index: 4;
-}
+/* The print pair on the bookings screen is in the flow too, at the end of the
+   list: the tab bar is the only pinned thing. */
+/* Under the filter row, above the list: the pair and its hint are the first
+   thing on the screen after the filters, so printing never needs a scroll. */
+.list-print-bar { margin: 10px 0 12px; padding: 0; }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
@@ -4607,21 +4619,78 @@ label.check input { flex: 0 0 auto; }
    and the total sits at the foot of the card, just above the tab bar, so three
    sellers and twelve sellers both leave the total in the same place and there is
    no dead paper in the middle of the screen. */
-.acc-sellers-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 220px; }
-.acc-seller-list { flex: 1 1 auto; min-height: 0; }
+.acc-sellers-card { display: block; }
+.acc-seller-list { display: block; }
 .acc-seller-list > .acc-seller:last-child { border-bottom: 0; }
-.acc-sellers-card .acc-total { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, .1); }
+/* The total is one more row: directly under the last seller, with the divider
+   right above it. It is never pushed to the foot of the card - the hole that
+   left was the gap he kept circling. */
+.acc-sellers-card .acc-total { margin-top: 0; border-top: 1px solid rgba(255, 255, 255, .1); }
 
 /* The two actions a tab screen ends with are pinned above the tab bar, and the
    list and the total take the room above them: the pair never floats with a band
    of empty screen under it, and on a long list it stays where the finger expects
    it while the rows scroll beneath. */
-/* Fixed, not sticky: a sticky bar travels with the scroll and then settles into
-   its own place in the page, which left a band of empty screen under it at the
-   end of a long list. Fixed to the same insets as the tab bar, it is in the same
-   place at the top of the screen and at the very end of the longest list. The
-   page keeps room for it in its bottom padding, so nothing ever sits under it. */
-.acc-actions {
-  position: fixed; left: 12px; right: 12px; bottom: calc(80px + var(--safe-b));
-  max-width: 496px; margin: 0 auto; padding: 8px 0; background: var(--bg); z-index: 4;
-}
+/* The actions sit at the end of the content, in the flow, and the tab bar is the
+   only thing pinned to the bottom of the screen: nothing hangs over empty paper
+   and nothing has to be scrolled past twice. */
+.acc-actions { margin-top: 12px; padding: 0; }
+
+/* The close log reads down the screen: the date to find the day, the amount with
+   a badge that says whether it matches, who closed it and when in small type,
+   and the detail under a tap. A row is a row, not seven lines of running text. */
+.close-log { padding: 4px 0; }
+.close-row { border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.close-row:last-child { border-bottom: 0; }
+.close-sum { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 12px 2px; cursor: pointer; list-style: none; }
+.close-sum::-webkit-details-marker { display: none; }
+.close-date { grid-column: 1; font-size: 15px; font-weight: 700; }
+.close-figs { grid-column: 2; grid-row: 1 / span 3; display: flex; flex-direction: column; align-items: end; gap: 4px; }
+.close-figs b { font-size: 15px; font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.close-badge { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+.close-badge.ok { background: rgba(46, 204, 145, .16); color: #63e0a8; }
+.close-badge.warn { background: rgba(255, 176, 32, .18); color: #ffc247; }
+.close-who { grid-column: 1; font-size: 12px; opacity: .65; }
+.close-detail { padding: 0 2px 12px; display: grid; gap: 5px; }
+.close-line { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: baseline; font-size: 13px; }
+.close-line i { font-style: normal; opacity: .75; }
+.close-line b { text-align: end; font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.close-line-diff { border-top: 1px solid rgba(255, 255, 255, .08); padding-top: 6px; font-weight: 600; }
+.close-line-sub { font-size: 12.5px; opacity: .8; }
+
+/* تقفيل اليوم reads down a table: a label on one side and its figure on the
+   other, the figures right-aligned so the digits line up, and the day's total
+   standing out from the lines above it. The difference line under the count is
+   the loudest thing on the screen, because that is the moment he decides
+   whether the day is closed. */
+.close-table { display: grid; gap: 7px; padding: 14px 14px 12px; min-width: 0; }
+.close-table.close-drawer { margin-top: 10px; }
+.close-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(76px, auto); gap: 12px; align-items: baseline; font-size: 14px; min-width: 0; }
+.close-line i { font-style: normal; opacity: .78; min-width: 0; }
+/* The figure keeps its own column and sits on the left edge of the sheet, so the
+   digits line up down the table. Its column is given a floor: an auto column
+   measured zero once and the figure was drawn outside the card. */
+.close-line b { justify-self: end; text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.close-line.sub { font-size: 12.5px; opacity: .82; }
+.close-line.total { border-top: 1px solid rgba(255, 255, 255, .14); padding-top: 9px; margin-top: 3px; font-size: 16px; font-weight: 700; }
+.close-line.total i { opacity: .9; font-weight: 600; }
+.close-line.total b { font-size: 18px; }
+.close-quiet { display: block; font-size: 13px; opacity: .75; }
+.close-diff { margin: 8px 0 2px; font-size: 14px; min-height: 20px; }
+.close-diff.on { font-size: 16px; font-weight: 700; }
+.close-diff.ok { color: #63e0a8; }
+.close-diff.warn { color: #ffc247; }
+.close-paper { display: grid; gap: 10px; margin-top: 14px; }
+
+/* One short line under the date in the close log: tickets, guests, sellers, and
+   cancellations only when there were any. Three facts, one line, so a month
+   still reads down the screen. */
+.close-meta { grid-column: 1; font-size: 12px; opacity: .72; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* A row of actions fits the phone or wraps: three buttons squeezed onto one line
+   ran off the edge of a narrow screen, and a button nobody can reach is worse
+   than two rows of buttons. */
+.quick-row { flex-wrap: wrap; }
+/* Three actions share the row equally and never run off the edge: the labels
+   are short enough to sit two lines deep inside a third of the screen each. */
+.quick-row > .quick { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; padding-left: 8px; padding-right: 8px; }

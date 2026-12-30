@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v785';
+export const APP_BUILD = 'divebook-v786';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13326,6 +13326,14 @@ function renderList(arg, query) {
         (!trip || b.tripName === trip) &&
         (!boat || b.boatName === boat),
     );
+    // The print pair has two places, and which one depends on the list:
+    // an empty day puts it directly under the filters, where the finger already
+    // is, and a day with rows leaves it at the end of them, where it has always
+    // been. Printing is never something he has to hunt for.
+    const printPair = isSeller()
+      ? ''
+      : `<p class="hint center list-print-hint">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>
+      <div class="btn-row list-print-bar"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`;
     $('#list-body').innerHTML = `
       <div class="list-total">${esc(
         trip
@@ -13393,6 +13401,7 @@ function renderList(arg, query) {
             })()
           : ''
       }</div>
+      ${rows.length ? '' : printPair}
       ${
         rows.length
           ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('')
@@ -13402,14 +13411,15 @@ function renderList(arg, query) {
               `<div class="empty">${esc(t('مفيش طلبات إلغاء'))}</div>`
             : onlyPrice
               ? `<div class="empty">مفيش طلبات تعديل سعر</div>`
-            : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
-                allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
-              }</div>`
+            : // The sentence follows the filter and never argues with it: with
+              // every date shown there is no date to name, and naming one under
+              // «كل التواريخ» was a screen contradicting its own filter. The
+              // button that used to sit here is gone too - «كل التواريخ» above
+              // is the door, and two doors to one place is one too many.
+              `<div class="empty">${allDates ? 'مفيش حجوزات خالص' : `مفيش حجوزات في ${esc(fmtDate(date))}`}</div>`
       }
-      <p class="hint center list-print-hint">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>
-      ${isSeller()
-        ? ''
-        : `<div class="btn-row list-print-bar"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}`;
+      ${rows.length ? printPair : ''}
+      `;
     bindCancelQueue($('#list-body'));
     bindHandover($('#list-body'));
     const owedBtn = $('#f-owed');
@@ -13432,14 +13442,10 @@ function renderList(arg, query) {
         paint();
       };
     }
-    const all2 = $('#f-all-2');
-    if (all2)
-      all2.onclick = () => {
-        allDates = true;
-        listFilter.allDates = true;
-        $('#f-date').style.opacity = '0.45';
-        paint();
-      };
+    // The pair is painted with the list, so its buttons are bound after every
+    // paint instead of once before it: a handler attached before the paint that
+    // replaces the button is a dead button.
+    const bindPrint = () => {
     const pb = $('#print-bl');
     if (pb)
       pb.onclick = async () => {
@@ -13501,6 +13507,8 @@ function renderList(arg, query) {
         logFormPrint('DS-01', { date: d, boatName: '', tripName: '', count: sheetRows.length });
         if (!date) toast(`${t('ورقة اليوم')}: ${fmtDate(d)}`, 'ok');
       };
+    };
+    bindPrint();
   };
   ['#f-date', '#f-trip', '#f-boat'].forEach((sel) => {
     const el = $(sel);
@@ -15063,30 +15071,25 @@ function renderClose() {
       </div>
     </div>
     ${(() => {
-      // A day with nothing in it is one sentence, not six tiles that all say
-      // zero and then three that say € 0. The drawer and the save stay, because
-      // an empty day is still a day somebody counts and closes.
+      // The figures are a table now, read down: what was sold, what came in,
+      // what was cancelled and what went back, then the day's total under them.
+      // The tiles scattered the same numbers across a band, a card and a
+      // paragraph, and the eye had nothing to run down.
       const quiet =
         !f.bookings && !f.guests && !f.cancelled && !f.noShows &&
         !(f.taken && f.taken.length) && !(f.paid && f.paid.length) && !(f.back && f.back.length) && !(f.due && f.due.length);
-      return quiet ? `<div class="card quiet-day"><div class="empty">${esc(t('مفيش تكتات ولا فلوس في اليوم ده لسه — الفلوس زي ما هي.'))}</div></div>` : '';
+      const row = (label, value, cls = '') => `<div class="close-line ${cls}"><i>${label}</i><b dir="ltr">${value}</b></div>`;
+      return `<div class="card close-table">
+        ${row(esc(t('بعت كام تكت')), esc(arDigits(Number(f.bookings || 0))))}
+        ${Number(f.guests || 0) ? row(esc(t('الضيوف')), esc(arDigits(Number(f.guests || 0)))) : ''}
+        ${Number(f.cancelled || 0) ? row(esc(t('ملغي')), esc(arDigits(Number(f.cancelled || 0)))) : ''}
+        ${row(esc(t('استلمت فلوس')), settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid))}
+        ${f.back && f.back.length && Number((f.back || []).reduce((n, x) => n + Number(x.total || 0), 0)) ? row(esc(t('رجع للضيوف')), closeFigHtml(f.back)) : ''}
+        ${f.wo && f.wo.length ? row(esc(t('مشطوب')), closeFigHtml(f.wo)) : ''}
+        ${f.due && f.due.length && Number((f.due || []).reduce((n, x) => n + Number(x.total || 0), 0)) ? row(esc(t('الباقي على الضيوف')), closeFigHtml(f.due)) : ''}
+        ${quiet ? `<div class="close-line close-quiet"><i>${esc(t('مفيش تكتات ولا فلوس في اليوم ده لسه — الفلوس زي ما هي.'))}</i></div>` : ''}
+      </div>`;
     })()}
-    <div class="close-band"${(() => {
-      const quiet =
-        !f.bookings && !f.guests && !f.cancelled && !f.noShows &&
-        !(f.taken && f.taken.length) && !(f.paid && f.paid.length) && !(f.back && f.back.length) && !(f.due && f.due.length);
-      return quiet ? ' hidden' : '';
-    })()}>
-      <div class="cf">${statCard(f.bookings, 'booking')}</div>
-      <div class="cf">${statCard(f.guests, 'guest')}</div>
-      <div class="cf">${statCard(f.cancelled, 'cancel')}</div>
-      ${f.noShows ? `<div class="cf">${statCard(f.noShows, 'noshow')}</div>` : ''}
-      <div class="cf cf-money">${qmark('collected')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.taken && f.taken.length ? f.taken : f.paid)}</b><span>${esc(t('تحصيل'))}</span></div>
-      <div class="cf cf-money">${qmark('due')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.due)}</b><span>${esc(t('الباقي'))}</span></div>
-      <div class="cf cf-money">${qmark('refunded')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.back)}</b><span>${esc(t('استرجاع'))}</span></div>
-      ${f.wo && f.wo.length ? `<div class="cf cf-money">${qmark('written')}<b>${settling ? '<span class="cf-fig"><i class="spinner"></i></span>' : closeFigHtml(f.wo)}</b><span>${esc(t('مشطوب'))}</span></div>` : ''}
-    </div>
-    ${''}
     ${(() => {
       // تقفيل اليوم counts today's TRIPS. Money that came in today on an older
       // ticket never touched it, so a seller could hand over cash the screen
@@ -15133,7 +15136,7 @@ function renderClose() {
           closedRow
             ? ''
             : `<label>${esc(t('اللي عدّيته وسلّمته'))}<input type="number" id="cl-counted" inputmode="decimal" step="0.01" min="0" value="${esc(closeCounted)}" placeholder=""></label>
-        <p class="hint" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></p>
+        <div class="close-diff" id="cl-diff" data-exp="${esc(String(Number(cntRow.total || 0)))}" data-cur="${esc(cntRow.cur)}"></div>
         <label id="cl-reason-wrap" style="display:none">${esc(t('ليه الفرق؟'))}<input type="text" id="cl-reason" value="${esc(closeReason)}" placeholder=""></label>`
         }
         ${
@@ -15151,8 +15154,7 @@ function renderClose() {
                        <button class="primary" id="cl-amend-save" type="button">${esc(t('سجّل التعديل'))}</button>
                      </div>
                    </div>`
-                : `<button class="primary" id="cl-save" type="button">${esc(t('احفظ التقفيل في السجل'))}</button>
-                 <p class="hint" id="cl-save-hint">${esc(t('الحفظ بيتم بس لما تكتب اللي عدّيته — والسجل هو اللي بيحفظ اليوم.'))}</p>`
+                : `<button class="primary" id="cl-save" type="button">${esc(t('الرقم صح — احفظ التقفيل'))}</button>`
             : ''
         }
       </div>`;
@@ -15161,8 +15163,8 @@ function renderClose() {
       // and the count field with it, so the one man who needed to write «zero»
       // had nowhere to write it and no way to save his day.
       if (!cash.length && !drawer.length) {
-        return `<div class="card cash-card">
-      <div class="drawer-big"><span>${dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date)}</span><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
+        return `<div class="card close-table close-drawer">
+      <div class="close-line total"><i>${esc(t('الإجمالي — اللي في إيدك'))}</i><b dir="ltr">${figs([{ cur: currency(), total: 0 }])}</b></div>
       ${countedBlock}
     </div>`;
       }
@@ -15227,9 +15229,10 @@ function renderClose() {
         const zero = (cash.length ? cash : [{ cur: currency(), total: 0 }]).map((r) => ({ cur: r.cur, total: 0 }));
         // The lines have to reconcile: cash in is cash, the drawer is cash, and
         // the card money that made the day worth closing is named as itself.
-        return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date))}</span><b dir="ltr">${figs(zero)}</b></div>
-      <p class="cash-line">${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))} ${figs(zero)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(zero)}</p>
+        return `<div class="card close-table close-drawer">
+      <div class="close-line total"><i>${esc(t('الإجمالي — اللي في إيدك'))}</i><b dir="ltr">${figs(zero)}</b></div>
+      <div class="close-line sub"><i>${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))}</i><b dir="ltr">${figs(zero)}</b></div>
+      <div class="close-line sub"><i>${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')}</i><b dir="ltr">${figs(zero)}</b></div>
       ${countedBlock}
       ${notCashLine}
     </div>`;
@@ -15255,14 +15258,15 @@ function renderClose() {
       const grossList = drawer
         .map((r) => ({ cur: r.cur, total: Math.round((Number(r.total || 0) + (backMap.get(r.cur) || 0)) * 100) / 100 }))
         .sort(byCur);
-      return `<div class="card cash-card">
-      <div class="drawer-big"><span>${esc(dayPhrase('اللي في إيدك النهاردة — اللي هتسلّمه', 'In your hand today — what you hand over', date))}${qmark('drawer')}</span><b dir="ltr">${figs(drawer)}</b></div>
-      <p class="cash-line">${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))} ${figs(grossList)} · ${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')} ${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</p>
+      return `<div class="card close-table close-drawer">
+      <div class="close-line sub"><i>${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))}</i><b dir="ltr">${figs(grossList)}</b></div>
+      <div class="close-line sub"><i>${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')}</i><b dir="ltr">${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</b></div>
       ${
         older.length
-          ? `<p class="cash-line">${esc(getLang() === 'en' ? 'of it' : 'منها')} ${figs(older)} ${esc(getLang() === 'en' ? 'came from tickets from other days, not today\'s.' : 'على تكتات من أيام تانية، مش تكتات النهاردة.')}</p>`
+          ? `<div class="close-line sub"><i>${esc(getLang() === 'en' ? 'of it, from other days' : 'منها، على تكتات من أيام تانية')}</i><b dir="ltr">${figs(older)}</b></div>`
           : ''
       }
+      <div class="close-line total"><i>${esc(t('الإجمالي — اللي في إيدك'))}${qmark('drawer')}</i><b dir="ltr">${figs(drawer)}</b></div>
       ${countedBlock}
       ${notCashLine}
     </div>`;
@@ -15308,9 +15312,13 @@ function renderClose() {
       d.liveRows.length
         ? `<h2 class="section">تفصيل التكتات</h2>
     <div class="card close-card"><div class="table-wrap">${closeTableHtml(d)}</div></div>`
-        : `<div class="card"><div class="empty">${esc(t('مفيش تكتات على اسمك في اليوم ده'))}</div></div>`
+        : `<p class="hint close-quiet">${esc(t('مفيش تكتات على اسمك في اليوم ده'))}</p>`
     }
-    <h2 class="section">الملغي والاسترجاع</h2>
+    ${
+      d.cxlRows.length || d.backRows.length
+        ? `<h2 class="section">الملغي والاسترجاع</h2>`
+        : ''
+    }
     ${closeMiniHtml(
       `الملغي — ${arDigits(d.cxlRows.length)}`,
       [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['اللي لغى']],
@@ -15344,13 +15352,12 @@ function renderClose() {
     <p class="hint">${
       sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`
     } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
-    <div class="stack">
+    <div class="close-paper">
       <div class="seg s2 print-lang" id="cl-plang">
         <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
         <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
       </div>
       <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
-      <button class="ghost" id="cl-history"> سجل تقفيل الأيام</button>
     </div>`,
     { active: '', back: '#/home' },
   );
@@ -15358,8 +15365,6 @@ function renderClose() {
     closeDate = e.target.value || todayISO();
     renderClose();
   };
-  const historyBtn = $('#cl-history');
-  if (historyBtn) historyBtn.onclick = () => (location.hash = '#/closes');
   const sellerSel = $('#cl-seller');
   if (sellerSel)
     sellerSel.onchange = (e) => {
@@ -15387,11 +15392,21 @@ function renderClose() {
   const drawDiff = () => {
     if (!diffLine) return;
     const d = diffNow();
-    if (d === null || Math.abs(d) < 0.005) {
+    if (d === null) {
+      diffLine.className = 'close-diff';
       diffLine.textContent = '';
       if (reasonWrap) reasonWrap.style.display = 'none';
       return;
     }
+    // The line he reads straight after typing, so it says one of two things
+    // plainly: the count is the expected number, or here is the gap.
+    if (Math.abs(d) < 0.005) {
+      diffLine.className = 'close-diff on ok';
+      diffLine.textContent = t('مطابق — العدد زي المتوقع');
+      if (reasonWrap) reasonWrap.style.display = 'none';
+      return;
+    }
+    diffLine.className = 'close-diff on warn';
     diffLine.innerHTML = `${esc(t('فرق'))}${qmark('diff')}: <b dir="ltr">${esc((d > 0 ? '+' : '−') + money(Math.abs(d), expCur))}</b>`;
     if (reasonWrap) reasonWrap.style.display = '';
   };
@@ -15664,97 +15679,102 @@ function renderCloses() {
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
   // «تعديل» now, and they carry what changed since the close before them.
-  const byKey = new Map();
+  // One row per day, and the row says what the day is worth: the centre's close
+  // is the final number for that day - the whole drawer - and each seller's
+  // close is a part inside it. A day with no centre close is the sum of its
+  // sellers' closes, and the row says so. When the parts do not add up to the
+  // centre's number, the row shows the difference: that is what this screen is
+  // for.
+  const moneySum = (list) => Math.round((Array.isArray(list) ? list : []).reduce((n, x) => n + Number(x.total || 0), 0) * 100) / 100;
+  const byDate = new Map();
   for (const r of mine) {
-    const k = `${r.date || ''}||${r.sellerId || ''}`;
-    const list = byKey.get(k) || [];
-    list.push(r);
-    byKey.set(k, list);
+    const d = String(r.date || '').slice(0, 10);
+    const day = byDate.get(d) || { date: d, centre: null, sellers: [] };
+    const sorted = day.sellers;
+    if (r.allSellers) {
+      if (!day.centre || String(r.at || '') >= String(day.centre.at || '')) day.centre = r;
+    } else {
+      sorted.push(r);
+    }
+    byDate.set(d, day);
   }
-  const groups = [...byKey.entries()]
-    .map(([k, list]) => {
-      const sorted = list.slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')));
-      const last = sorted[sorted.length - 1];
-      const first = sorted[0];
-      const moneyOf = (x) => (Array.isArray(x) ? x : []);
-      const diff = (field) => {
-        const a = moneyOf(first[field]).map((x) => Number(x.total || 0)).reduce((n, v) => n + v, 0);
-        const b = moneyOf(last[field]).map((x) => Number(x.total || 0)).reduce((n, v) => n + v, 0);
-        return Math.round((b - a) * 100) / 100;
-      };
-      return { key: k, date: last.date, last, first, count: sorted.length, dPaid: diff('paid'), dBack: diff('refunded'), dDue: diff('due') };
+  const groups = [...byDate.values()]
+    .map((day) => {
+      // The last close per seller is that seller's number for the day; an
+      // earlier one is an amendment of the same line, not a second part.
+      const perSeller = new Map();
+      for (const r of day.sellers) {
+        const k = r.sellerId || r.sellerName || '';
+        const seen = perSeller.get(k);
+        if (!seen || String(r.at || '') >= String(seen.at || '')) perSeller.set(k, r);
+      }
+      const parts = [...perSeller.values()];
+      const partsPaid = parts.reduce((n, r) => n + moneySum(r.paid), 0);
+      const centrePaid = day.centre ? moneySum(day.centre.paid) : null;
+      const total = centrePaid !== null ? centrePaid : partsPaid;
+      const gap = centrePaid !== null && parts.length ? Math.round((centrePaid - partsPaid) * 100) / 100 : 0;
+      const at = [day.centre, ...parts].map((r) => String(r.at || '')).sort().pop() || '';
+      // Three facts in one short line under the date, and a fourth only when the
+      // day had cancellations: a cancelled ticket is the thing a person wants to
+      // notice without opening the row. More than four and the line stops being
+      // brief, so the rest stays behind the tap.
+      const num = (v) => Number(v || 0);
+      const tickets = day.centre ? num(day.centre.tickets) : parts.reduce((n, r) => n + num(r.tickets), 0);
+      const guests = day.centre ? num(day.centre.guests) : parts.reduce((n, r) => n + num(r.guests), 0);
+      const cxl = (state.bookings || []).filter(
+        (b) => String(b.tripDate || '').slice(0, 10) === String(day.date || '').slice(0, 10) && b.cancelled,
+      ).length;
+      return { ...day, parts, centrePaid, partsPaid, total, gap, at, tickets, guests, sellerCount: parts.length, cxl };
     })
-    .sort((a, b) => String(b.last.at || '').localeCompare(String(a.last.at || '')));
-  const signed = (v, cur) => (v > 0 ? '+' : v < 0 ? '−' : '') + money(Math.abs(v), cur || currency());
+    .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   page(
     `<h2 class="section">سجل تقفيل الأيام</h2>
     ${
       groups.length
-        ? `<div class="card list">${groups
+        ? `<div class="card close-log">${groups
             .map((g) => {
-              const r = g.last;
-              const cur = (Array.isArray(r.paid) && r.paid[0] && r.paid[0].cur) || currency();
-              const rev = g.count > 1;
-              // The log counts the same rows the close screen counts, so a
-              // manager reading «2 تكت · 3 ضيف» on the screen never finds «0»
-              // on the record of that same day.
-              const scoped = (state.bookings || []).filter(
-                (b) => String(b.tripDate || '').slice(0, 10) === r.date && (r.allSellers || b.sellerId === r.sellerId),
-              );
-              // The counts are the record's own, frozen with it: a ticket sold
-              // after the close belongs to the next close, and a saved day that
-              // silently grows is a day nobody can reconcile.
-              const dayTickets = Number.isFinite(Number(r.tickets)) ? Number(r.tickets) : scoped.filter((b) => !b.cancelled).length;
-              const dayGuests = Number.isFinite(Number(r.guests)) ? Number(r.guests) : scoped.filter((b) => !b.cancelled).reduce((n, b) => n + Number(b.pax || 1), 0);
-              return `<div class="row stack">
-                <span class="row-main">
-                  <span class="row-title">${esc(dateLong(r.date))}${rev ? ` <span class="chip">${esc(t('تعديل'))} ${esc(arDigits(g.count))}</span>` : ''}</span>
-                  <span class="row-sub">${esc(r.allSellers ? 'كل البائعين' : r.sellerName || '—')} · ${esc(arDigits(dayTickets))} تكت · ${esc(arDigits(dayGuests))} ضيف</span>
-                  <span class="row-sub hist-money"><span class="nw">${esc(t('محصّل وقت التقفيل'))} ${figsHtml(r.paid)}</span><span class="nw">${esc(t('رجع وقت التقفيل'))} ${figsHtml(r.refunded)}</span>${Array.isArray(r.written) && r.written.length ? `<span class="nw">${esc(t('مشطوب'))} ${figsHtml(r.written)}</span>` : ''}${Number((Array.isArray(r.due) ? r.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<span class="nw">${esc(t('الباقي وقت التقفيل'))} ${figsHtml(r.due)}</span>` : ''}</span>
+              const cur = (g.centre && Array.isArray(g.centre.paid) && g.centre.paid[0] && g.centre.paid[0].cur) || currency();
+              const who = g.centre ? g.centre.sellerName || 'السنتر' : g.parts.length === 1 ? g.parts[0].sellerName || '—' : `${arDigits(g.parts.length)} بائعين`;
+              const match = Math.abs(g.gap) < 0.005;
+              return `<details class="close-row">
+                <summary class="close-sum">
+                  <span class="close-date">${esc(dateLong(g.date))}</span>
+                  <span class="close-meta">${esc(
+                    [
+                      `${arDigits(g.tickets)} ${t('تكت')}`,
+                      `${arDigits(g.guests)} ${t('ضيف')}`,
+                      `${arDigits(g.sellerCount)} ${t('بائعين')}`,
+                      g.cxl ? `${t('ملغي')} ${arDigits(g.cxl)}` : '',
+                    ]
+                      .filter(Boolean)
+                      .join(' · '),
+                  )}</span>
+                  <span class="close-figs"><b dir="ltr">${esc(money(g.total, cur))}</b><span class="close-badge ${match ? 'ok' : 'warn'}">${esc(match ? 'مطابق' : `فرق ${money(Math.abs(g.gap), cur)}`)}</span></span>
+                  <span class="close-who">${esc(who)} · ${esc(fmtDate(g.date))} ${esc(fmtTime(g.at))}</span>
+                </summary>
+                <div class="close-detail">
                   ${
-                    r.counted !== null && r.counted !== undefined && r.counted !== ''
-                      ? `<span class="row-sub hist-money"><span class="nw">${esc(t('المتوقع في إيدك'))} ${figsHtml(r.expected)}</span><span class="nw">${esc(t('اللي عدّيته وسلّمته'))} ${esc(money(Number(r.counted), r.countCur || cur))}</span>${
-                          Math.abs(Number(r.diff || 0)) >= 0.005
-                            ? `<span class="nw">${esc(t('الفرق'))} ${esc(signed(Number(r.diff), r.countCur || cur))}</span>`
-                            : `<span class="nw">${esc(t('الفرق'))} ${esc(money(0, r.countCur || cur))} — ${esc(t('مطابق'))}</span>`
-                        }${r.reason ? `<span class="nw">${esc(t('ليه الفرق؟'))} ${esc(r.reason)}</span>` : ''}</span>`
-                      : ''
+                    g.centre
+                      ? `<div class="close-line"><i>تقفيل السنتر</i><b dir="ltr">${figsHtml(g.centre.paid)}</b></div>`
+                      : `<div class="close-line"><i>مفيش تقفيل للسنتر — الرقم مجموع تقفيلات البائعين</i><b dir="ltr">${esc(money(g.partsPaid, cur))}</b></div>`
                   }
-                  ${rev ? `<span class="row-sub">${esc(t('الفرق عن أول تقفيل'))}${qmark('closediff')}: <span class="nw">محصّل ${esc(signed(g.dPaid, cur))}</span> <span class="nw">رجع ${esc(signed(g.dBack, cur))}</span> <span class="nw">${esc(t('الباقي'))} ${esc(signed(g.dDue, cur))}</span></span>` : ''}
-                  <span class="row-sub">اتحفظ ${esc(fmtDate(dayOf(r.at)))} ${esc(fmtTime(r.at))}${r.repairedAt ? ` · ${esc(t('اتظبط من الدفعات'))}${qmark('repaired')}` : ''}</span>
-                  ${(r.amendments || [])
+                  ${g.parts
                     .map(
-                      (a) => `<span class="row-sub">${esc(t('تعديل عدّ'))}: ${esc(a.from === null || a.from === undefined ? '—' : money(Number(a.from), r.countCur || cur))} → ${esc(money(Number(a.to), r.countCur || cur))} · ${esc(a.byName || '')} · ${esc(fmtDate(dayOf(a.at)))} ${esc(fmtTime(a.at))}${a.reason ? ` · ${esc(a.reason)}` : ''}</span>`,
+                      (r) => `<div class="close-line"><i>${esc(r.sellerName || '—')}</i><b dir="ltr">${figsHtml(r.paid)}</b></div>`,
                     )
                     .join('')}
-                  ${(state.logs || [])
-                    .filter((l) => l.kind === 'afterclose' && l.targetId === r.date)
-                    .map((l) => `<span class="row-sub after-close">${esc(l.text)}</span>`)
-                    .join('')}
-                </span>
-              </div>`;
+                  ${g.parts.length && g.centre ? `<div class="close-line close-line-diff"><i>الفرق بين السنتر والبائعين</i><b dir="ltr">${esc(match ? money(0, cur) : money(g.gap, cur))}</b></div>` : ''}
+                  ${g.centre ? `<div class="close-line close-line-sub"><i>رجع وقت التقفيل</i><b dir="ltr">${figsHtml(g.centre.refunded)}</b></div>` : ''}
+                  ${g.centre && Number((Array.isArray(g.centre.due) ? g.centre.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<div class="close-line close-line-sub"><i>الباقي وقت التقفيل</i><b dir="ltr">${figsHtml(g.centre.due)}</b></div>` : ''}
+                </div>
+              </details>`;
             })
             .join('')}</div>`
-        : (() => {
-            // A seller with no tickets on a day the centre did close was told
-            // «no day has been closed yet», which is not what happened: the day
-            // was closed, he simply had nothing in it. The days the centre
-            // closed are named, with the reason his own log is empty.
-            const centreDays = isSeller()
-              ? [...new Set((state.daycloses || []).map((r) => String(r.date || '').slice(0, 10)).filter(Boolean))].sort().reverse().slice(0, 14)
-              : [];
-            if (centreDays.length)
-              return `<div class="card"><div class="empty">${esc(
-                t('اليوم اتقفل للسنتر — مفيش تكتات ليك فيه. الأيام اللي اتقفلت:'),
-              )}</div><div class="close-days">${centreDays
-                .map((d) => `<span class="nw">${esc(fmtDate(d))}</span>`)
-                .join(' · ')}</div></div>`;
-            return `<div class="card"><div class="empty">${esc(
-              isSeller()
-                ? t('مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.')
-                : t('مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.'),
-            )}</div></div>`;
-          })()
+        : `<div class="card"><div class="empty">${esc(
+            isSeller()
+              ? t('مفيش يوم اتقفل لسه — المحاسب أو المدير هو اللي بيقفل يومك، وأول ما يقفله هتلاقيه هنا.')
+              : t('مفيش يوم اتقفل لسه — أول تقفيل تعمله هيظهر هنا بتاريخه ورقمه.'),
+          )}</div></div>`
     }`,
     { active: '', back: '#/close' },
   );

@@ -2537,12 +2537,21 @@ p.money-line .ml-fig { white-space: nowrap; }
      sheet's name in the middle, the date and the print time on the right. The
      left column takes the room the logo and the name need, the right one only
      the room its own date needs. */
-  display: grid; grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
+  /* The centre's name used to take whatever room it wanted: the first column was
+     `auto`, so a long name pushed the middle column down until the paper's own
+     name and its description wrapped under the print time. The first column is
+     capped and the middle one has a floor, so the name wraps inside its own
+     column and the head grows taller instead of the title being squeezed. */
+  display: grid; grid-template-columns: minmax(0, 66mm) minmax(68mm, 1fr) auto;
   align-items: center; gap: 3mm; padding-bottom: 2mm;
 }
+/* The landscape sheet is 273mm across, the portrait one 190mm: the letterhead
+   may take more room on the wide paper, and the paper's own name keeps 120mm
+   for itself there. */
+#print-area.landscape .sf-head, .a4.landscape .sf-head { grid-template-columns: minmax(0, 92mm) minmax(120mm, 1fr) auto; }
 /* The mark and the centre's name read as one letterhead line: the name sits
    beside the logo, centred on it, not stacked underneath it. */
-.sf-brand { min-width: 0; max-width: 116mm; display: flex; flex-direction: row; align-items: center; gap: 2.5mm; }
+.sf-brand { min-width: 0; max-width: 100%; display: flex; flex-direction: row; align-items: center; gap: 2.5mm; }
 .sf-head .doc-logo { flex: none; height: 16mm; width: auto; max-width: 44mm; object-fit: contain; }
 /* A centre that has not uploaded a logo yet gets its initial, the same height
    as the logo would print: the letterhead keeps its shape and never shows a

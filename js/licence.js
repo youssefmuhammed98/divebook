@@ -16,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v788';
+export const LICENCE_BUILD = 'divebook-v789';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -560,21 +560,15 @@ export async function reportCentreInfo(centre = {}) {
   // The owner's page shows a centre's whole identity in one block, so the phone
   // reports the rest of it too: the address, the email, and the four letters the
   // centre's papers carry. Empty values never wipe what the server already has.
-  // The hash the sync worker already checks on every call: the centre id names
-  // the centre, the hash proves this phone holds its key. Without it a centre id
-  // read off a printed paper was enough to write to this record. If the key
-  // cannot be read the write does not go out at all: the phone says it could not
-  // write, which is honest, instead of the server quietly dropping a blank one.
-  let auth = '';
-  try {
-    auth = await authFor(centreKey);
-  } catch (e) {
-    return { ok: false, error: 'no auth' };
-  }
-  if (!auth) return { ok: false, error: 'no auth' };
+  // NO AUTH ON THIS CALL, ON PURPOSE. v787 sent the auth hash here as well, and a
+  // brand-new centre stopped syncing: the report is what puts the centre on the
+  // licence server, and a centre whose hash the server does not yet accept never
+  // gets there, so the first sync has nowhere to land. The proof goes on the
+  // owner-message write, which touches one existing record; the report that
+  // creates the centre stays as it was until the server confirms the hash a new
+  // centre computes is the one it expects.
   const body = {
     centre: centreId,
-    auth,
     name,
     phone,
     logo,

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v768';
+export const APP_BUILD = 'divebook-v769';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2346,7 +2346,7 @@ const SCREEN_NAMES = {
   today: 'تكتات النهاردة', report: 'تقرير المبيعات', sellerreport: 'تقرير بائع', log: 'سجل الحركة',
   rank: 'ترتيب البائعين', owed: 'الباقي', search: 'دوّر على تكت', closes: 'سجل تقفيل الأيام',
   sellers: 'الحسابات', lists: 'القوائم', noshow: 'اللي مجاش', schedule: 'رحلات النهاردة',
-  notify: 'إشعار CDWS', scan: 'مسح QR', excel: 'تصدير Excel', settings: 'الإعدادات',
+  notify: 'إشعار CDWS', scan: 'مسح بار كود', excel: 'تصدير Excel', settings: 'الإعدادات',
   centreinfo: 'بيانات السنتر', backup: 'نسخة احتياطية', notifications: 'الإشعارات',
 };
 
@@ -5987,7 +5987,7 @@ function renderHome() {
       ['#/new', ' ' + t('حجز جديد')],
       // The boarding scan is his door too: he is at the gangway checking who
       // gets on, and the scanner was only ever offered to the manager.
-      ['#/scan', ' ' + t('مسح QR للصعود')],
+      ['#/scan', ' ' + t('مسح بار كود للصعود')],
       ['#/owed', ' ' + t('الباقي')],
       ['#/reception', ' ' + t('ورقة الرسابشن')],
       ['#/list', ' ' + t('الحجوزات')],
@@ -16875,7 +16875,7 @@ const CDWS_WIDTHS = [6, 17, 19, 12, 9, 6, 15, 25, 8, 12, 5, 5, 5];
 // from the left.
 const CDWS_CENTER = [0, 3, 4, 5, 6, 8, 9, 10, 11, 12];
 
-function cdwsSheet({ date, boatName, tripName, setup, rows }) {
+function cdwsSheet({ date, boatName, tripName, setup, rows, sheetName }) {
   const divers = rows.filter((r) => !r.snorkelOnly);
   const snorkelers = rows.filter((r) => r.snorkelOnly);
   const time = rows.map((r) => r.tripTime).filter(Boolean)[0] || (rows[0] && rows[0].slot) || '—';
@@ -16926,7 +16926,9 @@ function cdwsSheet({ date, boatName, tripName, setup, rows }) {
     ]);
   });
   return {
-    name: `CDWS ${date}`.slice(0, 31),
+    // A workbook with one sheet per boat cannot hold two sheets of the same
+    // name, so the boat goes in the name when there is one.
+    name: String(sheetName || `CDWS ${date}`).slice(0, 31),
     rows: out,
     widths: CDWS_WIDTHS,
     headRow,
@@ -17027,6 +17029,7 @@ async function renderNotify() {
         <button class="primary" id="n-print">${icon('doc')} اطبع الإشعار (A4)</button>
         <button class="ghost" id="n-copy">${icon('doc')} انسخ النص</button>
         <button class="ghost" id="n-xlsx">${icon('chart')} ملف Excel</button>
+        <button class="ghost" id="n-xlsx-all">${icon('chart')} ${esc(t2('Excel لكل المراكب', 'Excel for every boat'))}</button>
       </div>
       <div class="nav-space" aria-hidden="true"></div>`;
     // The screen shows the notice, not its source text: the Excel file carries
@@ -17069,6 +17072,42 @@ async function renderNotify() {
       }
     };
   };
+    // One file for the whole day: a sheet per boat, so the man who uploads to
+    // the chamber does it once instead of boat by boat. Same sheet, same
+    // columns, same guests as the single one above.
+    const allBtn = $('#n-xlsx-all');
+    if (allBtn)
+      allBtn.onclick = async () => {
+        if (allBtn.disabled) return;
+        allBtn.disabled = true;
+        try {
+          const day = $('#n-date').value || todayISO();
+          const dayRows = state.bookings.filter((b) => b.tripDate === day);
+          const dayGroups = groupDayRows(dayRows);
+          if (!dayGroups.length) {
+            toast(t2('مفيش ضيوف على اليوم ده', 'No guests on that day'), 'warn');
+            return;
+          }
+          const sheets = [];
+          const used = new Set();
+          for (const gr of dayGroups) {
+            const setup = await tripSetupFor(day, gr.boatName, gr.tripName);
+            const boat = String(gr.boatName || 'trip').replace(/[\\/:*?"<>|]+/g, '-').trim();
+            let nm = `CDWS ${boat}`.slice(0, 31);
+            let n = 2;
+            while (used.has(nm)) nm = `CDWS ${boat} ${n++}`.slice(0, 31);
+            used.add(nm);
+            sheets.push(cdwsSheet({ date: day, boatName: gr.boatName, tripName: gr.tripName, setup, rows: boatRows(gr.rows), sheetName: nm }));
+          }
+          const how = await shareFile(buildXlsx(sheets), `cdws-${day}-all-boats.xlsx`);
+          if (how === 'shared') toast(t2('اتفتح ملف Excel — ابعته من هناك', 'Excel opened — send it from there'), 'ok');
+          else if (how === 'saved') toast(t2('ملف Excel نزل على الموبايل', 'Excel saved on the phone'), 'ok');
+        } catch (e) {
+          toast(t2('مقدرتش أجهز ملف Excel', 'Could not make the Excel file'), 'err');
+        } finally {
+          allBtn.disabled = false;
+        }
+      };
   $('#n-date').onchange = () => {
     cdwsSel = { date: $('#n-date').value || todayISO(), boat: '' };
     cdwsRemember();
@@ -17174,14 +17213,19 @@ function renderScan() {
   // seller out of his own guest's boarding.
   if (!(isAssistant() || isManager() || isSeller())) return goHome();
   page(
-    `<h2 class="section">مسح QR عند الصعود</h2>
+    `<h2 class="section">${esc(t2('مسح البار كود عند الصعود', 'Scan the boarding barcode'))}</h2>
     <div class="card">
       <video id="scan-video" playsinline muted style="width:100%;border-radius:14px;background:#000"></video>
       <div class="btn-row">
         <button class="primary" id="scan-start">افتح الكاميرا</button>
         <button class="ghost" id="scan-stop">اقفل</button>
       </div>
-      <p class="hint">وجّه الكاميرا على الـ QR اللي على تكت الضيف. البحث على الجهاز نفسه، فمش محتاج نت.</p>
+      <p class="hint">${esc(
+        t2(
+          'وجّه الكاميرا على البار كود اللي على تكت الضيف — التكت اللي بيتطبع عليه بار كود من رقمه. البحث على الجهاز نفسه، فمش محتاج نت.',
+          'Point the camera at the barcode on the guest\'s ticket — the printed ticket carries the serial as a barcode. The lookup runs on the phone, so it needs no signal.',
+        ),
+      )}</p>
     </div>
     <h2 class="section">${esc(t('أو سجّل من القايمة'))}</h2>
     <div class="card sheet-rows" id="scan-list"></div>

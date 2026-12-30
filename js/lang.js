@@ -7,6 +7,10 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'مسح البار كود عند الصعود': 'Scan the boarding barcode',
+  'مسح بار كود للصعود': 'Scan the boarding barcode',
+  'مسح بار كود': 'Barcode scan',
+  'Excel لكل المراكب': 'Excel for every boat',
   'الموظفين': 'Staff',
   // The guest ratings screens.
   'التقييمات': 'Ratings',

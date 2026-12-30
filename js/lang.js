@@ -7,6 +7,13 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'وجّه جواز السفر جوه الإطار.': 'Line the passport up inside the frame.',
+  'والسطرين اللي تحت — الـ MRZ — لازم يبقوا جوه الإطار كمان.': 'The two lines at the bottom — the MRZ — have to be inside the frame too.',
+  'أو صورة من الجهاز': 'Or a picture from the device',
+  'فيه مسودة محفوظة': 'There is a saved draft',
+  'السعر اللي اتكتب على التكت': 'Price written on the ticket',
+  'من غير ما تختار بائع، الورقة بتطلع لكل البائعين.': 'With no seller picked, the sheet prints for all sellers.',
+  'الورقة ما طلعتش': 'The sheet did not print',
   'اللي عدّه': 'What he counted',
   'المتوقع': 'Expected',
   'الفرق بين العدّ والمتوقع': 'Counted against expected',

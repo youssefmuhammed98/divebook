@@ -16,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v800';
+export const LICENCE_BUILD = 'divebook-v801';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this

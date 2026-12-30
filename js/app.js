@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v800';
+export const APP_BUILD = 'divebook-v801';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6728,14 +6728,14 @@ function renderNew() {
   page(
     `${stepTabs('scan')}
     <div class="capture-box">
-      <div class="cap-hint"><span class="cap-icon"></span>وجّه جواز السفر جوه الإطار.<br>والسطرين اللي تحت — الـ MRZ — لازم يبقوا جوه الإطار كمان.</div>
+      <div class="cap-hint"><span class="cap-icon"></span>${esc(t('وجّه جواز السفر جوه الإطار.'))}<br>${esc(t('والسطرين اللي تحت — الـ MRZ — لازم يبقوا جوه الإطار كمان.'))}</div>
     </div>
-    <button class="cyan" id="cam-btn"> تصوير جواز السفر</button>
+    <button class="cyan" id="cam-btn"> ${esc(t('تصوير جواز السفر'))}</button>
     <div class="link-row">
-      <button class="link" id="file-btn">أو صورة من الجهاز</button>
-      <button class="link" id="nid-btn">بطاقة رقم قومي</button>
+      <button class="link" id="file-btn">${esc(t('أو صورة من الجهاز'))}</button>
+      <button class="link" id="nid-btn">${esc(t('بطاقة رقم قومي'))}</button>
     </div>
-    <button class="ghost" id="no-pp-btn">مش معاه جواز سفر</button>
+    <button class="ghost" id="no-pp-btn">${esc(t('مش معاه جواز سفر'))}</button>
     <div id="draft-note"></div>
     <input type="file" id="file-input" accept="image/*" hidden>`,
     { active: 'new', back: '#/home' },
@@ -6758,11 +6758,11 @@ function renderNew() {
     const box = $('#draft-note');
     if (!box || !d || !d.v) return;
     const who = [d.v.firstName, d.v.lastName].filter(Boolean).join(' ').trim();
-    box.innerHTML = `<div class="card draft-note"><div>فيه مسودة محفوظة${who ? ` لـ ${esc(who)}` : ''} — ${esc(
+    box.innerHTML = `<div class="card draft-note"><div>${esc(t('فيه مسودة محفوظة'))}${who ? ` — ${esc(who)}` : ''} — ${esc(
       d.v.tripDate ? fmtDate(d.v.tripDate) : '',
     )}</div>
-      <div class="btn-row"><button class="chip-btn" id="draft-go">كمّل المسودة</button>
-      <button class="chip-btn" id="draft-bin">امسحها</button></div></div>`;
+      <div class="btn-row"><button class="chip-btn" id="draft-go">${esc(t('كمّل المسودة'))}</button>
+      <button class="chip-btn" id="draft-bin">${esc(t('امسحها'))}</button></div></div>`;
     const go = $('#draft-go');
     if (go)
       go.onclick = () => {
@@ -10009,11 +10009,18 @@ function priceWorkLine(bk) {
     (split.adults * Number(bk.priceAdult || 0) + split.children * Number(bk.priceChild == null ? bk.priceAdult : bk.priceChild || 0)) * 100,
   ) / 100;
   const now = Math.round(Number(bk.price || 0) * 100) / 100;
+  // A price typed while the ticket was being written is not a price that
+  // changed after it: the paper said «السعر اتغيّر بعد الحجز» about a figure the
+  // seller had just set himself. Only a price written into the record after the
+  // ticket existed is a change; anything else is simply the price he wrote.
+  const priceLater = !!(bk._fieldAt && bk._fieldAt.price && bk.createdAt && String(bk._fieldAt.price) > String(bk.createdAt));
   const changed =
     Math.abs(now - worked) > 0.004
-      ? `<div class="kv-row"><span>${esc(t('السعر اتغيّر بعد الحجز'))}</span><b dir="auto" dir="ltr">${esc(
-          `${money(worked, bk.currency)} ← ${money(now, bk.currency)}`,
-        )}</b></div>`
+      ? priceLater
+        ? `<div class="kv-row"><span>${esc(t('السعر اتغيّر بعد الحجز'))}</span><b dir="ltr">${esc(
+            `${money(worked, bk.currency)} ← ${money(now, bk.currency)}`,
+          )}</b></div>`
+        : `<div class="kv-row"><span>${esc(t('السعر اللي اتكتب على التكت'))}</span><b dir="ltr">${esc(money(now, bk.currency))}</b></div>`
       : '';
   // Once the price was edited the working is no longer «the price calc» — it is
   // what the trip's prices made when the ticket was sold. Labelled as the
@@ -15443,7 +15450,7 @@ function renderClose() {
                 ? `<div class="card" style="margin:0;padding:10px 12px;border:1px solid rgba(255,255,255,.12)">
                      <div style="font-size:13.5px">${esc(t('اليوم ده اتقفل خلاص'))} — ${esc(closedRow.sellerName || t('كل البائعين'))} · ${esc(fmtTime(closedRow.at))}${closedRow.counted !== null && closedRow.counted !== undefined && closedRow.counted !== '' ? ` · ${esc(t('اللي عدّيته'))} ${esc(money(Number(closedRow.counted), closedRow.countCur || currency()))}` : ''}</div>
                      ${closedGap !== null && Math.abs(closedGap) >= 0.005 ? `<p class="close-diff on warn">${esc(t('الفرق'))}: <b dir="ltr">${esc((closedGap > 0 ? '+' : '−') + money(Math.abs(closedGap), closedCur))}</b>${closedExpected !== null ? ` — ${esc(t('المتوقع'))} ${esc(money(closedExpected, closedCur))}` : ''}</p>` : ''}
-                     ${closedLast ? `<p class="hint" style="margin:6px 0 0">${esc(t('آخر تعديل'))}: ${esc(closedLast.byName || '')} · ${esc(fmtDate(closedLast.at))} ${esc(fmtTime(closedLast.at))} — ${esc(t('من'))} ${esc(money(Number(closedLast.from || 0), closedCur))} ${esc(t('لـ'))} ${esc(money(Number(closedLast.to || 0), closedCur))}${closedLast.reason ? ' · ' + esc(closedLast.reason) : ''}</p>` : ''}
+                     ${closedLast ? `<p class="hint" style="margin:6px 0 0">${esc(t('آخر تعديل'))}: ${esc(closedLast.byName || '')} · ${esc(fmtDate(dayOf(closedLast.at)))} ${esc(fmtTime(closedLast.at))} — ${esc(t('من'))} ${esc(money(Number(closedLast.from || 0), closedCur))} ${esc(t('لـ'))} ${esc(money(Number(closedLast.to || 0), closedCur))}${closedLast.reason ? ' · ' + esc(closedLast.reason) : ''}</p>` : ''}
                      <p class="hint" style="margin:6px 0 8px">${esc(t('التقفيل محفوظ ومش بيتقفل تاني. لو العدّ غلط، التصحيح بيتكتب تعديل بيقول مين عدّل، وامتى، ومن كام لكام.'))}</p>
                      <button class="chip-btn" id="cl-amend" type="button">${esc(t('عدّل العدّ'))}</button>
                      <div id="cl-amend-wrap" hidden style="margin-top:10px">
@@ -15530,7 +15537,7 @@ function renderClose() {
         return `<div class="card close-table close-drawer">
       <div class="close-line total"><i>${esc(t('الإجمالي — اللي في إيدك'))}</i><b dir="ltr">${figs(zero)}</b></div>
       <div class="close-line sub"><i>${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))}</i><b dir="ltr">${figs(zero)}</b></div>
-      <div class="close-line sub"><i>${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')}</i><b dir="ltr">${figs(zero)}</b></div>
+      <div class="close-line sub"><i>${esc(t('رجع للضيوف'))}</i><b dir="ltr">${figs(zero)}</b></div>
       ${countedBlock}
       ${notCashLine}
     </div>`;
@@ -15558,7 +15565,7 @@ function renderClose() {
         .sort(byCur);
       return `<div class="card close-table close-drawer">
       <div class="close-line sub"><i>${esc(dayPhrase('كاش دخل النهاردة، على أي تكت', 'Cash in today, any ticket', date))}</i><b dir="ltr">${figs(grossList)}</b></div>
-      <div class="close-line sub"><i>${esc(getLang() === 'en' ? 'back to guests' : 'رجع للضيوف')}</i><b dir="ltr">${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</b></div>
+      <div class="close-line sub"><i>${esc(t('رجع للضيوف'))}</i><b dir="ltr">${figs(backList.length ? backList : [{ cur: currency(), total: 0 }])}</b></div>
       ${
         older.length
           ? `<div class="close-line sub"><i>${esc(getLang() === 'en' ? 'of it, from other days' : 'منها، على تكتات من أيام تانية')}</i><b dir="ltr">${figs(older)}</b></div>`
@@ -16095,7 +16102,7 @@ function renderCloses() {
                   ${g.counted !== null && g.countGap !== null && Math.abs(g.countGap) >= 0.005 ? `<div class="close-line close-line-diff"><i>${esc(t('الفرق بين العدّ والمتوقع'))}</i><b dir="ltr">${esc((g.countGap > 0 ? '+' : '−') + money(Math.abs(g.countGap), figCur))}</b></div>` : ''}
                   ${g.amendments
                     .map(
-                      (a) => `<div class="close-line close-line-sub"><i>${esc(t('تعديل'))} — ${esc(a.byName || '')} · ${esc(fmtDate(a.at))} ${esc(fmtTime(a.at))}${a.reason ? ' · ' + esc(a.reason) : ''}</i><b dir="ltr">${esc(money(Number(a.from || 0), figCur))} → ${esc(money(Number(a.to || 0), figCur))}</b></div>`,
+                      (a) => `<div class="close-line close-line-sub"><i>${esc(t('تعديل'))} — ${esc(a.byName || '')} · ${esc(fmtDate(dayOf(a.at)))} ${esc(fmtTime(a.at))}${a.reason ? ' · ' + esc(a.reason) : ''}</i><b dir="ltr">${esc(money(Number(a.from || 0), figCur))} → ${esc(money(Number(a.to || 0), figCur))}</b></div>`,
                     )
                     .join('')}
                   ${g.centre ? `<div class="close-line close-line-sub"><i>رجع وقت التقفيل</i><b dir="ltr">${figsHtml(g.centre.refunded)}</b></div>` : ''}
@@ -20948,17 +20955,23 @@ const PAPERS = [
     needs: 'محتاج اليوم والبائع.',
     build(body) {
       body.innerHTML = `${paperDateField('pw-dc-date')}${paperSellerSelectHtml('pw-dc-seller')}
+        <p class="hint" id="pw-dc-which">${esc(t('من غير ما تختار بائع، الورقة بتطلع لكل البائعين.'))}</p>
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع تقفيل اليوم'))}</button></div>`;
       body.querySelector('#pw-go').onclick = () => {
         // A sheet that leaves the building with a figure still being written is
         // worse than a sheet that waits: while the money is settling this
         // prints nothing and says why.
         if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
-        const d = body.querySelector('#pw-dc-date').value || todayISO();
+        const dateEl = body.querySelector('#pw-dc-date');
+        const d = (dateEl && dateEl.value) || todayISO();
         const sel = body.querySelector('#pw-dc-seller-value');
-        const sellerId = sel ? sel.value || null : me.id;
+        // No seller chosen is not a reason to do nothing: the day has a close
+        // for all sellers, and the hint over the button says so. A tap that
+        // printed nothing at all is the one answer a desk cannot use.
+        const sellerId = sel && sel.value ? sel.value : null;
         const data = closeData(d, sellerId);
-        const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : 'All sellers';
+        const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : t('كل البائعين');
+        try {
         printDayClose({
           centre: state.centre,
           dateLabel: paperDay(d),
@@ -20976,6 +20989,10 @@ const PAPERS = [
           currency: currency(),
         });
         logFormPrint('DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });
+        } catch (err) {
+          // Whatever went wrong, the desk hears it instead of a dead button.
+          toast(`${t('الورقة ما طلعتش')}: ${(err && err.message) || err}`, 'err');
+        }
       };
     },
   },

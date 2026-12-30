@@ -568,27 +568,42 @@ async function run(force) {
   // gave: a refused row is as dead as a lost one until its content changes.
   if (refusedDetail.length) {
     const m0 = (await meta.get('lostMemo')) || {};
+    // Why each held row is held, kept beside the memo so the strip can say it
+    // in the server's own terms instead of «مش هتطلع» with no reason.
+    const w0 = (await meta.get('lostWhy')) || {};
     for (const d of refusedDetail) {
       const id = String((d && d.id) || '');
       const row = chunk.find((c) => String(c.id) === id);
-      if (row) m0[id] = row.updatedAt;
+      if (row) {
+        m0[id] = row.updatedAt;
+        w0[id] = String((d && d.why) || 'refused');
+      }
     }
     await meta.set('lostMemo', m0).catch(() => null);
+    await meta.set('lostWhy', w0).catch(() => null);
   }
   if (lost.length) {
     const memoNow = (await meta.get('lostMemo')) || {};
+    const whyNow = (await meta.get('lostWhy')) || {};
     for (const id of lost) {
       const row = chunk.find((c) => String(c.id) === id);
-      if (row) memoNow[id] = row.updatedAt;
+      if (row) {
+        memoNow[id] = row.updatedAt;
+        whyNow[id] = 'lost';
+      }
     }
     // The memo only ever needs the rows that are still waiting: an entry whose
     // row is gone or has changed since has done its work and is dropped, so the
     // list cannot grow for ever the way the conflict rows did.
     for (const id of Object.keys(memoNow)) {
       const still = dirty.find((r) => String(r.id) === id);
-      if (!still || still.updatedAt !== memoNow[id]) delete memoNow[id];
+      if (!still || still.updatedAt !== memoNow[id]) {
+        delete memoNow[id];
+        delete whyNow[id];
+      }
     }
     await meta.set('lostMemo', memoNow).catch(() => null);
+    await meta.set('lostWhy', whyNow).catch(() => null);
   }
   // A floor is for a phone that made no progress at all. A queue that is moving
   // — even with one row held back — must not be slowed to a batch every thirty

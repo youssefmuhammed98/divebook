@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v727';
+export const APP_BUILD = 'divebook-v729';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4817,10 +4817,22 @@ async function paintStripSync() {
   // does. Before this it was red whenever the last attempt had failed, so a
   // phone that had already sent everything kept a red dot for good, and a phone
   // that had never had signal kept one too.
-  const rows = await store.dirty().catch(() => null);
-  const pending = Array.isArray(rows) ? rows.length : 0;
+  const all = await store.dirty().catch(() => null);
+  // A row the server has already named as not taken is not waiting: it will
+  // never be sent again until it changes, and nothing is going to change it.
+  // Counting it as «مستنية» was a promise the phone could not keep — a queue of
+  // 64 that read as waiting for hours while every batch was empty. They are
+  // counted apart, and the strip says what they are.
+  const heldMemo = (await meta.get('lostMemo').catch(() => null)) || {};
+  const heldWhy = (await meta.get('lostWhy').catch(() => null)) || {};
+  const allRows = Array.isArray(all) ? all : [];
+  const held = allRows.filter((r) => heldMemo[String(r.id)] === r.updatedAt);
+  const rows = allRows.filter((r) => heldMemo[String(r.id)] !== r.updatedAt);
+  const pending = rows.length;
   state.pendingRows = pending;
-  if (!offline && pending === 0) {
+  state.heldRows = held.map((r) => ({ id: String(r.id), kind: String(r.kind || 'booking'), why: String(heldWhy[String(r.id)] || '') }));
+  const heldN = held.length;
+  if (!offline && pending === 0 && heldN === 0) {
     el.hidden = true;
     el.textContent = '';
     el.onclick = null;
@@ -4876,7 +4888,9 @@ async function paintStripSync() {
       ? getLang() === 'en' ? 'Server not answering ↻' : 'السيرفر مش بيرد ↻'
       : refused > 0
         ? getLang() === 'en' ? `${nOf(refused)} refused ↻` : `${nOf(refused)} ما قبلوهاش السيرفر ↻`
-        : getLang() === 'en' ? `${nOf(pending)} waiting ↻` : `${nOf(pending)} مستنية ↻`;
+        : pending === 0 && heldN > 0
+          ? getLang() === 'en' ? `${nOf(heldN)} will not go up` : `${nOf(heldN)} مش هتطلع`
+          : getLang() === 'en' ? `${nOf(pending)} waiting ↻` : `${nOf(pending)} مستنية ↻`;
   // Which centre these rows belong to. A phone that has opened more than one
   // centre was told «something is waiting» with no way to know which centre's
   // work was waiting, and the natural reading was the one on screen.
@@ -4904,9 +4918,9 @@ async function paintStripSync() {
   // A refusal is not a wait: pressing the arrow used to try again, which for a
   // refused row is the one thing that cannot work. It opens the rows instead,
   // with the server's own reason on each, and the retry lives in there.
-  el.onclick = refused > 0 ? () => refusedSheet() : retry;
+  el.onclick = pending === 0 && heldN > 0 ? () => heldSheet() : refused > 0 ? () => refusedSheet() : retry;
   el.onkeydown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') (refused > 0 ? refusedSheet() : retry)();
+    if (e.key === 'Enter' || e.key === ' ') (pending === 0 && heldN > 0 ? heldSheet() : refused > 0 ? refusedSheet() : retry)();
   };
 }
 
@@ -4932,6 +4946,80 @@ function refusedWhyWords(why) {
   if (why === 'conflict') return getLang() === 'en' ? 'a newer copy is on the server' : 'فيه نسخة أحدث على السيرفر';
   return getLang() === 'en' ? 'the server did not take it' : 'السيرفر ما خدهاش';
 }
+// The rows that will never go up on their own: the server named them once and
+// did not take them, so the phone keeps them and stops asking. They used to sit
+// in the queue counted as «مستنية», which is the one thing they are not. Here
+// they are named by kind, with the server's reason where it gave one, and the
+// person holding the phone can drop them deliberately.
+function heldSheet() {
+  const held = Array.isArray(state.heldRows) ? state.heldRows : [];
+  const en = getLang() === 'en';
+  const byKind = {};
+  for (const r of held) {
+    const k = String(r.kind || 'booking');
+    const why = String(r.why || '');
+    byKind[k] = byKind[k] || {};
+    byKind[k][why] = (byKind[k][why] || 0) + 1;
+  }
+  const lines = Object.keys(byKind)
+    .map((k) => {
+      const reasons = Object.keys(byKind[k])
+        .map((why) => `${arDigits(byKind[k][why])} — ${esc(refusedWhyWords(why))}`)
+        .join('<br>');
+      return `<div class="row" style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)">
+        <b>${esc(t(REFUSED_KIND[k] || k))}</b>
+        <div class="hint" style="margin:2px 0 0">${reasons}</div>
+      </div>`;
+    })
+    .join('');
+  const s = sheet(`<div class="pad form">
+    <h3>${esc(en ? 'Rows that will not go up' : 'صفوف مش هتطلع')}</h3>
+    <p class="hint">${esc(
+      en
+        ? `${held.length} row(s) on this phone that the server named and did not take. The phone keeps them and stops asking, so they will not move on their own. Nothing is lost, and nothing here has been deleted.`
+        : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم ومش بيحاول يبعتهوم تاني، فمش هيتحركوا لوحدهم. مفيش حاجة ضاعت، ومفيش حاجة اتشالت.`,
+    )}</p>
+    ${lines}
+    <p class="hint">${esc(
+      en
+        ? 'What they say is already on the server from the phone that owns it, so dropping them here does not lose the record.'
+        : 'اللي فيها موجود على السيرفر من التليفون اللي صاحبه، فشيلها من هنا مش بيضيّع حاجة.',
+    )}</p>
+    <button class="primary" id="held-drop" type="button">${esc(en ? 'Drop them from this phone' : 'شيلها من التليفون')}</button>
+    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+  </div>`);
+  const drop = s.el.querySelector('#held-drop');
+  if (drop)
+    drop.onclick = async () => {
+      const ids = held.map((r) => String(r.id || '')).filter(Boolean);
+      if (!ids.length) return;
+      const ok = await askOk({
+        title: en ? 'Drop these rows?' : 'تشيل الصفوف دي؟',
+        body: en
+          ? 'They stay on this phone for ever otherwise, and they will never be sent.'
+          : 'لو ما شلناهاش هتفضل على التليفون للأبد، ومش هتتبعت.',
+        ok: en ? 'Drop them' : 'شيلها',
+      });
+      if (!ok) return;
+      await store.dropRows(ids);
+      // Only the rows that were actually dropped leave the memo: a row still
+      // held here is still a row the server will not take, and clearing the
+      // whole list would put it back in the next batch for ever.
+      const memoLeft = (await meta.get('lostMemo').catch(() => null)) || {};
+      const whyLeft = (await meta.get('lostWhy').catch(() => null)) || {};
+      for (const id of ids) {
+        delete memoLeft[id];
+        delete whyLeft[id];
+      }
+      await meta.set('lostMemo', memoLeft).catch(() => null);
+      await meta.set('lostWhy', whyLeft).catch(() => null);
+      await logEvent(`شال ${ids.length} صف السيرفر كان رافضهم`, { kind: 'log', targetId: ids[0] });
+      await reload();
+      s.close();
+      toast(en ? 'Dropped' : 'اتشالوا');
+    };
+}
+
 function refusedSheet() {
   const detail = Array.isArray(state.refusedDetail) ? state.refusedDetail : [];
   const count = Number(state.refusedRows) || detail.length || 0;

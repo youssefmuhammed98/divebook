@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v741';
+export const APP_BUILD = 'divebook-v742';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5082,8 +5082,15 @@ function renderHeldPlain(held, en) {
   };
 }
 
-function renderHeld() {
+async function renderHeld() {
   if (!state.account) return goHome();
+  // The list is built from the count the strip keeps, and the strip is painted
+  // on its own clock: a phone that opened this screen straight after a start
+  // drew an empty list over rows that were really there. Ask for the count
+  // first, then draw.
+  if (!Array.isArray(state.heldRows) || !state.heldRows.length) {
+    await paintStripSync().catch(() => null);
+  }
   const held = Array.isArray(state.heldRows) ? state.heldRows : [];
   const en = getLang() === 'en';
   // The rows and the reasons are the manager's: he is the one who can act on

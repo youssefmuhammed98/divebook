@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v757';
+export const APP_BUILD = 'divebook-v758';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1320,6 +1320,11 @@ export async function boot() {
   if (!centreKey) {
     // A link that opens a centre lands here first: the invite screen says whose
     // centre it is and refuses a link that was already used or has expired.
+    // A phone with no centre is not a stuck phone: the join screen IS the app
+    // here, and the watchdog that watches for a boot that never finishes has to
+    // know that this boot finished. Without this line it drew «بيانات التطبيق
+    // مش بتتفتح» over a perfectly good front door ten seconds in.
+    appBooted = true;
     if ((location.hash || '').startsWith('#/invite/')) route(location.hash);
     else renderJoin();
     return;
@@ -1449,6 +1454,7 @@ export async function boot() {
   // not the one allowed to add that kind of list.
   window.__divebookAdd = ensureListItem;
   if (state.accounts.length === 0) {
+    appBooted = true;
     renderJoin();
     return;
   }

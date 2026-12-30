@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v697';
+export const APP_BUILD = 'divebook-v698';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4961,11 +4961,25 @@ function handoverDue(sellerId) {
   return [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
 }
 
+// A handover the receiver has already confirmed is not pending, whatever this
+// phone still holds. The confirmation writes the handover onto every ticket it
+// covered, so a request whose tickets are all handed over is settled — and a
+// card that keeps saying «مستني تأكيد المحاسب» after the money is in the
+// accountant's hands is a seller ringing the manager for nothing.
+function handoverSettled(h) {
+  const ids = (h && h.tickets) || [];
+  if (!ids.length) return false;
+  return ids.every((id) => {
+    const b = (state.bookings || []).find((x) => x.id === id);
+    return !b || ticketHanded(b);
+  });
+}
+
 function handoverCard() {
   if (!isSeller() || !state.account) return '';
   const me = state.account;
   const due = handoverDue(me.id);
-  const pending = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending');
+  const pending = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending' && !handoverSettled(h));
   const figList = (list) => list.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join(' · ');
   const pendingBlock = pending.length
     ? pending

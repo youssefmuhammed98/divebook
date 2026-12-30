@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v783';
+export const APP_BUILD = 'divebook-v784';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13406,10 +13406,10 @@ function renderList(arg, query) {
                 allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
               }</div>`
       }
+      <p class="hint center list-print-hint">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>
       ${isSeller()
         ? ''
-        : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}
-      <p class="hint center">الطباعة بتطلع كل اللي ظاهر في الفلتر.</p>`;
+        : `<div class="btn-row list-print-bar"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}`;
     bindCancelQueue($('#list-body'));
     bindHandover($('#list-body'));
     const owedBtn = $('#f-owed');
@@ -17780,41 +17780,50 @@ function renderAccounts() {
       </div>
     </div>
     <h2 class="section">البائعين</h2>
-    <div class="card">
+    <div class="card acc-sellers-card">
+      <div class="acc-seller-list">
       ${rows.length
         ? rows
             .map(
-              (r) => `<div class="acc-seller" data-go="#/accseller?s=${encodeURIComponent(r.id)}&d=${encodeURIComponent(date)}" style="padding:10px 0;border-bottom:1px solid rgba(255,255,255,.07);cursor:pointer">
-          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px">
-            <b style="font-size:15px">${esc(r.name)}</b>
-            <span style="opacity:.7;font-size:12.5px">${esc(countPhrase(r.tickets, 'ticket'))}</span>
+              // One seller, one block: the name in full on its own line with the
+              // ticket count in the same place on every row, then the three
+              // figures in a single column of numbers so they line up down the
+              // screen and can be compared without reading the labels twice.
+              (r) => `<div class="acc-seller" data-go="#/accseller?s=${encodeURIComponent(r.id)}&d=${encodeURIComponent(date)}">
+          <div class="acc-seller-head">
+            <b class="acc-seller-name">${esc(r.name)}</b>
+            <span class="acc-seller-count">${esc(countPhrase(r.tickets, 'ticket'))}</span>
           </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:6px;font-size:13px">
-            <span>${esc(collectedDayLabel(date))} <b dir="ltr" style="display:inline-block">${accountsFig(r.collected)}</b></span>
-            <span>${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(r.due)}</b></span>
-          </div>
-          <div style="display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:4px;font-size:12.5px;opacity:.8">
-            <span>${esc(dayWords('في إيده من النهاردة', date))} <b dir="ltr" style="display:inline-block">${accountsFig(r.inHand)}</b></span>
+          <div class="acc-seller-money">
+            <i>${esc(t('تحصيل'))}</i><b dir="ltr">${accountsFig(r.collected)}</b>
+            <i>${esc(t('هيخصّل'))}</i><b dir="ltr">${accountsFig(r.due)}</b>
+            <i>${esc(t('في إيده'))}</i><b dir="ltr">${accountsFig(r.inHand)}</b>
           </div>
         </div>`,
             )
             .join('')
         : `<div class="empty">${esc(t('مفيش حركة في اليوم ده'))}</div>`}
-      <div style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:6px 12px;padding-top:10px">
-        <b>${esc(t('الإجمالي'))}</b>
-        <span style="font-size:13px">${esc(collectedDayLabel(date))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b></span>
-        <span style="font-size:13px">${esc(t('هيحصل كام'))} <b dir="ltr" style="display:inline-block">${accountsFig(dayFig('due'))}</b></span>
-        <span style="font-size:12.5px;opacity:.8">${esc(dayWords('في إيده من النهاردة', date))} <b dir="ltr" style="display:inline-block">${accountsFig(totalsInHand)}</b></span>
+      </div>
+      <div class="acc-seller acc-total">
+        <div class="acc-seller-head"><b class="acc-seller-name">${esc(t('الإجمالي'))}</b></div>
+        <div class="acc-seller-money">
+          <i>${esc(t('تحصيل'))}</i><b dir="ltr">${accountsFig(dayFig('taken') && dayFig('taken').length ? dayFig('taken') : dayFig('paid'))}</b>
+          <i>${esc(t('هيخصّل'))}</i><b dir="ltr">${accountsFig(dayFig('due'))}</b>
+          <i>${esc(t('في إيده'))}</i><b dir="ltr">${accountsFig(totalsInHand)}</b>
+        </div>
       </div>
     </div>
-    <div class="quick-row">
+    <div class="quick-row acc-actions">
       <button class="quick job" data-go="#/close">${esc(t('تقفيل اليوم'))}</button>
       <button class="quick job" id="ac-day-xlsx">ملف اليوم Excel</button>
       <button class="quick job" id="ac-month-xlsx">ملف الشهر Excel</button>
     </div>
     ${closed.length ? `<p class="hint">${esc(t('اليوم ده اتقفل خلاص — التقفيل محفوظ ومش بيتقفل تاني.'))}</p>` : ''}
-    <div style="height:18px"></div>`,
-    { active: '', back: '#/home' },
+    <div class="screen-tail"></div>`,
+    // The tab this screen lives under is marked as the one he is standing on:
+    // the accountant's middle tab is his money desk, and the manager reaches
+    // الحسابات from التقارير.
+    { active: isAccountant() ? 'accounts' : 'manager', back: '#/home' },
   );
   const dateInput = $('#ac-date');
   if (dateInput) dateInput.onchange = () => {

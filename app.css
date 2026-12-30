@@ -112,7 +112,13 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      page under the foot; growing to the viewport cannot be wrong. */
   body { display: flex; flex-direction: column; min-height: 100dvh; }
   #app { display: flex; flex-direction: column; flex: 1 1 auto; }
-  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 10px); }
+  /* The floating bar's own height plus a gap, and then one more row of room: the
+     last line of a tab screen used to run under the bar on the phones where the
+     bar draws taller than its 92px guess. The clearance is what the last row is
+     read against, so it is measured generous rather than tight. */
+  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 26px); }
+  /* A tab screen ends with air, not with a row against the bar. */
+  .screen-tail { height: 12px; }
 }
 .screen.center {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
@@ -1853,6 +1859,18 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 /* The count under the block is a caption, not another control: air above it,
    the same quiet grey it already had. */
 #list-body .list-total { margin-top: 12px; }
+/* A short list used to leave the two print buttons floating over empty paper,
+   with a dead gap under them. The list now takes the room between the filters
+   and the print bar, and the bar is the foot of the screen: on a short list it
+   sits at the bottom with the paper between the filters and it, and on a long
+   one the list scrolls under it while it stays put, so the buttons are always
+   reachable and never sit on top of the last row. */
+#list-body { display: flex; flex-direction: column; min-height: calc(100dvh - 232px); }
+#list-rows { flex: 1 1 auto; min-height: 0; }
+.list-print-hint { margin: 0 0 6px; }
+/* It sticks above the floating tab bar, not on top of it: the bar is fixed at
+   10px + the safe inset and is about 64px tall. */
+.list-print-bar { position: sticky; bottom: calc(80px + var(--safe-b)); margin-top: auto; padding: 8px 0 10px; background: var(--bg); z-index: 3; }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
@@ -4563,3 +4581,33 @@ label.check input { flex: 0 0 auto; }
 .rt-stars { font-size: 12px; letter-spacing: 1px; color: var(--gold, #e8b04b); }
 .rt-stars .off { color: rgba(255, 255, 255, .18); }
 .rt-said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text, #e8eef6); font-size: 13px; line-height: 1.45; }
+
+/* One seller is one block: the name in full with the ticket count always in the
+   same place, then the three figures in a single column of numbers so the digits
+   line up down the screen and two sellers can be compared at a glance. No label
+   wraps, no figure sits on a line of its own, and a screen of zeros still reads
+   as a list. */
+.acc-seller { padding: 11px 0; border-bottom: 1px solid rgba(255, 255, 255, .07); cursor: pointer; }
+.acc-seller-head { display: flex; align-items: baseline; gap: 10px; }
+.acc-seller-name { font-size: 15px; line-height: 1.25; min-width: 0; flex: 1 1 auto; overflow-wrap: anywhere; }
+.acc-seller-count { flex: 0 0 auto; font-size: 12.5px; opacity: .7; white-space: nowrap; }
+.acc-seller-money { display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 3px 12px; margin-top: 7px; }
+.acc-seller-money i { font-style: normal; font-size: 12.5px; opacity: .72; white-space: nowrap; text-align: start; }
+.acc-seller-money b { font-size: 13.5px; text-align: end; white-space: nowrap; font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
+.acc-total { border-bottom: 0; padding-top: 12px; }
+.acc-total .acc-seller-name { font-size: 14.5px; }
+
+/* The sellers screen fills its height: the list of sellers takes the room it has
+   and the total sits at the foot of the card, just above the tab bar, so three
+   sellers and twelve sellers both leave the total in the same place and there is
+   no dead paper in the middle of the screen. */
+.acc-sellers-card { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 220px; }
+.acc-seller-list { flex: 1 1 auto; min-height: 0; }
+.acc-seller-list > .acc-seller:last-child { border-bottom: 0; }
+.acc-sellers-card .acc-total { margin-top: auto; border-top: 1px solid rgba(255, 255, 255, .1); }
+
+/* The two actions a tab screen ends with are pinned above the tab bar, and the
+   list and the total take the room above them: the pair never floats with a band
+   of empty screen under it, and on a long list it stays where the finger expects
+   it while the rows scroll beneath. */
+.acc-actions { position: sticky; bottom: calc(80px + var(--safe-b)); margin-top: 10px; padding: 8px 0 6px; background: var(--bg); z-index: 3; }

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v744';
+export const APP_BUILD = 'divebook-v745';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1398,6 +1398,12 @@ export async function boot() {
   }
   reportCentreInfo(state.centre || {}).catch(() => {});
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
+  // A refused sign-in is a fact about this phone, not about the last minute: it
+  // is read at boot from what the sync client recorded, so a phone that opens
+  // on a dead session says so on its first screen instead of waiting for a
+  // retry that is not going to happen.
+  const bootSyncErr = String((await meta.get('lastSyncError')) || '');
+  if (bootSyncErr.startsWith('401')) state.syncWhy = 401;
   state.serverRole = (await meta.get('serverRole')) || '';
   state.awaitingFirstPull = !state.lastSyncAt;
   // How long the phone has been waiting for its first pull. Without a clock on

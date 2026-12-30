@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v730';
+export const APP_BUILD = 'divebook-v731';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -10117,7 +10117,7 @@ function dayGroups(date) {
   const rows = visibleBookings().filter((b) => !b.cancelled && b.tripDate === date);
   const map = new Map();
   for (const b of rows) {
-    const key = `${b.boatName} || ${b.tripName}`;
+    const key = boatPairKey(b.boatName, b.tripName);
     const g = map.get(key) || { boatName: b.boatName, tripName: b.tripName, slot: b.slot || 'AM', rows: [] };
     g.rows.push(b);
     map.set(key, g);
@@ -13085,6 +13085,20 @@ function slotOf(b) {
   return String((b && b.slot) || 'AM').toUpperCase() === 'PM' ? 'PM' : 'AM';
 }
 
+// Two tickets for the same boat and trip must land on one boat list even when
+// the two strings were typed a hair apart — a trailing space, a double space, a
+// non-breaking space from a paste, or a capital letter. They print identically,
+// so a difference a person cannot see must not split a boat of six into six
+// lists of one, which is how a guide walks off with one name on a page.
+function boatKey(name) {
+  return String(name == null ? '' : name)
+    .replace(/[\u00a0\u2007\u202f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+const boatPairKey = (boat, trip) => `${boatKey(boat)} || ${boatKey(trip)}`;
+
 function groupDayRows(rows) {
   const map = new Map();
   for (const b of rows) {
@@ -13093,7 +13107,7 @@ function groupDayRows(rows) {
     // for. Grouping by the time as well split a boat of six into six entries of
     // one guest each, and the sheet printed from one of them was a boat list
     // with a single name on it that looked complete: page one of one.
-    const k = `${b.boatName} || ${b.tripName}`;
+    const k = boatPairKey(b.boatName, b.tripName);
     const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, time: '', slot: slotOf(b), rows: [] };
     const t = String(b.tripTime || '').trim();
     if (t && (!g.time || t < g.time)) g.time = t;
@@ -13744,7 +13758,7 @@ async function renderSheets() {
     // group is folded into the timed one instead of doubling the row.
     const groups = [];
     for (const g of groupDayRows(rows)) {
-      const twin = groups.find((x) => x.boatName === g.boatName && x.tripName === g.tripName && (!x.time || !g.time));
+      const twin = groups.find((x) => boatPairKey(x.boatName, x.tripName) === boatPairKey(g.boatName, g.tripName) && (!x.time || !g.time));
       if (twin) {
         twin.rows.push(...g.rows);
         if (!twin.time) twin.time = g.time;
@@ -13758,13 +13772,13 @@ async function renderSheets() {
     for (const e of scheduleOn(date)) {
       if (boatFilter && e.boatName !== boatFilter) continue;
       const time = String(e.time || '').trim();
-      const twin = groups.find((x) => x.boatName === e.boatName && x.tripName === e.tripName);
+      const twin = groups.find((x) => boatPairKey(x.boatName, x.tripName) === boatPairKey(e.boatName, e.tripName));
       if (twin) {
         if (!twin.time) twin.time = time;
         continue;
       }
       groups.push({
-        key: `${e.boatName} || ${e.tripName} || ${time}`,
+        key: `${boatPairKey(e.boatName, e.tripName)} || ${time}`,
         boatName: e.boatName,
         tripName: e.tripName,
         time,
@@ -13781,7 +13795,7 @@ async function renderSheets() {
       const sched = scheduleOn(date).find((e) => e.boatName === boatFilter) || {};
       const time = String(sched.time || '').trim();
       groups.push({
-        key: `${boatFilter} || ${sched.tripName || ''} || ${time}`,
+        key: `${boatPairKey(boatFilter, sched.tripName || '')} || ${time}`,
         boatName: boatFilter,
         tripName: sched.tripName || '',
         time,

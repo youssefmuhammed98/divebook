@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v763';
+export const APP_BUILD = 'divebook-v764';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2011,6 +2011,14 @@ function route(hash) {
   // refusal.
   if (state.account && isAssistant() && (path === 'close' || path === 'closes' || path === 'accseller')) {
     toast('تقفيل اليوم مش من شغل المساعد — المدير أو المحاسب');
+    return goHome();
+  }
+  // The sales report and the Excel file are the centre's takings by seller, and
+  // the assistant was reading them from his own home: he has a counter seat, not
+  // a manager's. The row no longer carries them, and the address is closed too,
+  // because typing it is one tap away.
+  if (state.account && isAssistant() && (path === 'report' || path === 'excel')) {
+    toast('تقرير المبيعات وملف Excel للمدير والمحاسب');
     return goHome();
   }
   // The subscription has run out, or the owner has stopped the centre: every
@@ -5947,8 +5955,9 @@ function renderHome() {
       // A new ticket is his counter job, and the button that used to open one
       // from the bookings screen is gone: this is his own door to it.
       ['#/new', ' حجز جديد'],
-      ['#/report', ' ' + t('تقرير مبيعات')],
-      ['#/excel', ' تصدير Excel'],
+      // The boarding scan is his door too: he is at the gangway checking who
+      // gets on, and the scanner was only ever offered to the manager.
+      ['#/scan', ' ' + t('مسح QR للصعود')],
       ['#/owed', ' ' + t('الباقي')],
       ['#/reception', ' ' + t('ورقة الرسابشن')],
       ['#/list', ' ' + t('الحجوزات')],

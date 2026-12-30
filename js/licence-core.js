@@ -13,8 +13,8 @@
 //   1. before the paid date, a mark at the top saying it is about to end, with
 //      the end date written;
 //   2. after the paid date with no renewal, a bar reading «معاك ١٠ أيام» and the
-//      app works exactly as before for those ten days;
-//   3. after the ten days, the app locks for every account at the centre, with
+//      app works exactly as before for those days, and keeps selling;
+//   3. after them, the app locks for every account at the centre, with
 //      the manager able to download the centre's data as Excel from the lock
 //      screen;
 //   4. a centre the owner deletes or suspends lands on that same screen at once.
@@ -25,8 +25,10 @@ export const LICENCE_RULES = {
   // How long before the paid date the manager starts hearing about it. He has
   // not answered yet; 7 is what was proposed to him.
   warnDays: 7,
-  // The ten days after the paid date: the app works, the bar counts down.
-  graceDays: 10,
+  // The days after the paid date: the app works, the bar counts down. He chose
+  // seven, and a centre inside them keeps selling: the grace is a countdown,
+  // not a stop. One value, and every screen reads it from here.
+  graceDays: 7,
   // How long a phone may go without reaching the licence server before the pen
   // stops. This used to be 14; he asked for 10, and the two now agree.
   offlineDays: 10,
@@ -135,7 +137,7 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
     return { mode: 'readonly', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
   }
 
-  // The ten days are over with no payment: every account at the centre stops on
+  // The grace is over with no payment: every account at the centre stops on
   // the same screen. Nothing is deleted, and the manager can take the whole
   // centre out of the app as Excel from that screen.
   if (until && daysLeft < -EXPIRY_GRACE_DAYS) {
@@ -149,9 +151,9 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
     };
   }
 
-  // Inside the ten days: everything works exactly as before and the bar says how
-  // many are left. graceLeft is what the bar prints: ten on the day it lapses,
-  // one on the last working day.
+  // Inside the grace: everything works exactly as before — new bookings
+  // included — and the bar says how many days are left. graceLeft is what the
+  // bar prints: seven on the day it lapses, one on the last working day.
   if (until && daysLeft < 0) {
     return {
       mode: 'warn',

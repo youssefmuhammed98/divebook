@@ -714,6 +714,31 @@ export const store = {
     return made;
   },
 
+  // Shadow copies of rows that lost a fight, left behind by an older worker
+  // that wrote one per attempt. Nothing reads them, they hold encrypted copies
+  // of real records, and they were never pruned: a phone filled with 2655 of
+  // them for 29 real rows. Deleted by kind AND the key prefix, never by the id
+  // inside the key, because that id is a real record's.
+  async pruneConflictRows() {
+    const db = await openDb();
+    const rows = await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readonly');
+      const rq = t.objectStore('records').getAll();
+      rq.onsuccess = () => resolve(rq.result || []);
+      rq.onerror = () => reject(rq.error);
+    });
+    const doomed = rows.filter((r) => r && r.kind === 'conflict' && String(r.id || '').startsWith('conflict:'));
+    if (!doomed.length) return 0;
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const st = t.objectStore('records');
+      for (const r of doomed) st.delete(r.id);
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+    return doomed.length;
+  },
+
   async markClean(ids) {
     const db = await openDb();
     await new Promise((resolve, reject) => {

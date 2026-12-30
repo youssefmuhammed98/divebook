@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v713';
+export const APP_BUILD = 'divebook-v714';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1304,10 +1304,23 @@ export async function boot() {
   // the app right after joining never reads a short day as a lost day.
   state.blockedByServer = !!(await meta.get('blockedByServer'));
   state.refusedRows = Number(await meta.get('refusedRows')) || 0;
+  state.lostRows = (await meta.get('lostRows')) || [];
   // Boarding marks written before they had a kind of their own are patch rows on
   // this phone, and a reception phone may not write a patch: they were refused
   // and the guest stayed ticked here only. They become boarding rows once, and
   // the queue goes up again with them in it.
+  // Dead shadow copies from the older worker, removed once. Kind and prefix
+  // together: the uuid inside the key is a real record's id.
+  meta.get('conflictsPruned').then((done) => {
+    if (done) return;
+    store
+      .pruneConflictRows()
+      .then((n) => {
+        meta.set('conflictsPruned', true).catch(() => null);
+        if (n) reload().catch(() => null);
+      })
+      .catch(() => null);
+  }).catch(() => null);
   meta.get('boardingConverted').then((done) => {
     if (done) return;
     store
@@ -1657,6 +1670,12 @@ function onSyncStatus(r) {
     if (r && Array.isArray(r.refusedDetail)) {
       state.refusedDetail = r.refusedDetail;
       meta.set('refusedDetail', r.refusedDetail).catch(() => null);
+    }
+    // Rows the server would not overwrite because a newer copy is there. The
+    // sentence goes on the ticket it concerns, and nothing is stored for it.
+    if (r && Array.isArray(r.lost)) {
+      state.lostRows = r.lost;
+      meta.set('lostRows', r.lost).catch(() => null);
     }
     state.syncWhy = failedNow ? (r.offline ? 'offline' : r.error) : '';
     // A 401 from the sync worker is the server saying it has never heard of this
@@ -11299,6 +11318,9 @@ function renderBooking(id) {
       // change that did not happen.
       const conf = bk._conflicts || {};
       const keys = Object.keys(conf);
+      const lostHere = Array.isArray(state.lostRows) && state.lostRows.includes(bk.id);
+      if (lostHere && !keys.length)
+        return `<div class="warn conflict-line">${esc(t('فيه نسخة أحدث على السيرفر'))} — ${esc(t('تعديلك لسه على التليفون'))}</div>`;
       if (!keys.length) return '';
       const labels = keys.map((k) => fieldLabel(k)).filter(Boolean).join(' · ');
       return `<div class="warn conflict-line">${esc(t('اتغيرت على جهاز تاني'))}: ${esc(labels)} — ${esc(t('راجعها'))}</div>`;

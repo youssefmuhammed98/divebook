@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v737';
+export const APP_BUILD = 'divebook-v738';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5981,11 +5981,16 @@ function bindCancelQueue(root = $('#app')) {
       let moneyKind = '';
       let movedTo = '';
       let refundMethod = '';
+      let backAmount = 0;
       if (paid > 0) {
         const answer = await askCancelMoney(paid, cur);
         moneyKind = (answer && answer.kind) || '';
         movedTo = (answer && answer.movedTo) || '';
         refundMethod = (answer && answer.method) || '';
+        // What actually went back, which is the whole ticket unless he named a
+        // part. The kept remainder is the centre's, and the books read the
+        // cancelled ticket's own amount.
+        backAmount = moneyKind === 'refunded' ? Math.round(Number((answer && answer.amount) || paid) * 100) / 100 : 0;
         if (!moneyKind) return toast(t('الإلغاء ماتمّش — التكت زي ما هو'), 'err');
       }
       await patchBk(bk.id, {
@@ -5997,7 +6002,7 @@ function bindCancelQueue(root = $('#app')) {
           reasonLabel: ask.reasonLabel || '',
           reason: ask.reason || '',
           money: moneyKind,
-          moneyAmount: moneyKind ? paid : 0,
+          moneyAmount: moneyKind === 'refunded' ? backAmount : moneyKind ? paid : 0,
           moneyCurrency: cur,
           movedTo: moneyKind === 'credited' ? movedTo : '',
         },
@@ -6005,12 +6010,12 @@ function bindCancelQueue(root = $('#app')) {
       });
       // Money that went back is a row in the ledger, exactly as the manager's own
       // cancel writes it, so the day close and the drawer both see it.
-      if (moneyKind === 'refunded' && paid > 0) {
+      if (moneyKind === 'refunded' && backAmount > 0) {
         await store.put('payment', {
           id: uid(),
           bookingId: bk.id,
           serial: bk.serial || '',
-          amount: -paid,
+          amount: -backAmount,
           currency: cur,
           at: new Date().toISOString(),
           byId: state.account.id,
@@ -11097,6 +11102,36 @@ function moneyWord(kind) {
 // money that moves is the one thing nobody can look up later: the row said the
 // cash went somewhere and never said where. The serial is optional — a seller at
 // the desk without the other ticket must still be able to cancel.
+// How much of the money went back. Its own question because the destination is
+// already known by the time it is asked, and because the manager's own door
+// picks the destination in the cancel form, before this.
+function askRefundAmount(amount, cur) {
+  return new Promise((resolve) => {
+    let done = false;
+    const s = sheet(
+      `<div class="pad form">
+        <h3>${esc(t2('المبلغ اللي رجع', 'Amount refunded'))}</h3>
+        <label>${esc(t2('من', 'of'))} ${esc(money(amount, cur))}
+          <input id="ra-amount" type="number" inputmode="decimal" step="0.01" min="0" max="${amount}" value="${amount}" dir="ltr">
+        </label>
+        <button class="primary" id="ra-go" type="button">${esc(t('تمام'))}</button>
+        <button class="link" id="ra-back" type="button">${esc(t('رجوع'))}</button>
+      </div>`,
+      { onClose: () => { if (!done) resolve(null); } },
+    );
+    s.el.querySelector('#ra-go').onclick = () => {
+      const inp = s.el.querySelector('#ra-amount');
+      const v = readNumber(inp ? inp.value : '');
+      if (!(v > 0)) return toast(t2('اكتب المبلغ اللي رجع', 'Write the amount that went back'), 'err');
+      if (v > amount + 0.004) return toast(t2('المبلغ أكبر من اللي التكت خده', 'That is more than the ticket took'), 'err');
+      done = true;
+      s.close();
+      resolve(Math.round(v * 100) / 100);
+    };
+    s.el.querySelector('#ra-back').onclick = () => { done = true; s.close(); resolve(null); };
+  });
+}
+
 function askCancelMoney(amount, cur) {
   return new Promise((resolve) => {
     let answered = false;
@@ -11107,10 +11142,10 @@ function askCancelMoney(amount, cur) {
       onClose: () => { if (!answered) resolve({ kind: '', movedTo: '', method: '' }); },
     });
     const wrap = s.el.querySelector('#cm-wrap');
-    const pick = (kind, movedTo = '', method = '') => {
+    const pick = (kind, movedTo = '', method = '', back = amount) => {
       answered = true;
       s.close();
-      resolve({ kind, movedTo, method });
+      resolve({ kind, movedTo, method, amount: Math.round(Number(back) * 100) / 100 });
     };
     const paintAsk = () => {
       wrap.innerHTML = `<h2 class="section">${esc(t('فلوس التكت'))}</h2>
@@ -11126,14 +11161,29 @@ function askCancelMoney(amount, cur) {
       // every refund because nobody was ever asked. The same three ways the money
       // comes in, because it goes back the way it came.
       wrap.querySelector('#cm-refund').onclick = () => {
+        // A cancellation may give back part of the money. The amount opens on
+        // the whole of it, because that is what most cancellations do, and it
+        // may not exceed what the ticket actually took: a refund larger than the
+        // money that came in is not a refund.
         wrap.innerHTML = `<h2 class="section">${esc(t('اترجعت للضيف'))}</h2>
           <div class="card form">
             <p class="hint">${esc(t('الفلوس رجعت إزاي؟'))}</p>
+            <label>${esc(t2('المبلغ اللي رجع', 'Amount refunded'))}
+              <input id="cm-amount" type="number" inputmode="decimal" step="0.01" min="0" max="${amount}" value="${amount}" dir="ltr">
+            </label>
+            <p class="hint">${esc(t2(`من ${money(amount, cur)} — سيبها كلها لو رجع التكت كله`, `of ${money(amount, cur)} — leave it whole if the whole ticket went back`))}</p>
             ${PAY_METHODS.map(([k, label], i) => `<button type="button" class="${i ? 'ghost' : 'primary'}" data-refund-method="${esc(k)}">${esc(t(label))}</button>`).join('')}
             <button class="link" id="cm-back" type="button">${esc(t('رجوع'))}</button>
           </div>`;
         wrap.querySelectorAll('[data-refund-method]').forEach((b) => {
-          b.onclick = () => pick('refunded', '', b.dataset.refundMethod);
+          b.onclick = () => {
+            const inp = wrap.querySelector('#cm-amount');
+            const v = readNumber(inp ? inp.value : '');
+            if (!(v > 0)) return toast(t2('اكتب المبلغ اللي رجع', 'Write the amount that went back'), 'err');
+            if (v > amount + 0.004)
+              return toast(t2('المبلغ أكبر من اللي التكت خده', 'That is more than the ticket took'), 'err');
+            pick('refunded', '', b.dataset.refundMethod, v);
+          };
         });
         wrap.querySelector('#cm-back').onclick = paintAsk;
       };
@@ -12261,17 +12311,28 @@ function renderBooking(id) {
     // block threw a ReferenceError that lost the refund row while the
     // cancellation itself still saved.
     let refundMethod = '';
+    let backAmount = 0;
     if (paid > 0 && a.kind) {
-      // The sheet that asked for the reason asked for the money in the same
-      // breath, so there is nothing left to ask here.
+      // The sheet that asked for the reason asked where the money went in the
+      // same breath. How much of it went back is asked next, and only for a
+      // refund: the other two destinations take the whole amount by definition.
       moneyKind = a.kind;
       movedTo = a.movedTo || '';
       refundMethod = a.method || '';
+      if (moneyKind === 'refunded') {
+        const amt = await askRefundAmount(paid, cur);
+        if (amt == null) {
+          toast(t('الإلغاء ماتمّش — التكت زي ما هو'), 'err');
+          return false;
+        }
+        backAmount = amt;
+      }
     } else if (paid > 0) {
       const answer = await askCancelMoney(paid, cur);
       moneyKind = (answer && answer.kind) || '';
       movedTo = (answer && answer.movedTo) || '';
       refundMethod = (answer && answer.method) || '';
+      backAmount = moneyKind === 'refunded' ? Math.round(Number((answer && answer.amount) || paid) * 100) / 100 : 0;
       if (!moneyKind) {
         // He backed out: nothing is cancelled, and he is told so. A silent
         // return left him looking at a live ticket wondering whether it worked.
@@ -12292,7 +12353,7 @@ function renderBooking(id) {
           reasonLabel: a.reasonLabel || '',
           reason: a.reason || '',
           money: moneyKind,
-          moneyAmount: moneyKind ? paid : 0,
+          moneyAmount: moneyKind === 'refunded' ? backAmount : moneyKind ? paid : 0,
           moneyCurrency: cur,
           movedTo: moneyKind === 'credited' ? movedTo : '',
         },
@@ -12300,14 +12361,14 @@ function renderBooking(id) {
       });
       // The guest's page keeps its link and loses the guest.
       if (QR_LINKS && bk.qrToken) publishGuestTicket(bk.qrToken, { cancelled: true, centreName: (state.centre && state.centre.name) || '', serial: bk.serial || '' }).catch(() => null);
-      if (moneyKind === 'refunded' && paid > 0) {
+      if (moneyKind === 'refunded' && backAmount > 0) {
         // A refund is money going out, and the ledger is append-only: a negative
         // payment row is the honest record of it. Nothing is edited away.
         await store.put('payment', {
           id: uid(),
           bookingId: bk.id,
           serial: bk.serial || '',
-          amount: -paid,
+          amount: -backAmount,
           currency: cur,
           at: new Date().toISOString(),
           byId: by.id,

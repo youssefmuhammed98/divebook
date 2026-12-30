@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v794';
+export const APP_BUILD = 'divebook-v795';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1273,6 +1273,13 @@ export async function boot() {
       location.reload();
       return;
     }
+    // Second load and still mixed: the page is one build and the files it runs
+    // are another. This used to carry on and run the mixture, which is how a
+    // screen could lose its fields between two looks on the same version number.
+    // The app does not run half-updated: it says what it found and offers the one
+    // repair that is certain.
+    renderMixedBuild(APP_BUILD, LICENCE_BUILD, BUILD);
+    return;
   }
   try {
     sessionStorage.removeItem('mixed-build');
@@ -21063,6 +21070,36 @@ async function swCacheName() {
   } catch (e) {
     return 'مش معروف';
   }
+}
+
+// A phone wearing one build's number and running another's files. Half-updated is
+// worse than out of date: a screen can lose its fields, a save can do nothing, and
+// every report about "what he is running" is worth nothing. So it stops here, says
+// the three stamps it found, and repairs the one way that cannot leave a mixture
+// behind: drop the worker, drop every cache, and come back with a fresh number.
+function renderMixedBuild(app, lic, page) {
+  const app_ = document.getElementById('app') || document.body;
+  app_.innerHTML = `<div class="screen center">
+    <h1 class="brand">نسخة مخلوطة</h1>
+    <p class="muted">التطبيق فتح بنسختين: الصفحة ${esc(page)} والملفات ${esc(app)} · ${esc(lic)}.</p>
+    <p class="muted">عشان الأرقام والشاشات تبقى واحدة، دوس الزرار ده — التطبيق هيمسح الكاش ويفتح من جديد.</p>
+    <button class="primary" id="mixed-fix">صلّح وافتح من جديد</button>
+  </div>`;
+  const btn = document.getElementById('mixed-fix');
+  if (!btn) return;
+  btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = 'بيصلّح…';
+    try {
+      const regs = (await navigator.serviceWorker.getRegistrations()).slice();
+      for (const r of regs) await r.unregister().catch(() => null);
+      for (const k of await caches.keys()) await caches.delete(k).catch(() => null);
+      try {
+        sessionStorage.removeItem('mixed-build');
+      } catch (e) {}
+    } catch (e) {}
+    location.replace(location.pathname + '?fresh=' + Date.now());
+  };
 }
 
 async function renderSettings() {

@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v794';
+const VERSION = 'divebook-v795';
 const ASSETS = [
   './',
   'index.html',
@@ -111,6 +111,27 @@ self.addEventListener('fetch', (e) => {
   // read the cached sw.js, so the served version always matched the one on the
   // phone and the bar could never appear on a real device.
   if (url.pathname.endsWith('/sw.js') || url.pathname.endsWith('/js/version.js')) return;
+  // The app's own scripts and styles are asked for from the network first, for
+  // the same reason the page is. Cache-first here is what produced a mixture: a
+  // new shell and a new number came down while the old worker kept answering
+  // licence.js out of yesterday's cache, and a screen could lose its fields
+  // between two looks on the same version number. Offline is unchanged: no
+  // network means the cached copy answers, which is what a boat with no signal
+  // needs.
+  if (/\.(js|css)$/.test(url.pathname) || url.pathname.includes('/js/')) {
+    e.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('index.html'))),
+    );
+    return;
+  }
   e.respondWith(
     caches.match(req, { ignoreSearch: true }).then((hit) => {
       if (hit) return hit;

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v735';
+export const APP_BUILD = 'divebook-v736';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2045,6 +2045,10 @@ function route(hash) {
     sellers: renderSellers,
     lists: renderLists,
     noshow: renderNoShow,
+    // The boarding screen existed with no door: renderScan was written and
+    // nothing in the router ever called it, so #/scan fell through to the login
+    // screen and the un-board control on it was unreachable by anyone.
+    scan: renderScan,
     schedule: renderSchedule,
     notify: renderNotify,
     excel: renderExcel,
@@ -16916,6 +16920,10 @@ function renderScan() {
   // thumb on the wrong row put a guest on the boat who is still at the hotel,
   // and nothing on the screen could take it back. This is the same tap in
   // reverse, on the last guest boarded, with its own line in the log.
+  // Taking a guest off the boat is the assistant's call: he is the one who
+  // receives them at the desk and sees what they still owe. The seller may put
+  // a guest on and may not take one off.
+  const canUnboard = () => isAssistant();
   const boardUndo = async (b) => {
     const list = guestList(b);
     let i = -1;
@@ -16961,7 +16969,7 @@ function renderScan() {
             const someBoarded = !!b.boardedAt || (b.guests || []).some((g) => g.boardedAt);
             return `<div class="sheet-row" data-board-bid="${esc(b.id)}" role="button" tabindex="0">
               <div class="sr-main"><b dir="auto">${esc(`${b.firstName || ''} ${b.lastName || ''}`.trim() || '—')}</b><span dir="auto">${esc(b.boatName || '')}${b.serial ? ` · <span class="nw" dir="ltr">${esc(padSerial(b.serial))}</span>` : ''}</span></div>
-              ${someBoarded ? `<button class="chip-btn" data-board-undo="${esc(b.id)}">${esc(t2('تراجع', 'Undo'))}</button>` : ''}
+              ${someBoarded && canUnboard() ? `<button class="chip-btn" data-board-undo="${esc(b.id)}">${esc(t2('تراجع', 'Undo'))}</button>` : ''}
             </div>`;
           })
           .join('')
@@ -16972,6 +16980,7 @@ function renderScan() {
   $('#scan-list').addEventListener('click', async (e) => {
     const undoRow = e.target.closest('[data-board-undo]');
     if (undoRow) {
+      if (!canUnboard()) return;
       const b = state.bookings.find((x) => x.id === undoRow.dataset.boardUndo);
       if (!b) return;
       if (await boardUndo(b)) {
@@ -16992,6 +17001,7 @@ function renderScan() {
   out.addEventListener('click', async (e) => {
     const undoBtn = e.target.closest('#board-undo');
     if (undoBtn) {
+      if (!canUnboard()) return;
       const b = state.bookings.find((x) => x.id === undoBtn.dataset.bid);
       if (!b) return;
       const ok = await boardUndo(b);

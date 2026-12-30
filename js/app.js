@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v754';
+export const APP_BUILD = 'divebook-v755';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1397,6 +1397,15 @@ export async function boot() {
     }).catch(() => null);
   }
   reportCentreInfo(state.centre || {}).catch(() => {});
+  // The last four characters of this centre's own code, so two centres with the
+  // same name can be told apart at the top of the screen. A phone that sat on
+  // the wrong centre and looked right is how tonight's confusion started.
+  try {
+    const ck = await meta.get('centreKey').catch(() => null);
+    state.centreCodeTail = ck ? String(displayCode(ck) || '').replace(/[^A-Z0-9]/gi, '').slice(-4) : '';
+  } catch (e) {
+    state.centreCodeTail = '';
+  }
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   // A refused sign-in is a fact about this phone, not about the last minute: it
   // is read at boot from what the sync client recorded, so a phone that opens
@@ -2763,6 +2772,10 @@ function topbar({ back = null, action = null } = {}) {
         state.centre && state.centre.name
           ? esc(state.centre.name)
           : `<span class="brand-name-empty">${esc(t('اسم السنتر'))}</span>`
+      }${
+        state.centreCodeTail
+          ? `<span class="brand-code" dir="ltr" style="font-size:10px;opacity:.55;letter-spacing:.6px;margin-inline-start:6px">…${esc(state.centreCodeTail)}</span>`
+          : ''
       }</div>
     </div>
     <div class="top-actions">${state.account ? notifBell() : ''}${side}</div>
@@ -21226,6 +21239,15 @@ async function restoreBackup(file) {
     danger: true,
   });
   if (!ok) return;
+  // A restore is the one action that can roll a live centre back and re-date
+  // every row it touches. A warning is not a guard: it asks for the manager's
+  // own PIN, checked on this phone, and stops dead if it is wrong.
+  const me = state.account || {};
+  const pin = await askPassphrase({ title: 'اكتب رقمك السري', body: 'الاستيراد بيمسح كل اللي على التليفون ويحط اللي في الملف مكانه.' });
+  if (!pin) return;
+  const mine = (state.accounts || []).find((a) => a.id === me.id) || {};
+  const want = await pinVerifier(me.id, String(pin)).catch(() => null);
+  if (!want || !mine.pinv || mine.pinv !== want) return toast('الرقم السري غلط — مفيش حاجة اتغيرت', 'err');
   // What the sheet promises is what happens: everything on this device becomes
   // the file's. Nothing of the device's survives — not a newer edit, not a
   // tombstone, not a row the device added after the export. The restored rows
@@ -21237,7 +21259,7 @@ async function restoreBackup(file) {
   // in Arabic with no way to tell why.
   const phoneLang = getLang();
   const stamp = new Date().toISOString();
-  const records = recs.map((r) => ({ ...r, updatedAt: stamp, dirty: 1 }));
+  const records = recs.map((r) => ({ ...r, updatedAt: stamp, dirty: 1, restoredAt: stamp }));
   const metaRows = (data.meta || []).filter((m) => m && m.k && m.k !== 'session' && m.k !== 'centreKey');
   metaRows.push({ k: 'centreKey', v: key });
   try {

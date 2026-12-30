@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v773';
+export const APP_BUILD = 'divebook-v774';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6866,6 +6866,7 @@ function fieldFailures(check) {
 function fieldLabel(f) {
   return (
     {
+      handover: 'التسليم',
       passportNumber: 'رقم جواز السفر',
       dob: 'تاريخ الميلاد',
       passportExpiry: 'تاريخ انتهاء جواز السفر',
@@ -11983,14 +11984,26 @@ function renderBooking(id) {
       // later edit stands and this line says so: the ticket is the paper the
       // guest carries, so a change nobody was told about is worse than a
       // change that did not happen.
-      const conf = bk._conflicts || {};
+      // A handover that has already been answered — the seller handed the money
+      // over, the accountant confirmed he took it — is a receipt, not a clash.
+      // The confirmation is written on the accountant's phone against a copy
+      // older than the request it answers, so it lands as a "conflict" on the
+      // seller's phone and put «اتغيرت على جهاز تاني» over a ticket where
+      // nothing at all was wrong.
+      const conf = { ...(bk._conflicts || {}) };
+      if (bk.handover && bk.handover.byRole) delete conf.handover;
       const keys = Object.keys(conf);
       const lostHere = Array.isArray(state.lostRows) && state.lostRows.includes(bk.id);
       if (lostHere && !keys.length)
         return `<div class="warn conflict-line">${esc(t('فيه نسخة أحدث على السيرفر'))} — ${esc(t('تعديلك لسه على التليفون'))}</div>`;
       if (!keys.length) return '';
       const labels = keys.map((k) => fieldLabel(k)).filter(Boolean).join(' · ');
-      return `<div class="warn conflict-line">${esc(t('اتغيرت على جهاز تاني'))}: ${esc(labels)} — ${esc(t('راجعها'))}</div>`;
+      // Said the way the man at the desk says it: what changed, that it was not
+      // him, and what to do about it. No word of the app's own vocabulary.
+      return `<div class="warn conflict-line">${esc(
+        t2(`اتغيّر بعد ما كتبته: ${labels} — حد كتبه من تليفون تاني. بص على التكت قبل ما تسلّم.`,
+           `Changed after you wrote it: ${labels} — written from another phone. Check the ticket before you hand over.`),
+      )}</div>`;
     })()}
     <h2 class="section">بيانات الحجز</h2>
     <div class="kv">

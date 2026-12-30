@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v792';
+export const APP_BUILD = 'divebook-v793';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1422,7 +1422,17 @@ export async function boot() {
   // without waiting for the next switch.
   {
     const bornRec = await store.get('centre').catch(() => null);
-    const bornAt = bornRec && bornRec.createdAt ? Date.parse(bornRec.createdAt) : 0;
+    let bornAt = bornRec && bornRec.createdAt ? Date.parse(bornRec.createdAt) : 0;
+    if (!bornAt) {
+      // A centre set up before this build has no birth of its own on the record.
+      // Its first account does: the manager is written at the moment of setup,
+      // so the earliest account is the closest thing to the centre's own start.
+      const accs = await store.list('account').catch(() => []);
+      const times = (accs || [])
+        .map((a) => (a && a.createdAt ? Date.parse(a.createdAt) : 0))
+        .filter((t) => Number.isFinite(t) && t > 0);
+      bornAt = times.length ? Math.min.apply(null, times) : 0;
+    }
     const stampedAt = state.lastSyncAt ? Date.parse(state.lastSyncAt) : 0;
     if (bornAt && stampedAt && stampedAt < bornAt) {
       state.lastSyncAt = '';
@@ -3116,7 +3126,7 @@ async function renderSetup() {
     }
     // No currency is asked for and none is stored on the centre: the seller
     // picks it on the ticket, and every centre uses all four.
-    state.centre = { name: f.get('centre'), phone: f.get('phone') };
+    state.centre = { name: f.get('centre'), phone: f.get('phone'), createdAt: new Date().toISOString() };
     const logoFile = f.get('logo');
     if (logoFile && logoFile.size) {
       state.centre.logo = await new Promise((resolve) => {

@@ -459,12 +459,32 @@ async function run(force) {
   // A row that lost to a newer copy on the server is held back until its own
   // content changes: same id, same updatedAt means the same answer.
   const memo = (await meta.get('lostMemo')) || {};
-  // A row that has come back lost or refused is not sent again until it changes.
-  // It is taken out of the queue, not merely noted: a batch of fifty rows that
-  // cannot win used to fill itself with them and leave the rows that would be
-  // accepted — a boarding mark, a ticket — waiting behind dead weight for ever.
-  const dead = dirty.filter((r) => memo[String(r.id)] === r.updatedAt);
-  const live = dirty.filter((r) => memo[String(r.id)] !== r.updatedAt);
+  // A row the server would not take waits, and then asks again. It used to be
+  // written off for good — one refusal and the row was never offered again
+  // until its content changed — and a centre ended up with 182 rows parked on a
+  // phone, some of them carrying money, with no way back. The memo now records
+  // how many times the row has been refused and when it may be tried again, and
+  // the wait grows: a refusal that has since cleared (a licence, a centre that
+  // had not reached the server yet, a session that was the wrong account) goes
+  // up on its own. A row the server keeps refusing is retried at most once a
+  // day and stays on the phone and on the manager's screen until it is taken.
+  const HOLD_STEPS_MS = [60 * 1000, 5 * 60 * 1000, 15 * 60 * 1000, 60 * 60 * 1000, 6 * 60 * 60 * 1000, 24 * 60 * 60 * 1000];
+  const holdOf = (r) => {
+    const v = memo[String(r.id)];
+    if (v == null) return null;
+    // An entry written by an older build is a bare version string: it becomes a
+    // first-attempt entry, due now, so nothing that was parked is parked for
+    // good by an upgrade.
+    if (typeof v === 'string') return v === r.updatedAt ? { at: v, n: 1, next: 0 } : null;
+    if (!v || v.at !== r.updatedAt) return null;
+    return v;
+  };
+  const heldBack = (r) => {
+    const h = holdOf(r);
+    return !!(h && Number(h.next || 0) > Date.now());
+  };
+  const dead = dirty.filter((r) => heldBack(r));
+  const live = dirty.filter((r) => !heldBack(r));
   const chunk = live.slice(0, PUSH_CHUNK);
 
   const body = {
@@ -575,7 +595,9 @@ async function run(force) {
       const id = String((d && d.id) || '');
       const row = chunk.find((c) => String(c.id) === id);
       if (row) {
-        m0[id] = row.updatedAt;
+        const prev = m0[id];
+        const n = (prev && typeof prev === 'object' && prev.at === row.updatedAt ? Number(prev.n) || 0 : 0) + 1;
+        m0[id] = { at: row.updatedAt, n, next: Date.now() + HOLD_STEPS_MS[Math.min(n, HOLD_STEPS_MS.length) - 1] };
         w0[id] = String((d && d.why) || 'refused');
       }
     }
@@ -588,7 +610,9 @@ async function run(force) {
     for (const id of lost) {
       const row = chunk.find((c) => String(c.id) === id);
       if (row) {
-        memoNow[id] = row.updatedAt;
+        const prev = memoNow[id];
+        const n = (prev && typeof prev === 'object' && prev.at === row.updatedAt ? Number(prev.n) || 0 : 0) + 1;
+        memoNow[id] = { at: row.updatedAt, n, next: Date.now() + HOLD_STEPS_MS[Math.min(n, HOLD_STEPS_MS.length) - 1] };
         whyNow[id] = 'lost';
       }
     }
@@ -597,7 +621,8 @@ async function run(force) {
     // list cannot grow for ever the way the conflict rows did.
     for (const id of Object.keys(memoNow)) {
       const still = dirty.find((r) => String(r.id) === id);
-      if (!still || still.updatedAt !== memoNow[id]) {
+      const at = memoNow[id] && typeof memoNow[id] === 'object' ? memoNow[id].at : memoNow[id];
+      if (!still || still.updatedAt !== at) {
         delete memoNow[id];
         delete whyNow[id];
       }

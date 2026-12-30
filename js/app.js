@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v739';
+export const APP_BUILD = 'divebook-v740';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4894,11 +4894,20 @@ async function paintStripSync() {
   const heldMemo = (await meta.get('lostMemo').catch(() => null)) || {};
   const heldWhy = (await meta.get('lostWhy').catch(() => null)) || {};
   const allRows = Array.isArray(all) ? all : [];
-  const held = allRows.filter((r) => heldMemo[String(r.id)] === r.updatedAt);
-  const rows = allRows.filter((r) => heldMemo[String(r.id)] !== r.updatedAt);
+  // The memo holds { at, n, next } for a row the server would not take, and a
+  // bare version string for entries written by an older build: both mean the
+  // row is being held, and a row whose content has changed since is not.
+  const heldAt = (r) => {
+    const v = heldMemo[String(r.id)];
+    if (v == null) return null;
+    if (typeof v === 'string') return v === r.updatedAt ? { at: v, n: 1, next: 0 } : null;
+    return v && v.at === r.updatedAt ? v : null;
+  };
+  const held = allRows.filter((r) => !!heldAt(r));
+  const rows = allRows.filter((r) => !heldAt(r));
   const pending = rows.length;
   state.pendingRows = pending;
-  state.heldRows = held.map((r) => ({ id: String(r.id), kind: String(r.kind || 'booking'), why: String(heldWhy[String(r.id)] || '') }));
+  state.heldRows = held.map((r) => ({ id: String(r.id), kind: String(r.kind || 'booking'), why: String(heldWhy[String(r.id)] || ''), next: Number((heldAt(r) || {}).next || 0), n: Number((heldAt(r) || {}).n || 0) }));
   const heldN = held.length;
   if (!offline && pending === 0 && heldN === 0) {
     el.hidden = true;
@@ -5029,10 +5038,57 @@ function refusedWhyWords(why) {
 // in the queue counted as «مستنية», which is the one thing they are not. Here
 // they are named by kind, with the server's reason where it gave one, and the
 // person holding the phone can drop them deliberately.
+// The seller's version of the same screen. A seller standing at the desk can do
+// nothing with a list of booking codes and a server's reason: fixing sync is not
+// his job, and the row list told him a fault was his to solve. He gets one plain
+// line, one button, and who to tell.
+function renderHeldPlain(held, en) {
+  const tickets = held.filter((r) => r.kind === 'booking').length;
+  const n = (v) => (en ? String(v) : arDigits(v));
+  const count = tickets || held.length;
+  page(`
+    <h2 class="section">${esc(t2('حاجات مستنية تطلع', 'Waiting to go up'))}</h2>
+    <div class="card">
+      <p>${esc(
+        t2(
+          `فيه ${n(count)} حجز مستني يطلع للسيرفر. محفوظين على التليفون، ومش هيتضيعوا.`,
+          `${n(count)} booking(s) are waiting to reach the server. They are saved on this phone and nothing is lost.`,
+        ),
+      )}</p>
+      <button class="primary" id="held-try" type="button">${esc(t2('حاول تاني', 'Try again'))}</button>
+      <p class="hint">${esc(t2('لو لسه ما طلعوش، قول للمدير.', 'If they still will not go up, tell the manager.'))}</p>
+    </div>`);
+  const b = document.getElementById('held-try');
+  if (!b) return;
+  b.onclick = async () => {
+    b.disabled = true;
+    // Asking again means the phone asks again: the "do not retry" memo is
+    // cleared for these rows and the next sync tries them. Nothing is deleted
+    // and nothing is changed — a row the server still will not take comes
+    // straight back into the memo with the reason it gave this time.
+    const memoLeft = (await meta.get('lostMemo').catch(() => null)) || {};
+    const whyLeft = (await meta.get('lostWhy').catch(() => null)) || {};
+    for (const r of held) {
+      delete memoLeft[String(r.id)];
+      delete whyLeft[String(r.id)];
+    }
+    await meta.set('lostMemo', memoLeft).catch(() => null);
+    await meta.set('lostWhy', whyLeft).catch(() => null);
+    await syncNow({ force: true }).catch(() => null);
+    await reload();
+    await paintStripSync();
+    b.disabled = false;
+    route('#/held');
+  };
+}
+
 function renderHeld() {
   if (!state.account) return goHome();
   const held = Array.isArray(state.heldRows) ? state.heldRows : [];
   const en = getLang() === 'en';
+  // The rows and the reasons are the manager's: he is the one who can act on
+  // them. Every other seat gets the plain screen above.
+  if (!isManager()) return renderHeldPlain(held, en);
   // A ticket or a payment among these is not a queue to tidy later: it is a
   // guest on a boat, or money that is not where it should be. It is said first,
   // on the screen, not folded into a count.
@@ -5083,6 +5139,29 @@ function renderHeld() {
         : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم ومش بيحاول يبعتهوم تاني، فمش هيتحركوا لوحدهم. مفيش حاجة اتشالت.`,
     )}</p>
     ${lines}
+    <div class="card" style="margin-bottom:10px">
+      <b>${esc(en ? 'What to do about it' : 'تعمل إيه فيهم')}</b>
+      <div class="hint" style="margin:4px 0 0">${esc(
+        en
+          ? 'They are retried by themselves, and the wait grows each time the server refuses. A row refused because this account may not write it goes up under the account that made it: sign in as that account and press «Try again».'
+          : 'الصفوف دي بتتحاول لوحدها، والمدة بين كل محاولة بتطول كل مرة السيرفر يرفض. الصف اللي اترفض لأن الحساب ده مش من حقه يكتبه بيطلع لما تسجّل دخول بالحساب اللي عمله وتدوس «جرّب تاني».',
+      )}</div>
+    </div>
+    <div class="card" style="margin-bottom:10px">
+      <b>${esc(en ? 'Every row' : 'كل صف')}</b>
+      <div class="hint" style="margin:4px 0 0">${held
+        .map((r) => {
+          const b = (state.bookings || []).find((x) => String(x.id) === String(r.id));
+          const label = b ? `${esc(b.serial || '')} — ${esc(b.tripName || '')}` : esc(String(r.id).slice(0, 8));
+          const why = String(r.why || '');
+          const left = Number(r.next || 0) - Date.now();
+          const when = left > 0
+            ? (en ? ` · tries again in ${Math.ceil(left / 60000)} min` : ` · هيحاول تاني بعد ${arDigits(Math.ceil(left / 60000))} دقيقة`)
+            : (en ? ' · tries again on the next sync' : ' · هيحاول تاني مع المزامنة الجاية');
+          return `<div dir="auto" style="margin:2px 0">${label} <span class="muted">· ${esc(t(REFUSED_KIND[r.kind] || r.kind || ''))}${why ? ' · ' + esc(refusedWhyWords(why)) : ''}${when}</span></div>`;
+        })
+        .join('')}</div>
+    </div>
     <div class="btn-row">
       <button class="primary" id="held-again" type="button">${esc(en ? 'Try again' : 'جرّب تاني')}</button>
       <button class="ghost" id="held-drop" type="button">${esc(en ? 'Drop them' : 'شيلها من التليفون')}</button>

@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v796';
+export const APP_BUILD = 'divebook-v797';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -21094,6 +21094,14 @@ function renderMixedBuild(app, lic, page) {
       const regs = (await navigator.serviceWorker.getRegistrations()).slice();
       for (const r of regs) await r.unregister().catch(() => null);
       for (const k of await caches.keys()) await caches.delete(k).catch(() => null);
+      // Dropping the worker's caches is not enough: the files also sit in the
+      // browser's own HTTP cache, and a module fetched ten minutes ago is served
+      // from there without asking the server. Each file that decides which build
+      // runs is asked for again past that cache, so the reload cannot land on the
+      // same mixture it just repaired.
+      for (const f of ['index.html', 'app.css', 'sw.js', 'js/version.js', 'js/app.js', 'js/licence.js', 'js/db.js', 'js/sync.js', 'js/clock.js', 'js/print.js', 'js/ui.js']) {
+        await fetch(f + '?fix=' + Date.now(), { cache: 'reload' }).catch(() => null);
+      }
       try {
         sessionStorage.removeItem('mixed-build');
       } catch (e) {}

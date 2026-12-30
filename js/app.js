@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v698';
+export const APP_BUILD = 'divebook-v699';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5009,7 +5009,7 @@ function handBox(b) {
   if (!isSeller() || !state.account || b.sellerId !== state.account.id) return '';
   if (Math.round(ticketCashOf(b, state.account.id) * 100) === 0) return '';
   const on = ticketHanded(b);
-  const pending = (state.handovers || []).some((h) => h.status === 'pending' && (h.tickets || []).includes(b.id));
+  const pending = (state.handovers || []).some((h) => h.status === 'pending' && !handoverSettled(h) && (h.tickets || []).includes(b.id));
   // The seller does not mark his own money received any more: it is received
   // when the person who took it says so. This line says where the ticket stands.
   const label = on ? t('اتسلّم') : pending ? t('مستني التأكيد') : t('لسه في إيدك');
@@ -5050,7 +5050,7 @@ function bindHandover(root = $('#app')) {
       }
       const amount = [...by.entries()].filter(([, v]) => Math.round(v * 100) !== 0).map(([cur, total]) => ({ cur, total })).sort(byCur);
       if (!amount.length) return;
-      const pendingSame = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending');
+      const pendingSame = (state.handovers || []).filter((h) => h.sellerId === me.id && h.status === 'pending' && !handoverSettled(h));
       if (pendingSame.length) return toast(t('فيه تسليم مستني التأكيد — استنى المحاسب يأكّده'), 'warn');
       await store.put('handover', {
         id: uid(),

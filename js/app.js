@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v774';
+export const APP_BUILD = 'divebook-v775';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11677,9 +11677,9 @@ function renderRatings() {
   const distBlock = list.length
     ? `<div class="rt-dist">${dist
         .map(
-          (d) => `<div class="rt-drow" style="display:grid;grid-template-columns:34px 1fr 26px;align-items:center;gap:8px;margin-top:6px"><span class="rt-dn" style="color:var(--muted);font-size:12.5px">${d.n}<span class="rt-dstar" style="color:#e8b04b;font-size:11px">★</span></span>
+          (d) => `<div class="rt-drow" style="display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin-top:6px"><span class="rt-dn" dir="ltr" style="color:#e8b04b;font-size:11.5px;letter-spacing:1px;white-space:nowrap"><span style="color:rgba(255,255,255,.18)">${'★'.repeat(5 - d.n)}</span>${'★'.repeat(d.n)}</span>
             <span class="rt-dbar" style="display:block;height:8px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden"><i style="display:block;height:100%;border-radius:6px;background:#e8b04b;width:${Math.max(d.c ? 6 : 0, Math.round((d.c / top) * 100))}%"></i></span>
-            <b class="rt-dc" style="font-size:12.5px;color:var(--muted);text-align:end">${rtNum(d.c)}</b></div>`,
+            <b class="rt-dc" style="font-size:12.5px;color:var(--muted);white-space:nowrap">${rtNum(d.c)} ${esc(t('ضيف'))}</b></div>`,
         )
         .join('')}</div>`
     : '';
@@ -11702,8 +11702,8 @@ function renderRatings() {
           return `<button class="rt-row" data-go="#/rating/${esc(r.token)}">
             <span class="rt-av">${esc(initial)}</span>
             <span class="rt-row-main">
-              <span class="rt-name">${esc(name)} ${stars(r.overall)}</span>
-              ${said ? `<span class="rt-said">${esc(said)}</span>` : ''}
+              <span class="rt-name"><span dir="auto">${esc(name)}</span> ${stars(r.overall)}</span>
+              ${said ? `<span class="rt-said" dir="auto">${esc(said)}</span>` : ''}
               <span class="rt-meta">${esc(meta)}</span>
             </span>
             <span class="rt-score">${rtNum(Number(r.overall || 0), true)}</span>

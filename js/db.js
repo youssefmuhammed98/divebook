@@ -193,6 +193,26 @@ export async function hashPin(pin, saltB64, iterations = PBKDF2_ITERATIONS) {
   return b64.enc(bits);
 }
 
+// This phone's own id, made once and kept. It rides on every patch so a change
+// can be traced to the phone that made it instead of «some other device».
+let deviceIdCache = null;
+export async function deviceId() {
+  if (deviceIdCache) return deviceIdCache;
+  try {
+    const held = await meta.get('deviceId');
+    if (held) {
+      deviceIdCache = String(held);
+      return deviceIdCache;
+    }
+  } catch (e) {}
+  const made = 'dev-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2, 10));
+  try {
+    await meta.set('deviceId', made);
+  } catch (e) {}
+  deviceIdCache = made;
+  return made;
+}
+
 export async function newPinRecord(pin) {
   const salt = randomB64(16);
   const hash = await hashPin(pin, salt);
@@ -427,7 +447,11 @@ export const store = {
       _conflicts: Object.keys(conflicts).length ? conflicts : undefined,
     });
     const patchId = 'patch-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
-    const patchEnc = await encryptJson({ target: id, targetKind: kind, fields: changes, base: row.updatedAt || '', at });
+    // Which phone wrote this. Without it no one can ever say who changed a
+    // field: the server keeps no device on a row, so a clash on a ticket can
+    // only be reported as «حد تاني». The id is this phone's own, made once and
+    // kept; it is not a name and not a person, just enough to answer «منين؟».
+    const patchEnc = await encryptJson({ target: id, targetKind: kind, fields: changes, base: row.updatedAt || '', at, dev: await deviceId() });
     await tx('records', 'readwrite', (s) => {
       // The record itself is changed here, and what leaves this phone is the
       // patch row below, not the copy — but only a copy the server already has

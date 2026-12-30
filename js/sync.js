@@ -120,7 +120,14 @@ export async function pushAccount({ accountId, name, role, verifier, pinv, activ
       body: JSON.stringify(body),
     });
     if (!res.ok) return { error: res.status };
-    return await res.json();
+    const json = await res.json().catch(() => null);
+    // The server can take the request and still not write the row: it says so
+    // nowhere except in the list it hands back. A row of mine that is not in
+    // that list was refused, and the phone has to hear it as a refusal.
+    if (json && Array.isArray(json.accounts) && !json.accounts.some((a) => a && a.id === accountId)) {
+      return { ...json, error: 'refused', refused: [accountId] };
+    }
+    return json || {};
   } catch (e) {
     return { error: 'network' };
   }
@@ -173,6 +180,18 @@ export async function pushAllAccounts(accounts) {
       return { error: 'network' };
     }
   };
+  // A 200 is not a receipt. The worker writes only the rows it can check and
+  // answers ok for the rest, so the phone believed a seat was on the server
+  // while the server had never heard of it. The answer is read row by row now,
+  // and a row that did not come back is a failure this phone reports.
+  const missingPart = (res) => {
+    const back = res && res.ok && res.json && Array.isArray(res.json.accounts) ? res.json.accounts : null;
+    if (!back) return { accepted: null, missing: null };
+    const ids = new Set(back.map((a) => a && a.id));
+    const accepted = list.filter((a) => ids.has(a.id));
+    const missing = list.filter((a) => !ids.has(a.id));
+    return { accepted, missing };
+  };
   let r = await post(base);
   if (!r.ok && (r.status === 401 || r.status === 403)) {
     // A repair puts an account row back on the server. The account verifier is
@@ -187,7 +206,22 @@ export async function pushAllAccounts(accounts) {
     if (repair.ok) return { ...repair, repaired: true };
     return repair;
   }
-  return r;
+  const shortfall = missingPart(r);
+  if (shortfall.missing && shortfall.missing.length) {
+    // The same repair door, for a row the server took the request for and then
+    // left out. Only rows that carry both verifiers may go through it.
+    const withPin = shortfall.missing.filter((a) => a.pinv);
+    if (withPin.length === shortfall.missing.length && withPin.some((a) => a.role === 'manager')) {
+      const repair = await post({ ...base, accounts: withPin, repair: true });
+      const after = missingPart(repair);
+      if (repair.ok && (!after.missing || !after.missing.length)) {
+        return { ...repair, repaired: true, accepted: shortfall.accepted };
+      }
+      if (repair.ok) return { ...repair, repaired: true, ...after };
+    }
+    return { ...r, ...shortfall };
+  }
+  return { ...r, ...shortfall };
 }
 
 // One letter to the guest, sent as the centre and never as anybody else. The

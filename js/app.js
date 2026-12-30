@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v755';
+export const APP_BUILD = 'divebook-v756';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3111,7 +3111,11 @@ async function renderSetup() {
     const mgrId = uid();
     const mgrKey = await deriveAccountKey(centreKey, mgrId, String(f.get('mpin'))).catch(() => null);
     freshManager = mgrKey ? { id: mgrId, key: mgrKey, name: String(f.get('mname') || '') } : null;
-    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin }, mgrId);
+    // The row the server can recognise. Without the verifier the manager went up
+    // with a PIN verifier and no account verifier, the worker skipped the row,
+    // answered 200, and the centre stayed managerless on the server for ever:
+    // every second phone that entered the code was told «مفيش مدير على السنتر ده».
+    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin, ...(mgrKey ? { verifier: await verifierFor(mgrKey) } : {}) }, mgrId);
     await seedLists();
     // The two lists the first ticket needs. Written after the centre is stored,
     // so they belong to it, and keyed like every other list row so a second
@@ -4537,7 +4541,18 @@ let verifierServerChecked = false;
 async function flushVerifiers(force = false) {
   if (!isManager()) return;
   const all = state.accounts.filter((a) => a.verifier);
-  if (!all.length) return;
+  if (!all.length) {
+    // Nothing can go up, because no account here carries the verifier the
+    // server checks. Silence here is what left a centre managerless on the
+    // server while every screen said «آخر مزامنة»; the only thing that can
+    // rebuild the verifier is the PIN, so the line says that instead.
+    if (state.accounts.length && isManager()) {
+      state.accountsRefused = state.accounts.filter((a) => a.active !== false).map((a) => a.name || '');
+      await meta.set('verifierPushError', 'no-verifier');
+      if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
+    }
+    return;
+  }
   // A local flag is not evidence. «verifierPushed» can be true on every account
   // while the server holds none of them — that is exactly how a centre ends up
   // with its records uploaded and a phone at the front door being told it has no
@@ -4565,7 +4580,15 @@ async function flushVerifiers(force = false) {
     await new Promise((res) => setTimeout(res, 1200 * (i + 1)));
     r = await pushAllAccounts(all);
   }
+  // A 200 that left a row out is a refusal, and it is named as one.
+  if (r && r.ok && r.missing && r.missing.length) {
+    state.accountsRefused = r.missing.map((a) => a.name || '');
+    await meta.set('verifierPushError', 'refused');
+    if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
+    return;
+  }
   if (r && r.ok) {
+    state.accountsRefused = null;
     for (const a of all) await saveAccount(a.id, { verifierPushed: true });
     await meta.set('verifierPushError', null);
     await reload();
@@ -4857,6 +4880,17 @@ function syncNote() {
         ? 'Work on this phone has not gone out for hours'
         : 'فيه شغل على التليفون بقاله ساعات مش طالع',
     )}</span></div>`;
+  }
+  // A seat the server never wrote. The push answered ok, the row was not in the
+  // answer, and the only symptom was a second phone that could not find the
+  // manager — so the phone says which name did not land, and offers the retry.
+  const refusedNames = (state.accountsRefused || []).filter(Boolean);
+  if (isManager() && refusedNames.length) {
+    return `${scope}<div class="sync-note-row bad" id="accounts-refused"><span aria-hidden="true">⚠</span><span>${esc(
+      getLang() === 'en'
+        ? `The server did not take ${refusedNames.join(', ')} — the account is not on the server yet`
+        : `السيرفر ماخدش ${refusedNames.join('، ')} — الحساب لسه مش على السيرفر`,
+    )}</span><button class="link" id="accounts-push">${esc(t('جرّب تاني'))}</button></div>`;
   }
   if (!at || isNaN(at.getTime())) return scope;
   // An old timestamp is a fault, and it used to be printed in the same grey as a
@@ -5295,6 +5329,15 @@ function paintSync() {
   // sign-in recovered. The line offers the sign-in beside it.
   const again = document.querySelector('#sign-again');
   if (again) again.onclick = signInAgain;
+  const ap = document.querySelector('#accounts-push');
+  if (ap)
+    ap.onclick = async () => {
+      await flushVerifiers(true).catch(() => null);
+      const left = (state.accountsRefused || []).filter(Boolean);
+      toast(left.length ? 'السيرفر لسه ماخدش الحساب' : 'الحساب بقى على السيرفر', left.length ? 'err' : 'ok');
+      await reload();
+      if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
+    };
   const btn = document.querySelector('#sync-now');
   if (btn)
     btn.onclick = async () => {

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v705';
+export const APP_BUILD = 'divebook-v706';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1637,6 +1637,12 @@ function onSyncStatus(r) {
       meta.set('refusedRows', r.refused).catch(() => null);
     }
     state.syncWhy = failedNow ? (r.offline ? 'offline' : r.error) : '';
+    // A 401 from the sync worker is the server saying it has never heard of this
+    // centre. A centre the owner makes in his panel has a licence and a code but
+    // no row on the sync side until a phone makes its first account, and nothing
+    // in the app ever made that call: the rows queued for ever and every push was
+    // refused. One account push is what puts the row there.
+    if (r && r.error === 401) repairCentreOnServer();
     // The server's word on what this account is, kept so the app can say when
     // it disagrees with the screen he is looking at. A phone the server scopes
     // as a seller is handed its own tickets and nothing else: a manager reading
@@ -4251,13 +4257,50 @@ async function saveAccount(id, fields) {
 }
 
 let managerPushTried = false;
+// The one call that creates a centre on the sync worker. A centre with no row
+// there answers 401 to everything, so the phone asks once, and the sync it
+// schedules afterwards is what says whether it worked.
+let centreRepairBusy = false;
+async function repairCentreOnServer() {
+  if (centreRepairBusy || !isManager()) return false;
+  if (!getSession()) return false;
+  const me = state.accounts.find((a) => a.role === 'manager' && a.verifier);
+  if (!me) return false;
+  centreRepairBusy = true;
+  try {
+    const r = await pushAccount({
+      accountId: me.id,
+      name: me.name,
+      role: me.role,
+      verifier: me.verifier,
+      pinv: me.pinv || '',
+      active: me.active !== false,
+    }).catch(() => null);
+    if (r && !r.error && (r.ok || r.status === 200)) {
+      // The server knows the centre now. Everything that was waiting goes up on
+      // the next tick, which is why this asks for one instead of waiting for it.
+      setTimeout(() => { syncNow({ force: true }).catch(() => null); }, 200);
+      return true;
+    }
+    return false;
+  } finally {
+    centreRepairBusy = false;
+  }
+}
+
 async function checkManagerOnServer() {
   if (!isManager()) return;
   const centreKey = await meta.get('centreKey');
   const me = state.accounts.find((a) => a.role === 'manager');
   if (!centreKey || !me) return;
   const r = await fetchAccounts(centreKey).catch(() => null);
-  if (!r || r.error) return; // say nothing when the answer is unknown
+  // 401, 403 and 404 are the server saying it has never heard of this centre,
+  // which is the state every centre created in the panel is in until its first
+  // account arrives. Giving up on those is what left a paying centre with
+  // nothing on the server and every push refused; the push is the call that
+  // creates it. A network error is different and is still left alone.
+  const unknown = !!r && (r.error === 401 || r.error === 403 || r.error === 404);
+  if (!r || (r.error && !unknown)) return; // say nothing when the answer is unknown
   state.managerOnServer = (r.accounts || []).some((a) => a.id === me.id);
   // A first push that failed used to leave the manager off the server for good:
   // nothing tried again, so no other phone could ever find him by name. One

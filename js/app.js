@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v718';
+export const APP_BUILD = 'divebook-v719';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12873,8 +12873,14 @@ function groupDayRows(rows) {
   const map = new Map();
   for (const b of rows) {
     if (b.cancelled) continue;
-    const k = `${b.boatName} || ${b.tripName} || ${String(b.tripTime || '').trim()}`;
-    const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, time: String(b.tripTime || '').trim(), slot: slotOf(b), rows: [] };
+    // One boat on one trip is one entry, whatever time each ticket was written
+    // for. Grouping by the time as well split a boat of six into six entries of
+    // one guest each, and the sheet printed from one of them was a boat list
+    // with a single name on it that looked complete: page one of one.
+    const k = `${b.boatName} || ${b.tripName}`;
+    const g = map.get(k) || { key: k, boatName: b.boatName, tripName: b.tripName, time: '', slot: slotOf(b), rows: [] };
+    const t = String(b.tripTime || '').trim();
+    if (t && (!g.time || t < g.time)) g.time = t;
     g.rows.push(b);
     map.set(k, g);
   }

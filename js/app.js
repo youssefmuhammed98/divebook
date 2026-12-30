@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v745';
+export const APP_BUILD = 'divebook-v746';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1726,7 +1726,13 @@ function onSyncStatus(r) {
       state.lostRows = r.lost;
       meta.set('lostRows', r.lost).catch(() => null);
     }
-    state.syncWhy = failedNow ? (r.offline ? 'offline' : r.error) : '';
+    // A round trip that never happened says nothing about the last one: a phone
+    // holding a refused sign-in is not fixed by a sync that was skipped for the
+    // retry floor, and clearing the reason there put the network sentence back
+    // on a screen whose fault is a dead session.
+    state.syncWhy = failedNow
+      ? (r.offline ? 'offline' : r.error)
+      : (r && r.skipped && state.syncWhy ? state.syncWhy : '');
     // A 401 from the sync worker is the server saying it has never heard of this
     // centre. A centre the owner makes in his panel has a licence and a code but
     // no row on the sync side until a phone makes its first account, and nothing

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v734';
+export const APP_BUILD = 'divebook-v735';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13314,20 +13314,20 @@ function renderReception() {
     ? `    <h2 class="section"${showMoney() ? '' : ' hidden'}>${esc(t('الباقي على الضيوف'))}</h2>
     <div class="card"${showMoney() ? '' : ' hidden'}>
       <p class="hint">${
+        // One fact or the other, never both in one sentence: a line that said
+        // «nothing is owed today» and then named €40 owed on the centre read as
+        // the app contradicting itself. With a balance it says what is owed and
+        // on how many tickets; with none it says so, and the button below is the
+        // way to the centre-wide list.
         owed.length
-          ? (getLang() === 'en'
-              ? `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> with a balance`
-              : `<span class="nw">${esc(t('الباقي على الضيوف'))} <b class="nw">${dueLine}</b></span> · <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span> ${esc(owed.length === 1 ? t('عليه') : t('عليهم'))} ${esc(t('باقي'))}`)
-          : `${esc(allOwed.length ? t('مفيش باقي في اليوم ده') : t('مفيش باقي على حد'))}`
+          ? getLang() === 'en'
+            ? `<span class="nw">${dueLine}</span> is still owed on <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span>`
+            : `فيه <span class="nw">${dueLine}</span> باقي على <span class="nw">${esc(countPhrase(owed.length, 'booking'))}</span>`
+          : esc(t2('مفيش باقي النهارده', 'Nothing is owed today'))
       }</p>
       ${
         allOwed.length
-          ? `${
-              allOwed.length !== owed.length
-                ? `<p class="hint centre-owed">${esc(t('على السنتر كله'))}: ${centreDue} · ${esc(countPhrase(allOwed.length, 'booking'))}</p>`
-                : ''
-            }
-      <button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
+          ? `<button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
           : ''
       }
 `
@@ -13342,12 +13342,7 @@ function renderReception() {
       }</p>
       ${
         allOwed.length
-          ? `${
-              allOwed.length !== owed.length
-                ? `<p class="hint centre-owed">${esc(t('على السنتر كله'))}: ${centreDue} · ${esc(countPhrase(allOwed.length, 'booking'))}</p>`
-                : ''
-            }
-      <button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
+          ? `<button class="ghost" data-go="#/owed">${icon('chart')} ${esc(t('كل اللي عليهم باقي'))}</button>`
           : ''
       }
     </div>`;

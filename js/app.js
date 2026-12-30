@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v765';
+export const APP_BUILD = 'divebook-v766';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3272,6 +3272,13 @@ function renderRecovery(centreKey, recoverySecret) {
 // arriving is put back from its own copy — never a merge, never a delete.
 // Switching back brings the first centre's lists, tickets and accounts back
 // exactly, even with no network.
+// What a centre remembers about itself on this phone. Every one of these lived
+// once per phone, so a phone that holds two centres carried one centre's answer
+// into the other: the server's idea of this account's role, the last name it
+// signed in with, the rows it could not push and why, the line about a refused
+// seat, and the manager's recovery code.
+const CENTRE_FACTS = ['recoverySecret', 'serverRole', 'lastAccount', 'lostMemo', 'lostWhy', 'verifierPushError', 'ownerMsgAt'];
+
 async function switchCentreTo(newKey) {
   const currentKey = await meta.get('centreKey').catch(() => null);
   // Who was signed in, and under which centre: the session belongs to a person,
@@ -3290,9 +3297,18 @@ async function switchCentreTo(newKey) {
     const leavingName = (centreRec && centreRec.name) || (state.centre && state.centre.name) || '';
     const rows = await snapshotRecords().catch(() => []);
     const lastSeq = Number((await meta.get('lastSeq').catch(() => 0)) || 0) || 0;
+    // The centre's memory travels with the centre from now on: it is read here
+    // and kept beside the centre's own records, not left on the phone for the
+    // next centre to inherit.
+    const facts = {};
+    for (const k of CENTRE_FACTS) facts[k] = await meta.get(k).catch(() => null);
     await centreArchive
-      .save(oldHash, { key: currentKey, name: leavingName, records: rows, lastSeq, savedAt: new Date().toISOString() })
+      .save(oldHash, { key: currentKey, name: leavingName, records: rows, lastSeq, facts, savedAt: new Date().toISOString() })
       .catch(() => null);
+    // The five that only cost a confusing line go at once. The recovery code
+    // stays until the next centre has its own answer: a manager locked out of
+    // his own centre is the worst thing this app can do to him.
+    for (const k of CENTRE_FACTS) if (k !== 'recoverySecret') await meta.set(k, null).catch(() => null);
     known[oldHash] = { name: leavingName, key: currentKey, savedAt: new Date().toISOString() };
     await meta.set('centres', known).catch(() => null);
     // The sign-in that centre had is kept for that centre alone. A manager who
@@ -3311,6 +3327,23 @@ async function switchCentreTo(newKey) {
     }
   }
   const back = same ? null : await centreArchive.load(newHash).catch(() => null);
+  // Coming back to a centre: its own memory comes back with it.
+  if (back && back.facts) {
+    for (const k of CENTRE_FACTS) {
+      const v = back.facts[k];
+      if (v !== undefined && v !== null) await meta.set(k, v).catch(() => null);
+    }
+  } else {
+    // Either a centre whose archive was written before the memory moved with the
+    // centre (no facts), or a centre this phone has never held. In both cases
+    // the five harmless ones are cleared. The recovery code is cleared only when
+    // there is no centre here at all to lose it for — an archive without facts
+    // means a manager may exist on the other side, so his secret stays.
+    for (const k of CENTRE_FACTS) {
+      if (k === 'recoverySecret' && back) continue;
+      await meta.set(k, null).catch(() => null);
+    }
+  }
   const sessionsNow = (await meta.get('sessions').catch(() => null)) || {};
   const remembered = same ? null : sessionsNow[newHash] || null;
   await clearRecords().catch(() => null);

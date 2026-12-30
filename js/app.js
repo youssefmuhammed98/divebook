@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v696';
+export const APP_BUILD = 'divebook-v697';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2792,6 +2792,9 @@ async function renderSetup() {
             .join('')}
         </select>
       </label>
+      <label>اسم المركب<input name="boat" required placeholder="مثال: Mr. O"></label>
+      <label>رحلة النهارده<input name="trip" required placeholder="مثال: Giftun - 1 Dive"></label>
+      <div class="hint">المركب والرحلة بيتعملوا هنا مرة واحدة، وبعدها تزوّد الباقي من «القوائم». من غيرهم التكت الأول مش هيتكتب.</div>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
       <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
       <button class="primary" type="submit">ابدأ</button>
@@ -2834,6 +2837,23 @@ async function renderSetup() {
     if (!String(f.get('centre') || '').trim()) {
       toast('اكتب اسم السنتر — هو اللي بيطبع على التكت', 'err');
       const el = e.target.querySelector('[name="centre"]');
+      if (el) el.focus();
+      return;
+    }
+    // A centre with no boat and no trip cannot write its first ticket, and the
+    // first thing a new manager does is write one. So the two names are asked
+    // here, once, and the lists start with them instead of empty.
+    const boatName = String(f.get('boat') || '').trim();
+    const tripName = String(f.get('trip') || '').trim();
+    if (!boatName) {
+      toast('اكتب اسم المركب — التكت مش هيتكتب من غيره', 'err');
+      const el = e.target.querySelector('[name="boat"]');
+      if (el) el.focus();
+      return;
+    }
+    if (!tripName) {
+      toast('اكتب رحلة النهارده — التكت مش هيتكتب من غيرها', 'err');
+      const el = e.target.querySelector('[name="trip"]');
       if (el) el.focus();
       return;
     }
@@ -2891,6 +2911,13 @@ async function renderSetup() {
     freshManager = mgrKey ? { id: mgrId, key: mgrKey, name: String(f.get('mname') || '') } : null;
     await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin }, mgrId);
     await seedLists();
+    // The two lists the first ticket needs. Written after the centre is stored,
+    // so they belong to it, and keyed like every other list row so a second
+    // setup that names the same boat renames nothing and duplicates nothing.
+    const boatId = listId('boat', boatName);
+    await store.put('list', { id: boatId, type: 'boat', name: boatName, order: 0, active: true, createdAt: new Date().toISOString() }, boatId);
+    const tripId = listId('trip', tripName);
+    await store.put('list', { id: tripId, type: 'trip', name: tripName, price: null, currency: '', slots: ['AM', 'PM'], sites: ['', '', ''], active: true, createdAt: new Date().toISOString() }, tripId);
     await reload();
     // The centre now knows its own code, so this is the first moment the licence
     // question can be asked about the right centre. Asked here, the strip never

@@ -233,6 +233,10 @@ function pageBoxHeight(landscape = true) {
 // wraps to two lines is measured at the height it will really take. It returns
 // one list of row positions per page, or null when the table cannot be measured
 // (then the caller keeps the single page it built).
+//
+// The room is taken from the parts of the sheet, not from its total height: a
+// sheet whose content runs past the paper is clipped to the paper in some
+// layouts, and a height measured off a clipped sheet says every row fits.
 function packByHeight(area, { pageSel, tableSel, landscape = true } = {}) {
   const page = area.querySelector(pageSel);
   const table = page && page.querySelector(tableSel);
@@ -240,16 +244,32 @@ function packByHeight(area, { pageSel, tableSel, landscape = true } = {}) {
   const rows = [...table.querySelectorAll('tbody > tr')];
   if (rows.length < 2) return null;
   const h = (el) => (el ? el.getBoundingClientRect().height : 0);
+  const px = (v) => (Number.parseFloat(v) || 0);
+  const sheet = table.closest('.sf') || page;
+  const cs = getComputedStyle(sheet);
+  // Everything on the sheet that is not a row of this table: the frame's head and
+  // rule, the money band and its notes, the foot with the page number, and the
+  // margins they carry.
+  let fixed = px(cs.paddingTop) + px(cs.paddingBottom);
+  const addBox = (el) => {
+    if (!el || el === table || el.contains(table)) return;
+    const s2 = getComputedStyle(el);
+    fixed += h(el) + px(s2.marginTop) + px(s2.marginBottom);
+  };
+  for (const child of sheet.children) {
+    if (child === table) continue;
+    if (child.contains(table)) {
+      for (const inner of child.children) addBox(inner);
+      const s2 = getComputedStyle(child);
+      fixed += px(s2.marginTop) + px(s2.marginBottom);
+    } else {
+      addBox(child);
+    }
+  }
+  const ts = getComputedStyle(table);
   const theadH = h(table.querySelector('thead'));
   const tfootH = [...table.querySelectorAll('tfoot > tr')].reduce((sum, r) => sum + h(r), 0);
-  const bodyH = rows.reduce((sum, r) => sum + h(r), 0);
-  // Everything on this sheet that is not a row of the table: the frame, the head
-  // band, the notes under it and the foot with the page number.
-  const fixed = h(page) - bodyH - theadH - tfootH;
-  // The room a page has for rows. The sheet measured here is the first page, the
-  // one carrying the money band, so the pages after it end a line short instead
-  // of running over the foot.
-  const room = pageBoxHeight(landscape) - fixed - theadH - tfootH;
+  const room = pageBoxHeight(landscape) - fixed - theadH - tfootH - px(ts.marginTop) - px(ts.marginBottom);
   if (!(room > 40)) return null;
   const pages = [];
   let cur = [];

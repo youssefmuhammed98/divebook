@@ -739,6 +739,32 @@ export const store = {
     return doomed.length;
   },
 
+  // Write fields onto a record on this phone without queueing a patch: used
+  // where the server's own record already carries the fact (a handover the
+  // receiver confirmed), so there is nothing to send, only something to catch up
+  // with on a phone that threw the receipt away.
+  async applyFieldsLocal(id, changes) {
+    const row = await tx('records', 'readonly', (s) => s.get(id));
+    if (!row || row.deleted || !row.iv) return false;
+    let cur = null;
+    try {
+      cur = await decryptJson({ iv: row.iv, ct: row.ct });
+    } catch (e) {
+      return false;
+    }
+    let touched = false;
+    const next = { ...cur };
+    for (const [f, v] of Object.entries(changes || {})) {
+      if (JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v === undefined ? null : v)) continue;
+      next[f] = v;
+      touched = true;
+    }
+    if (!touched) return false;
+    const enc = await encryptJson(next);
+    await tx('records', 'readwrite', (s) => s.put({ ...row, iv: enc.iv, ct: enc.ct }));
+    return true;
+  },
+
   async markClean(ids) {
     const db = await openDb();
     await new Promise((resolve, reject) => {
@@ -939,10 +965,22 @@ export const store = {
         // a seller is a receipt, and it lands.
         const receipt = f === 'handover' && v && typeof v === 'object' && v.byRole && String(v.byRole) !== 'seller';
         if (receipt) {
-          const sameR = JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v);
-          if (!sameR) {
-            next[f] = v;
-            touched = true;
+          // A receipt answers one request, not the field for ever: it lands only
+          // when the request on this ticket is the one it answers, which is the
+          // request that was there before it. A seller who hands over batch B
+          // after the accountant confirmed batch A must not have B settled by
+          // A's receipt.
+          const here = next[f];
+          const reqAt = here && here.at ? String(here.at) : '';
+          const recAt = String(v.at || '');
+          const alreadyReceipt = here && here.byRole && String(here.byRole) !== 'seller';
+          const answers = alreadyReceipt ? recAt >= String(here.at || '') : !!reqAt && recAt > reqAt;
+          if (answers) {
+            const sameR = JSON.stringify(here === undefined ? null : here) === JSON.stringify(v);
+            if (!sameR) {
+              next[f] = v;
+              touched = true;
+            }
           }
           continue;
         }

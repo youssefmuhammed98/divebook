@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v716';
+export const APP_BUILD = 'divebook-v717';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -342,6 +342,26 @@ async function reload() {
   // is not counted as handed until the accountant (or the manager) confirms it
   // from his own account. Until then the line is pending, and nothing is closed.
   state.handovers = await store.list('handover').catch(() => []);
+  // A handover the receiver confirmed is a fact the server already holds. A
+  // seller's phone that threw the receipt away under the old rule keeps showing
+  // the handover as pending and refuses his next one, and the accountant cannot
+  // press «استلمت» again because on his phone it is already confirmed. So the
+  // confirmation record itself puts the tickets right here, once, on the phone
+  // that is missing it.
+  try {
+    const owed = (state.handovers || []).filter((h) => h && h.status === 'confirmed' && h.confirmedAt);
+    for (const h of owed) {
+      const at = String(h.confirmedAt || '');
+      const val = { at, byId: h.receiverId || null, byName: h.receiverName || '', byRole: h.receiverRole || 'accountant' };
+      for (const tid of h.tickets || []) {
+        const b = (state.bookings || []).find((x) => x.id === tid);
+        if (!b) continue;
+        const cur = b.handover;
+        if (cur && cur.at && String(cur.at) >= at) continue;
+        await store.applyFieldsLocal(tid, { handover: val }).catch(() => false);
+      }
+    }
+  } catch (e) {}
   // What a ticket has paid is the sum of its own payment rows, full stop. The
   // stored amountPaid is not a second source of truth: the ticket screen shows
   // the folded figure, and saving that screen used to write the folded figure

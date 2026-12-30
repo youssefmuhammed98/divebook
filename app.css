@@ -1853,14 +1853,6 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 /* The count under the block is a caption, not another control: air above it,
    the same quiet grey it already had. */
 #list-body .list-total { margin-top: 12px; }
-/* A short list used to leave the two print buttons floating over empty paper at
-   the bottom of the screen, with a dead gap under them. The list takes the room
-   between the filters and the buttons, and the buttons sit at the foot of the
-   screen whatever the list holds: a long list pushes them down with it, a short
-   one leaves the paper between the filters and them. */
-#list-body { display: flex; flex-direction: column; min-height: calc(100dvh - 232px); }
-#list-rows { flex: 1 1 auto; min-height: 0; }
-#list-body > .btn-row { margin-top: auto; }
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
@@ -2536,12 +2528,6 @@ p.money-line .ml-fig { white-space: nowrap; }
    own body, then the footer that names the centre, the form and the page. The
    day close was built this way first; the rest now match it. */
 .sf { display: block; box-sizing: border-box; }
-/* Every fixed word on a paper is printed in both languages: the Arabic first,
-   the English under it in the lighter weight. The second line is smaller than
-   the first so a heading still reads as one heading and no column has to grow a
-   whole line for it. */
-.bi-en { display: block; font-weight: 400; font-size: .72em; line-height: 1.15; opacity: .78; letter-spacing: 0; margin-top: .1em; }
-.sf-title .bi-en { font-size: .5em; margin-top: .15em; }
 /* One head for every framed sheet: the centre's mark and its name big on the
    left, the sheet's own name as the title in the middle, the date on the right.
    The name used to be a small gold line under the title, which on paper read as

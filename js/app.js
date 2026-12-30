@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v732';
+export const APP_BUILD = 'divebook-v733';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1882,10 +1882,70 @@ function resetListFilter() {
   listFilter.boat = '';
 }
 
+// The screen that is on the glass right now, and the one draw that was held
+// back because somebody was typing on it.
+let drawnHash = '';
+let deferredDraw = '';
+let deferredArmed = false;
+// Is a person working on the screen in front of him? A field inside the app
+// with focus, or a sheet that is asking him something. Deliberately not the
+// sticky "touched" flag: that one only clears on a draw, and a draw is exactly
+// what is being held back.
+function drawBusyNow() {
+  try {
+    if (document.querySelector('.sheet-back')) return true;
+    const a = document.activeElement;
+    return !!(a && a.closest && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName));
+  } catch (e) {
+    return false;
+  }
+}
+// A held draw is a promise, not a drop: the moment the field is let go, the
+// screen is drawn again with everything that arrived meanwhile.
+function armDeferredDraw() {
+  if (deferredArmed) return;
+  deferredArmed = true;
+  const tryDraw = () => {
+    if (!deferredDraw) {
+      deferredArmed = false;
+      return;
+    }
+    if (drawBusyNow()) {
+      setTimeout(tryDraw, 700);
+      return;
+    }
+    const h = deferredDraw;
+    deferredDraw = '';
+    deferredArmed = false;
+    // Nothing is focused and no sheet is open, so the screen is free: the held
+    // draw goes through now.
+    state.formTouched = false;
+    if (h === (location.hash || '#/home')) route(h);
+  };
+  setTimeout(tryDraw, 700);
+}
+// Every background refresh in this app — a sync tick, a licence answer, a
+// redraw after a reload — ends in route() on the screen already on the glass.
+// Each of those rebuilt the screen from nothing, which on a form throws away
+// what a person typed: a manager filling the setup form lost it every fifteen
+// seconds, and the same wipe could land on a booking mid-guest, a payment
+// amount or a price, where it is worse because he may not notice before he
+// saves. A real navigation still draws at once; only redrawing the screen he is
+// already on is held back.
+function holdDrawForBusyForm(here) {
+  if (!drawnHash || here !== drawnHash) return false;
+  if (!drawBusyNow()) return false;
+  deferredDraw = here;
+  armDeferredDraw();
+  return true;
+}
+
 function route(hash) {
   // A build that was waiting for a quiet moment gets one as soon as the person
   // moves to another screen.
   setTimeout(applyPendingBuild, 400);
+  // Never draw over a field somebody is typing in. Held, not dropped.
+  if (holdDrawForBusyForm(String(hash || '').split('?')[0])) return;
   const here = String(hash || '').split('?')[0];
   const onList = here === '#/list';
   listRouteWas = onList;
@@ -2194,6 +2254,9 @@ function app(html) {
 // A centred screen without the bar or the nav: setup, join, login, recovery.
 // It still says which screen it is at the foot, like every other one.
 function bare(html, { label = true } = {}) {
+  // What is on the glass now: a redraw of this same screen is held back while a
+  // field on it has focus.
+  drawnHash = String(location.hash || '').split('?')[0];
   // A welcome is not a screen of the app: no screen name under it, because
   // «تسجيل الدخول» under a first-run page points at something that is not there.
   const name = label ? screenName() : '';

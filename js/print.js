@@ -3110,7 +3110,7 @@ function ppCell(r) {
   return esc(num);
 }
 
-export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', lang = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', expected = null, amendments = [], closedBy = '', closedAt = '', currency = 'EUR' }) {
+export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', lang = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', expected = null, amendments = [], closedBy = '', closedAt = '', after = null, currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
   // way through for an English one — the same rule as the sales report, and the
@@ -3358,6 +3358,19 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
           )
           .join('')}</div>`
       : '';
+  // A ticket written after the close is not folded into the figures above it:
+  // it is named here, with its count and its money, so the sheet a manager signs
+  // carries the close's numbers and still says what came later.
+  const afterBlock =
+    after && Number(after.count || 0) > 0
+      ? `<div class="dc-countline dc-after"><span class="dc-cash-lb">${W('مكتوب بعد التقفيل', 'Written after the close')}</span><span class="dc-cash-figs" dir="ltr">${esc(
+          String(Number(after.count || 0)),
+        )} ${W('تكت', Number(after.count || 0) === 1 ? 'ticket' : 'tickets')} · ${
+          (after.money || []).length
+            ? after.money.map((x) => `<b dir="ltr">${esc(money1(Number(x.total || 0), x.cur || currency))}</b>`).join(' · ')
+            : esc(money1(0, currency))
+        }</span></div>`
+      : '';
   const centreName = String(centre.name || '');
   // The day close cuts its own pages. Left to the browser it printed twenty-one
   // rows on page 1 while its total row said twenty-six, and repeated four
@@ -3473,7 +3486,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
         `Cancelled tickets: ${figs} was taken and is in Paid. A cancelled ticket is not a sale, so it is not in the totals.`,
       );
     })()}
-` + cashLine + countLine + closeRecord : ''}
+` + cashLine + countLine + closeRecord + afterBlock : ''}
           ${live.length ? `<table class="dc-table">
             <colgroup>
               <col style="width:14%"><col style="width:14.5%"><col style="width:11.5%"><col style="width:10.5%"><col style="width:10.5%">

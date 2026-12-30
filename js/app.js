@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v804';
+export const APP_BUILD = 'divebook-v805';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -14897,6 +14897,9 @@ function closeData(date, sellerId) {
   };
   const liveRows = live.map((b) => ({
     serial: b.serial || '',
+    // When the ticket was written. The day close paper uses it to tell the
+    // tickets the close covers from the ones written after it was signed.
+    createdAt: String(b.createdAt || ''),
     guest: partyLabel(b),
     trip: b.tripName || '',
     boat: boatPair(b.boatName) || b.boatName || '',
@@ -15778,8 +15781,9 @@ function renderClose() {
     const row = (state.daycloses || [])
       .filter((r) => r.date === date && (sellerId ? r.sellerId === sellerId : r.allSellers))
       .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
-    if (!row) return { by: '', at: '', amendments: [] };
+    if (!row) return { by: '', at: '', amendments: [], row: null };
     return {
+      row,
       by: row.sellerName || '',
       at: row.at ? `${fmtDate(dayOf(row.at))} ${fmtTime(row.at)}` : '',
       amendments: (row.amendments || [])
@@ -15794,6 +15798,35 @@ function renderClose() {
         })),
     };
   })();
+  // The paper prints the day as it was closed: the tiles are the close's own
+  // figures, and a ticket written after the close is named in its own block
+  // instead of changing a number a manager has already signed.
+  const closeSplitFor = (data) => {
+    const rec = closeRecord.row;
+    if (!rec) return { before: data.liveRows, sums: data.sums, after: null };
+    const at = String(rec.at || '');
+    const before = data.liveRows.filter((r) => String(r.createdAt || '') <= at);
+    const late = data.liveRows.filter((r) => String(r.createdAt || '') > at);
+    const m = new Map();
+    for (const r of late) {
+      const cur = r.cur || currency();
+      m.set(cur, Math.round(((m.get(cur) || 0) + Number(r.total || 0)) * 100) / 100);
+    }
+    return {
+      before,
+      sums: {
+        bookings: Number(rec.tickets || 0),
+        guests: Number(rec.guests || 0),
+        paid: rec.paid || [],
+        taken: rec.paid || [],
+        due: rec.due || [],
+        back: rec.refunded || [],
+        wo: rec.written || [],
+        cancelled: 0,
+      },
+      after: late.length ? { count: late.length, money: [...m.entries()].map(([cur, total]) => ({ cur, total })) } : null,
+    };
+  };
   $('#cl-print').onclick = () => {
     if (clWhole()) return toast(t('الدور لسه مش متأكد على السيرفر — استنى المزامنة تظبطه'), 'err');
     // A sheet that leaves the building with a figure that was still being
@@ -15801,6 +15834,7 @@ function renderClose() {
     // paper is what the office keeps. While the money is settling this prints
     // nothing and says why.
     if (state.moneyPending || state.moneySettling) return toast('الأرقام لسه بتتحدّث بعد الاسترجاع — استنى لحظة واطبع', 'err');
+    const closeSplit = closeSplitFor(d);
     printDayClose({
       centre: state.centre,
       // The paper follows the app's language: Arabic for an Arabic manager,
@@ -15813,11 +15847,12 @@ function renderClose() {
       // English sheet printed from an Arabic phone said «Seller: كل البائعين».
       sellerName: picked === 'all' ? (paperLang() === 'ar' ? 'كل البائعين' : 'All sellers') : pickedName,
       printTime: fmtTime(new Date().toISOString()),
-      live: d.liveRows,
+      live: closeSplit.before,
       cancelled: d.cxlRows,
       refunds: d.backRows,
       writtenOff: d.woRows,
-      sums: d.sums,
+      sums: closeSplit.sums,
+      after: closeSplit.after,
       // The drawer, on the paper he signs: today's cash only, for the same
       // seller the sheet is closed for.
       // The buckets, not the total: the paper names cash, card, transfer and
@@ -21046,6 +21081,34 @@ const PAPERS = [
           .filter((r) => r.date === d && (sellerId ? r.sellerId === sellerId : r.allSellers))
           .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
         const recExpected = rec && Array.isArray(rec.expected) && rec.expected[0] ? Number(rec.expected[0].total || 0) : null;
+        // A day that has been closed is printed as it was closed: the tiles are
+        // the close's own figures, and anything written after the close is named
+        // in its own block instead of quietly inflating them. A manager signs
+        // this sheet against the cash in a drawer; the sheet cannot disagree
+        // with itself.
+        const recAt = rec && rec.at ? String(rec.at) : '';
+        const beforeClose = recAt ? data.liveRows.filter((r) => String(r.createdAt || '') <= recAt) : data.liveRows;
+        const afterClose = recAt ? data.liveRows.filter((r) => String(r.createdAt || '') > recAt) : [];
+        const paperSums = rec
+          ? {
+              bookings: Number(rec.tickets || 0),
+              guests: Number(rec.guests || 0),
+              paid: rec.paid || [],
+              taken: rec.paid || [],
+              due: rec.due || [],
+              back: rec.refunded || [],
+              wo: rec.written || [],
+              cancelled: 0,
+            }
+          : data.sums;
+        const afterMoney = (() => {
+          const m = new Map();
+          for (const r of afterClose) {
+            const cur = r.cur || currency();
+            m.set(cur, Math.round(((m.get(cur) || 0) + Number(r.total || 0)) * 100) / 100);
+          }
+          return [...m.entries()].map(([cur, total]) => ({ cur, total }));
+        })();
         try {
         printDayClose({
           centre: state.centre,
@@ -21055,11 +21118,12 @@ const PAPERS = [
           dayEn: dayNameEn(d),
           sellerName: who,
           printTime: fmtTime(new Date().toISOString()),
-          live: data.liveRows,
+          live: beforeClose,
           cancelled: data.cxlRows,
           refunds: data.backRows,
           writtenOff: data.woRows,
-          sums: data.sums,
+          sums: paperSums,
+          after: afterClose.length ? { count: afterClose.length, money: afterMoney } : null,
           cash: cashMethods(d, sellerId),
           counted: rec && rec.counted !== null && rec.counted !== undefined && rec.counted !== '' ? Number(rec.counted) : null,
           countCur: (rec && rec.countCur) || currency(),

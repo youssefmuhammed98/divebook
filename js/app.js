@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v766';
+export const APP_BUILD = 'divebook-v767';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4426,13 +4426,10 @@ function pinSheet(account) {
                   ? `${arDigits(left)} ${left === 1 ? 'try' : 'tries'} left`
                   : `فاضل ${arDigits(left)} ${left === 1 ? 'محاولة' : 'محاولات'}`
               }`;
+        // One refusal, one line. The sheet already prints it; the toast printed
+        // the same sentence a second time at the foot of the screen.
         pinMsg(wrongLine);
-        if (next.until > Date.now()) {
-          await lockNow();
-          toast(`${t('الرقم السري غلط')} — ${t('الحساب مقفول مؤقتًا')}`, 'err');
-        } else {
-          toast(wrongLine, 'err');
-        }
+        if (next.until > Date.now()) await lockNow();
         return;
       }
       // The digits matched the copy on this phone and the server says they are
@@ -6012,7 +6009,10 @@ function renderHome() {
   if (isManager()) {
     // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same
     // screen, and two doors to one room read as two different rooms.
-    quick.push(['#/today', ' ' + t('تكتات النهاردة')], ['#/report', ' ' + t('تقرير مبيعات')], ['#/sellers', ' ' + t('الحسابات')], ['#/lists', ' ' + t('القوائم')], ['#/notify', ' ' + t('إشعار CDWS')]);
+    // «الحسابات» on this row is the money screen; the staff screen in settings
+    // wore the same word. Staff is «الموظفين» everywhere now, so the two can
+    // never be mistaken for one another.
+    quick.push(['#/today', ' ' + t('تكتات النهاردة')], ['#/report', ' ' + t('تقرير مبيعات')], ['#/sellers', ' ' + t('الموظفين')], ['#/lists', ' ' + t('القوائم')], ['#/notify', ' ' + t('إشعار CDWS')]);
   }
 
   // The day's numbers live on the manager's dashboard, not here: this screen is
@@ -11989,7 +11989,18 @@ function renderBooking(id) {
       })()}\u2069`)}
       ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
     </div>
-    <h2 class="section">بيانات جواز السفر</h2>
+    ${bk.noPassport || !bk.passportNumber
+      ? // A ticket written without a passport printed «بيانات جواز السفر» over
+        // five rows of dashes. It says what it actually holds instead: the name
+        // and whatever the desk had, and nothing it does not have.
+        `<h2 class="section">${esc(t('بيانات الضيف'))}</h2>
+    <div class="kv">
+      ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
+      ${bk.dob ? kv('تاريخ الميلاد', fmtDate(bk.dob)) : ''}
+      ${bk.nationality ? kv('الجنسية', bk.nationality) : ''}
+      ${bk.sex ? kv('النوع', sexWord(bk.sex)) : ''}
+    </div>`
+      : `<h2 class="section">${esc(t('بيانات جواز السفر'))}</h2>
     <div class="kv">
       ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
       ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
@@ -11998,7 +12009,7 @@ function renderBooking(id) {
       ${kv('رقم جواز السفر', bk.passportNumber, true)}
       ${kv('انتهاء جواز السفر', fmtDate(bk.passportExpiry))}
       ${kv('بلد الإصدار', bk.issuingCountry)}
-    </div>
+    </div>`}
     ${(() => {
       const gs = guestList(bk);
       if (gs.length < 2) return '';
@@ -16406,6 +16417,15 @@ async function renderSellers() {
     await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, pinv, joinToken }, id);
     await logEvent(`ضاف حساب ${name} (${staffLabel(role)})`, { kind: 'account', targetId: id });
     const pushed = await pushAccountSafe({ accountId: id, name, role, verifier, pinv, active: true });
+    // The form empties the moment the account is written. It used to keep the
+    // last name, so the next one was typed on top of it and «Mona Said» became
+    // «Mona SaidMona Said» on the second add.
+    for (const n of ['n-name', 'n-pin']) {
+      const el = $(`[name="${n}"]`);
+      if (el) el.value = '';
+    }
+    const roleSel = $('[name="n-role"]');
+    if (roleSel) roleSel.value = 'seller';
     if (pushed && !pushed.error) await store.put('account', { name, role, active: true, createdAt: new Date().toISOString(), ...rec, verifier, pinv, verifierPushed: true, joinToken }, id);
     await reload();
     // The row he just wrote must be on the screen at once. reload() reads the
@@ -20868,7 +20888,7 @@ async function renderSettings() {
     ${
       isManager()
         ? `    <button class="card set-row" data-go="#/sellers">
-      <span class="set-main"><b>إدارة الحسابات</b></span>
+      <span class="set-main"><b>${esc(t('الموظفين'))}</b></span>
       <span class="set-chev">›</span>
     </button>
     <button class="card set-row" data-go="#/lists">

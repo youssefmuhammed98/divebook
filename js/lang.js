@@ -7,6 +7,7 @@
 // master and the port. Nothing here touches a print template.
 
 export const DICT = {
+  'الموظفين': 'Staff',
   // The guest ratings screens.
   'التقييمات': 'Ratings',
   'آخر ٣٠ يوم': 'Last 30 days',

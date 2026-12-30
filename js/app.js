@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v760';
+export const APP_BUILD = 'divebook-v761';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3014,7 +3014,7 @@ async function renderSetup() {
       <div class="hint">المركب والرحلة بيتعملوا هنا مرة واحدة، وبعدها تزوّد الباقي من «القوائم». من غيرهم التكت الأول مش هيتكتب.</div>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
       <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
-      <div class="hint center" id="setup-err" role="status" aria-live="polite"></div>
+      <div class="err" id="setup-err" role="status" aria-live="polite"></div>
       <button class="primary" type="submit">ابدأ</button>
     </form>
     <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);

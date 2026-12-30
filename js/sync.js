@@ -232,6 +232,33 @@ export async function mailGuest({ to, replyTo, fromName, subject, text, html, at
 
 // A new device: the centre code is all it has, so it asks for the staff list.
 // Nothing else is readable with the centre credential.
+// The one call that makes a centre exist on the server. A centre the owner
+// made in his panel has a licence and a code but no row on the sync side, and
+// every push answers 401 until that row exists. The centre key alone is enough
+// here — no account and no session — because the server creates the row on this
+// call and only refuses the key alone once accounts exist.
+export async function bootstrapCentre(accounts) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey) return { error: 'no-url' };
+  const body = {
+    centre: await centreIdFor(centreKey),
+    auth: await authFor(centreKey),
+    accounts: Array.isArray(accounts) ? accounts : [],
+  };
+  try {
+    const res = await fetchT(url + '/v1/accounts', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const text = await res.text().catch(() => '');
+    return { ok: res.ok, status: res.status, text: text.slice(0, 200) };
+  } catch (e) {
+    return { error: 'network' };
+  }
+}
+
 export async function fetchAccounts(centreKeyB64) {
   const url = await syncConfig();
   if (!url || !centreKeyB64) return { error: 'no-url' };

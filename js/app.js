@@ -11,14 +11,14 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v706';
+export const APP_BUILD = 'divebook-v707';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4261,22 +4261,23 @@ let managerPushTried = false;
 // there answers 401 to everything, so the phone asks once, and the sync it
 // schedules afterwards is what says whether it worked.
 let centreRepairBusy = false;
+let centreRepairAt = 0;
 async function repairCentreOnServer() {
+  // One attempt a minute: a centre that cannot be created is not made by
+  // hammering the server every tick.
   if (centreRepairBusy || !isManager()) return false;
-  if (!getSession()) return false;
-  const me = state.accounts.find((a) => a.role === 'manager' && a.verifier);
-  if (!me) return false;
+  if (Date.now() - centreRepairAt < 60000) return false;
+  centreRepairAt = Date.now();
+  // No session needed, and no verifier needed either: the centre key is what
+  // makes the row. A phone whose manager has never signed in still gets its
+  // centre created, which is most of them on their first day.
+  const payload = state.accounts
+    .filter((a) => a && a.verifier && a.id && a.role)
+    .map((a) => ({ accountId: a.id, name: a.name, role: a.role, verifier: a.verifier, pinv: a.pinv || '', active: a.active !== false }));
   centreRepairBusy = true;
   try {
-    const r = await pushAccount({
-      accountId: me.id,
-      name: me.name,
-      role: me.role,
-      verifier: me.verifier,
-      pinv: me.pinv || '',
-      active: me.active !== false,
-    }).catch(() => null);
-    if (r && !r.error && (r.ok || r.status === 200)) {
+    const r = await bootstrapCentre(payload).catch(() => null);
+    if (r && r.ok) {
       // The server knows the centre now. Everything that was waiting goes up on
       // the next tick, which is why this asks for one instead of waiting for it.
       setTimeout(() => { syncNow({ force: true }).catch(() => null); }, 200);

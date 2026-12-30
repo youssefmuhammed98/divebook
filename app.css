@@ -995,7 +995,13 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
      before the dialog read it. The ticket and the day sheet are portrait, the
      boat list and the report are landscape. */
   html, body { background: #fff !important; color: #000 !important; }
-  body.printing #app, body.printing .topbar, body.printing .bottom-nav, body.printing .toast, body.printing #busy { display: none !important; }
+  /* Every paper printed with the app's splash on page one: the dark page with
+     the octopus and «Sea trips, one tap.» sat over the sheet at full A4, so the
+     release came out as two pages and the declaration as four, one of them a
+     screen no customer should ever be handed. #splash was the one piece of the
+     app's own chrome missing from this list; the close path had its own rule,
+     which is why that paper printed clean and the rest did not. */
+  body.printing #app, body.printing .topbar, body.printing .bottom-nav, body.printing .toast, body.printing #busy, body.printing #splash { display: none !important; }
   /* Nothing fixed or sticky reaches the paper: the strip is outside #app and
      survived the first print with the weather and the clock on the customer's
      sheet. It and anything else pinned goes — the update bar, a sheet, the lock
@@ -2681,6 +2687,11 @@ p.money-line .ml-fig { white-space: nowrap; }
 .sf-foot .cf-mail { white-space: normal; overflow-wrap: normal; word-break: normal; }
 .sf-foot .cf-sep { white-space: nowrap; }
 .sf-foot .sf-zone-c { display: flex; flex-direction: column; align-items: flex-end; gap: .4mm; white-space: nowrap; text-align: end; }
+/* «Octode» and the paper's own name sat in one span with nothing between them,
+   so a foot laid out in a row printed «OctodeDeclaration · Page 1 of 4». A
+   column keeps them on their own lines; this keeps them apart if a paper ever
+   lays the zone out in a row. */
+.sf-foot .sf-zone-c { column-gap: 2mm; }
 .sf-foot .sf-name { display: block; line-height: 1.55; }
 .sf-foot .sf-cn { unicode-bidi: isolate; }
 .sf-foot .sf-code { white-space: nowrap; }

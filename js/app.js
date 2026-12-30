@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v790';
+export const APP_BUILD = 'divebook-v791';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5175,20 +5175,28 @@ async function paintStripSync() {
   const linkFailed = !offline && (linkWhy === 'network' || linkWhy === 'offline' || (Number(state.syncFails) >= 2 && !Number(state.refusedRows)));
   const waiting = pending > 0;
   const nWait = en ? String(pending) : arDigits(pending);
+  // On a phone the strip is 390 wide and every word costs the date a letter: the
+  // badge says the state and the count, and drops the sentence around them. The
+  // long form printed the weekday off the left edge of the screen.
+  const tight = typeof window !== 'undefined' && window.innerWidth <= 430;
   if (offline || slowLink || linkFailed || waiting) {
     delete el.dataset.dot;
     el.style.display = '';
     if (offline) {
       el.dataset.state = 'off';
-      el.textContent = waiting ? (en ? `Offline — ${nWait} waiting` : `مفيش نت — ${nWait} مستنية`) : en ? 'Offline' : 'مفيش نت';
+      el.textContent = waiting
+        ? tight ? (en ? `Offline · ${nWait}` : `مفيش نت · ${nWait}`) : en ? `Offline — ${nWait} waiting` : `مفيش نت — ${nWait} مستنية`
+        : en ? 'Offline' : 'مفيش نت';
       el.title = en ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
     } else if (slowLink || linkFailed) {
       el.dataset.state = 'weak';
-      el.textContent = waiting ? (en ? `Weak signal — ${nWait} waiting` : `النت ضعيف — ${nWait} مستنية`) : en ? 'Weak signal' : 'النت ضعيف';
+      el.textContent = waiting
+        ? tight ? (en ? `Weak · ${nWait}` : `نت ضعيف · ${nWait}`) : en ? `Weak signal — ${nWait} waiting` : `النت ضعيف — ${nWait} مستنية`
+        : en ? 'Weak signal' : 'النت ضعيف';
       el.title = en ? 'The connection is weak — the app keeps trying' : 'النت ضعيف — التطبيق بيحاول لوحده';
     } else {
       el.dataset.state = 'sync';
-      el.textContent = en ? `Syncing — ${nWait}` : `بيزامن — ${nWait}`;
+      el.textContent = tight ? (en ? `Syncing · ${nWait}` : `بيزامن · ${nWait}`) : en ? `Syncing — ${nWait}` : `بيزامن — ${nWait}`;
       el.title = en ? 'Sending what this phone recorded' : 'بيرفع اللي اتسجل على التليفون';
     }
     el.onclick = null;

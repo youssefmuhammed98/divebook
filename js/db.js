@@ -598,6 +598,50 @@ export const store = {
     return n;
   },
 
+  // A guest boarded, written as its own row so a reception phone can send it.
+  // The id carries the time, so every mark is kept and two marks of the same
+  // guest order by when they happened instead of one silently replacing the
+  // other. The local ticket is updated here as well, so the phone that marked
+  // it shows the tick without waiting for a round trip.
+  async markBoarded(bookingId, index, on, at, by) {
+    if (!bookingId) return null;
+    const when = at || new Date().toISOString();
+    const id = `boarding:${bookingId}:${index}:${when}`;
+    const enc = await encryptJson({ bookingId, index: Number(index) || 0, at: when, by: by || null, on: on !== false });
+    await tx('records', 'readwrite', (s) => s.put({ id, kind: 'boarding', updatedAt: when, deleted: 0, dirty: 1, iv: enc.iv, ct: enc.ct }));
+    await this.applyBoardingLocal(bookingId, index, on, when);
+    return id;
+  },
+
+  async applyBoardingLocal(bookingId, index, on, at) {
+    const row = await tx('records', 'readonly', (s) => s.get(bookingId));
+    if (!row || row.deleted || !row.iv) return;
+    let cur = null;
+    try {
+      cur = await decryptJson({ iv: row.iv, ct: row.ct });
+    } catch (e) {
+      return;
+    }
+    const when = at || new Date().toISOString();
+    const fieldAt = { ...(cur._fieldAt || {}) };
+    if (Number(index) === 0) {
+      if (String(fieldAt.boardedAt || '') > when) return;
+      fieldAt.boardedAt = when;
+      cur = { ...cur, boardedAt: on ? when : null, _fieldAt: fieldAt };
+    } else {
+      const gs = Array.isArray(cur.guests) ? cur.guests.map((g) => ({ ...g })) : [];
+      const i = Number(index) - 1;
+      if (gs[i] === undefined) return;
+      if (String(gs[i].boardedAtAt || '') > when) return;
+      gs[i].boardedAt = on ? when : null;
+      gs[i].boardedAtAt = when;
+      fieldAt.guests = when;
+      cur = { ...cur, guests: gs, _fieldAt: fieldAt };
+    }
+    const enc2 = await encryptJson(cur);
+    await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: when, iv: enc2.iv, ct: enc2.ct }));
+  },
+
   async markClean(ids) {
     const db = await openDb();
     await new Promise((resolve, reject) => {
@@ -749,7 +793,17 @@ export const store = {
       } catch (e) {
         continue;
       }
-      if (!p || !p.target || !p.fields) continue;
+      if (!p) continue;
+      // A boarding mark travels as its own kind, because a reception phone may
+      // write that and may not write a patch — a patch is a whole field and the
+      // server cannot tell a tick on the manifest from a change to the money.
+      // It is applied here by the same rules a patch is, so the later mark wins
+      // and the phone that lost it says so.
+      if (pr.kind === 'boarding') {
+        if (!p.bookingId) continue;
+        p.target = p.bookingId;
+        p.fields = {};
+      } else if (!p.target || !p.fields) continue;
       const row = await tx('records', 'readonly', (s) => s.get(p.target));
       if (!row || row.deleted || !row.iv) continue;
       let cur = null;
@@ -765,6 +819,14 @@ export const store = {
       // real edit and still lands.
       const restoredAt = String((cur && cur._restoredAt) || '');
       if (restoredAt && String(p.at || '') < restoredAt) continue;
+      if (pr.kind === 'boarding') {
+        const gs = Array.isArray(cur && cur.guests) ? cur.guests.map((g) => ({ ...g })) : [];
+        if (Number(p.index) === 0) p.fields = { boardedAt: p.on ? p.at : null };
+        else if (gs[Number(p.index) - 1] !== undefined) {
+          gs[Number(p.index) - 1].boardedAt = p.on ? p.at : null;
+          p.fields = { guests: gs };
+        } else continue;
+      }
       const held = pending.get(p.target) || new Map();
       const conflicts = { ...(cur._conflicts || {}) };
       const next = { ...cur };

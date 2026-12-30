@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v710';
+export const APP_BUILD = 'divebook-v711';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12817,19 +12817,35 @@ function boardedOn(r) {
 // Marking a guest aboard is a fact about a booking, not about a screen. The
 // reception screen and the scan screen both write it here: the phone first, the
 // server after, so it works with no camera and no network.
+// Who writes a boarding mark, and how. A reception phone may not write a patch:
+// a patch is a whole field and the server cannot read it, so it cannot tell a
+// tick on the manifest from a change to the money, and it refuses them all. The
+// mark therefore travels as its own small row — booking, guest, time, who — and
+// every other phone applies it the same way. A manager or a seller keeps the
+// patch path they have always had.
+async function boardWrite(bk, index, on, at) {
+  const when = at || new Date().toISOString();
+  const who = (state.account && state.account.id) || null;
+  if (isAssistant()) {
+    await store.markBoarded(bk.id, index, on, when, who);
+    return;
+  }
+  const patch = {};
+  if (Number(index) === 0) patch.boardedAt = on ? when : null;
+  else {
+    const extras = (bk.guests || []).map((g) => ({ ...g }));
+    if (extras[Number(index) - 1]) extras[Number(index) - 1].boardedAt = on ? when : null;
+    patch.guests = extras;
+  }
+  await patchBk(bk.id, patch);
+}
+
 async function markAboardNext(bk) {
   const list = guestList(bk);
   const i = list.findIndex((g) => !g.boardedAt);
   if (i < 0) return false;
   const now = new Date().toISOString();
-  const patch = {};
-  if (i === 0) patch.boardedAt = now;
-  if (i > 0) {
-    const extras = (bk.guests || []).map((g) => ({ ...g }));
-    if (extras[i - 1]) extras[i - 1].boardedAt = now;
-    patch.guests = extras;
-  }
-  await patchBk(bk.id, patch);
+  await boardWrite(bk, i, true, now);
   await logEvent(`سجّل صعود ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
   await reload();
   syncNow();
@@ -16463,14 +16479,7 @@ function renderScan() {
     let i = -1;
     for (let k = list.length - 1; k >= 0; k--) if (list[k] && list[k].boardedAt) { i = k; break; }
     if (i < 0) return false;
-    const patch = {};
-    if (i === 0) patch.boardedAt = null;
-    else {
-      const extras = (b.guests || []).map((g) => ({ ...g }));
-      if (extras[i - 1]) extras[i - 1].boardedAt = null;
-      patch.guests = extras;
-    }
-    await patchBk(b.id, patch);
+    await boardWrite(b, i, false, new Date().toISOString());
     await logEvent(`شال صعود ${logWho(b)}`, { kind: 'booking', targetId: b.id });
     await reload();
     syncNow();

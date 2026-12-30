@@ -459,8 +459,13 @@ async function run(force) {
   // A row that lost to a newer copy on the server is held back until its own
   // content changes: same id, same updatedAt means the same answer.
   const memo = (await meta.get('lostMemo')) || {};
-  const pushable = dirty.filter((r) => memo[String(r.id)] !== r.updatedAt);
-  const chunk = pushable.slice(0, PUSH_CHUNK);
+  // A row that has come back lost or refused is not sent again until it changes.
+  // It is taken out of the queue, not merely noted: a batch of fifty rows that
+  // cannot win used to fill itself with them and leave the rows that would be
+  // accepted — a boarding mark, a ticket — waiting behind dead weight for ever.
+  const dead = dirty.filter((r) => memo[String(r.id)] === r.updatedAt);
+  const live = dirty.filter((r) => memo[String(r.id)] !== r.updatedAt);
+  const chunk = live.slice(0, PUSH_CHUNK);
 
   const body = {
     centre,
@@ -559,6 +564,17 @@ async function run(force) {
   // centre that something was stuck and never what, so nobody could act on it.
   const refusedDetail = Array.isArray(json.refusedDetail) ? json.refusedDetail.slice(0, 60) : [];
   const lost = Array.isArray(json.lost) ? json.lost.map(String) : [];
+  // Every row the server named as not taken goes on the memo, whatever reason it
+  // gave: a refused row is as dead as a lost one until its content changes.
+  if (refusedDetail.length) {
+    const m0 = (await meta.get('lostMemo')) || {};
+    for (const d of refusedDetail) {
+      const id = String((d && d.id) || '');
+      const row = chunk.find((c) => String(c.id) === id);
+      if (row) m0[id] = row.updatedAt;
+    }
+    await meta.set('lostMemo', m0).catch(() => null);
+  }
   if (lost.length) {
     const memoNow = (await meta.get('lostMemo')) || {};
     for (const id of lost) {
@@ -579,7 +595,16 @@ async function run(force) {
   // seconds, or a centre stands still on its busiest morning.
   const noProgress = chunk.length > 0 && lost.length + refused >= chunk.length;
   await setFloor(noProgress ? RETRY_FLOOR_MS : 0);
-  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail };
+  // The arithmetic of one batch, so the phone can say what happened to it.
+  const batch = {
+    attempted: chunk.length,
+    accepted: sent.length,
+    refused: refused,
+    lost: lost.length,
+    waiting: Math.max(0, dirty.length - chunk.length),
+    dead: dead.length,
+  };
+  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail, batch };
 }
 
 let started = false;

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v723';
+export const APP_BUILD = 'divebook-v724';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1687,6 +1687,10 @@ function onSyncStatus(r) {
     if (r && typeof r.refused === 'number') {
       state.refusedRows = r.refused;
       meta.set('refusedRows', r.refused).catch(() => null);
+    }
+    if (r && r.batch) {
+      state.batch = r.batch;
+      meta.set('batch', r.batch).catch(() => null);
     }
     if (r && Array.isArray(r.refusedDetail)) {
       state.refusedDetail = r.refusedDetail;
@@ -4942,6 +4946,15 @@ function refusedSheet() {
         : `${arDigits(count)} صف لسه على التليفون ومش على السيرفر. مش متمسوحين — هما هنا وهيطبعوا أول ما يقدروا.`,
     )}</p>
     ${lines || `<p class="hint">${esc(getLang() === 'en' ? 'No details came back with the last sync.' : 'مفيش تفاصيل رجعت مع آخر مزامنة.')}</p>`}
+    ${(() => {
+      const b = state.batch;
+      if (!b) return '';
+      return `<p class="hint" dir="auto">${esc(
+        getLang() === 'en'
+          ? `Last batch: tried ${b.attempted}, accepted ${b.accepted}, refused ${b.refused}, lost ${b.lost}, held back ${b.dead}.`
+          : `آخر دفعة: حاول ${arDigits(b.attempted)} · قبل ${arDigits(b.accepted)} · رفض ${arDigits(b.refused)} · خسر ${arDigits(b.lost)} · محجوز ${arDigits(b.dead)}.`,
+      )}</p>`;
+    })()}
     <button class="primary" id="refused-again" type="button">${esc(getLang() === 'en' ? 'Try again' : 'جرّب تاني')}</button>
     ${
       detail.length

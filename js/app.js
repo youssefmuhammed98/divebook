@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v753';
+export const APP_BUILD = 'divebook-v754';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -16009,7 +16009,9 @@ async function renderSellers() {
           </div>
           <div class="staff-actions">
             <button class="chip-btn" data-join-qr="${esc(a.id)}" title="${esc(t('كود دخول'))}">${esc(t('كود'))}</button>
-            <button class="chip-btn" data-pin="${esc(a.id)}" title="${esc(t('رقم سري جديد'))}">${esc(t('رقم سري'))}</button>
+            ${a.role === 'manager' && a.id !== state.account.id
+              ? ''
+              : `<button class="chip-btn" data-pin="${esc(a.id)}" title="${esc(t('رقم سري جديد'))}">${esc(t('رقم سري'))}</button>`}
             ${lockedIds.has(a.id) ? `<button class="chip-btn" data-unlock="${esc(a.id)}" title="${esc(t('فك القفل'))}">${esc(t('فك'))}</button>` : ''}
             ${
               a.id === state.account.id || a.role === 'manager'
@@ -16064,7 +16066,13 @@ async function renderSellers() {
   if (!staffBound) {
     staffBound = true;
   on($('#app'), 'click', '[data-join-qr]', (e, t) => joinQrSheet(state.accounts.find((a) => a.id === t.dataset.joinQr)));
-  on($('#app'), 'click', '[data-pin]', (e, t) => resetPinSheet(state.accounts.find((a) => a.id === t.dataset.pin)));
+  on($('#app'), 'click', '[data-pin]', (e, t) => {
+    const acc = state.accounts.find((a) => a.id === t.dataset.pin);
+    // Resetting another manager's PIN signs him out of his own phone with no
+    // word to him. His own reset stays; another manager's does not.
+    if (!acc || (acc.role === 'manager' && acc.id !== state.account.id)) return;
+    resetPinSheet(acc);
+  });
   on($('#app'), 'click', '[data-unlock]', async (e, el) => {
     const acc = state.accounts.find((a) => a.id === el.dataset.unlock);
     if (!acc) return;
@@ -16075,7 +16083,9 @@ async function renderSellers() {
   });
   on($('#app'), 'click', '[data-off]', async (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.off);
-    if (!acc) return;
+    // The button is not drawn for a manager, and the handler says the same: a
+    // stale row or a re-drawn list must never be able to switch one off.
+    if (!acc || acc.role === 'manager' || acc.id === state.account.id) return;
     // The confirmation is where a stop is explained now: a «؟» beside the
     // button explained it in a bubble that opened somewhere else on the screen.
     const go = await askOk({

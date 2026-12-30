@@ -175,7 +175,15 @@ export async function pushAllAccounts(accounts) {
   };
   let r = await post(base);
   if (!r.ok && (r.status === 401 || r.status === 403)) {
-    const repair = await post({ ...base, repair: true });
+    // A repair puts an account row back on the server. The account verifier is
+    // what the server checks on every request; the PIN verifier is what the
+    // phone checks at the door. A repair that carries only the first creates a
+    // seat the server trusts and nobody can sign in to — so the repair carries
+    // both or it does not run at all.
+    const withPin = list.filter((a) => a.pinv);
+    const managerWithPin = withPin.some((a) => a.role === 'manager');
+    if (!managerWithPin) return { ...r, repairRefused: 'no-pin-verifier' };
+    const repair = await post({ ...base, accounts: withPin, repair: true });
     if (repair.ok) return { ...repair, repaired: true };
     return repair;
   }

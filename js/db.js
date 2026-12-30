@@ -642,6 +642,66 @@ export const store = {
     await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: when, iv: enc2.iv, ct: enc2.ct }));
   },
 
+  // Marks made before boarding was its own kind are sitting on phones as patch
+  // rows, and a reception phone may not write a patch: the server refuses them
+  // and the guest stays ticked on one phone only. They are turned into boarding
+  // rows here — the same fact in the shape that can travel — and the patch is
+  // dropped, so nobody has to tick a guest twice.
+  async convertBoardingPatches() {
+    const db = await openDb();
+    const rows = await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readonly');
+      const rq = t.objectStore('records').getAll();
+      rq.onsuccess = () => resolve(rq.result || []);
+      rq.onerror = () => reject(rq.error);
+    });
+    const patches = rows.filter((r) => r && r.kind === PATCH_KIND && r.dirty && r.iv);
+    if (!patches.length) return 0;
+    let made = 0;
+    for (const pr of patches) {
+      let p = null;
+      try {
+        p = await decryptJson({ iv: pr.iv, ct: pr.ct });
+      } catch (e) {
+        continue;
+      }
+      if (!p || !p.target || !p.fields) continue;
+      if (p.targetKind && p.targetKind !== 'booking') continue;
+      const keys = Object.keys(p.fields);
+      if (!keys.length || keys.some((k) => k !== 'boardedAt' && k !== 'guests')) continue;
+      const target = rows.find((r) => r && r.id === p.target);
+      if (!target || target.deleted) continue;
+      const out = [];
+      if (keys.includes('boardedAt')) {
+        const v = p.fields.boardedAt;
+        out.push({ index: 0, on: !!v, at: String(v || p.at || '') });
+      }
+      if (keys.includes('guests') && Array.isArray(p.fields.guests)) {
+        p.fields.guests.forEach((g, i) => {
+          if (!g || typeof g !== 'object') return;
+          out.push({ index: i + 1, on: !!g.boardedAt, at: String(g.boardedAt || p.at || '') });
+        });
+      }
+      if (!out.length) continue;
+      for (const b of out) {
+        if (!b.at) continue;
+        const enc = await encryptJson({ bookingId: p.target, index: b.index, at: b.at, by: (p.by || null), on: b.on });
+        await tx('records', 'readwrite', (s) => s.put({
+          id: `boarding:${p.target}:${b.index}:${b.at}`,
+          kind: 'boarding',
+          updatedAt: b.at,
+          deleted: 0,
+          dirty: 1,
+          iv: enc.iv,
+          ct: enc.ct,
+        }));
+        made += 1;
+      }
+      await tx('records', 'readwrite', (s) => s.delete(pr.id));
+    }
+    return made;
+  },
+
   async markClean(ids) {
     const db = await openDb();
     await new Promise((resolve, reject) => {

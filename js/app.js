@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v711';
+export const APP_BUILD = 'divebook-v712';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1304,6 +1304,24 @@ export async function boot() {
   // the app right after joining never reads a short day as a lost day.
   state.blockedByServer = !!(await meta.get('blockedByServer'));
   state.refusedRows = Number(await meta.get('refusedRows')) || 0;
+  // Boarding marks written before they had a kind of their own are patch rows on
+  // this phone, and a reception phone may not write a patch: they were refused
+  // and the guest stayed ticked here only. They become boarding rows once, and
+  // the queue goes up again with them in it.
+  meta.get('boardingConverted').then((done) => {
+    if (done) return;
+    store
+      .convertBoardingPatches()
+      .then((n) => {
+        meta.set('boardingConverted', true).catch(() => null);
+        if (n) {
+          reload()
+            .then(() => syncNow({ force: true }).catch(() => null))
+            .catch(() => null);
+        }
+      })
+      .catch(() => null);
+  }).catch(() => null);
   state.licence = await licenceState();
   refreshLicence().then((st) => {
     const before = state.licence && state.licence.mode;

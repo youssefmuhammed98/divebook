@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v748';
+export const APP_BUILD = 'divebook-v749';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3620,7 +3620,13 @@ async function renderJoin(arg, query) {
         say((getLang() === 'en' ? 'Could not open the data: ' : 'مقدرتش أفتح البيانات — ') + why, 'err');
         return;
       }
-      if (!r.accounts.length) {
+      // A centre with no manager is as stuck as a centre with no accounts, and
+      // it used to read as fine: the front door listed the staff, nobody could
+      // sign in as the manager, and no path in the app could put him back. The
+      // centre code is the credential that recovers him, so the same repair
+      // runs for a missing manager as for missing accounts.
+      const hasManager = (r.accounts || []).some((a) => a && a.role === 'manager' && a.active !== false);
+      if (!r.accounts.length || !hasManager) {
         // The records can be on the server while the accounts never landed, and
         // then the front door has no name to list and the centre cannot be
         // opened at all. The code in his hand is the key to those records, so
@@ -3640,9 +3646,16 @@ async function renderJoin(arg, query) {
         } catch (e) {
           /* fall through to the plain message */
         }
-        if (!repaired || repaired.error || !repaired.accounts.length) {
+        const repairedManager = !!repaired && !repaired.error && (repaired.accounts || []).some((a) => a && a.role === 'manager' && a.active !== false);
+        if (!repaired || repaired.error || !repaired.accounts.length || !repairedManager) {
           busy(false);
-          say(t2('السنتر ده لسه مفيش فيه حسابات — اعمل حساب المدير على التليفون الأول', 'This centre has no accounts on the server yet — make the manager account on the centre\'s own phone first'), 'err');
+          say(
+            t2(
+              'مفيش مدير على السنتر ده — ادخل بكود السنتر واعمل مدير',
+              'This centre has no manager — enter with the centre code and make one',
+            ),
+            'err',
+          );
           return;
         }
         r = repaired;

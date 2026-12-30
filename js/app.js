@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v725';
+export const APP_BUILD = 'divebook-v727';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5289,11 +5289,25 @@ async function rereadStuckHandover() {
   if (!stuck) return;
   const key = 'handoverReread:' + stuck.id;
   if (await meta.get(key).catch(() => null)) return;
+  // A look that found nothing is not the same as a look that worked: the
+  // receipt can arrive on the server a moment later, and this runs on every
+  // sync tick. Ten minutes between empty looks, and the slot stays open.
+  const nextAt = Number((await meta.get(key + ':next')) || 0);
+  if (nextAt && Date.now() < nextAt) return;
   rereadBusy = true;
   try {
-    await meta.set(key, new Date().toISOString()).catch(() => null);
     const r = await syncReapplyRecent(2).catch(() => null);
+    // The one-shot is spent only when the look actually happened. It used to be
+    // written BEFORE the request, so a single failed read — no signal at the
+    // counter, a worker answering 500 — burned the only second look this
+    // handover would ever get, and the seller stayed stuck with no way to ask
+    // again. A failed read now leaves the slot open for the next tick.
     if (!r || r.error) return;
+    if (!Number(r.applied || 0)) {
+      await meta.set(key + ':next', Date.now() + 10 * 60 * 1000).catch(() => null);
+      return;
+    }
+    await meta.set(key, new Date().toISOString()).catch(() => null);
     await logEvent(`راجع تسليم مستني — قرأ تاني آخر يومين`, { kind: 'handover', targetId: stuck.id });
     await reload();
     if ((location.hash || '').startsWith('#/home')) route('#/home');

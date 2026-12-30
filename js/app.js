@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v740';
+export const APP_BUILD = 'divebook-v741';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4976,7 +4976,7 @@ async function paintStripSync() {
       : refused > 0
         ? getLang() === 'en' ? `${nOf(refused)} refused ↻` : `${nOf(refused)} ما قبلوهاش السيرفر ↻`
         : pending === 0 && heldN > 0
-          ? getLang() === 'en' ? `${nOf(heldN)} will not go up` : `${nOf(heldN)} مش هتطلع`
+          ? getLang() === 'en' ? `${nOf(heldN)} refused — retrying ↻` : `${nOf(heldN)} السيرفر رفضها — بتحاول ↻`
           : getLang() === 'en' ? `${nOf(pending)} waiting ↻` : `${nOf(pending)} مستنية ↻`;
   // Which centre these rows belong to. A phone that has opened more than one
   // centre was told «something is waiting» with no way to know which centre's
@@ -5119,7 +5119,7 @@ function renderHeld() {
     })
     .join('');
   page(`
-    <h2 class="section">${esc(en ? 'Rows that will not go up' : 'صفوف مش هتطلع')}</h2>
+    <h2 class="section">${esc(en ? 'Rows the server refused' : 'صفوف السيرفر رفضها')}</h2>
     ${
       money.length
         ? `<div class="card" style="border:1px solid var(--red,#b3261e);margin-bottom:10px">
@@ -5135,8 +5135,8 @@ function renderHeld() {
     }
     <p class="hint">${esc(
       en
-        ? `${held.length} row(s) on this phone that the server named and did not take. The phone keeps them and stops asking, so they will not move on their own. Nothing here has been deleted.`
-        : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم ومش بيحاول يبعتهوم تاني، فمش هيتحركوا لوحدهم. مفيش حاجة اتشالت.`,
+        ? `${held.length} row(s) on this phone that the server named and did not take. The phone keeps them and asks again on its own, waiting longer each time. Nothing here has been deleted.`
+        : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم وبيحاول فيهم تاني لوحده، والمدة بين كل محاولة بتطول. مفيش حاجة اتشالت.`,
     )}</p>
     ${lines}
     <div class="card" style="margin-bottom:10px">
@@ -5168,8 +5168,8 @@ function renderHeld() {
     </div>
     <p class="hint">${esc(
       en
-        ? 'Trying again sends them once more. Dropping removes them from this phone — only do that when you know the server already has what they say.'
-        : 'لو جرّبت تاني هيتبعتوا مرة كمان. الشيل بيمسحهم من التليفون — ما تعملهاش غير لما تكون عارف إن السيرفر عنده اللي فيها.',
+        ? 'Trying again sends them now instead of waiting. Dropping removes them from this phone — only do that when you know the server already has what they say.'
+        : '«جرّب تاني» بيبعتهوم دلوقتي بدل ما تستنى. الشيل بيمسحهم من التليفون — ما تعملهاش غير لما تكون عارف إن السيرفر عنده اللي فيها.',
     )}</p>
   `);
   const again = document.getElementById('held-again');

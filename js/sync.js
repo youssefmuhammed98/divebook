@@ -528,7 +528,10 @@ async function run(force) {
   // many and why they are still here instead of blaming the server for being
   // down when it answered perfectly well.
   const refused = Array.isArray(json.refused) ? json.refused.length : 0;
-  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused };
+  // Which rows, and the server's own reason for each. A count on its own told a
+  // centre that something was stuck and never what, so nobody could act on it.
+  const refusedDetail = Array.isArray(json.refusedDetail) ? json.refusedDetail.slice(0, 60) : [];
+  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail };
 }
 
 let started = false;

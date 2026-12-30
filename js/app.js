@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v709';
+export const APP_BUILD = 'divebook-v710';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1635,6 +1635,10 @@ function onSyncStatus(r) {
     if (r && typeof r.refused === 'number') {
       state.refusedRows = r.refused;
       meta.set('refusedRows', r.refused).catch(() => null);
+    }
+    if (r && Array.isArray(r.refusedDetail)) {
+      state.refusedDetail = r.refusedDetail;
+      meta.set('refusedDetail', r.refusedDetail).catch(() => null);
     }
     state.syncWhy = failedNow ? (r.offline ? 'offline' : r.error) : '';
     // A 401 from the sync worker is the server saying it has never heard of this
@@ -4803,10 +4807,81 @@ async function paintStripSync() {
       r && r.error ? 'err' : 'ok',
     );
   };
-  el.onclick = retry;
+  // A refusal is not a wait: pressing the arrow used to try again, which for a
+  // refused row is the one thing that cannot work. It opens the rows instead,
+  // with the server's own reason on each, and the retry lives in there.
+  el.onclick = refused > 0 ? () => refusedSheet() : retry;
   el.onkeydown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') retry();
+    if (e.key === 'Enter' || e.key === ' ') (refused > 0 ? refusedSheet() : retry)();
   };
+}
+
+// The rows the server would not take, by kind, in its own words. A phone could
+// carry them for ever and never say a word about them: this is the place it
+// speaks. Nothing here deletes a row — the app never throws away work — but the
+// man can see what is stuck and what the server objected to.
+const REFUSED_KIND = {
+  booking: 'تكت',
+  payment: 'دفعة',
+  log: 'سجل',
+  list: 'قائمة',
+  centre: 'بيانات السنتر',
+  account: 'حساب',
+  __patch: 'تعديل',
+  formprint: 'ورقة',
+  dayclose: 'تقفيل يوم',
+  handover: 'تسليم',
+};
+function refusedWhyWords(why) {
+  if (why === 'role') return getLang() === 'en' ? 'this account may not write this kind' : 'الحساب ده مش من حقه يكتب النوع ده';
+  if (why === 'licence') return getLang() === 'en' ? 'the subscription stopped it' : 'الاشتراك موقوف';
+  if (why === 'conflict') return getLang() === 'en' ? 'a newer copy is on the server' : 'فيه نسخة أحدث على السيرفر';
+  return getLang() === 'en' ? 'the server did not take it' : 'السيرفر ما خدهاش';
+}
+function refusedSheet() {
+  const detail = Array.isArray(state.refusedDetail) ? state.refusedDetail : [];
+  const count = Number(state.refusedRows) || detail.length || 0;
+  const byKind = {};
+  for (const row of detail) {
+    const k = String((row && row.kind) || 'booking');
+    const why = String((row && row.why) || '');
+    byKind[k] = byKind[k] || {};
+    byKind[k][why] = (byKind[k][why] || 0) + 1;
+  }
+  const lines = Object.keys(byKind).map((k) => {
+    const reasons = Object.keys(byKind[k])
+      .map((why) => `${arDigits(byKind[k][why])} — ${esc(refusedWhyWords(why))}`)
+      .join('<br>');
+    return `<div class="row" style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)">
+      <b>${esc(t(REFUSED_KIND[k] || k))}</b>
+      <div class="hint" style="margin:2px 0 0">${reasons}</div>
+    </div>`;
+  }).join('');
+  const s = sheet(`<div class="pad form">
+    <h3>${esc(getLang() === 'en' ? 'Rows the server would not take' : 'صفوف السيرفر ما خدهاش')}</h3>
+    <p class="hint">${esc(
+      getLang() === 'en'
+        ? `${count} row(s) are on this phone and not on the server. They are not lost — they stay here and go up when they can.`
+        : `${arDigits(count)} صف لسه على التليفون ومش على السيرفر. مش متمسوحين — هما هنا وهيطبعوا أول ما يقدروا.`,
+    )}</p>
+    ${lines || `<p class="hint">${esc(getLang() === 'en' ? 'No details came back with the last sync.' : 'مفيش تفاصيل رجعت مع آخر مزامنة.')}</p>`}
+    <button class="primary" id="refused-again" type="button">${esc(getLang() === 'en' ? 'Try again' : 'جرّب تاني')}</button>
+    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+  </div>`);
+  const again = s.el.querySelector('#refused-again');
+  if (again)
+    again.onclick = async () => {
+      again.disabled = true;
+      const r = await syncNow({ force: true }).catch(() => null);
+      await paintStripSync();
+      s.close();
+      toast(
+        r && r.error
+          ? getLang() === 'en' ? 'Still not synced' : 'لسه مش متزامن'
+          : getLang() === 'en' ? 'Synced' : 'تمام، اتزامن',
+        r && r.error ? 'err' : 'ok',
+      );
+    };
 }
 
 // The strip has to follow the connection itself, not only a sync result: a phone

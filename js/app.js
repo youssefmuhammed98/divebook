@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v762';
+export const APP_BUILD = 'divebook-v763';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12150,6 +12150,11 @@ function renderBooking(id) {
         // and send. «من غير رقم» still sends the picture, for a guest who will
         // not give one.
         if (!waDigits(bk.guestPhone) && skipPhoneAsk !== bk.id) {
+          // The press is answered on the screen before the sheet opens: a ticket
+          // with no number used to leave the line under the button empty while
+          // the sheet was being built, and a press that draws nothing is a dead
+          // button even when something is on its way.
+          say(t('اكتب رقم واتساب الضيف — أو «من غير رقم» تحت'), 'warn');
           askGuestPhone(bk, () => {
             const again = document.querySelector('#send-ticket');
             if (again) again.click();

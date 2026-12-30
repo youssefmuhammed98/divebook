@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v719';
+export const APP_BUILD = 'divebook-v720';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13206,8 +13206,11 @@ async function boatListSheet({ date, groups }) {
   // The fields read in one order: the guide across the top, the sites in the
   // order the boat visits them, then the two times. Two columns are used where
   // the pair belongs together, never to save a row at the cost of the order.
-  const field = (name, label, value, ltr, span2) => `<label${span2 ? ' class="span2"' : ''}><span class="lbl-row">${esc(label)}</span>
-      <span class="input-wrap"><input name="${name}" value="${esc(value || '')}"${ltr ? ' dir="ltr"' : ' autocomplete="off"'}></span></label>`;
+  // Each label sits directly above its own box, in one block. Split across two
+  // cells of a grid, the three guides and the three sites read as a scatter of
+  // labels and boxes with no telling which belonged to which.
+  const field = (name, label, value, ltr, span2) => `<label class="field-block${span2 ? ' span2' : ''}"><span class="lbl-row">${esc(label)}</span>
+      <input name="${name}" value="${esc(value || '')}"${ltr ? ' dir="ltr"' : ' autocomplete="off"'}></label>`;
   const paint = async () => {
     const g = trips[at];
     const st = await tripSetupFor(date, g.boatName, g.tripName);
@@ -13240,9 +13243,18 @@ async function boatListSheet({ date, groups }) {
         ${
           rows
             .map(
-              (r) => `<div class="bl-row"><span class="bl-who"><b dir="auto">${esc(`${r.firstName || ''} ${r.lastName || ''}`.trim() || '—')}</b>
-                <i>${r.snorkelOnly ? 'SN' : esc(diveCertOf(r) || '—')}</i> <i class="bl-ser" dir="ltr">${esc(padSerial(r.serial) || '')}</i></span>
-                <span class="bl-room">${esc(r.room || '—')}</span></div>`,
+              (r) => {
+                // The line under the name is the certification when the app has
+                // one and the serial always. A dash where a guide looks for a
+                // name read as a missing guest; an empty space reads as a guest
+                // with no card, which is what it is.
+                const cert = r.snorkelOnly ? 'SN' : String(diveCertOf(r) || '').trim();
+                const ser = padSerial(r.serial) || '';
+                const under = [cert, ser].filter(Boolean).map((x) => `<i${/^[0-9]/.test(x) ? ' class="bl-ser" dir="ltr"' : ''}>${esc(x)}</i>`).join(' ');
+                return `<div class="bl-row"><span class="bl-who"><b dir="auto">${esc(`${r.firstName || ''} ${r.lastName || ''}`.trim() || '—')}</b>
+                ${under}</span>
+                <span class="bl-room">${esc(r.room || '—')}</span></div>`;
+              },
             )
             .join('') || `<p class="hint">${esc(t('مفيش حد على المركب ده.'))}</p>`
         }

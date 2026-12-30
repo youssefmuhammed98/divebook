@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v758';
+export const APP_BUILD = 'divebook-v759';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1450,6 +1450,10 @@ export async function boot() {
   setInterval(() => autoBackup().catch(() => {}), 3 * 60 * 1000);
   // A handle for support and for the tests: what this phone holds right now.
   window.__divebook = state;
+  // The recovery screen is reachable only at the end of a setup, and a screen
+  // nobody can open is a screen nobody can check. Same handle as the state
+  // above, for support and for the tests.
+  window.__divebookRecovery = renderRecovery;
   // The same handle for the add path: it refuses by itself when this account is
   // not the one allowed to add that kind of list.
   window.__divebookAdd = ensureListItem;

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v772';
+export const APP_BUILD = 'divebook-v773';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11676,9 +11676,9 @@ function renderRatings() {
   const distBlock = list.length
     ? `<div class="rt-dist">${dist
         .map(
-          (d) => `<div class="rt-drow"><span class="rt-dn">${d.n}<span class="rt-dstar">★</span></span>
-            <span class="rt-dbar"><i style="width:${Math.max(d.c ? 6 : 0, Math.round((d.c / top) * 100))}%"></i></span>
-            <b class="rt-dc">${rtNum(d.c)}</b></div>`,
+          (d) => `<div class="rt-drow" style="display:grid;grid-template-columns:34px 1fr 26px;align-items:center;gap:8px;margin-top:6px"><span class="rt-dn" style="color:var(--muted);font-size:12.5px">${d.n}<span class="rt-dstar" style="color:#e8b04b;font-size:11px">★</span></span>
+            <span class="rt-dbar" style="display:block;height:8px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden"><i style="display:block;height:100%;border-radius:6px;background:#e8b04b;width:${Math.max(d.c ? 6 : 0, Math.round((d.c / top) * 100))}%"></i></span>
+            <b class="rt-dc" style="font-size:12.5px;color:var(--muted);text-align:end">${rtNum(d.c)}</b></div>`,
         )
         .join('')}</div>`
     : '';

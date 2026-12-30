@@ -5,6 +5,10 @@
 // key derived from the centre key. The same encrypted blob is what sync sends,
 // so the server only ever holds ciphertext.
 
+// Every write is stamped with the server's time when the app knows it, never
+// with a phone clock that may be behind the server's.
+import { nowStamp } from './clock.js';
+
 const DB_NAME = 'divebook';
 const DB_VERSION = 1;
 // Rows of this kind are not records: each one is the list of fields somebody
@@ -395,7 +399,7 @@ export const store = {
     const row = {
       id: key,
       kind,
-      updatedAt: new Date().toISOString(),
+      updatedAt: nowStamp(),
       deleted: 0,
       dirty: 1,
       iv: enc.iv,
@@ -433,7 +437,9 @@ export const store = {
     }
     const fields = Object.keys(changes || {});
     if (!fields.length) return id;
-    const at = new Date().toISOString();
+    // The server's time, not this phone's: an edit stamped behind the server's
+    // clock is refused as older than the row it is changing.
+    const at = nowStamp();
     // The fields this edit settles stop being in doubt.
     const conflicts = { ...(cur._conflicts || {}) };
     for (const f of fields) delete conflicts[f];
@@ -572,7 +578,7 @@ export const store = {
     const row = await tx('records', 'readonly', (s) => s.get(id));
     if (!row) return;
     await tx('records', 'readwrite', (s) =>
-      s.put({ ...row, deleted: 1, dirty: 1, updatedAt: new Date().toISOString(), iv: null, ct: null }),
+      s.put({ ...row, deleted: 1, dirty: 1, updatedAt: nowStamp(), iv: null, ct: null }),
     );
   },
 
@@ -623,7 +629,7 @@ export const store = {
         g.onsuccess = () => {
           const row = g.result;
           if (!row || row.deleted) return;
-          s.put({ ...row, deleted: 1, dirty: 1, updatedAt: new Date().toISOString(), iv: null, ct: null });
+          s.put({ ...row, deleted: 1, dirty: 1, updatedAt: nowStamp(), iv: null, ct: null });
           n += 1;
         };
       }
@@ -641,7 +647,7 @@ export const store = {
   // it shows the tick without waiting for a round trip.
   async markBoarded(bookingId, index, on, at, by) {
     if (!bookingId) return null;
-    const when = at || new Date().toISOString();
+    const when = at || nowStamp();
     const id = `boarding:${bookingId}:${index}:${when}`;
     const enc = await encryptJson({ bookingId, index: Number(index) || 0, at: when, by: by || null, on: on !== false });
     await tx('records', 'readwrite', (s) => s.put({ id, kind: 'boarding', updatedAt: when, deleted: 0, dirty: 1, iv: enc.iv, ct: enc.ct }));
@@ -658,7 +664,7 @@ export const store = {
     } catch (e) {
       return;
     }
-    const when = at || new Date().toISOString();
+    const when = at || nowStamp();
     const fieldAt = { ...(cur._fieldAt || {}) };
     if (Number(index) === 0) {
       if (String(fieldAt.boardedAt || '') > when) return;
@@ -1105,7 +1111,7 @@ export const store = {
       if (!touched && !flagged) continue;
       if (flagged) next._conflicts = conflicts;
       const enc = await encryptJson(next);
-      await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: new Date().toISOString(), dirty: 0, iv: enc.iv, ct: enc.ct }));
+      await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: nowStamp(), dirty: 0, iv: enc.iv, ct: enc.ct }));
       changed++;
     }
     // Fields our own unsent patch lost to a later edit are taken out of it, so
@@ -1119,7 +1125,7 @@ export const store = {
         const g = s.get(id);
         g.onsuccess = () => {
           const row = g.result;
-          s.put({ id, kind: (row && row.kind) || 'record', updatedAt: new Date().toISOString(), deleted: 1, dirty: 1, iv: null, ct: null });
+          s.put({ id, kind: (row && row.kind) || 'record', updatedAt: nowStamp(), deleted: 1, dirty: 1, iv: null, ct: null });
         };
       });
     }

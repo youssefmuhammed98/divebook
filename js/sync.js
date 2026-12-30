@@ -4,8 +4,9 @@
 // The server holds ciphertext only. Auth is the centre key itself (hashed), so
 // there is no account to create on the server and nothing to reset.
 
-import { meta, store, markAllDirty } from './db.js';
+import { meta, store, markAllDirty, deviceId } from './db.js';
 import { DEFAULT_SYNC_URL, LEGACY_SYNC_URL } from './config.js';
+import { learnServerTime } from './clock.js';
 
 // A request that cannot hang. Without this, one stalled fetch leaves the
 // module's "running" flag set and every later sync returns the same dead
@@ -538,6 +539,10 @@ async function run(force) {
   const body = {
     centre,
     auth: await authFor(centreKey),
+    // Which phone is writing. The licence counts the devices a centre may use,
+    // and a count taken only at boot let a ninth phone write all day; the server
+    // can only count what each push tells it, so every push says who it is.
+    dev: await deviceId(),
     ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
     since,
     sinceSeq: lastSeq,
@@ -618,6 +623,10 @@ async function run(force) {
     await meta.set('lastSyncError', 'partial: ' + gaps + ' of ' + recv + ' rows did not apply');
     return { error: 'partial', gaps, received: recv };
   }
+  // The server tells the phone what time it is on every sync, and that time is
+  // what every write is stamped with from now on: a phone whose clock is behind
+  // stops having its genuinely newer edits refused as older than the row.
+  if (json && json.now) learnServerTime(json.now);
   await meta.set('lastSync', json.now || new Date().toISOString());
   await meta.set('lastSyncError', null);
   await meta.set('lastSyncAt', new Date().toISOString());

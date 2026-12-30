@@ -5,6 +5,7 @@
 // answer: a centre that is offline keeps working on the last answer it had, and
 // the rules for how long are in licence-core.js.
 import { meta } from './db.js';
+import { authFor } from './sync.js';
 import { LICENCE_URL } from './config.js';
 import { keyToCode } from './db.js';
 import { decideLicence, EXPIRY_GRACE_DAYS, EXPIRY_BLIND_DAYS } from './licence-core.js';
@@ -15,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v786';
+export const LICENCE_BUILD = 'divebook-v787';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -123,10 +124,13 @@ export async function sendCentreMessage(text) {
     if (!centreKey) return { ok: false, error: 'no centre' };
     const centre = await centreHash(centreKey);
     if (!centre) return { ok: false, error: 'no centre' };
+    // The same auth hash every sync call carries: the centre id says which
+    // centre, and the hash proves the caller holds its key. A centre id alone
+    // can be read off a paper.
     const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/centre/message`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ centre, text: String(text || '').slice(0, 1000) }),
+      body: JSON.stringify({ centre, auth: await authFor(centreKey), text: String(text || '').slice(0, 1000) }),
     });
     const body = await res.json().catch(() => ({}));
     return { ok: res.ok, status: res.status, ...body };
@@ -558,6 +562,10 @@ export async function reportCentreInfo(centre = {}) {
   // centre's papers carry. Empty values never wipe what the server already has.
   const body = {
     centre: centreId,
+    // The hash the sync worker already checks on every call: the centre id
+    // names the centre, the hash proves this phone holds its key. Without it a
+    // centre id read off a printed paper was enough to write to this record.
+    auth: await authFor(centreKey).catch(() => ''),
     name,
     phone,
     logo,

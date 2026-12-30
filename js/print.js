@@ -468,14 +468,18 @@ function contactLine(centre = {}) {
   // `location` keeps printing it rather than losing the line silently.
   const site = String(centre.website || centre.location || '').trim();
   // The email on paper is the centre's own, set by its manager, and nothing
-  // else: the address a centre stores there can be the owner's own, and his
-  // personal address does not go on a guest's sheet. A centre that has set no
-  // address of its own carries ours instead, so the line is never empty of a way
-  // to write.
-  const email = String(centre.email || '').trim();
+  // else: the address a centre stores there can be the owner's own, and it did —
+  // the app owner's personal address sat in a centre's email field and printed
+  // on every sheet a guest is handed. His mailbox is refused here, whatever the
+  // centre's record says. A centre with an address of its own prints it; one
+  // without falls back to its website; one with neither carries the company site
+  // alone, so the line is never empty of a way to write.
+  const OWNER_MAILBOXES = ['youssefmuhammed550@gmail.com', 'youseefm207@gmail.com'];
+  const typedMail = String(centre.email || '').trim();
+  const email = OWNER_MAILBOXES.includes(typedMail.toLowerCase()) ? '' : typedMail;
   // The same thing twice on one line reads as a fault: a centre whose website
   // is our own domain, or whose email is its website, prints each once.
-  const parts = [phone, site, email || 'octode.net']
+  const parts = [phone, site, email, site || email ? '' : 'octode.net']
     .filter(Boolean)
     .filter((v, i, all) => all.findIndex((x) => String(x).trim().toLowerCase() === String(v).trim().toLowerCase()) === i);
   if (!parts.length) return '';
@@ -2437,6 +2441,11 @@ function softBreak(text, every = 12) {
 
 export function printSalesReport({ centre, sellerName, from, to, rows, currency, lang = '' }) {
   usePaperLang(lang);
+  // The shape of this sheet: today's, or the one this report had before the
+  // papers were restyled. Both print the same tickets out of the same data, so
+  // the two can be put side by side and chosen between. The old shape is reached
+  // only for that comparison (window.__srShape = 'old'), never by the app itself.
+  const shape = typeof window !== 'undefined' && window.__srShape === 'old' ? 'old' : 'new';
   // One paper, two languages, chosen by the language the app is in: the sales
   // report is the manager's own sheet, so it is Arabic for an Arabic manager
   // and English all the way through for an English one. Never half and half.
@@ -2520,11 +2529,6 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   // phone number), and it could not say which page was which. Each page is a
   // sheet of its own with the table's head repeated, the totals under the last
   // line of the report, and its own foot with its page number.
-  // The shape of this sheet: today's, or the one this report had before the
-  // papers were restyled. Both print the same tickets out of the same data, so
-  // the two can be put side by side and chosen between. The old shape is reached
-  // only for that comparison (window.__srShape = 'old'), never by the app itself.
-  const shape = typeof window !== 'undefined' && window.__srShape === 'old' ? 'old' : 'new';
   const rowOf = (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
         <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
         <td dir="auto" class="nowrap">${paperDate(r.tripDate)}</td>
@@ -2600,38 +2604,52 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
         extraClass: 'sr',
         body: `${i === 0 ? head : ''}
           <table class="doc-table rf-grid report-lines">${colgroup}${thead}<tbody>${bodyRows}</tbody><tfoot>${
-            // The total row sums exactly the rows it counts: a cancelled ticket
-            // has its own line on the paper, and folding it into the money
-            // columns made the page disagree with its own headline.
-            chunks.length > 1
-              ? totalRow(
-                  chunk.filter((r) => !r.cancelled),
-                  `${W('إجمالي الصفحة دي', 'This page')} (${chunk.filter((r) => !r.cancelled).length})`,
-                  'sr-page-total',
-                )
-              : ''
-          }${last ? totalRow(live, `${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})`, 'sr-day-total') : ''}</tfoot></table>${last ? defsFoot(W) : ''}`,
+            // One total, under the last line of the report, and nowhere else: a
+            // total repeated at the foot of every page reads as that page's own
+            // money and gets added up twice. It sums exactly the rows it counts:
+            // a cancelled ticket has its own line on the paper, and folding it
+            // into the money columns made the page disagree with its headline.
+            last ? totalRow(live, `${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})`, 'sr-day-total') : ''
+          }</tfoot></table>${last ? defsFoot(W) : ''}`,
       })}</div>`;
     })
     .join('');
-  // One sheet carrying every ticket is printed first and measured on the paper:
-  // its rows then break where the sheet ends, not after fourteen of them, so a
-  // page is filled before another one is started. A one-page report is printed
-  // exactly as it was built.
-  const opts = { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' };
-  if (rows.length < 2) {
-    printDoc(build([rows]), opts);
-    return;
+  // Where the pages break, measured off a print of this very sheet: on A4
+  // landscape the first page holds fourteen of these rows - the head, the money
+  // band and the two notes sit above them - and every page after it seventeen,
+  // because the frame's head is repeated on it and the band is not. A row of
+  // long hotel names is taller than a row of short ones, so each row is counted
+  // at the height it will print, and a page is filled before another starts.
+  // Both figures are the row count of a printed page, in the sheet's own row
+  // height: 29px a row, 12px more for every line past the first.
+  const ROW_BASE = 29;
+  const ROW_LINE = 12;
+  const ROOM_FIRST = 14 * ROW_BASE;
+  const ROOM_NEXT = 17 * ROW_BASE;
+  const linesOf = (r) => Math.max(
+    1,
+    Math.ceil(String(shape === 'old' ? nameOf(r) : guestShort(r)).length / (shape === 'old' ? 26 : 30)),
+    Math.ceil(String([r.hotel, r.room].filter(Boolean).join(' / ')).length / 38),
+    Math.ceil(String(r.tripName || '').length / 22),
+  );
+  const rowHeight = (r) => ROW_BASE + ROW_LINE * (linesOf(r) - 1);
+  const chunks = [];
+  let cur = [];
+  let used = 0;
+  let room = ROOM_FIRST;
+  for (const r of rows) {
+    const h = rowHeight(r);
+    if (cur.length && used + h > room) {
+      chunks.push(cur);
+      cur = [];
+      used = 0;
+      room = ROOM_NEXT;
+    }
+    cur.push(r);
+    used += h;
   }
-  printDoc(build([rows]), {
-    ...opts,
-    after: (area) => {
-      const packed = packByHeight(area, { pageSel: '.sr-page', tableSel: 'table.report-lines' });
-      if (!packed || packed.length < 2) return;
-      area.innerHTML = build(packed.map((pageRows) => pageRows.map((i) => rows[i])));
-      fitCells(area, false);
-    },
-  });
+  if (cur.length) chunks.push(cur);
+  printDoc(build(chunks.length ? chunks : [[]]), { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' });
 }
 
 // A plain text sheet on A4 portrait — the CDWS notice printed as it reads on

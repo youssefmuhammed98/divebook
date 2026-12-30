@@ -417,9 +417,13 @@ export const store = {
     const patchId = 'patch-' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + '-' + Math.random().toString(36).slice(2));
     const patchEnc = await encryptJson({ target: id, targetKind: kind, fields: changes, base: row.updatedAt || '', at });
     await tx('records', 'readwrite', (s) => {
-      // the record itself is changed here and stays clean: what leaves this
-      // phone is the patch row below, not the copy
-      s.put({ ...row, updatedAt: at, dirty: 0, iv: enc.iv, ct: enc.ct });
+      // The record itself is changed here, and what leaves this phone is the
+      // patch row below, not the copy — but only a copy the server already has
+      // may be marked sent. A record that has never gone up stays dirty: on a
+      // centre the server has not heard of yet, an edit marked the ticket clean
+      // and the patch travelled alone, so the ticket itself was never sent and
+      // the phone believed it was safe.
+      s.put({ ...row, updatedAt: at, dirty: row.dirty ? 1 : 0, iv: enc.iv, ct: enc.ct });
       s.put({ id: patchId, kind: PATCH_KIND, updatedAt: at, deleted: 0, dirty: 1, iv: patchEnc.iv, ct: patchEnc.ct });
     });
     return id;

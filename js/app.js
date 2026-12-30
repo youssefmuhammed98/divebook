@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v707';
+export const APP_BUILD = 'divebook-v708';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1713,6 +1713,16 @@ function onSyncStatus(r) {
     }
     if (!r.error && !r.offline && !r.skipped) {
       if (!state.syncEverOk) meta.set('syncOkOnce', '1').catch(() => {});
+      // The first sync this phone ever finishes for this centre is the moment to
+      // put everything it holds on the server. A centre that has just been
+      // created has nothing there by definition, and any row an edit marked
+      // clean before the centre existed was never sent: this is the one safe
+      // moment to send the lot, and it happens once.
+      meta.get('centreBootstrapped').then((done) => {
+        if (done) return;
+        meta.set('centreBootstrapped', true).catch(() => null);
+        reuploadEverything().catch(() => null);
+      }).catch(() => null);
       state.syncEverOk = true;
       if (state.blockedByServer) {
         state.blockedByServer = false;

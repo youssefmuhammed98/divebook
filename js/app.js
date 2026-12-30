@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v781';
+export const APP_BUILD = 'divebook-v782';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13393,7 +13393,7 @@ function renderList(arg, query) {
             })()
           : ''
       }</div>
-      ${
+      <div id="list-rows">${
         rows.length
           ? rows.map((b) => bookingRow(b, { withSeller: isManager() })).join('')
           : onlyCancels
@@ -13405,7 +13405,7 @@ function renderList(arg, query) {
             : `<div class="empty">${allDates ? 'مفيش حجوزات' : `مفيش حجوزات في ${esc(fmtDate(date))}`}${
                 allDates ? '' : '<br><button class="chip-btn" id="f-all-2" type="button">شوف كل التواريخ</button>'
               }</div>`
-      }
+      }</div>
       ${isSeller()
         ? ''
         : `<div class="btn-row"><button class="ghost" id="print-ds">${icon('print')} ورقة اليوم</button><button class="ghost" id="print-bl">${icon('print')} قائمة المركب</button></div>`}

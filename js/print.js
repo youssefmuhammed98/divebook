@@ -790,7 +790,12 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       const c = x.r.currency || currency;
       m.set(c, Math.round(((m.get(c) || 0) + balanceOf(x.r)) * 100) / 100);
     }
-    return [...m.entries()].filter(([, v]) => v).map(([c, v]) => money(v, c)).join(' + ') || money(0, currency);
+    // The paper's own currency rule, not the screen's: money() prints the
+    // Egyptian pound as «ج.م», which at 6.8pt in a Latin cell reads as one
+    // strange letter — the manager read it as a broken euro sign. An English
+    // sheet says EGP, an Arabic sheet keeps ج.م.
+    const cash = (v, c) => (arNow() ? money(v, c) : moneyEn(v, c));
+    return [...m.entries()].filter(([, v]) => v).map(([c, v]) => cash(v, c)).join(' + ') || cash(0, currency);
   })();
 
   const guests = rows.reduce((n, x) => n + headsOf(x.r), 0);
@@ -871,7 +876,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${esc(money(bal, r.currency || currency))}</td>
+        <td class="num">${esc(arNow() ? money(bal, r.currency || currency) : moneyEn(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
       </tr>`;
   };

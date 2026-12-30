@@ -3683,7 +3683,13 @@ body.no-nav .topstrip { display: none; }
      page: the table takes the height the sheet has left, and its rows share it
      between them. Nothing is padded with empty numbered lines to fill the gap —
      the lines that are there are the day's own lines. */
-  #print-area.page-ds .ds-table { flex: 1 1 auto; }
+  /* A row is one line of text tall, whatever the day holds. The table used to
+     take all the height the sheet had left and share it between its rows, so a
+     quiet day printed two rows a quarter of the page high — the manager read
+     that as a broken sheet. The table now keeps its own height and the foot
+     stays at the bottom of the paper. */
+  #print-area.page-ds .ds-table { flex: 0 0 auto; }
+  #print-area.page-ds .sf-foot { margin-top: auto; }
   #print-area.page-ds .ds-table tbody tr { height: auto; }
   /* The boat list is the same page on landscape paper: as many rows as the boat
      has guests, and those rows take the sheet down to its foot. */

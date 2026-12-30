@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v770';
+export const APP_BUILD = 'divebook-v771';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -17220,7 +17220,7 @@ function renderScan() {
         <button class="primary" id="scan-start">افتح الكاميرا</button>
         <button class="ghost" id="scan-stop">اقفل</button>
       </div>
-      <p class="hint">${esc(
+      <p class="hint" id="scan-hint">${esc(
         t2(
           'وجّه الكاميرا على البار كود اللي على تكت الضيف — التكت اللي بيتطبع عليه بار كود من رقمه. البحث على الجهاز نفسه، فمش محتاج نت.',
           'Point the camera at the barcode on the guest\'s ticket — the printed ticket carries the serial as a barcode. The lookup runs on the phone, so it needs no signal.',
@@ -17248,6 +17248,18 @@ function renderScan() {
   } catch (e) {
     barcodeReader = null;
   }
+  // Where the browser cannot read a barcode at all, the camera is not a door:
+  // saying so on the screen is what belongs in the place the QR read used to
+  // hold. The list below needs no camera and no signal, and a typed serial works
+  // too.
+  if (!barcodeReader) {
+    const h = $('#scan-hint');
+    if (h)
+      h.textContent = t2(
+        'المتصفح ده مش بيقرا بار كود — سجّل من القايمة اللي تحت، أو اكتب رقم التكت.',
+        'This browser cannot read a barcode — use the list below, or type the ticket number.',
+      );
+  }
   const stop = () => {
     if (raf) cancelAnimationFrame(raf);
     raf = null;
@@ -17266,20 +17278,11 @@ function renderScan() {
     c.height = video.videoHeight;
     const x = c.getContext('2d');
     x.drawImage(video, 0, 0);
-    const img = x.getImageData(0, 0, c.width, c.height);
-    const code = window.jsQR ? window.jsQR(img.data, c.width, c.height) : null;
-    if (code && code.data) {
-      if (code.data === seen) return;
-      seen = code.data;
-      const { b, serial } = findByPayload(code.data);
-      out.innerHTML = scanResult(b, serial);
-      return;
-    }
-    // The ticket now carries a barcode of the serial, not a QR. A browser that
-    // can read a barcode answers here, and the serial it returns is resolved by
-    // the same function that resolves a typed serial, so boarding still works
-    // from the paper. Where there is no detector, the QR path above still runs
-    // and the guest list below is always one tap.
+    // The paper carries a Code 39 barcode of the serial, and that is the only
+    // thing the camera reads. The QR read that used to run here is gone by his
+    // word: the ticket's mark is a barcode, and a guest's digital link is not a
+    // boarding pass. The serial a barcode returns is resolved by the same
+    // function that resolves a typed one, so boarding works from the paper.
     if (barcodeReader) {
       barcodeReader
         .detect(c)

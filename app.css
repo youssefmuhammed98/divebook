@@ -116,7 +116,8 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
      last line of a tab screen used to run under the bar on the phones where the
      bar draws taller than its 92px guess. The clearance is what the last row is
      read against, so it is measured generous rather than tight. */
-  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 26px); }
+  /* The bar's own height, plus the pair of actions fixed above it, plus air. */
+  body:not(.no-nav) { padding-bottom: calc(var(--nav-top, 92px) + 78px); }
   /* A tab screen ends with air, not with a row against the bar. */
   .screen-tail { height: 12px; }
 }
@@ -1870,7 +1871,12 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .list-print-hint { margin: 0 0 6px; }
 /* It sticks above the floating tab bar, not on top of it: the bar is fixed at
    10px + the safe inset and is about 64px tall. */
-.list-print-bar { position: sticky; bottom: calc(80px + var(--safe-b)); margin-top: auto; padding: 8px 0 10px; background: var(--bg); z-index: 3; }
+/* The same for the print pair on the bookings screen: fixed above the tab bar,
+   with the page keeping its room. */
+.list-print-bar {
+  position: fixed; left: 12px; right: 12px; bottom: calc(80px + var(--safe-b));
+  max-width: 496px; margin: 0 auto; padding: 8px 0; background: var(--bg); z-index: 4;
+}
 .f-date-shell { min-width: 132px; }
 
 /* The one sync line that earns its space: it is only there when sync is broken. */
@@ -4610,4 +4616,12 @@ label.check input { flex: 0 0 auto; }
    list and the total take the room above them: the pair never floats with a band
    of empty screen under it, and on a long list it stays where the finger expects
    it while the rows scroll beneath. */
-.acc-actions { position: sticky; bottom: calc(80px + var(--safe-b)); margin-top: 10px; padding: 8px 0 6px; background: var(--bg); z-index: 3; }
+/* Fixed, not sticky: a sticky bar travels with the scroll and then settles into
+   its own place in the page, which left a band of empty screen under it at the
+   end of a long list. Fixed to the same insets as the tab bar, it is in the same
+   place at the top of the screen and at the very end of the longest list. The
+   page keeps room for it in its bottom padding, so nothing ever sits under it. */
+.acc-actions {
+  position: fixed; left: 12px; right: 12px; bottom: calc(80px + var(--safe-b));
+  max-width: 496px; margin: 0 auto; padding: 8px 0; background: var(--bg); z-index: 4;
+}

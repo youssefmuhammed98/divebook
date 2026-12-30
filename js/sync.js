@@ -374,7 +374,16 @@ async function run(force) {
   const cursors = (await meta.get('syncCursors')) || {};
   const cursorKey = (session && session.accountId) || 'centre';
   const legacySeq = Number((await meta.get('lastSeq')) || 0) || 0;
-  let cur = cursors[cursorKey] || (legacySeq ? { seq: legacySeq, id: null, role: null } : { seq: 0, id: null, role: null });
+  // The old single cursor belongs to the phone, not to an account, so it may be
+  // used exactly once: on a phone that has no per-account cursors at all, which
+  // is a phone updating from a build that only ever kept one. Handing it to an
+  // account that simply has no cursor yet is the bug this map was built to end:
+  // the seller syncs first and the old cursor moves to her place, then the
+  // manager signs in, is handed that same number, and asks only for what came
+  // after it — so his tickets, written before it, are never asked for again and
+  // home reads «مفيش رحلات النهارده» on a phone that joined a busy centre.
+  const anyCursor = Object.keys(cursors).length > 0;
+  let cur = cursors[cursorKey] || (!anyCursor && legacySeq ? { seq: legacySeq, id: null, role: null } : { seq: 0, id: null, role: null });
   // One read of the whole scope, once per phone, after this build. Until it, a
   // seller's pull carried only his own rows and the centre's lists, so the
   // manager's confirmation of his handover, the accountant's price and every
@@ -445,10 +454,16 @@ async function run(force) {
   // The phone's own centre id, so a row that names another centre can be
   // dropped before it is written (see applyRemote).
   const ownCentre = await centreIdFor(centreKey).catch(() => null);
-  const changed = await store.applyRemote(json.changes || [], ownCentre);
+  const applied = await store.applyRemote(json.changes || [], ownCentre);
+  // What came in against what the phone kept. A row that is neither applied nor
+  // deliberately skipped is the one case that must never be walked past: the
+  // cursor is a promise that everything below it is on this phone.
+  const recv = applied && typeof applied === 'object' ? Number(applied.received) || 0 : 0;
+  const kept = applied && typeof applied === 'object' ? (Number(applied.changed) || 0) + (Number(applied.skipped) || 0) : 0;
+  const gaps = applied && typeof applied === 'object' ? Math.max(0, recv - kept) : 0;
   if (readScopeV < 2) await meta.set('readScopeV', 2);
   // Only forward to a version we were actually handed rows for.
-  if (typeof json.cursor === 'number' && Number.isFinite(json.cursor)) {
+  if (!gaps && typeof json.cursor === 'number' && Number.isFinite(json.cursor)) {
     const answeredRole = json.role || cur.role || null;
     // A different role answering the same account is a different scope: the
     // cursor that was right for the old one says nothing about what this one
@@ -462,6 +477,13 @@ async function run(force) {
     // its code yet; nothing in this build reads it.
     await meta.set('lastSeq', json.cursor);
     await meta.set('lastSeqId', json.cursorId || null);
+  }
+  if (gaps) {
+    // The books did not balance, so the sync did not happen: the cursor stays
+    // where it was and the phone says so, and the next tick asks for the same
+    // window again instead of losing it.
+    await meta.set('lastSyncError', 'partial: ' + gaps + ' of ' + recv + ' rows did not apply');
+    return { error: 'partial', gaps, received: recv };
   }
   await meta.set('lastSync', json.now || new Date().toISOString());
   await meta.set('lastSyncError', null);

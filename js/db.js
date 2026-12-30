@@ -660,6 +660,14 @@ export const store = {
     const db = await openDb();
     const tom = await tombMap();
     let changed = 0;
+    // Every row that arrives is accounted for, one way or the other. A row that
+    // is not applied and was not deliberately skipped is a row this phone would
+    // otherwise walk past for ever: the sync asks for what is above its cursor,
+    // so anything swallowed inside a batch is gone the moment the cursor moves.
+    // The count goes back to the caller, which holds the cursor when the books
+    // do not balance.
+    let received = 0;
+    let skipped = 0;
     const deletedNow = [];
     const reassert = [];
     // A field this phone has changed and not yet sent wins over a slower phone's
@@ -678,6 +686,7 @@ export const store = {
       const s = t.objectStore('records');
       for (const r of rows) {
         if (!r || !r.id) continue;
+        received++;
         // Two lines of defence, not one: the server already answers only for
         // the centre the caller proved, but a phone that writes whatever comes
         // back has nothing to catch a server that one day answers wrong. A row
@@ -685,14 +694,19 @@ export const store = {
         // database that holds a guest's passport. Rows with no centre named are
         // taken as this centre's, which is what every server answer has been
         // until now.
-        if (r.centre_id && ownCentreId && String(r.centre_id) !== ownCentreId) continue;
+        if (r.centre_id && ownCentreId && String(r.centre_id) !== ownCentreId) {
+          skipped++;
+          continue;
+        }
         if (r.kind === PATCH_KIND) {
           patchRows.push(r);
+          skipped++;
           continue;
         }
         if (!r.deleted && tom[r.id]) {
           // The old copy of something deleted, arriving live.
           reassert.push(r.id);
+          skipped++;
           continue;
         }
         if (r.deleted) deletedNow.push(r.id);
@@ -709,7 +723,10 @@ export const store = {
           // So an edit this phone has not pushed yet keeps its place — it goes up
           // with the next push and takes the server's next version — and anything
           // already pushed takes the server's copy.
-          if (!r.deleted && local && local.dirty) return;
+          if (!r.deleted && local && local.dirty) {
+            skipped++;
+            return;
+          }
           s.put({ id: r.id, kind: r.kind, updatedAt: r.updatedAt, deleted: r.deleted ? 1 : 0, dirty: 0, iv: r.iv, ct: r.ct });
           changed++;
         };
@@ -813,7 +830,7 @@ export const store = {
         };
       });
     }
-    return changed;
+    return { changed, received, skipped };
   },
 };
 

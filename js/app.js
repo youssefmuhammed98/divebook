@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v750';
+export const APP_BUILD = 'divebook-v751';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5208,12 +5208,11 @@ async function renderHeld() {
     </div>
     <div class="btn-row">
       <button class="primary" id="held-again" type="button">${esc(en ? 'Try again' : 'جرّب تاني')}</button>
-      <button class="ghost" id="held-drop" type="button">${esc(en ? 'Drop them' : 'شيلها من التليفون')}</button>
     </div>
     <p class="hint">${esc(
       en
-        ? 'Trying again sends them now instead of waiting. Dropping removes them from this phone — only do that when you know the server already has what they say.'
-        : '«جرّب تاني» بيبعتهوم دلوقتي بدل ما تستنى. الشيل بيمسحهم من التليفون — ما تعملهاش غير لما تكون عارف إن السيرفر عنده اللي فيها.',
+        ? 'Trying again sends them now instead of waiting. Nothing on this screen removes work from this phone.'
+        : '«جرّب تاني» بيبعتهوم دلوقتي بدل ما تستنى. مفيش حاجة على الشاشة دي بتشيل شغل من التليفون.',
     )}</p>
   `);
   const again = document.getElementById('held-again');
@@ -5238,37 +5237,6 @@ async function renderHeld() {
       again.disabled = false;
       toast(en ? 'Tried again' : 'جرّبت تاني', 'ok');
       route('#/held');
-    };
-  const drop = document.getElementById('held-drop');
-  if (drop)
-    drop.onclick = async () => {
-      const ids = held.map((r) => String(r.id || '')).filter(Boolean);
-      if (!ids.length) return;
-      const ok = await askOk({
-        title: en ? 'Drop these rows?' : 'تشيل الصفوف دي؟',
-        body: money.length
-          ? en
-            ? 'There is a ticket or a payment among them. If the server does not already have it, dropping it loses that record from this phone for good.'
-            : 'فيهم تكت أو دفعة. لو السيرفر مش عنده، شيلهم بيضيّع السجل ده من التليفون للأبد.'
-          : en
-            ? 'They stay on this phone for ever otherwise, and they will never be sent.'
-            : 'لو ما شلناهاش هتفضل على التليفون للأبد، ومش هتتبعت.',
-        ok: en ? 'Drop them' : 'شيلها',
-      });
-      if (!ok) return;
-      await store.dropRows(ids);
-      const memoLeft = (await meta.get('lostMemo').catch(() => null)) || {};
-      const whyLeft = (await meta.get('lostWhy').catch(() => null)) || {};
-      for (const id of ids) {
-        delete memoLeft[id];
-        delete whyLeft[id];
-      }
-      await meta.set('lostMemo', memoLeft).catch(() => null);
-      await meta.set('lostWhy', whyLeft).catch(() => null);
-      await logEvent(`شال ${ids.length} صف السيرفر كان رافضهم`, { kind: 'log', targetId: ids[0] });
-      await reload();
-      toast(en ? 'Dropped' : 'اتشالوا');
-      goHome();
     };
 }
 
@@ -5309,38 +5277,8 @@ function refusedSheet() {
       )}</p>`;
     })()}
     <button class="primary" id="refused-again" type="button">${esc(getLang() === 'en' ? 'Try again' : 'جرّب تاني')}</button>
-    ${
-      detail.length
-        ? `<button class="ghost" id="refused-drop" type="button">${esc(
-            getLang() === 'en' ? 'Drop these rows' : 'شيل الصفوف دي من التليفون',
-          )}</button>`
-        : ''
-    }
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
-  // The way forward for a row the server has said, in its own words, that it
-  // will not take: a person can drop it, deliberately, and the log says which
-  // row and why. Never automatic, and never anything the server did not name.
-  const drop = s.el.querySelector('#refused-drop');
-  if (drop)
-    drop.onclick = async () => {
-      const ids = detail.map((r) => String((r && r.id) || '')).filter(Boolean);
-      if (!ids.length) return;
-      const ok = await askOk({
-        title: getLang() === 'en' ? 'Drop these rows?' : 'تشيل الصفوف دي؟',
-        body: getLang() === 'en'
-          ? 'They stay on the phone for ever otherwise. The server will not take them, and what they say is already on the server from the phone that owns it.'
-          : 'لو ما شلناهاش هتفضل على التليفون. السيرفر مش هياخدها، واللي فيها موجود على السيرفر من التليفون اللي صاحبه.',
-        ok: getLang() === 'en' ? 'Drop them' : 'شيلها',
-      });
-      if (!ok) return;
-      await store.dropRows(ids);
-      await logEvent(`شال ${ids.length} صف السيرفر رفضهم`, { kind: 'log', targetId: ids[0] });
-      await reload();
-      s.close();
-      toast(getLang() === 'en' ? 'Dropped' : 'اتشالوا');
-      syncNow();
-    };
   const again = s.el.querySelector('#refused-again');
   if (again)
     again.onclick = async () => {

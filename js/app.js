@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v764';
+export const APP_BUILD = 'divebook-v765';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5930,9 +5930,9 @@ function renderHome() {
       // thing missing from his own row: the manager had it as a chip, the
       // assistant had it in his list, and the seller — the one who actually
       // writes tickets — had to type the address.
-      ['#/new', ' حجز جديد'],
+      ['#/new', ' ' + t('حجز جديد')],
       ['#/closes', ' ' + t('سجل تقفيل الأيام')],
-      ['#/mysales', ' مبيعاتي الشهرية'],
+      ['#/mysales', ' ' + t('مبيعاتي الشهرية')],
     );
   if (isSeller() || isManager()) job.push(['#/ratings', ' ' + t('التقييمات')], [`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAccountant())
@@ -5954,7 +5954,7 @@ function renderHome() {
     job.push(
       // A new ticket is his counter job, and the button that used to open one
       // from the bookings screen is gone: this is his own door to it.
-      ['#/new', ' حجز جديد'],
+      ['#/new', ' ' + t('حجز جديد')],
       // The boarding scan is his door too: he is at the gangway checking who
       // gets on, and the scanner was only ever offered to the manager.
       ['#/scan', ' ' + t('مسح QR للصعود')],
@@ -5970,16 +5970,16 @@ function renderHome() {
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
     job.push(['#/close', ' ' + t('تقفيل اليوم')]);
     if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
-    if (!job.length) job.push(['#/manager', ' لوحة المدير']);
+    if (!job.length) job.push(['#/manager', ' ' + t('لوحة المدير')]);
   }
   const quick = [];
   // The scan and the Excel file are the manager's here; the assistant reaches
   // the scan from his own row, and a seller has neither.
-  if (isManager()) quick.push(['#/new', ' حجز جديد'], ['#/excel', ' تصدير Excel']);
+  if (isManager()) quick.push(['#/new', ' ' + t('حجز جديد')], ['#/excel', ' ' + t('تصدير Excel')]);
   if (isManager()) {
     // No «لوحة المدير» chip: the التقارير tab under his thumb opens the same
     // screen, and two doors to one room read as two different rooms.
-    quick.push(['#/today', ' تكتات النهاردة'], ['#/report', ' تقرير مبيعات'], ['#/sellers', ' الحسابات'], ['#/lists', ' القوائم'], ['#/notify', ' إشعار CDWS']);
+    quick.push(['#/today', ' ' + t('تكتات النهاردة')], ['#/report', ' ' + t('تقرير مبيعات')], ['#/sellers', ' ' + t('الحسابات')], ['#/lists', ' ' + t('القوائم')], ['#/notify', ' ' + t('إشعار CDWS')]);
   }
 
   // The day's numbers live on the manager's dashboard, not here: this screen is

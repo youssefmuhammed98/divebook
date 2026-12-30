@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v777';
+export const APP_BUILD = 'divebook-v778';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -19893,10 +19893,11 @@ async function renderCentreInfo() {
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
       <label>اسم السنتر<input id="ci-name" dir="auto" value="${esc(state.centre.name || '')}"></label>
-      <label>${esc(t('كود السنتر'))} — ${esc(t('بيفتح نفس البيانات على تليفون تاني'))}
-        <input id="ci-code" dir="ltr" readonly value="${esc(centreCode)}" style="text-align:left;letter-spacing:.5px">
-      </label>
-      <div class="btn-row" style="margin:-4px 0 6px"><button class="ghost" type="button" id="ci-code-copy">${esc(t('انسخ كود السنتر'))}</button></div>
+      <div class="field-block">
+        <span class="lbl-row">${esc(t('كود السنتر'))} — ${esc(t('بيفتح نفس البيانات على تليفون تاني'))}</span>
+        <div class="recovery-code small-code" id="ci-code" dir="ltr">${codeHtml(centreCode)}</div>
+        <button class="ghost" type="button" id="ci-code-copy" style="width:100%">${esc(t('انسخ كود السنتر'))}</button>
+      </div>
       <label>التليفون<input id="ci-phone" type="tel" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
       <label>الموقع الإلكتروني<input id="ci-site" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>عنوان السنتر — بيطلع تحت الاسم على كل ورقة
@@ -19995,11 +19996,6 @@ async function renderCentreInfo() {
         await navigator.clipboard.writeText(String(centreCode || ''));
         toast(t('اتنسخ'));
       } catch (e) {
-        const el = $('#ci-code');
-        if (el) {
-          el.focus();
-          el.select();
-        }
         toast(t('حدد الكود وانسخه'), 'warn');
       }
     };

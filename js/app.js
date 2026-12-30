@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v731';
+export const APP_BUILD = 'divebook-v732';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4882,9 +4882,19 @@ async function paintStripSync() {
   // were refused, the rest is fine". A failing request is said first, and it is
   // said as the server's fault.
   const failing = why === 'network' || why === 'server' || (Number(why) >= 500 && Number(why) < 600);
-  const serverDown = !offlineNow && (failing || (Number(state.syncFails) >= 2 && !refused));
+  // A 401 is the server answering, and answering in the one way that has its
+  // own sentence in this app: it does not know this account yet. Two failures
+  // in a row used to print «السيرفر مش بيرد» for it, which is the one thing a
+  // 401 proves is not true, and it sent the manager to look at the wifi while
+  // the fault was a missing account row. Every other 4xx is an answer too, so
+  // none of them may be read as silence either.
+  const answered = Number(why) >= 400 && Number(why) < 500;
+  const unknownAccount = why === '401' || state.syncStatus === 'الحساب مش معروف على السيرفر';
+  const serverDown = !offlineNow && (failing || (Number(state.syncFails) >= 2 && !refused && !answered));
   el.textContent = offlineNow
     ? getLang() === 'en' ? 'No connection' : 'مفيش نت'
+    : unknownAccount
+      ? getLang() === 'en' ? 'Account has not reached the server ↻' : 'الحساب لسه موصلش للسيرفر ↻'
     : serverDown
       ? getLang() === 'en' ? 'Server not answering ↻' : 'السيرفر مش بيرد ↻'
       : refused > 0

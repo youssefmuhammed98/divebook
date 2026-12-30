@@ -930,6 +930,22 @@ export const store = {
       let touched = false;
       let flagged = false;
       for (const [f, v] of Object.entries(p.fields)) {
+        // A receipt is not an edit. The seller writes `handover` when he hands
+        // the money over; the accountant writes the same field when he confirms
+        // he took it. The second one is always based on a copy older than the
+        // request it answers, so the ordering rules below treated it as a losing
+        // edit and threw it away: the seller's phone kept a pending handover for
+        // ever and refused his next one. A handover written by anyone who is not
+        // a seller is a receipt, and it lands.
+        const receipt = f === 'handover' && v && typeof v === 'object' && v.byRole && String(v.byRole) !== 'seller';
+        if (receipt) {
+          const sameR = JSON.stringify(next[f] === undefined ? null : next[f]) === JSON.stringify(v);
+          if (!sameR) {
+            next[f] = v;
+            touched = true;
+          }
+          continue;
+        }
         const mine = held.get(f);
         if (mine) {
           // The rule, written down: the later edit wins, whichever phone made

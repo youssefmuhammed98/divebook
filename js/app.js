@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v747';
+export const APP_BUILD = 'divebook-v748';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5347,12 +5347,48 @@ function refusedSheet() {
 // The strip has to follow the connection itself, not only a sync result: a phone
 // that loses signal on the boat may not have tried to sync yet, and it still has
 // to say so on whatever screen is open.
+// One delegated listener for the sign-in button, wherever it is drawn.
+document.addEventListener('click', (ev) => {
+  const el = ev.target && ev.target.closest ? ev.target.closest('#sign-again') : null;
+  if (el) {
+    ev.preventDefault();
+    signInAgain();
+  }
+});
 window.addEventListener('online', () => paintStripSync());
 window.addEventListener('offline', () => paintStripSync());
 // The strip follows the queue by itself: a row written a second ago is waiting
 // before the next sync tick, and the dot has to say so without waiting for one.
 // One indexed read every few seconds is nothing next to a sync request.
 setInterval(() => paintStripSync(), 4000);
+
+// The sign-in the refused line offers. It lives in one function because the
+// button is drawn by more than one screen: the home draws the note itself and
+// the strip rewrites it, and a binding attached on one path left the other
+// copy dead — the reviewer's tap did nothing at all.
+function signInAgain() {
+  state.account = null;
+  try {
+    setSession(null);
+  } catch (e) {
+    /* the session is dropped below whatever the store says */
+  }
+  location.hash = '#/login';
+  try {
+    renderLogin();
+  } catch (e) {
+    /* fall through to the route below */
+  }
+  setTimeout(() => {
+    if (!document.querySelector('#app .accounts')) {
+      try {
+        route('#/login');
+      } catch (e) {
+        /* nothing left to try: the screen is already where it was */
+      }
+    }
+  }, 80);
+}
 
 function paintSync() {
   paintStripSync();
@@ -5383,34 +5419,7 @@ function paintSync() {
   // reviewer pressed it for five hours and nothing changed, and only a fresh
   // sign-in recovered. The line offers the sign-in beside it.
   const again = document.querySelector('#sign-again');
-  if (again)
-    again.onclick = () => {
-      // A tap that lands nowhere is worse than no button: the reviewer pressed
-      // one for five hours and nothing moved. The session is dropped, the screen
-      // is drawn here, and if the hash event never arrives the route is called
-      // directly — so the tap always ends on the sign-in list.
-      state.account = null;
-      try {
-        setSession(null);
-      } catch (e) {
-        /* the session is dropped below whatever the store says */
-      }
-      location.hash = '#/login';
-      try {
-        renderLogin();
-      } catch (e) {
-        /* fall through to the route below */
-      }
-      setTimeout(() => {
-        if (!document.querySelector('#app .accounts')) {
-          try {
-            route('#/login');
-          } catch (e) {
-            /* nothing left to try: the screen is already where it was */
-          }
-        }
-      }, 80);
-    };
+  if (again) again.onclick = signInAgain;
   const btn = document.querySelector('#sync-now');
   if (btn)
     btn.onclick = async () => {

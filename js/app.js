@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v759';
+export const APP_BUILD = 'divebook-v760';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3014,6 +3014,7 @@ async function renderSetup() {
       <div class="hint">المركب والرحلة بيتعملوا هنا مرة واحدة، وبعدها تزوّد الباقي من «القوائم». من غيرهم التكت الأول مش هيتكتب.</div>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
       <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
+      <div class="hint center" id="setup-err" role="status" aria-live="polite"></div>
       <button class="primary" type="submit">ابدأ</button>
     </form>
     <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
@@ -3039,39 +3040,50 @@ async function renderSetup() {
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.target);
-    if (!isPin(f.get('mpin'))) {
-      toast(t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits'), 'err');
-      return;
-    }
-    // The name goes on every ticket and every sheet. A centre that starts
-    // without one prints blank paper, so setup does not go on without it.
-    if (String(f.get('phone') || '').trim() && !phoneLooksReal(f.get('phone'))) {
-      toast(PHONE_HELP, 'err');
-      const el = e.target.querySelector('[name="phone"]');
-      if (el) el.focus();
-      return;
-    }
-    if (!String(f.get('centre') || '').trim()) {
-      toast('اكتب اسم السنتر — هو اللي بيطبع على التكت', 'err');
-      const el = e.target.querySelector('[name="centre"]');
-      if (el) el.focus();
-      return;
-    }
     // A centre with no boat and no trip cannot write its first ticket, and the
     // first thing a new manager does is write one. So the two names are asked
     // here, once, and the lists start with them instead of empty.
     const boatName = String(f.get('boat') || '').trim();
     const tripName = String(f.get('trip') || '').trim();
-    if (!boatName) {
-      toast('اكتب اسم المركب — التكت مش هيتكتب من غيره', 'err');
-      const el = e.target.querySelector('[name="boat"]');
-      if (el) el.focus();
-      return;
-    }
-    if (!tripName) {
-      toast('اكتب رحلة النهارده — التكت مش هيتكتب من غيرها', 'err');
-      const el = e.target.querySelector('[name="trip"]');
-      if (el) el.focus();
+    // Every missing thing is named in one go. This form used to answer one
+    // fault at a time — press, hear about the PIN, press again, hear about the
+    // boat — so a first run took five presses to learn five things that were on
+    // the screen in front of him.
+    const gaps = [];
+    if (!isPin(f.get('mpin'))) gaps.push({ field: 'mpin', msg: t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits') });
+    // The name goes on every ticket and every sheet. A centre that starts
+    // without one prints blank paper, so setup does not go on without it.
+    if (String(f.get('phone') || '').trim() && !phoneLooksReal(f.get('phone'))) gaps.push({ field: 'phone', msg: PHONE_HELP });
+    if (!String(f.get('centre') || '').trim()) gaps.push({ field: 'centre', msg: 'اكتب اسم السنتر — هو اللي بيطبع على التكت' });
+    if (!String(f.get('mname') || '').trim()) gaps.push({ field: 'mname', msg: 'اكتب اسم المدير — هو اللي بيدخل بالرقم السري' });
+    if (!boatName) gaps.push({ field: 'boat', msg: 'اكتب اسم المركب — التكت مش هيتكتب من غيره' });
+    if (!tripName) gaps.push({ field: 'trip', msg: 'اكتب رحلة النهارده — التكت مش هيتكتب من غيرها' });
+    if (gaps.length) {
+      const box = e.target.querySelector('#setup-err');
+      if (box) {
+        box.innerHTML = gaps
+          .map((g) => `<button type="button" class="err-row" data-gap="${esc(g.field)}">• ${esc(g.msg)}</button>`)
+          .join('');
+        box.querySelectorAll('.err-row').forEach((row) => {
+          row.onclick = () => {
+            const el = e.target.querySelector(`[name="${row.dataset.gap}"]`);
+            if (el) {
+              try {
+                el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                if (el.type !== 'hidden') el.focus({ preventScroll: true });
+              } catch (err) {}
+            }
+          };
+        });
+      }
+      toast(gaps.length === 1 ? gaps[0].msg : `${gaps.length} ${t('حاجات ناقصة')} — ${gaps[0].msg}`, 'err');
+      const first = e.target.querySelector(`[name="${gaps[0].field}"]`);
+      if (first) {
+        try {
+          first.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          if (first.type !== 'hidden') first.focus({ preventScroll: true });
+        } catch (err) {}
+      }
       return;
     }
     // A centre opened with the owner's code already has an identity, and its
@@ -5905,7 +5917,15 @@ function renderHome() {
     // No close on a seller's screen at all: the day is closed by the accountant
     // or the manager, and the seller's money leaves his hands when he hands it
     // over, not when he closes a day he does not own.
-    job.push(['#/closes', ' ' + t('سجل تقفيل الأيام')], ['#/mysales', ' مبيعاتي الشهرية']);
+    job.push(
+      // The seller is the person at the counter, and «حجز جديد» was the one
+      // thing missing from his own row: the manager had it as a chip, the
+      // assistant had it in his list, and the seller — the one who actually
+      // writes tickets — had to type the address.
+      ['#/new', ' حجز جديد'],
+      ['#/closes', ' ' + t('سجل تقفيل الأيام')],
+      ['#/mysales', ' مبيعاتي الشهرية'],
+    );
   if (isSeller() || isManager()) job.push(['#/ratings', ' ' + t('التقييمات')], [`#/owed`, ` ${t('الباقي')}${owedCount ? ` (${owedCount})` : ''}`], ['#/search', ` ${t('دوّر على تكت')}`]);
   if (isAccountant())
     // His work is the money: the day's accounts, the close, and the file he
@@ -8079,7 +8099,7 @@ function renderTrip() {
           <div class="span2 field-block" id="time-block">
             <span class="lbl-row">${esc(t('وقت الرحلة — البوت بيمشي الساعة كام'))}</span>
             <div class="seg s3 mini" id="time-chips" hidden></div>
-            ${textField('tripTime', '', '', { type: 'time', required: true })}
+            ${textField('tripTime', '', '', { type: 'time', required: true, hint: t2('الساعة والدقيقة — مثال 08:30', 'Hour and minute — e.g. 08:30') })}
             <span class="hint" id="time-hint" hidden>مفيش ميعاد على الجدول — اكتب ميعاد القلع.</span>
           </div>
           <div class="span2 field-block">
@@ -12091,6 +12111,25 @@ function renderBooking(id) {
       }
       note.textContent = text;
       note.className = 'hint center' + (kind ? ' ' + kind : '');
+      // Every send that did not go leaves the way to try it again beside the
+      // reason. The screen used to name what went wrong and stop there: the
+      // button under it still said «ابعت التكت» with nothing saying whether a
+      // second press was safe, and the seller who had just been told «مفيش
+      // إيميل للسنتر» had nowhere to go from that sentence.
+      if (kind === 'err' && send) {
+        const again = document.createElement('button');
+        again.type = 'button';
+        again.className = 'link';
+        again.id = 'send-again';
+        again.textContent = t('جرّب تاني');
+        again.onclick = () => {
+          if (again.disabled) return;
+          again.disabled = true;
+          send.click();
+        };
+        note.appendChild(document.createTextNode(' '));
+        note.appendChild(again);
+      }
     };
     if (send)
       send.onclick = async () => {

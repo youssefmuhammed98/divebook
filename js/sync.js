@@ -458,6 +458,11 @@ async function run(force) {
   // What came in against what the phone kept. A row that is neither applied nor
   // deliberately skipped is the one case that must never be walked past: the
   // cursor is a promise that everything below it is on this phone.
+  // applyRemote answers with counts now; `changed` is what it applied, and the
+  // rest of this function (and its callers) still read it by that name. It was
+  // left undefined for one build, which threw at the end of every sync and took
+  // the loop down with it.
+  const changed = applied && typeof applied === 'object' ? Number(applied.changed) || 0 : Number(applied) || 0;
   const recv = applied && typeof applied === 'object' ? Number(applied.received) || 0 : 0;
   const kept = applied && typeof applied === 'object' ? (Number(applied.changed) || 0) + (Number(applied.skipped) || 0) : 0;
   const gaps = applied && typeof applied === 'object' ? Math.max(0, recv - kept) : 0;

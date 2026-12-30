@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v793';
+export const APP_BUILD = 'divebook-v794';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -9372,7 +9372,9 @@ function renderTrip() {
         btn.disabled = false;
         btn.textContent = 'إنشاء التكت ';
         const box = $('#trip-err');
-        const why = getLang() === 'en' ? 'No ticket was written — check the messages above and try again.' : 'مفيش تكت اتكتب — راجع الرسالة فوق وجرّب تاني.';
+        const kept = String(state.saveRefusal || '');
+        state.saveRefusal = '';
+        const why = kept || (getLang() === 'en' ? 'No ticket was written — check the messages above and try again.' : 'مفيش تكت اتكتب — راجع الرسالة فوق وجرّب تاني.');
         if (box) box.innerHTML = `<div>${esc(why)}</div>`;
         toast(why, 'err');
         return;
@@ -11091,6 +11093,11 @@ async function licenceLock(what) {
   // newest app is one tap away, and every rule the owner changed since this
   // phone was updated lives in it.
   if (state.behind) {
+    // The reason is kept, not only announced: a toast is gone in two seconds and
+    // the desk reads the empty form as «the button does nothing».
+    state.saveRefusal = getLang() === 'en'
+      ? 'A newer build of the app is waiting — tap the bar at the top to update, then save again.'
+      : 'فيه نسخة جديدة من التطبيق مستنية — دوس على الشريط اللي فوق وحدّث، وبعدين احفظ تاني.';
     toast(`${t('فيه نسخة جديدة من التطبيق')} — ${t('اضغط على الشريط فوق وحدّث الأول')}`, 'err');
     return true;
   }
@@ -11105,7 +11112,8 @@ async function licenceLock(what) {
   // caller names what was refused, and the name goes through the dictionary
   // with everything else. English mode used to read «Subscription suspended —
   // التحصيل مقفول» on the same line.
-  toast(`${licenceStopWord()} — ${t(what || 'الحفظ مقفول')}`, 'err');
+  state.saveRefusal = `${licenceStopWord()} — ${t(what || 'الحفظ مقفول')}`;
+  toast(state.saveRefusal, 'err');
   return true;
 }
 
@@ -21041,6 +21049,22 @@ async function deviceLockSheet() {
     };
 }
 
+// Which build the worker is actually holding. The number on the screen is the one
+// in the file that is running; this is the name of the cache the worker serves
+// from. If they disagree the phone is running a mixture of two builds, and the
+// screen says so instead of showing a number nobody can trust.
+async function swCacheName() {
+  try {
+    if (typeof caches === 'undefined') return 'مفيش كاش';
+    const keys = await caches.keys();
+    const mine = (keys || []).filter((k) => String(k).startsWith('divebook-'));
+    if (!mine.length) return 'مفيش كاش';
+    return mine.sort().join(' · ');
+  } catch (e) {
+    return 'مش معروف';
+  }
+}
+
 async function renderSettings() {
   // The device lock's state, read once so the row can say it without a second
   // trip into the store while the screen is being drawn.
@@ -21069,6 +21093,8 @@ async function renderSettings() {
     <div class="card set-line">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
       ${kv('النسخة', BUILD)}
+      ${kv('الملفات', `${APP_BUILD} · ${LICENCE_BUILD}`)}
+      ${kv('الكاش', await swCacheName())}
     </div>
     <button class="card set-row" id="dl-open" type="button">
       <span class="set-main">

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v695';
+export const APP_BUILD = 'divebook-v696';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2770,7 +2770,7 @@ async function renderSetup() {
       <button type="button" data-lang="en" class="${getLang() === 'en' ? 'on' : ''}">English</button>
       <button type="button" data-lang="ar" class="${getLang() === 'ar' ? 'on' : ''}">عربي</button>
     </div>
-    ${brandCentre()}
+    ${brandCentre(invite.name || '')}
     ${invite && invite.name ? `<div class="card"><b>اتفتحلك سنتر «${esc(invite.name)}»</b>${invite.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(invite.paidUntil))}</div>` : ''}</div>` : ''}
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
     <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
@@ -3176,8 +3176,6 @@ async function renderJoin(arg, query) {
   if (codeInput) codeInput.addEventListener('input', paintCode);
   const msgEl = $('#join-msg');
   const qrBtn = $('#join-qr');
-  // The centre a second tap on «افتح السنتر» would switch to.
-  let pendingSwitch = null;
   // This screen never goes quiet. From the tap on it is either working, done, or
   // saying in Arabic what is wrong: a tap that produces nothing is what he was
   // looking at on the second phone, and it told him nothing at all.
@@ -3312,32 +3310,28 @@ async function renderJoin(arg, query) {
     // this phone already holds and hashing both codes is a second and a half of
     // work before any request leaves, and for that second and a half the button
     // looked like it had been ignored — the press, the silence, then the answer.
-    // The button goes off and the line goes up now; the early return below puts
-    // the button back for the «press again to switch» question.
+    // The button goes off and the line goes up now, in the same breath as the
+    // press: nothing on this screen is answered by silence.
     busy(true);
-    // A phone that already holds a centre is about to leave it. Nothing is
-    // lost — the centre stays on the phone and comes back when its own code is
-    // typed again — but a seller mid-shift should not be moved to another
-    // centre by one tap, so the same button asks once more and says why.
+    // A phone that already holds another centre is about to switch to this one.
+    // Nothing is lost — the old centre stays on the phone and comes back when
+    // its own code is typed again — and the line says so while the switch runs.
+    // The press acts on the first tap: asking for a second one left the first
+    // tap with no answer that he could see, which reads as a button that does
+    // nothing at all.
     const heldKey = await meta.get('centreKey').catch(() => null);
     if (heldKey && (await centreHash(heldKey).catch(() => '')) !== (await centreHash(key).catch(() => ''))) {
       const heldName = (state.centre && state.centre.name) || '';
-      if (pendingSwitch !== key) {
-        pendingSwitch = key;
+      if (heldName) {
         say(
-          heldName
-            ? t2(
-                `التليفون ده على سنتر «${heldName}». اضغط «افتح السنتر» تاني للتبديل — بيانات «${heldName}» هتفضل على التليفون وترجع لما تكتب كوده تاني.`,
-                `This phone is on «${heldName}». Press «Open the centre» again to switch — that centre stays on this phone and comes back when its code is typed again.`,
-              )
-            : t2('التليفون ده على سنتر تاني. اضغط «افتح السنتر» تاني للتبديل — السنتر القديم هيفضل على التليفون.', 'This phone is on another centre. Press «Open the centre» again to switch — the old centre stays on this phone.'),
+          t2(
+            `بفتح سنتر تاني — «${heldName}» هيفضل على التليفون ويرجع لما تكتب كوده تاني.`,
+            `Opening another centre — «${heldName}» stays on this phone and comes back when its code is typed again.`,
+          ),
           'wait',
         );
-        busy(false);
-        return;
       }
     }
-    pendingSwitch = null;
     const slow = setTimeout(() => say(t2('السيرفر لسه بيرد… سيب التليفون على النت لحظة', 'The server is still answering — keep the phone online a moment'), 'wait'), 6000);
     try {
       await setSyncUrl(String(data.get('url') || '').trim() || DEFAULT_SYNC_URL);
@@ -3540,8 +3534,10 @@ function inviteMark(logo) {
   return `<div class="product-lock invite-lock"><img class="brand-logo" src="${esc(own)}" alt=""></div>`;
 }
 
-function brandCentre() {
-  const name = String((state.centre && state.centre.name) || '').trim();
+function brandCentre(centreName) {
+  // A screen that is setting up a different centre names that centre, not the
+  // one this phone still holds: the header and the card under it must agree.
+  const name = String((centreName !== undefined ? centreName : state.centre && state.centre.name) || '').trim();
   // The line says whose centre this is. When the centre is called Octode it
   // says the same word as the mark above it, and a word printed twice reads as
   // a fault on the screen, so it stays quiet.

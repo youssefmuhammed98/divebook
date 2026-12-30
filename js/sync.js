@@ -370,14 +370,29 @@ export async function syncNowFresh(opts = {}) {
 // row every couple of seconds burns a customer's data and battery for nothing,
 // and it is the shape that filled a database with dead rows this morning.
 const RETRY_FLOOR_MS = 30000;
-let notBefore = 0;
+// The floor lives on the phone, not in a variable: a page that reloads, or a
+// build that swaps itself in, used to start again with no floor at all.
+const FLOOR_KEY = 'syncNotBefore';
+async function floorLeft() {
+  const until = Number((await meta.get(FLOOR_KEY, 0)) || 0);
+  return Math.max(0, until - Date.now());
+}
+async function setFloor(ms) {
+  await meta.set(FLOOR_KEY, ms > 0 ? Date.now() + ms : 0).catch(() => null);
+}
+export async function syncFloorLeft() {
+  return floorLeft();
+}
 
 async function run(force) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey) return { skipped: true };
   if (!navigator.onLine && !force) return { offline: true };
-  if (!force && Date.now() < notBefore) return { skipped: true };
+  if (!force) {
+    const left = await floorLeft();
+    if (left > 0) return { skipped: true, floorMs: left };
+  }
   // Nothing to sync as before a PIN is entered: the centre key alone is refused
   // once the centre has accounts, and a 403 in the log looks like a bug. A
   // forced sync is the exception, and only for a centre that has no accounts
@@ -550,10 +565,20 @@ async function run(force) {
       const row = chunk.find((c) => String(c.id) === id);
       if (row) memoNow[id] = row.updatedAt;
     }
+    // The memo only ever needs the rows that are still waiting: an entry whose
+    // row is gone or has changed since has done its work and is dropped, so the
+    // list cannot grow for ever the way the conflict rows did.
+    for (const id of Object.keys(memoNow)) {
+      const still = dirty.find((r) => String(r.id) === id);
+      if (!still || still.updatedAt !== memoNow[id]) delete memoNow[id];
+    }
     await meta.set('lostMemo', memoNow).catch(() => null);
-    notBefore = Date.now() + RETRY_FLOOR_MS;
   }
-  if (refused > 0) notBefore = Date.now() + RETRY_FLOOR_MS;
+  // A floor is for a phone that made no progress at all. A queue that is moving
+  // — even with one row held back — must not be slowed to a batch every thirty
+  // seconds, or a centre stands still on its busiest morning.
+  const noProgress = chunk.length > 0 && lost.length + refused >= chunk.length;
+  await setFloor(noProgress ? RETRY_FLOOR_MS : 0);
   return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail };
 }
 
@@ -583,10 +608,22 @@ export function startAutoSync(onStatus) {
       retryTimer = setTimeout(() => { tick().catch(() => {}); }, wait);
     }
   };
-  window.addEventListener('online', tick);
-  window.addEventListener('focus', tick);
+  // One tick at a time, whatever fires it. A flapping connection used to queue
+  // a request per event on top of the ordinary beat.
+  let ticking = false;
+  const once = async () => {
+    if (ticking) return;
+    ticking = true;
+    try {
+      await tick();
+    } finally {
+      ticking = false;
+    }
+  };
+  window.addEventListener('online', once);
+  window.addEventListener('focus', once);
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) tick();
+    if (!document.hidden) once();
   });
   // Short enough that a sale on one phone shows on the manager's within a few
   // seconds, and cheap: one small request per phone per tick.

@@ -11,14 +11,14 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v714';
+export const APP_BUILD = 'divebook-v715';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4841,6 +4841,13 @@ async function paintStripSync() {
     ? `Rows on this phone have not reached the server${here ? ' — ' + here : ''} — tap to try again`
     : `فيه صفوف لسه ما وصلتش للسيرفر${here ? ' — ' + here : ''} — دوس تحاول تاني`;
   const retry = async () => {
+    // A person tapping this is worried, not slow. The floor answers him instead
+    // of ignoring him: it says when the next try is, and he stops tapping.
+    const left = await syncFloorLeft().catch(() => 0);
+    if (left > 0) {
+      toast(`${t('هحاول تاني بعد')} ${arDigits(Math.ceil(left / 1000))} ${t('ثانية')}`, 'err');
+      return;
+    }
     const r = await syncNow({ force: true });
     await paintStripSync();
     toast(

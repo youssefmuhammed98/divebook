@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v720';
+export const APP_BUILD = 'divebook-v721';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13209,8 +13209,12 @@ async function boatListSheet({ date, groups }) {
   // Each label sits directly above its own box, in one block. Split across two
   // cells of a grid, the three guides and the three sites read as a scatter of
   // labels and boxes with no telling which belonged to which.
-  const field = (name, label, value, ltr, span2) => `<label class="field-block${span2 ? ' span2' : ''}"><span class="lbl-row">${esc(label)}</span>
-      <input name="${name}" value="${esc(value || '')}"${ltr ? ' dir="ltr"' : ' autocomplete="off"'}></label>`;
+  // The label sits directly on top of its own box, always: a block label and a
+  // block input, so no grid or flex rule can put a label beside a neighbour's
+  // box and leave a person guessing which box belongs to which name.
+  const field = (name, label, value, ltr, span2) => `<label${span2 ? ' class="span2"' : ''} style="display:block;margin:0 0 10px">
+      <span style="display:block;font-size:12px;color:var(--muted);margin:0 2px 5px">${esc(label)}</span>
+      <input name="${name}" value="${esc(value || '')}"${ltr ? ' dir="ltr"' : ' autocomplete="off"'} style="display:block;width:100%;box-sizing:border-box"></label>`;
   const paint = async () => {
     const g = trips[at];
     const st = await tripSetupFor(date, g.boatName, g.tripName);

@@ -10,7 +10,7 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
+import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany, unreadableCount } from './db.js';
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
 import { nowStamp } from './clock.js';
 import { BUILD } from './version.js';
@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v799';
+export const APP_BUILD = 'divebook-v800';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -663,6 +663,71 @@ const tripSetupId = (date, boatName, tripName) => `trip:${date}:${boatName}:${tr
 const scheduleId = (date, boatName, tripName, time) => `schedule:${date}:${boatName}:${tripName}:${time || ''}`;
 
 const scheduleOn = (date) => (state.schedule || []).filter((s) => s.date === date);
+
+// The trips on a day, answered in one place. A booking and a scheduled trip are
+// the same thing to the person reading the screen: a boat going out. Home built
+// its card from bookings and then from the schedule in a loop of its own, and
+// every screen that asked the question its own way could answer it differently —
+// a manager scheduled a trip, came back to home, and read «مفيش رحلات» while
+// الحجوزات listed it. Everything that needs "the trips on this day" asks here.
+function tripsOnDay(date, { bookings = state.bookings } = {}) {
+  const day = String(date || '');
+  const key = (t, b) => `${String(t || '').trim()}||${String(b || '').trim()}`;
+  const out = [];
+  const byKey = new Map();
+  for (const b of bookings || []) {
+    if (!b || b.cancelled) continue;
+    if (String(b.tripDate || '') !== day) continue;
+    const k = key(b.tripName, b.boatName);
+    let row = byKey.get(k);
+    if (!row) {
+      const snorkel = !!b.snorkelOnly || tripIsSnorkel(b.tripName);
+      row = { tripName: String(b.tripName || ''), boatName: String(b.boatName || ''), count: 0, heads: 0, dive: !snorkel, snorkel, time: String(b.tripTime || ''), scheduleId: '' };
+      byKey.set(k, row);
+      out.push(row);
+    }
+    row.count += 1;
+    row.heads += headsOf(b);
+    if (b.snorkelOnly || tripIsSnorkel(b.tripName)) {
+      row.snorkel = true;
+      row.dive = false;
+    }
+    if (!row.time && b.tripTime) row.time = String(b.tripTime);
+  }
+  // The boats that go out are also the schedule's, before anyone has sold a seat
+  // on them. A scheduled trip with no name is not a trip: it cannot be sold and
+  // it is not drawn.
+  for (const e of scheduleOn(day)) {
+    if (!e || !String(e.tripName || '').trim()) continue;
+    const k = key(e.tripName, e.boatName);
+    const hit = byKey.get(k);
+    const snorkel = tripIsSnorkel(e.tripName);
+    if (hit) {
+      if (!hit.scheduleId) hit.scheduleId = String(e.id || '');
+      if (!hit.time && e.time) hit.time = String(e.time);
+      if (snorkel) {
+        hit.snorkel = true;
+        hit.dive = false;
+      }
+      continue;
+    }
+    const row = {
+      tripName: String(e.tripName || ''),
+      boatName: String(e.boatName || ''),
+      count: 0,
+      heads: 0,
+      dive: !snorkel,
+      snorkel,
+      time: String(e.time || ''),
+      scheduleId: String(e.id || ''),
+      capacity: e.capacity || null,
+      isPrivate: !!e.isPrivate,
+    };
+    byKey.set(k, row);
+    out.push(row);
+  }
+  return out;
+}
 
 // Anyone booked on that boat that day, not counting one booking.
 const boatBookingsOn = (date, boatName, exceptId = null) =>
@@ -2234,7 +2299,7 @@ async function ownerMessageSheet() {
         state.ownerMsgAt = r.at || new Date().toISOString();
         await meta.set('ownerMsgAt', state.ownerMsgAt).catch(() => null);
         s.close();
-        toast(t('اتبعتت رسالة لصاحب التطبيق'));
+        toast('اتبعتت رسالة لصاحب التطبيق');
         return route(location.hash || '#/home');
       }
       return toast(t('مقدرتش أبعت — جرّب تاني لما النت يرجع'), 'err');
@@ -2242,7 +2307,7 @@ async function ownerMessageSheet() {
     state.ownerMsgAt = r.at || new Date().toISOString();
     await meta.set('ownerMsgAt', state.ownerMsgAt).catch(() => null);
     s.close();
-    toast(t('اتبعتت رسالة لصاحب التطبيق'));
+    toast('اتبعتت رسالة لصاحب التطبيق');
     route(location.hash || '#/home');
   };
 }
@@ -5190,11 +5255,27 @@ function syncNote() {
         : `السيرفر ماخدش ${refusedNames.join('، ')} — الحساب لسه مش على السيرفر`,
     )}</span><button class="link" id="accounts-push">${esc(t('جرّب تاني'))}</button></div>`;
   }
+  // Rows on this phone that cannot be read are said out loud, above the sync
+  // line: a seller whose ticket vanished must not be left to notice it himself.
+  const lost = (() => {
+    try {
+      return unreadableCount();
+    } catch (e) {
+      return 0;
+    }
+  })();
+  const lostRow = lost
+    ? `<div class="sync-note-row bad" id="unreadable-rows"><span aria-hidden="true">⚠</span><span>${esc(
+        getLang() === 'en'
+          ? `${lost} saved ${lost === 1 ? 'row' : 'rows'} on this phone cannot be read — nothing was deleted`
+          : `${arDigits(lost)} صف على التليفون ده مش بيتقرأ — مفيش حاجة اتمسحت`,
+      )}</span></div>`
+    : '';
   if (!at || isNaN(at.getTime())) {
     // A centre this phone has never synced says it in as many words: an empty
     // place where the line goes read as "fine" on a phone that had never sent
     // anything at all.
-    return `${scope}<div class="sync-note-row quiet" id="last-sync">${esc(
+    return `${scope}${lostRow}<div class="sync-note-row quiet" id="last-sync">${esc(
       getLang() === 'en' ? 'Not synced yet' : 'لسه ما زامنش',
     )}</div>`;
   }
@@ -5206,11 +5287,11 @@ function syncNote() {
   if (staleMin >= 60) {
     const hours = Math.floor(staleMin / 60);
     const age = hours >= 24 ? `${Math.floor(hours / 24)} ${t('يوم')}` : `${hours} ${t('ساعة')}`;
-    return `${scope}<div class="sync-note-row bad" id="last-sync"><span aria-hidden="true">⚠</span><span>${esc(
+    return `${scope}${lostRow}<div class="sync-note-row bad" id="last-sync"><span aria-hidden="true">⚠</span><span>${esc(
       `${t('آخر مزامنة')} ${hh}:${mm} — ${t('فاضل')} ${age} ${t('من غير مزامنة')}`,
     )}</span><button class="link" id="sync-now">${esc(t('زامن دلوقتي'))}</button><button class="link" id="sign-again">${esc(t('ادخل تاني'))}</button></div>`;
   }
-  return `${scope}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
+  return `${scope}${lostRow}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
 }
 
 // One sync state, one line. The home draws it in one place and a sync that
@@ -6036,16 +6117,8 @@ function renderHome() {
   // opening the app in the morning read «مفيش رحلات» while three boats were
   // going out and his colleagues had sold onto all of them. What he sees of
   // other people's tickets is the head count on the boat — no money, no names.
-  const allToday = state.bookings.filter((b) => b.tripDate === todayISO() && !b.cancelled);
-  const trips = groupTrips(allToday);
-  // The boats that go out today are also the schedule's, before anyone has sold
-  // a seat on them.
-  for (const e of scheduleOn(todayISO())) {
-    if (!e || !e.tripName) continue;
-    if (trips.some((x) => x.tripName === e.tripName && x.boatName === e.boatName)) continue;
-    const snorkel = tripIsSnorkel(e.tripName);
-    trips.push({ tripName: e.tripName, boatName: e.boatName, count: 0, heads: 0, dive: !snorkel, snorkel });
-  }
+  // One answer for "the trips on this day", the same one الحجوزات asks for.
+  const trips = tripsOnDay(todayISO());
   // The same head count the day sheet and the coast guard's notice print, so the
   // number on the phone and the number on the paper are one number.
   const guests = sum(today, (b) => headsOf(b));
@@ -8267,16 +8340,16 @@ function renderTrip() {
     `${stepTabs('trip')}
     <form id="trip-form" class="form" novalidate>
       <div class="seg seg-gold" style="grid-template-columns:1fr 1fr">
-        <button type="button" class="seg-item" id="mode-dive">غوص</button>
-        <button type="button" class="seg-item" id="mode-snorkel">سنوركل</button>
+        <button type="button" class="seg-item" id="mode-dive">${esc(t('غوص'))}</button>
+        <button type="button" class="seg-item" id="mode-snorkel">${esc(t('سنوركل'))}</button>
       </div>
       ${draft.noPassport
         ? `<div class="warn">حجز من غير جواز سفر: اكتب الاسم زي ما السائح قاله. تقدر تضيف جواز السفر بعدين من شاشة الحجز، والورق هيوضح إن الضيف ده مش متشيك على جواز السفر.</div>
            <div class="card"><div class="field-grid">
-             ${textField('firstName', 'الاسم الأول', '', { required: true })}
-             ${textField('lastName', 'اسم العائلة', '', { required: true })}
-             ${textField('dob', 'تاريخ الميلاد', '', { type: 'date' })}
-             <div class="field-block"><span class="lbl-row">الجنسية</span>${countryControl({ name: 'nationality' })}</div>
+             ${textField('firstName', t('الاسم الأول'), '', { required: true })}
+             ${textField('lastName', t('اسم العائلة'), '', { required: true })}
+             ${textField('dob', t('تاريخ الميلاد'), '', { type: 'date' })}
+             <div class="field-block"><span class="lbl-row">${esc(t('الجنسية'))}</span>${countryControl({ name: 'nationality' })}</div>
              <div class="field-block"><span class="lbl-row">${esc(t('الجنس'))}</span>
                <div class="seg s2 mini" data-sexseg>
                  <button type="button" class="seg-item" data-sex="M">${esc(t('ذكر'))}</button>
@@ -8288,7 +8361,7 @@ function renderTrip() {
                   booked without a passport still often has the number in his
                   hand, and the seller types it here instead of leaving the
                   ticket marked no-passport for ever. -->
-             ${textField('passportNumber', 'رقم جواز السفر (اختياري)', '', { ltr: true })}
+             ${textField('passportNumber', t('رقم جواز السفر (اختياري)'), '', { ltr: true })}
            </div>
            </div>`
         : ''}
@@ -8298,21 +8371,21 @@ function renderTrip() {
           ${isManager()
             ? `<div class="span2"><button type="button" class="link" id="trip-prices-btn">${esc(t('أسعار الرحلة'))}</button></div>`
             : `<p class="hint span2" id="trip-price-line"></p>`}
-          ${textField('tripDate', 'التاريخ', todayISO(), { type: 'date', required: true })}
+          ${textField('tripDate', t('التاريخ'), todayISO(), { type: 'date', required: true })}
           ${listPickerField('boat')}
           ${listPickerField('hotel', { span2: true })}
-          ${textField('room', 'رقم الغرفة', '')}
-          ${textField('price', 'السعر', '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t2('الإجمالي لكل الضيوف على التكت — مش سعر الفرد', 'Total for every guest on this ticket, not per person') })}
+          ${textField('room', t('رقم الغرفة'), '')}
+          ${textField('price', t('السعر'), '', { type: 'number', required: true, step: '0.01', min: 0, max: MAX_TICKET_MONEY, hint: t2(t('الإجمالي لكل الضيوف على التكت — مش سعر الفرد'), 'Total for every guest on this ticket, not per person') })}
           <div class="span2" id="price-lock" hidden>
             <p class="hint">سعر الرحلة ثابت عند المدير — مش هينفع تغيّره. لو محتاج سعر تاني، اطلب موافقة المدير والسعر الثابت هو اللي هيتحفظ.</p>
-            <button type="button" class="link" id="price-ask-btn">طلب تعديل السعر</button>
+            <button type="button" class="link" id="price-ask-btn">${esc(t('طلب تعديل السعر'))}</button>
           </div>
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
-          ${selectField('currency', 'العملة', currency(), CURRENCIES)}
-          ${textField('amountPaid', 'المدفوع', '0', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
-          ${selectField('payMethod', 'طريقة الدفع', 'cash', PAY_METHODS)}
-          <div class="field-block"><span class="lbl-row">عدد الضيوف على التكت</span>
+          ${selectField('currency', t('العملة'), currency(), CURRENCIES)}
+          ${textField('amountPaid', t('المدفوع'), '0', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
+          ${selectField('payMethod', t('طريقة الدفع'), 'cash', PAY_METHODS)}
+          <div class="field-block"><span class="lbl-row">${esc(t('عدد الضيوف على التكت'))}</span>
             <div class="counter">
               <button type="button" class="cnt-btn" id="pax-minus" aria-label="ضيف أقل">−</button>
               <b id="pax-value">1</b>
@@ -8327,28 +8400,28 @@ function renderTrip() {
           <div class="span2 field-block" id="time-block">
             <span class="lbl-row">${esc(t('وقت الرحلة — البوت بيمشي الساعة كام'))}</span>
             <div class="seg s3 mini" id="time-chips" hidden></div>
-            ${textField('tripTime', '', '', { type: 'time', required: true, hint: t2('الساعة والدقيقة — مثال 08:30', 'Hour and minute — e.g. 08:30') })}
-            <span class="hint" id="time-hint" hidden>مفيش ميعاد على الجدول — اكتب ميعاد القلع.</span>
+            ${textField('tripTime', '', '', { type: 'time', required: true, hint: t2(t('الساعة والدقيقة — مثال 08:30'), 'Hour and minute — e.g. 08:30') })}
+            <span class="hint" id="time-hint" hidden>${esc(t('مفيش ميعاد على الجدول — اكتب ميعاد القلع.'))}</span>
           </div>
           <div class="span2 field-block">
-            <span class="lbl-row">واتساب السائح</span>
+            <span class="lbl-row">${esc(t('واتساب السائح'))}</span>
             <div class="phone-one">
               <input id="guest-cc" class="cc" dir="ltr" inputmode="tel" autocomplete="off" placeholder="+20" aria-label="كود الدولة">
               <span class="cc-div" aria-hidden="true"></span>
               <input name="guestPhone" id="guest-phone" class="phone-num" type="tel" dir="ltr" inputmode="tel" autocomplete="off" placeholder="1012345678">
             </div>
-            <label style="margin-top:8px">إيميل السائح (اختياري)<input name="guestEmail" type="email" dir="ltr" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
+            <label style="margin-top:8px">${esc(t('إيميل السائح (اختياري)'))}<input name="guestEmail" type="email" dir="ltr" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="guest@example.com"></label>
           </div>
-          <label class="span2">البائع<div class="fake-input">${esc(state.account.name)}</div></label>
+          <label class="span2">${esc(t('البائع'))}<div class="fake-input">${esc(state.account.name)}</div></label>
         </div>
       </div>
 
       <details class="more" id="more-sec">
         <summary>${esc(t('تفاصيل إضافية'))}</summary>
-      <h2 class="section" id="dive-sec">الغوص</h2>
+      <h2 class="section" id="dive-sec">${esc(t('الغوص'))}</h2>
       <div class="card" id="dive-card">
         <div class="field-grid">
-          ${selectField('certLevel', 'المستوى', '', [
+          ${selectField('certLevel', t('المستوى'), '', [
             ['', '—'],
             ['Intro / Discover Scuba', 'Intro / Discover Scuba'],
             ['Open Water', 'Open Water'],
@@ -8359,7 +8432,7 @@ function renderTrip() {
             ['Technical / other', 'Technical / other'],
             ['No card yet', 'No card yet'],
           ])}
-          ${selectField('certOrg', 'جهة الإصدار', '', [
+          ${selectField('certOrg', t('جهة الإصدار'), '', [
             ['', '—'],
             ['PADI', 'PADI'],
             ['SSI', 'SSI'],
@@ -8369,9 +8442,9 @@ function renderTrip() {
             ['RAID', 'RAID'],
             ['Other', 'Other'],
           ])}
-          ${textField('certNo', 'رقم الشهادة', '', { ltr: true })}
-          ${textField('loggedDives', 'عدد الغطسات', '', { type: 'number', min: 0 })}
-          ${textField('lastDiveDate', 'آخر غطسة', '', { type: 'date' })}
+          ${textField('certNo', t('رقم الشهادة'), '', { ltr: true })}
+          ${textField('loggedDives', t('عدد الغطسات'), '', { type: 'number', min: 0 })}
+          ${textField('lastDiveDate', t('آخر غطسة'), '', { type: 'date' })}
           <!-- The gas and the nitrox card are not the seller's to enter: the gas is
                decided at reception or at the gear area, on paper, by the people who
                dive with the guest. Both came off this form at his answer, and the
@@ -8379,7 +8452,7 @@ function renderTrip() {
         </div>
       </div>
 
-      <h2 class="section" id="kit-sec">العدة والبوكس</h2>
+      <h2 class="section" id="kit-sec">${esc(t('العدة والبوكس'))}</h2>
       <div class="card" id="kit-card">
         <div class="kit-grid">
           <label class="check"><input type="checkbox" data-kit="bcd"><span>BCD</span></label>
@@ -8391,8 +8464,8 @@ function renderTrip() {
         </div>
         <input type="hidden" name="kit" id="kit-input" value="">
         <div class="field-grid">
-          ${textField('boxNo', 'رقم البوكس', '')}
-          ${textField('tankNo', 'رقم الأسطوانة', '', { ltr: true })}
+          ${textField('boxNo', t('رقم البوكس'), '')}
+          ${textField('tankNo', t('رقم الأسطوانة'), '', { ltr: true })}
         </div>
       </div>
       </details>
@@ -8404,28 +8477,28 @@ function renderTrip() {
            record no longer carries them. The blank papers themselves are still
            in «أوراق السنتر» for the centre to print and sign by hand. -->
 
-      <h2 class="section">ملاحظات الضيف</h2>
+      <h2 class="section">${esc(t('ملاحظات الضيف'))}</h2>
       <div class="card">
         <label class="span2">ملاحظات (اختياري)
           <textarea name="notes" rows="2" dir="auto" placeholder="أي حاجة الضيف قالها — عربي أو إنجليزي"></textarea>
         </label>
       </div>
-      <h2 class="section">الضيوف على التكت</h2>
-      <p class="hint lead-note">صورة جواز السفر للضيف الأول بس — كل ضيف تاني اسمه وكبير ولا طفل، ولو غواص بيفتح بيانات غوصه لوحده.</p>
+      <h2 class="section">${esc(t('الضيوف على التكت'))}</h2>
+      <p class="hint lead-note">${esc(t('صورة جواز السفر للضيف الأول بس — كل ضيف تاني اسمه وكبير ولا طفل، ولو غواص بيفتح بيانات غوصه لوحده.'))}</p>
       <div class="card">
         <div id="party-list"></div>
         <input type="hidden" name="party" id="party-json" value="">
       </div>
       <div class="card private-card">
-        <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>برايفت</span></label>
-        <p class="hint">المركب كله للضيوف دول — مفيش رحلة تانية عليه في نفس اليوم.</p>
+        <label class="check"><input type="checkbox" name="isPrivate" id="trip-private"><span>${esc(t('برايفت'))}</span></label>
+        <p class="hint">${esc(t('المركب كله للضيوف دول — مفيش رحلة تانية عليه في نفس اليوم.'))}</p>
       </div>
       <div class="card pay-review">
         <div class="pay-line" id="pay-line"></div>
       </div>
       <div class="serial-low" id="serial-warn" hidden></div>
       <button class="primary" type="submit">إنشاء التكت </button>
-      <button class="link" type="button" id="draft-drop">امسح المسودة وأبدأ من جديد</button>
+      <button class="link" type="button" id="draft-drop">${esc(t('امسح المسودة وأبدأ من جديد'))}</button>
       <div id="trip-err" class="err"></div>
     </form>
     <datalist id="trip-list">${trips.map((t) => `<option value="${esc(t)}">`).join('')}</datalist>
@@ -8434,7 +8507,7 @@ function renderTrip() {
     <datalist id="country-list">${['EGY','DEU','GBR','RUS','UKR','POL','CZE','AUT','CHE','ITA','FRA','NLD','BEL','SAU','ARE','KWT','QAT','BHR','OMN','JOR','LBN','ISR','USA','CAN','AUS','ESP','PRT','SWE','NOR','DNK','FIN','IRL','ROU','BGR','HUN','GRC','TUR','BRA','ARG','MEX','ZAF','IND','CHN','JPN','KOR','KAZ','BLR','LTU','LVA','EST','SVK','SVN','HRV','SRB']
       .map((c) => `<option value="${c}">`).join('')}</datalist>
     <datalist id="org-list">${['PADI', 'SSI', 'CMAS', 'NAUI', 'SDI/TDI', 'BSAC'].map((t) => `<option value="${t}">`).join('')}</datalist>
-    <div class="btn-row"><button class="ghost" data-back="#/review">رجوع لجواز السفر</button></div>`,
+    <div class="btn-row"><button class="ghost" data-back="#/review">${esc(t('رجوع لجواز السفر'))}</button></div>`,
     { active: 'new', back: '#/review' },
   );
 
@@ -8482,14 +8555,14 @@ function renderTrip() {
   // lead: the same four fields, from the same names on the guest row.
   const guestDiveHtml = (g) => `<div class="span2 guest-dive">
     <div class="field-grid">
-      <label>المستوى<select data-f="certLevel">${['', 'Intro / Discover Scuba', 'Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor', 'Technical / other', 'No card yet']
+      <label>${esc(t('المستوى'))}<select data-f="certLevel">${['', 'Intro / Discover Scuba', 'Open Water', 'Advanced Open Water', 'Rescue', 'Divemaster', 'Instructor', 'Technical / other', 'No card yet']
         .map((v) => `<option value="${esc(v)}"${String(g.certLevel || '') === v ? ' selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label>
-      <label>جهة الإصدار<select data-f="certOrg">${['', 'PADI', 'SSI', 'CMAS', 'NAUI', 'TDI', 'RAID', 'Other']
+      <label>${esc(t('جهة الإصدار'))}<select data-f="certOrg">${['', 'PADI', 'SSI', 'CMAS', 'NAUI', 'TDI', 'RAID', 'Other']
         .map((v) => `<option value="${esc(v)}"${String(g.certOrg || '') === v ? ' selected' : ''}>${esc(v || '—')}</option>`).join('')}</select></label>
-      <label>رقم الشهادة<input data-f="certNo" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.certNo || '')}"></label>
-      <label>عدد الغطسات<input data-f="loggedDives" type="number" min="0" value="${esc(g.loggedDives == null ? '' : g.loggedDives)}"></label>
-      <label>آخر غطسة<input data-f="lastDiveDate" type="date" value="${esc(g.lastDiveDate || '')}"></label>
-      <label>الجاز<select data-f="gas">${[['air', 'Air'], ['nx32', 'Nitrox 32'], ['nx36', 'Nitrox 36']]
+      <label>${esc(t('رقم الشهادة'))}<input data-f="certNo" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.certNo || '')}"></label>
+      <label>${esc(t('عدد الغطسات'))}<input data-f="loggedDives" type="number" min="0" value="${esc(g.loggedDives == null ? '' : g.loggedDives)}"></label>
+      <label>${esc(t('آخر غطسة'))}<input data-f="lastDiveDate" type="date" value="${esc(g.lastDiveDate || '')}"></label>
+      <label>${esc(t('الجاز'))}<select data-f="gas">${[['air', 'Air'], ['nx32', 'Nitrox 32'], ['nx36', 'Nitrox 36']]
         .map(([v, t2v]) => `<option value="${v}"${String(g.gas || 'air') === v ? ' selected' : ''}>${t2v}</option>`).join('')}</select></label>
     </div>
   </div>`;
@@ -8497,12 +8570,12 @@ function renderTrip() {
   // row and nothing else. A field the seller already typed is never replaced
   // without showing him the old value and the new one first.
   const GUEST_FIELDS = [
-    ['firstName', 'الاسم الأول'],
-    ['lastName', 'اسم العائلة'],
-    ['passportNumber', 'رقم جواز السفر'],
-    ['dob', 'تاريخ الميلاد'],
-    ['sex', 'الجنس'],
-    ['nationality', 'الجنسية'],
+    ['firstName', t('الاسم الأول')],
+    ['lastName', t('اسم العائلة')],
+    ['passportNumber', t('رقم جواز السفر')],
+    ['dob', t('تاريخ الميلاد')],
+    ['sex', t('الجنس')],
+    ['nationality', t('الجنسية')],
   ];
   const applyGuestFields = async (i, fields) => {
     const g = party[i] || {};
@@ -8522,10 +8595,10 @@ function renderTrip() {
     party[i] = g;
     if (changes.length) {
       const go = await askOk({
-        title: 'فيه بيانات مكتوبة بالفعل',
+        title: t('فيه بيانات مكتوبة بالفعل'),
         body: `اللي في الصورة مختلف عن اللي كتبته — ${changes.join(' · ')}`,
-        ok: 'استبدلها',
-        cancel: 'سيبها زي ما هي',
+        ok: t('استبدلها'),
+        cancel: t('سيبها زي ما هي'),
       });
       if (go) {
         for (const [k] of GUEST_FIELDS) {
@@ -8536,7 +8609,7 @@ function renderTrip() {
     }
     paintParty();
     syncParty();
-    toast(fresh.length ? 'الضيف ده امتلى من جواز السفر' : changes.length ? 'البيانات اتظبطت من الصورة' : 'الصورة مفيهاش حاجة جديدة');
+    toast(fresh.length ? t('الضيف ده امتلى من جواز السفر') : changes.length ? t('البيانات اتظبطت من الصورة') : t('الصورة مفيهاش حاجة جديدة'));
   };
   const guestPassport = (i) => {
     const inp = document.createElement('input');
@@ -8549,7 +8622,7 @@ function renderTrip() {
       inp.remove();
       if (!file || readInFlight) return;
       readInFlight = true;
-      const handle = busy('تحميل قارئ جواز السفر…');
+      const handle = busy(t('تحميل قارئ جواز السفر…'));
       let fields = null;
       try {
         const out = await scanner.readImage(file, (st) => handle.text(stepText(st)));
@@ -8565,7 +8638,7 @@ function renderTrip() {
         handle.done();
         readInFlight = false;
       }
-      if (!fields) return toast('مقدرتش أقرأ جواز السفر — جرّب تاني أو اكتب البيانات', 'err');
+      if (!fields) return toast(t('مقدرتش أقرأ جواز السفر — جرّب تاني أو اكتب البيانات'), 'err');
       await applyGuestFields(i, fields);
     };
     inp.click();
@@ -8585,22 +8658,22 @@ function renderTrip() {
              edge, the passport on the right edge, and which guest this is
              between them. What he is, what he does, then his name. -->
         <div class="party-top">
-          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور جواز السفر" title="صور جواز السفر">${icon('camera')}<span class="pp-lbl">${esc(t2('جواز سفر', 'Passport'))}</span></button>
+          <button type="button" class="link pp-link" data-pp="${i}" aria-label="صور جواز السفر" title="صور جواز السفر">${icon('camera')}<span class="pp-lbl">${esc(t2(t('جواز سفر'), 'Passport'))}</span></button>
           <span class="party-n">ضيف ${i + 2}</span>
           <button type="button" class="trash-btn" data-drop="${i}" aria-label="شيل الضيف" title="شيل الضيف">${icon('trash')}</button>
         </div>
         <div class="party-line">
           <div class="seg s3 mini" data-paxseg="${i}">
-            <button type="button" class="seg-item${kind === 'adult' ? ' on' : ''}" data-pax="adult">كبير</button>
-            <button type="button" class="seg-item${kind === 'child' ? ' on' : ''}" data-pax="child">طفل</button>
-            <button type="button" class="seg-item${kind === 'infant' ? ' on' : ''}" data-pax="infant">رضيع</button>
+            <button type="button" class="seg-item${kind === 'adult' ? ' on' : ''}" data-pax="adult">${esc(t('كبير'))}</button>
+            <button type="button" class="seg-item${kind === 'child' ? ' on' : ''}" data-pax="child">${esc(t('طفل'))}</button>
+            <button type="button" class="seg-item${kind === 'infant' ? ' on' : ''}" data-pax="infant">${esc(t('رضيع'))}</button>
           </div>
           <input type="hidden" data-f="paxType" value="${kind}">
         </div>
         <div class="party-line">
           <div class="seg s2 mini act-seg" data-actseg="${i}">
-            <button type="button" class="seg-item${diver ? ' on' : ''}" data-act="dive">غوص</button>
-            <button type="button" class="seg-item${diver ? '' : ' on'}" data-act="snorkel">سنوركل</button>
+            <button type="button" class="seg-item${diver ? ' on' : ''}" data-act="dive">${esc(t('غوص'))}</button>
+            <button type="button" class="seg-item${diver ? '' : ' on'}" data-act="snorkel">${esc(t('سنوركل'))}</button>
           </div>
           <input type="hidden" data-f="activity" value="${act}">
         </div>
@@ -8609,7 +8682,7 @@ function renderTrip() {
           <input class="pn" data-f="lastName" dir="auto" placeholder="اسم العائلة" value="${esc(g.lastName || '')}">
         </div>
         <div class="field-grid guest-fields">
-          <label>تاريخ الميلاد<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
+          <label>${esc(t('تاريخ الميلاد'))}<input data-f="dob" type="date" value="${esc(g.dob || '')}"></label>
           <div class="field-block"><span class="lbl-row">${esc(t('الجنس'))}</span>
             <div class="seg s2 mini" data-sexseg>
               <button type="button" class="seg-item${g.sex === 'M' ? ' on' : ''}" data-sex="M">${esc(t('ذكر'))}</button>
@@ -8617,10 +8690,10 @@ function renderTrip() {
             </div>
             <input type="hidden" data-f="sex" value="${esc(g.sex || '')}">
           </div>
-          <div class="country-cell"><span class="lbl-row">الجنسية</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
-          <label>رقم جواز السفر (اختياري)<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
+          <div class="country-cell"><span class="lbl-row">${esc(t('الجنسية'))}</span>${countryControl({ dataF: 'nationality', value: g.nationality || '' })}</div>
+          <label>${esc(t('رقم جواز السفر (اختياري)'))}<input data-f="passportNumber" dir="ltr" autocapitalize="characters" spellcheck="false" value="${esc(g.passportNumber || '')}"></label>
           ${diver ? guestDiveHtml(g) : ''}
-          <label class="span2">ملاحظات (اختياري)<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
+          <label class="span2">${esc(t('ملاحظات (اختياري)'))}<textarea data-f="notes" rows="2" dir="auto" placeholder="عربي أو إنجليزي">${esc(g.notes || '')}</textarea></label>
         </div>
       </div>`;
           })
@@ -8681,7 +8754,7 @@ function renderTrip() {
         const i = Number(btn.dataset.drop);
         const g = party[i] || {};
         const filled = Object.values(g).some((v) => String(v == null ? '' : v).trim());
-        if (filled && !(await askOk({ title: 'تمسح الضيف؟', body: 'فيه بيانات مكتوبة.', ok: 'امسحه' }))) return;
+        if (filled && !(await askOk({ title: t('تمسح الضيف؟'), body: t('فيه بيانات مكتوبة.'), ok: t('امسحه') }))) return;
         party.splice(i, 1);
         paintParty();
         syncParty();
@@ -8768,7 +8841,7 @@ function renderTrip() {
     const bits = [`${adults} × ${money(adult, cur)}`];
     if (children) bits.push(`${children} × ${money(child, cur)}`);
     if (infants && hasInfant) bits.push(`${infants} × ${money(infant, cur)}`);
-    autoNote = `${bits.join(' + ')}${children && !hasChild ? ' — ' + 'مفيش سعر طفل، حسبناه بسعر الكبير' : ''}`;
+    autoNote = `${bits.join(' + ')}${children && !hasChild ? ' — ' + t('مفيش سعر طفل، حسبناه بسعر الكبير') : ''}`;
   };
   const paintPay = () => {
     autoPrice();
@@ -8797,7 +8870,7 @@ function renderTrip() {
       return;
     }
     const words =
-      getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : ['الإجمالي', 'المدفوع', 'الباقي'];
+      getLang() === 'en' ? ['Total', 'Paid', 'Balance'] : [t('الإجمالي'), t('المدفوع'), t('الباقي')];
     const due = Math.round((price - paid) * 100) / 100;
     const heads = namedParty().heads;
     // The strip is the ticket's own shape: who is on it, then the three figures
@@ -8836,7 +8909,7 @@ function renderTrip() {
   if (plusBtn)
     plusBtn.onclick = () => {
       if (peopleCount() >= ROWS_MAX) {
-        toast('العدد ده أكبر من أي مركب — كلم المدير لو محتاج أكتر.', 'err');
+        toast(t('العدد ده أكبر من أي مركب — كلم المدير لو محتاج أكتر.'), 'err');
         return;
       }
       party.push({});
@@ -8847,7 +8920,7 @@ function renderTrip() {
       if (!party.length) return;
       const last = party[party.length - 1] || {};
       const filled = Object.values(last).some((v) => String(v == null ? '' : v).trim());
-      if (filled && !(await askOk({ title: 'تمسح الضيف؟', body: 'فيه بيانات مكتوبة.', ok: 'امسحه' }))) return;
+      if (filled && !(await askOk({ title: t('تمسح الضيف؟'), body: t('فيه بيانات مكتوبة.'), ok: t('امسحه') }))) return;
       party.pop();
       paintParty();
     };
@@ -9052,11 +9125,11 @@ function renderTrip() {
       const locked = fixedTrip();
       if (!locked) return;
       const s = sheet(`<div class="pad form">
-        <h3>طلب تعديل السعر</h3>
+        <h3>${esc(t('طلب تعديل السعر'))}</h3>
         <p class="hint">السعر الثابت ${esc(money(locked.price, locked.trip.currency || currency()))} — اكتب السعر اللي محتاجه والسبب، والمدير هو اللي يوافق.</p>
-        <label>السعر المطلوب<input id="pa-price" type="number" inputmode="decimal" step="0.01" min="0" max="${MAX_TICKET_MONEY}" value="${esc(String(locked.price))}"></label>
+        <label>${esc(t('السعر المطلوب'))}<input id="pa-price" type="number" inputmode="decimal" step="0.01" min="0" max="${MAX_TICKET_MONEY}" value="${esc(String(locked.price))}"></label>
         <label>السبب<input id="pa-reason" type="text" autocomplete="off" placeholder="ليه السعر مختلف؟"></label>
-        <button class="primary" id="pa-save" type="button">ابعت الطلب</button>
+        <button class="primary" id="pa-save" type="button">${esc(t('ابعت الطلب'))}</button>
         <button class="ghost" type="button" data-close>رجوع</button>
       </div>`);
       s.el.querySelector('#pa-save').onclick = () => {
@@ -9068,7 +9141,7 @@ function renderTrip() {
         form.querySelector('#price-ask-price').value = String(num);
         form.querySelector('#price-ask-reason').value = reason;
         s.close();
-        toast('الطلب هيروح للمدير مع التكت', 'ok');
+        toast(t('الطلب هيروح للمدير مع التكت'), 'ok');
       };
     };
 
@@ -9330,7 +9403,7 @@ function renderTrip() {
     // the guest on the boat list with no time, and left boarding with nothing to
     // hang on. The field is on the form either way, so it can always be filled.
     if (!String(merged.tripTime || '').trim()) {
-      problems.push({ field: 'tripTime', msg: getLang() === 'en' ? 'Departure time is missing — the guest has to know when the boat leaves' : 'وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام' });
+      problems.push({ field: 'tripTime', msg: getLang() === 'en' ? 'Departure time is missing — the guest has to know when the boat leaves' : t('وقت الرحلة ناقص — الضيف لازم يعرف البوت بيمشي الساعة كام') });
     }
     // Which kind of ticket it is decides the paper the guest holds and the
     // fields the desk fills. It is asked, never assumed.
@@ -9340,7 +9413,7 @@ function renderTrip() {
       if (trip && typeof trip.snorkel === 'boolean') snorkelOnly = !!trip.snorkel;
       else if (tripIsSnorkel(tn)) snorkelOnly = true;
     }
-    if (snorkelOnly === null) problems.push({ field: 'mode-dive', msg: getLang() === 'en' ? 'Diving or snorkel?' : 'اختار غوص ولا سنوركل' });
+    if (snorkelOnly === null) problems.push({ field: 'mode-dive', msg: getLang() === 'en' ? 'Diving or snorkel?' : t('اختار غوص ولا سنوركل') });
     // A room belongs to a hotel: a walk-in with no hotel is ticketed without
     // one, and only a guest who names a hotel has to name the room in it.
     if (String(merged.hotel || '').trim() && !String(merged.room || '').trim()) problems.push({ field: 'room', msg: missing(fieldLabel('room')) });
@@ -9445,7 +9518,7 @@ function renderTrip() {
         // screen says so where the button is.
         refuseSave(getLang() === 'en'
           ? 'The date is in the past — the ticket was not saved. Change the date, or confirm it is right.'
-          : 'التاريخ فات — التكت ما اتحفظش. غيّر التاريخ، أو أكّد إنه صح.');
+          : t('التاريخ فات — التكت ما اتحفظش. غيّر التاريخ، أو أكّد إنه صح.'));
         return;
       }
     }
@@ -9456,7 +9529,7 @@ function renderTrip() {
     clearTimeout(keepT);
     const btn = form.querySelector('button[type=submit]');
     btn.disabled = true;
-    btn.textContent = 'بيتحفظ…';
+    btn.textContent = t('بيتحفظ…');
     try {
       // The date was confirmed on this screen a moment ago; asking again inside
       // the save made him tap «أيوة» twice for the same ticket.
@@ -9473,7 +9546,7 @@ function renderTrip() {
       if (blankRow >= 0) {
         toast(`الضيف ${arDigits(blankRow + 2)} فاضي — اكتب اسمه أو قلّل العدد`, 'err');
         btn.disabled = false;
-        btn.textContent = 'إنشاء التكت ';
+        btn.textContent = t('إنشاء التكت');
         return;
       }
       const saved = await saveBooking(
@@ -9496,11 +9569,11 @@ function renderTrip() {
         // its label and the form stayed, and a desk read the quiet as «saved».
         // Whatever stopped it says so now, on the form and in a toast.
         btn.disabled = false;
-        btn.textContent = 'إنشاء التكت ';
+        btn.textContent = t('إنشاء التكت');
         const box = $('#trip-err');
         const kept = String(state.saveRefusal || '');
         state.saveRefusal = '';
-        const why = kept || (getLang() === 'en' ? 'No ticket was written — check the messages above and try again.' : 'مفيش تكت اتكتب — راجع الرسالة فوق وجرّب تاني.');
+        const why = kept || (getLang() === 'en' ? 'No ticket was written — check the messages above and try again.' : t('مفيش تكت اتكتب — راجع الرسالة فوق وجرّب تاني.'));
         if (box) box.innerHTML = `<div>${esc(why)}</div>`;
         toast(why, 'err');
         return;
@@ -9533,10 +9606,10 @@ function renderTrip() {
     } catch (err) {
       await logError('trip submit', err, { fields: Object.keys(v || {}).length });
       btn.disabled = false;
-      btn.textContent = 'إنشاء التكت ';
+      btn.textContent = t('إنشاء التكت');
       const box = $('#trip-err');
       if (box) box.innerHTML = '<div>مقدرتش أحفظ الحجز: ' + esc(err.message || err) + '</div>';
-      toast('مقدرتش أحفظ: ' + (err.message || err), 'err');
+      toast(t('مقدرتش أحفظ: ') + (err.message || err), 'err');
     } finally {
       saving = false;
     }
@@ -12104,7 +12177,7 @@ function renderBooking(id) {
     })();
   }
   if (!bk) {
-    return page('<div class="empty">الحجز مش موجود</div>', { active: 'list', back: '#/list' });
+    return page('<div class="empty">' + esc(t('الحجز مش موجود')) + '</div>', { active: 'list', back: '#/list' });
   }
   // A ticket carries a guest's name and what he paid. Only the seller who wrote
   // it, the manager and the assistant may read it; another seller gets a plain
@@ -12165,9 +12238,9 @@ function renderBooking(id) {
         : '';
     })()}
     <div class="seg s4" id="doc-tabs">
-      <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">التكت</button>
-      <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">ورقة اليوم</button>
-      ${isSeller() ? '' : `<button class="seg-item${docTab === 'boat' ? ' on' : ''}" data-tab="boat">البوت لست</button>`}
+      <button class="seg-item${docTab === 'ticket' ? ' on' : ''}" data-tab="ticket">${esc(t('التكت'))}</button>
+      <button class="seg-item${docTab === 'daily' ? ' on' : ''}" data-tab="daily">${esc(t('ورقة اليوم'))}</button>
+      ${isSeller() ? '' : `<button class="seg-item${docTab === 'boat' ? ' on' : ''}" data-tab="boat">${esc(t('البوت لست'))}</button>`}
     </div>
     <div id="doc-panel"></div>
     ${historyBlock(bk)}
@@ -12198,19 +12271,19 @@ function renderBooking(id) {
            `Changed after you wrote it: ${labels} — written from another phone. Check the ticket before you hand over.`),
       )}</div>`;
     })()}
-    <h2 class="section">بيانات الحجز</h2>
+    <h2 class="section">${esc(t('بيانات الحجز'))}</h2>
     <div class="kv">
-      ${kv('التاريخ', fmtDate(bk.tripDate))}
-      ${kv('الرحلة', bk.tripName)}
-      ${kv('المركب', boatPair(bk.boatName))}
-      ${kv('الفندق', bk.hotel)}
-      ${kv('الغرفة', bk.room)}
-      ${showMoney() && !bk.cancelled ? kv('السعر', money(bk.price, bk.currency)) : ''}
+      ${kv(t('التاريخ'), fmtDate(bk.tripDate))}
+      ${kv(t('الرحلة'), bk.tripName)}
+      ${kv(t('المركب'), boatPair(bk.boatName))}
+      ${kv(t('الفندق'), bk.hotel)}
+      ${kv(t('الغرفة'), bk.room)}
+      ${showMoney() && !bk.cancelled ? kv(t('السعر'), money(bk.price, bk.currency)) : ''}
       ${showMoney() && !bk.cancelled ? priceWorkLine(bk) : ''}
-      ${bk.paxType === 'child' ? kv('الفئة', t('طفل')) : ''}
-      ${showMoney() && !bk.cancelled ? kv('المدفوع', money(bk.amountPaid, bk.currency)) : ''}
-      ${showMoney() ? kv('البائع', bk.sellerName) : ''}
-      ${kv('كبار / أطفال / رضع', `\u2066${(() => {
+      ${bk.paxType === 'child' ? kv(t('الفئة'), t('طفل')) : ''}
+      ${showMoney() && !bk.cancelled ? kv(t('المدفوع'), money(bk.amountPaid, bk.currency)) : ''}
+      ${showMoney() ? kv(t('البائع'), bk.sellerName) : ''}
+      ${kv(t('كبار / أطفال / رضع'), `\u2066${(() => {
         // Counted from the guest rows, the way the day sheet counts them: the
         // ticket printed the party's size and called every one of them an adult,
         // so a family with a child fare read as three full fares.
@@ -12221,7 +12294,7 @@ function renderBooking(id) {
         const adults = Math.max(0, heads - kids - inf);
         return `${adults} / ${kids} / ${inf}`;
       })()}\u2069`)}
-      ${kv('وقت الرحلة', timeText(bk.tripTime, bk.slot) || '—')}
+      ${kv(t('وقت الرحلة'), timeText(bk.tripTime, bk.slot) || '—')}
     </div>
     ${bk.noPassport || !bk.passportNumber
       ? // A ticket written without a passport printed «بيانات جواز السفر» over
@@ -12229,20 +12302,20 @@ function renderBooking(id) {
         // and whatever the desk had, and nothing it does not have.
         `<h2 class="section">${esc(t('بيانات الضيف'))}</h2>
     <div class="kv">
-      ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
-      ${bk.dob ? kv('تاريخ الميلاد', fmtDate(bk.dob)) : ''}
-      ${bk.nationality ? kv('الجنسية', bk.nationality) : ''}
-      ${bk.sex ? kv('النوع', sexWord(bk.sex)) : ''}
+      ${kv(t('الاسم'), `${bk.firstName} ${bk.lastName}`)}
+      ${bk.dob ? kv(t('تاريخ الميلاد'), fmtDate(bk.dob)) : ''}
+      ${bk.nationality ? kv(t('الجنسية'), bk.nationality) : ''}
+      ${bk.sex ? kv(t('النوع'), sexWord(bk.sex)) : ''}
     </div>`
       : `<h2 class="section">${esc(t('بيانات جواز السفر'))}</h2>
     <div class="kv">
-      ${kv('الاسم', `${bk.firstName} ${bk.lastName}`)}
-      ${kv('تاريخ الميلاد', fmtDate(bk.dob))}
-      ${kv('الجنسية', bk.nationality)}
-      ${kv('النوع', sexWord(bk.sex))}
-      ${kv('رقم جواز السفر', bk.passportNumber, true)}
-      ${kv('انتهاء جواز السفر', fmtDate(bk.passportExpiry))}
-      ${kv('بلد الإصدار', bk.issuingCountry)}
+      ${kv(t('الاسم'), `${bk.firstName} ${bk.lastName}`)}
+      ${kv(t('تاريخ الميلاد'), fmtDate(bk.dob))}
+      ${kv(t('الجنسية'), bk.nationality)}
+      ${kv(t('النوع'), sexWord(bk.sex))}
+      ${kv(t('رقم جواز السفر'), bk.passportNumber, true)}
+      ${kv(t('انتهاء جواز السفر'), fmtDate(bk.passportExpiry))}
+      ${kv(t('بلد الإصدار'), bk.issuingCountry)}
     </div>`}
     ${(() => {
       const gs = guestList(bk);
@@ -12261,16 +12334,16 @@ function renderBooking(id) {
               { ...g, room: bk.room, hotel: bk.hotel },
               i,
               `${
-                canDrop ? `<button class="chip-btn danger bg-drop" data-drop-guest="${i}">امسح</button>` : ''
+                canDrop ? `<button class="chip-btn danger bg-drop" data-drop-guest="${i}">${esc(t('امسح'))}</button>` : ''
               }`,
             ),
           )
           .join('')}
       </div>
-        <p class="hint">${t2('سعر واحد للعائلة', 'One price for the family')}: ${esc(money(bk.price, bk.currency))}. ${esc(t2('قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.', 'The boat list prints one line per guest — the medical declaration is written and signed on the centre\'s own sheet.'))}</p>
+        <p class="hint">${t2(t('سعر واحد للعائلة'), 'One price for the family')}: ${esc(money(bk.price, bk.currency))}. ${esc(t2(t('قائمة المركب بتطلع سطر لكل ضيف — والإقرار الطبي بيتكتب ويتوقع على ورقة السنتر.'), 'The boat list prints one line per guest — the medical declaration is written and signed on the centre\'s own sheet.'))}</p>
         </div>`;
     })()}
-    ${bk.notes ? `<h2 class="section">ملاحظات</h2><div class="card">${esc(bk.notes)}</div>` : ''}
+    ${bk.notes ? `<h2 class="section">${esc(t('ملاحظات'))}</h2><div class="card">${esc(bk.notes)}</div>` : ''}
     ${
       // After the trip, a guest who never came is marked here: the count on his
       // name is what stops the next place being held for him.
@@ -12307,18 +12380,18 @@ function renderBooking(id) {
                   <p class="hint">طلب سعر من ${esc(bk.priceAsk.byName || '')}: ${esc(
                     money(bk.priceAsk.price, bk.currency),
                   )} بدل ${esc(money(bk.price, bk.currency))} — ${esc(bk.priceAsk.reason || '')}</p>
-                  <div class="btn-row"><button class="ghost" id="price-ok">وافق على السعر</button><button class="ghost" id="price-no">ارفض الطلب</button></div>
+                  <div class="btn-row"><button class="ghost" id="price-ok">${esc(t('وافق على السعر'))}</button><button class="ghost" id="price-no">${esc(t('ارفض الطلب'))}</button></div>
                 </div>`
               : ''
           }
           ${bk.cancelAsk ? `<p class="hint center">طلب إلغاء من ${esc(bk.cancelAsk.byName || '')}${cancelReasonLine(bk.cancelAsk) ? ': ' + esc(cancelReasonLine(bk.cancelAsk)) : ''}</p>` : ''}`
         : editable && !bk.cancelled
           ? bk.cancelAsk
-            ? `<p class="hint center">طلب الإلغاء اتبعت للمدير ومستني موافقته.</p>`
+            ? `<p class="hint center">${esc(t('طلب الإلغاء اتبعت للمدير ومستني موافقته.'))}</p>`
             : isPastBooking(bk)
               ? `<p class="hint center closed-line">${esc(t('التكت ده فات — الإلغاء مقفول'))}</p>`
               : `<div class="btn-row" style="margin-top:14px"><button class="ghost" id="ask-cancel"> طلب إلغاء</button></div>
-               <p class="hint center">الإلغاء أو استرجاع الفلوس محتاج موافقة المدير.</p>`
+               <p class="hint center">${esc(t('الإلغاء أو استرجاع الفلوس محتاج موافقة المدير.'))}</p>`
           : ''
     }`,
     // The ticket is its own screen, not the boat list: nothing in the bar is
@@ -12394,7 +12467,7 @@ function renderBooking(id) {
         });
         await reload();
         syncNow();
-        toast(t('اتلغى الشطب — الباقي رجع'));
+        toast('اتلغى الشطب — الباقي رجع');
         renderBooking(bk.id);
       };
     const send = $('#send-ticket');
@@ -12510,26 +12583,26 @@ function renderBooking(id) {
               if (why === 'no-centre-email')
                 return en
                   ? 'The email did not go — the centre has no email address. Set it in the centre details (بيانات السنتر). WhatsApp is open.'
-                  : 'الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.';
+                  : t('الإيميل ما اتبعتش — مفيش إيميل للسنتر. ضيفه في «بيانات السنتر». واتساب مفتوح.');
               if (why === 'sender not verified')
                 return en
                   ? "The email did not go — the app's sending address is not cleared with the mail service yet. That is the app's side, not the centre's email, and the app owner clears it. WhatsApp is open."
-                  : 'الإيميل ما اتبعتش — عنوان الإرسال بتاع التطبيق لسه ما اتظبطش عند خدمة الإيميل. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق. واتساب مفتوح.';
+                  : t('الإيميل ما اتبعتش — عنوان الإرسال بتاع التطبيق لسه ما اتظبطش عند خدمة الإيميل. ده مش إيميل السنتر، وبيتظبط من عند صاحب التطبيق. واتساب مفتوح.');
               if (why === 'already-sent')
                 return en
                   ? 'The email was already sent a moment ago, so it was not sent again. WhatsApp is open.'
-                  : 'الإيميل اتبعت خلاص من شوية، فمش هيتبعت تاني. واتساب مفتوح.';
+                  : t('الإيميل اتبعت خلاص من شوية، فمش هيتبعت تاني. واتساب مفتوح.');
               if (why === 'mail not configured')
                 return en
                   ? "The email did not go — the mail service is not set up for the app at all, which the app owner fixes. WhatsApp is open."
-                  : 'الإيميل ما اتبعتش — خدمة الإيميل مش متظبطة على التطبيق خالص، وده بيتظبط من عند صاحب التطبيق. واتساب مفتوح.';
+                  : t('الإيميل ما اتبعتش — خدمة الإيميل مش متظبطة على التطبيق خالص، وده بيتظبط من عند صاحب التطبيق. واتساب مفتوح.');
               if (why === 'no-image')
                 return en
                   ? 'The email did not go — the ticket picture could not be made. WhatsApp is open.'
-                  : 'الإيميل ما اتبعتش — صورة التكت مطلعتش. واتساب مفتوح.';
+                  : t('الإيميل ما اتبعتش — صورة التكت مطلعتش. واتساب مفتوح.');
               return en
                 ? 'The email did not go — the server did not accept it. WhatsApp is open.'
-                : 'الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.';
+                : t('الإيميل ما اتبعتش — السيرفر رفضه. واتساب مفتوح.');
             };
         const letter = (async () => {
           // Two different things go missing here and they need two different
@@ -12600,7 +12673,7 @@ function renderBooking(id) {
           const res = await shareTicket(bk, state.centre, { caption });
           if (res === 'shared') {
             await lockSerial(bk, 'sent');
-            toast('التكت اتبعت كصورة', 'ok');
+            toast(t('التكت اتبعت كصورة'), 'ok');
             return;
           }
           if (res === 'cancelled') {
@@ -12616,12 +12689,12 @@ function renderBooking(id) {
             const link = waComposeLink(digits, caption);
             const win = window.open(link, '_blank');
             if (!win) location.href = link;
-            toast(saved ? 'الصورة اتحفظت — ارفقها من واتساب' : 'افتح واتساب وارفق الصورة', saved ? 'ok' : 'warn');
+            toast(saved ? t('الصورة اتحفظت — ارفقها من واتساب') : t('افتح واتساب وارفق الصورة'), saved ? 'ok' : 'warn');
           } else {
-            toast('اتنزّلت صورة التكت — ابعتها من واتساب', 'ok');
+            toast(t('اتنزّلت صورة التكت — ابعتها من واتساب'), 'ok');
           }
         } catch (e) {
-          toast('مقدرتش أجهز صورة التكت', 'err');
+          toast(t('مقدرتش أجهز صورة التكت'), 'err');
         } finally {
           finished();
         }
@@ -12635,7 +12708,7 @@ function renderBooking(id) {
         await logEvent('راجع رقم جواز السفر من جواز السفر', { kind: 'booking', targetId: bk.id });
         await reload();
         syncNow();
-        toast(t('اتسجل إنك راجعت الرقم'));
+        toast('اتسجل إنك راجعت الرقم');
         renderBooking(bk.id);
       };
     const pt = $('#print-ticket');
@@ -12705,7 +12778,7 @@ function renderBooking(id) {
         const next = { ...bk, guests: extra };
         await patchBk(bk.id, { guests: extra, ...reprice(next) });
       }
-      await logEvent(`${who} بقى ${nowChild ? 'طفل' : 'كبير'} على تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
+      await logEvent(`${who} بقى ${nowChild ? t('طفل') : t('كبير')} على تكت ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
       renderBooking(bk.id);
@@ -12718,7 +12791,7 @@ function renderBooking(id) {
       const list = guestList(bk);
       if (list.length < 2 || !list[i]) return;
       const who = guestName(list[i]) || '—';
-      const go = await askOk({ title: 'تشيل ضيف', body: `${who} — السعر والمدفوع مش هيتغيروا.`, ok: 'أيوه، شيله' });
+      const go = await askOk({ title: t('تشيل ضيف'), body: `${who} — السعر والمدفوع مش هيتغيروا.`, ok: t('أيوه، شيله') });
       if (!go) return;
       const rest = list.filter((_, n) => n !== i);
       // Whoever is left first takes over the booking's own name fields, so the
@@ -12782,9 +12855,9 @@ function renderBooking(id) {
     if (afterClose) {
       const closedAt = closedDay.slice().sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
       const goOn = await askOk({
-        title: 'اليوم ده مقفول',
+        title: t('اليوم ده مقفول'),
         body: `اليوم ${arabicDateLong(String(bk.tripDate || '').slice(0, 10))} اتقفل ${closedAt.allSellers ? 'لكل البائعين' : 'من ' + (closedAt.sellerName || '')} — التقفيل المحفوظ مش هيتغير، والإلغاء هيتكتب تحته بعلامة «بعد التقفيل»: السريل، والمبلغ، والساعة، واسمك.`,
-        ok: 'كمّل — هيتسجل بعد التقفيل',
+        ok: t('كمّل — هيتسجل بعد التقفيل'),
       });
       if (!goOn) return false;
     }
@@ -12972,7 +13045,7 @@ function renderBooking(id) {
       await logEvent(`سجّل إن ${logWho(bk)} مجاش`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
-      toast(t('اتسجل إنه مجاش'));
+      toast('اتسجل إنه مجاش');
       renderBooking(bk.id);
     };
   const noShowUndo = $('#noshow-undo');
@@ -12984,7 +13057,7 @@ function renderBooking(id) {
       await logEvent(`شال علامة «مجاش» عن ${logWho(bk)}`, { kind: 'booking', targetId: bk.id });
       await reload();
       syncNow();
-      toast(t('اتشال'));
+      toast('اتشال');
       renderBooking(bk.id);
     };
   const cancelOk = $('#cancel-ok');
@@ -13037,7 +13110,7 @@ function renderBooking(id) {
       );
       await reload();
       syncNow();
-      toast(back > 0 ? `اتوافق على السعر — رجّع ${money(back, bk.currency)} للضيف` : 'اتوافق على السعر');
+      toast(back > 0 ? `اتوافق على السعر — رجّع ${money(back, bk.currency)} للضيف` : t('اتوافق على السعر'));
       renderBooking(bk.id);
     };
   const priceNo = $('#price-no');
@@ -13071,7 +13144,7 @@ function renderBooking(id) {
   const del = $('#del-btn');
   if (del)
     del.onclick = async () => {
-      if (!isManager()) return toast('الإلغاء محتاج موافقة المدير', 'err');
+      if (!isManager()) return toast(t('الإلغاء محتاج موافقة المدير'), 'err');
       // A ticket whose date has gone by cannot be cancelled, and asking «متأكد؟»
       // and then doing nothing is how the screen lied: the confirmation showed,
       // he pressed yes, and the ticket stayed live with no line in the log. The
@@ -13372,7 +13445,7 @@ function renderEditBooking(id) {
     }
     const keys = Object.keys(changes);
     if (!keys.length) {
-      toast(t('مفيش تغيير'));
+      toast('مفيش تغيير');
       return;
     }
     if (next.tripDate && next.tripDate < todayISO() && next.tripDate !== String(bk.tripDate || '')) {
@@ -14011,7 +14084,7 @@ function renderReception() {
       if (!b) return;
       const ok = await markAboardNext(b);
       if (ok) {
-        toast(t('اتسجل الصعود'));
+        toast('اتسجل الصعود');
         renderReception();
       }
     });
@@ -15253,13 +15326,13 @@ function renderClose() {
   const d = closeData(date, sellerId);
   const f = d.sums;
   page(
-    `<h2 class="section">تقفيل اليوم</h2>
+    `<h2 class="section">${esc(t('تقفيل اليوم'))}</h2>
     <div class="filters">
       <input type="date" id="cl-date" value="${esc(date)}">
       ${
         isManager()
           ? `<select id="cl-seller">
-        <option value="all" ${picked === 'all' ? 'selected' : ''}>كل البائعين</option>
+        <option value="all" ${picked === 'all' ? 'selected' : ''}>${esc(t('كل البائعين'))}</option>
         ${sellers.map((a) => `<option value="${esc(a.id)}" ${picked === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}
       </select>`
           : ''
@@ -15267,9 +15340,9 @@ function renderClose() {
     </div>
     <div class="card">
       <div class="kv">
-        ${kv('البائع', pickedName)}
-        ${kv('التاريخ', arabicDateLong(date))}
-        ${kv('وقت الطباعة', fmtTime(new Date().toISOString()))}
+        ${kv(t('البائع'), picked === 'all' ? t('كل البائعين') : pickedName)}
+        ${kv(t('التاريخ'), arabicDateLong(date))}
+        ${kv(t('وقت الطباعة'), fmtTime(new Date().toISOString()))}
       </div>
     </div>
     ${(() => {
@@ -15326,10 +15399,31 @@ function renderClose() {
       // the day is closed for everybody, and the other finds it closed. A wrong
       // count is corrected by an amendment that says who, when, and from what to
       // what; a second close is not offered at all.
-      const closedRow =
-        (state.daycloses || [])
-          .filter((r) => r.date === date)
-          .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+      // Is this day closed? Answered once, when the screen opens for this date,
+      // and then held: the field and the save button were being drawn from a list
+      // that a background refresh could rewrite under the manager's hands, so the
+      // same screen in the same minute had a cash box on one look and none on the
+      // next. A screen somebody is typing into does not change shape; if a refresh
+      // disagrees it waits until he leaves.
+      if (!state.closeClosed || state.closeClosed.date !== date) {
+        state.closeClosed = {
+          date,
+          row:
+            (state.daycloses || [])
+              .filter((r) => r.date === date)
+              .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null,
+        };
+      }
+      const closedRow = state.closeClosed.row;
+      // The count as it stands now, the drawer it was counted against, and every
+      // amendment on the record. The card used to show the new number alone, so a
+      // close five pounds short read as a day that balanced.
+      const closedCounted = closedRow && closedRow.counted !== null && closedRow.counted !== undefined && closedRow.counted !== '' ? Number(closedRow.counted) : null;
+      const closedCur = (closedRow && closedRow.countCur) || currency();
+      const closedExpected = closedRow && Array.isArray(closedRow.expected) && closedRow.expected[0] ? Number(closedRow.expected[0].total || 0) : null;
+      const closedAmendments = closedRow && Array.isArray(closedRow.amendments) ? closedRow.amendments.slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))) : [];
+      const closedLast = closedAmendments.length ? closedAmendments[closedAmendments.length - 1] : null;
+      const closedGap = closedLast && Number.isFinite(Number(closedLast.diff)) ? Number(closedLast.diff) : closedCounted !== null && closedExpected !== null ? Math.round((closedCounted - closedExpected) * 100) / 100 : null;
       // A closed day has no count field: the figure is on the record, and the only
       // thing left to do with it is amend it. An empty number box above a closed
       // day invites a second count that has nowhere to go.
@@ -15348,6 +15442,8 @@ function renderClose() {
               : closedRow
                 ? `<div class="card" style="margin:0;padding:10px 12px;border:1px solid rgba(255,255,255,.12)">
                      <div style="font-size:13.5px">${esc(t('اليوم ده اتقفل خلاص'))} — ${esc(closedRow.sellerName || t('كل البائعين'))} · ${esc(fmtTime(closedRow.at))}${closedRow.counted !== null && closedRow.counted !== undefined && closedRow.counted !== '' ? ` · ${esc(t('اللي عدّيته'))} ${esc(money(Number(closedRow.counted), closedRow.countCur || currency()))}` : ''}</div>
+                     ${closedGap !== null && Math.abs(closedGap) >= 0.005 ? `<p class="close-diff on warn">${esc(t('الفرق'))}: <b dir="ltr">${esc((closedGap > 0 ? '+' : '−') + money(Math.abs(closedGap), closedCur))}</b>${closedExpected !== null ? ` — ${esc(t('المتوقع'))} ${esc(money(closedExpected, closedCur))}` : ''}</p>` : ''}
+                     ${closedLast ? `<p class="hint" style="margin:6px 0 0">${esc(t('آخر تعديل'))}: ${esc(closedLast.byName || '')} · ${esc(fmtDate(closedLast.at))} ${esc(fmtTime(closedLast.at))} — ${esc(t('من'))} ${esc(money(Number(closedLast.from || 0), closedCur))} ${esc(t('لـ'))} ${esc(money(Number(closedLast.to || 0), closedCur))}${closedLast.reason ? ' · ' + esc(closedLast.reason) : ''}</p>` : ''}
                      <p class="hint" style="margin:6px 0 8px">${esc(t('التقفيل محفوظ ومش بيتقفل تاني. لو العدّ غلط، التصحيح بيتكتب تعديل بيقول مين عدّل، وامتى، ومن كام لكام.'))}</p>
                      <button class="chip-btn" id="cl-amend" type="button">${esc(t('عدّل العدّ'))}</button>
                      <div id="cl-amend-wrap" hidden style="margin-top:10px">
@@ -15512,18 +15608,18 @@ function renderClose() {
       // headings crushed into a narrow band over one sentence. On a day with no
       // tickets the sentence is the whole answer.
       d.liveRows.length
-        ? `<h2 class="section">تفصيل التكتات</h2>
+        ? `<h2 class="section">${esc(t('تفصيل التكتات'))}</h2>
     <div class="card close-card"><div class="table-wrap">${closeTableHtml(d)}</div></div>`
         : `<p class="hint close-quiet">${esc(t('مفيش تكتات على اسمك في اليوم ده'))}</p>`
     }
     ${
       d.cxlRows.length || d.backRows.length
-        ? `<h2 class="section">الملغي والاسترجاع</h2>`
+        ? `<h2 class="section">${esc(t('الملغي والاسترجاع'))}</h2>`
         : ''
     }
     ${closeMiniHtml(
-      `الملغي — ${arDigits(d.cxlRows.length)}`,
-      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['اللي لغى']],
+      `${t('الملغي')} — ${arDigits(d.cxlRows.length)}`,
+      [[t('السيريال')], [t('الضيف')], [t('المبلغ'), 'ct-money'], [t('اللي لغى')]],
       d.cxlRows
         .map(
           (r) => `<tr>
@@ -15534,11 +15630,11 @@ function renderClose() {
           </tr>`,
         )
         .join(''),
-      'مفيش إلغاء في اليوم ده',
+      t('مفيش إلغاء في اليوم ده'),
     )}
     ${closeMiniHtml(
-      `الاسترجاع — ${arDigits(d.backRows.length)}`,
-      [['السيريال'], ['الضيف'], ['المبلغ', 'ct-money'], ['الطريقة', 'ct-method']],
+      `${t('الاسترجاع')} — ${arDigits(d.backRows.length)}`,
+      [[t('السيريال')], [t('الضيف')], [t('المبلغ'), 'ct-money'], [t('الطريقة'), 'ct-method']],
       d.backRows
         .map(
           (r) => `<tr>
@@ -15549,17 +15645,19 @@ function renderClose() {
           </tr>`,
         )
         .join(''),
-      'مفيش استرجاع في اليوم ده',
+      t('مفيش استرجاع في اليوم ده'),
     )}
     <p class="hint">${
-      sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`
-    } الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.</p>
+      getLang() === 'en'
+        ? `These figures are on today's tickets${sellerId ? ` under ${esc(pickedName)}` : ' for every seller'}. Refunds come off what was collected; the rest is what is still unpaid.`
+        : `${sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`} الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.`
+    }</p>
     <div class="close-paper">
       <div class="seg s2 print-lang" id="cl-plang">
         <button type="button" class="seg-item${paperLang() === 'ar' ? ' on' : ''}" data-plang="ar">عربي</button>
         <button type="button" class="seg-item${paperLang() === 'en' ? ' on' : ''}" data-plang="en">English</button>
       </div>
-      <button class="primary" id="cl-print"> اطبع تقفيل اليوم (A4)</button>
+      <button class="primary" id="cl-print">${esc(t('اطبع تقفيل اليوم (A4)'))}</button>
     </div>`,
     { active: '', back: '#/home' },
   );
@@ -15729,6 +15827,11 @@ function renderClose() {
       // as well printed the same correction twice on the same row, in two
       // different date formats, which is how a log stops being trusted.
       await store.put('dayclose', next, row.id);
+      // The card above is held for the life of the screen so a background refresh
+      // cannot rewrite it under his hands. An amendment is not a background
+      // refresh: it is his own act, so the held row is dropped and re-read, and
+      // the screen shows the figure he just wrote.
+      state.closeClosed = null;
       await reload();
       syncNow();
       toast(t('اتسجل التعديل'), 'ok');
@@ -15756,7 +15859,7 @@ function renderClose() {
         setTimeout(() => countedInput.focus(), 220);
       }
       const hint = $('#cl-save-hint');
-      if (hint) hint.textContent = 'اكتب اللي عدّيته وسلّمته الأول — اليوم مش هيتسجل من غير الرقم اللي في إيدك.';
+      if (hint) hint.textContent = t('اكتب اللي عدّيته وسلّمته الأول — اليوم مش هيتسجل من غير الرقم اللي في إيدك');
       toast('اكتب اللي عدّيته وسلّمته الأول — اليوم مش هيتسجل من غيره', 'err');
       return;
     }
@@ -15926,7 +16029,19 @@ function renderCloses() {
       const cxl = (state.bookings || []).filter(
         (b) => String(b.tripDate || '').slice(0, 10) === String(day.date || '').slice(0, 10) && b.cancelled,
       ).length;
-      return { ...day, parts, centrePaid, partsPaid, total, gap, at, tickets, guests, sellerCount: parts.length, cxl };
+      // What the day is worth on the record he signed: the count, not the sum of
+      // the tickets. A close amended from 50 to 45 kept reading 50 here, still
+      // said «مطابق» over a drawer five short, and showed no amendment at all —
+      // while the screen itself promises the correction says who, when and from
+      // what to what. The row is the record now: the current count, the gap
+      // against the drawer, and every amendment under it in order.
+      const main = day.centre || parts[0] || null;
+      const counted = main && main.counted !== null && main.counted !== undefined && main.counted !== '' ? Number(main.counted) : null;
+      const countCur = (main && main.countCur) || null;
+      const expected = main && Array.isArray(main.expected) && main.expected[0] ? Number(main.expected[0].total || 0) : null;
+      const countGap = counted !== null && expected !== null ? Math.round((counted - expected) * 100) / 100 : null;
+      const amendments = main && Array.isArray(main.amendments) ? main.amendments.slice().sort((a, b) => String(a.at || '').localeCompare(String(b.at || ''))) : [];
+      return { ...day, parts, centrePaid, partsPaid, total, gap, at, tickets, guests, sellerCount: parts.length, cxl, main, counted, countCur, expected, countGap, amendments };
     })
     .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
   page(
@@ -15937,7 +16052,16 @@ function renderCloses() {
             .map((g) => {
               const cur = (g.centre && Array.isArray(g.centre.paid) && g.centre.paid[0] && g.centre.paid[0].cur) || currency();
               const who = g.centre ? g.centre.sellerName || 'السنتر' : g.parts.length === 1 ? g.parts[0].sellerName || '—' : `${arDigits(g.parts.length)} بائعين`;
-              const match = Math.abs(g.gap) < 0.005;
+              // Two different questions, and the badge answers the one the paper
+              // is signed on: did the cash in the box match the drawer. When a
+              // count exists the row shows the count and the count's gap; the
+              // centre-versus-sellers difference stays a line in the detail.
+              const partsGap = Math.abs(g.gap) < 0.005;
+              const figCur = g.counted !== null ? g.countCur || cur : cur;
+              const figVal = g.counted !== null ? g.counted : g.total;
+              const badgeOk = g.counted !== null ? g.countGap !== null && Math.abs(g.countGap) < 0.005 : partsGap;
+              const badgeGap = g.counted !== null ? g.countGap || 0 : g.gap;
+              const badgeText = badgeOk ? 'مطابق' : `${t('فرق')} ${money(Math.abs(badgeGap), figCur)} ${badgeGap < 0 ? t('ناقص') : t('زيادة')}`;
               return `<details class="close-row">
                 <summary class="close-sum">
                   <span class="close-date">${esc(dateLong(g.date))}</span>
@@ -15951,8 +16075,8 @@ function renderCloses() {
                       .filter(Boolean)
                       .join(' · '),
                   )}</span>
-                  <span class="close-figs"><b dir="ltr">${esc(money(g.total, cur))}</b><span class="close-badge ${match ? 'ok' : 'warn'}">${esc(match ? 'مطابق' : `فرق ${money(Math.abs(g.gap), cur)}`)}</span></span>
-                  <span class="close-who">${esc(who)} · ${esc(fmtDate(g.date))} ${esc(fmtTime(g.at))}</span>
+                  <span class="close-figs"><b dir="ltr">${esc(money(figVal, figCur))}</b><span class="close-badge ${badgeOk ? 'ok' : 'warn'}">${esc(badgeText)}</span></span>
+                  <span class="close-who">${esc(who)} · ${esc(fmtDate(g.date))} ${esc(fmtTime(g.at))}${g.amendments.length ? ` · ${arDigits(g.amendments.length)} ${esc(t('تعديل'))}` : ''}</span>
                 </summary>
                 <div class="close-detail">
                   ${
@@ -15965,7 +16089,15 @@ function renderCloses() {
                       (r) => `<div class="close-line"><i>${esc(r.sellerName || '—')}</i><b dir="ltr">${figsHtml(r.paid)}</b></div>`,
                     )
                     .join('')}
-                  ${g.parts.length && g.centre ? `<div class="close-line close-line-diff"><i>الفرق بين السنتر والبائعين</i><b dir="ltr">${esc(match ? money(0, cur) : money(g.gap, cur))}</b></div>` : ''}
+                  ${g.parts.length && g.centre ? `<div class="close-line close-line-diff"><i>الفرق بين السنتر والبائعين</i><b dir="ltr">${esc(partsGap ? money(0, cur) : money(g.gap, cur))}</b></div>` : ''}
+                  ${g.counted !== null ? `<div class="close-line"><i>${esc(t('اللي عدّه'))}</i><b dir="ltr">${esc(money(g.counted, figCur))}</b></div>` : ''}
+                  ${g.counted !== null && g.expected !== null ? `<div class="close-line"><i>${esc(t('المتوقع'))}</i><b dir="ltr">${esc(money(g.expected, figCur))}</b></div>` : ''}
+                  ${g.counted !== null && g.countGap !== null && Math.abs(g.countGap) >= 0.005 ? `<div class="close-line close-line-diff"><i>${esc(t('الفرق بين العدّ والمتوقع'))}</i><b dir="ltr">${esc((g.countGap > 0 ? '+' : '−') + money(Math.abs(g.countGap), figCur))}</b></div>` : ''}
+                  ${g.amendments
+                    .map(
+                      (a) => `<div class="close-line close-line-sub"><i>${esc(t('تعديل'))} — ${esc(a.byName || '')} · ${esc(fmtDate(a.at))} ${esc(fmtTime(a.at))}${a.reason ? ' · ' + esc(a.reason) : ''}</i><b dir="ltr">${esc(money(Number(a.from || 0), figCur))} → ${esc(money(Number(a.to || 0), figCur))}</b></div>`,
+                    )
+                    .join('')}
                   ${g.centre ? `<div class="close-line close-line-sub"><i>رجع وقت التقفيل</i><b dir="ltr">${figsHtml(g.centre.refunded)}</b></div>` : ''}
                   ${g.centre && Number((Array.isArray(g.centre.due) ? g.centre.due : []).reduce((n, x) => n + Number(x.total || 0), 0)) ? `<div class="close-line close-line-sub"><i>الباقي وقت التقفيل</i><b dir="ltr">${figsHtml(g.centre.due)}</b></div>` : ''}
                 </div>
@@ -16186,7 +16318,7 @@ function renderManager() {
   page(
     `<h2 class="section">لوحة المدير</h2>
     <div class="stat-grid">
-      <div class="stat">${statCard(groupTrips(today).length, 'trip')}</div>
+      <div class="stat">${statCard(tripsOnDay(todayISO()).length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
       ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t(isManager() ? 'المحصّل النهاردة — السنتر' : 'المحصّل النهاردة — بتاعك'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
@@ -16587,7 +16719,7 @@ async function renderSellers() {
     if (!acc) return;
     await pinLockSet(acc.id, null);
     await logEvent(`فك قفل الرقم السري عن ${acc.name}`, { kind: 'account', targetId: acc.id });
-    toast(t('اتفك القفل'));
+    toast('اتفك القفل');
     renderSellers();
   });
   on($('#app'), 'click', '[data-off]', async (e, t) => {
@@ -17646,7 +17778,7 @@ function renderScan() {
     if (!b) return;
     const ok = await boardNext(b);
     paintBoardList();
-    if (ok) toast(t('اتسجل الصعود'));
+    if (ok) toast('اتسجل الصعود');
   });
 
   out.addEventListener('click', async (e) => {
@@ -19706,7 +19838,7 @@ function collectSheet(bk) {
     await reload();
     syncNow();
     s.close();
-    toast(t('اتسجل التحصيل'));
+    toast('اتسجل التحصيل');
     renderBooking(bk.id);
   });
 }
@@ -19920,7 +20052,7 @@ function writeOffSheet(bk) {
     await reload();
     syncNow();
     s.close();
-    toast(t('اتشطب'));
+    toast('اتشطب');
     renderOwed();
   });
 }
@@ -20235,7 +20367,7 @@ async function renderCentreInfo() {
     codeCopy.onclick = async () => {
       try {
         await navigator.clipboard.writeText(String(centreCode || ''));
-        toast(t('اتنسخ'));
+        toast('اتنسخ');
       } catch (e) {
         toast(t('حدد الكود وانسخه'), 'warn');
       }
@@ -21158,7 +21290,7 @@ async function deviceLockSheet() {
       const ok = await bioRegister();
       on.disabled = false;
       if (ok) {
-        toast(t('مفعّل — القفل هيفتح التطبيق من المرة الجاية'));
+        toast('مفعّل — القفل هيفتح التطبيق من المرة الجاية');
         s.close();
       } else {
         toast(t('الجهاز ما رضيش يعمله — اتأكد إن على الجهاز بصمة أو رقم قفل'), 'err');
@@ -21170,7 +21302,7 @@ async function deviceLockSheet() {
       await meta.set('deviceBio', null);
       await meta.set('deviceBioWorked', false);
       await meta.set('deviceBioCapable', false);
-      toast(t('اتشال — الرقم السري هو اللي هيفتح'));
+      toast('اتشال — الرقم السري هو اللي هيفتح');
       s.close();
     };
 }

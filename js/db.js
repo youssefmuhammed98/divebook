@@ -387,6 +387,22 @@ const mayWrite = (kind, op) => {
   }
 };
 
+// Rows on this phone that cannot be read, by kind. Read by the screens that say
+// so and by the export on the store screen.
+export const unreadable = { byKind: new Map(), ids: [], seen: new Set() };
+function noteUnreadable(row) {
+  const k = String((row && row.kind) || 'record');
+  if (row && row.id && unreadable.seen.has(row.id)) return;
+  if (row && row.id) unreadable.seen.add(row.id);
+  unreadable.byKind.set(k, (unreadable.byKind.get(k) || 0) + 1);
+  if (row && row.id && !unreadable.ids.includes(row.id)) unreadable.ids.push(row.id);
+}
+export function unreadableCount() {
+  let n = 0;
+  for (const v of unreadable.byKind.values()) n += v;
+  return n;
+}
+
 export const store = {
   async put(kind, data, id = null, opts = {}) {
     if (!mayWrite(kind, 'put')) return null;
@@ -564,7 +580,13 @@ export const store = {
       try {
         out.push({ ...(await decryptJson({ iv: row.iv, ct: row.ct })), id: row.id, updatedAt: row.updatedAt });
       } catch (e) {
+        // A row this phone holds and cannot read: damaged, or written by a build
+        // that died half way. It is not deleted and it is not forgotten — it is
+        // counted, so the screens can say how many and the export can still get
+        // at them. A ticket that vanishes in silence is the one thing a seller
+        // cannot forgive.
         console.warn('record could not be decrypted', row.id, e);
+        noteUnreadable(row);
       }
     }
     return out;

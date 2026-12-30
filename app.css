@@ -1655,7 +1655,10 @@ input[type="date"] { color-scheme: dark; }
 /* A phone that has stopped sending says so here, on every screen, and a tap
    tries again. Nothing is drawn while sync is working. */
 .topstrip .ts-sync {
-  display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0;
+  /* Inline-block, not a flex row: a flex container turns its bare text into an
+     anonymous item, and an anonymous item cannot be shortened with an ellipsis —
+     which is why the words ran out of the pill no matter what max-width said. */
+  display: inline-block; flex: 0 1 auto; min-width: 0; line-height: 1.35;
   font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
   background: #3a1b1b; color: #ff9a90; cursor: pointer;
   /* It lives in the tightest row on the screen: it shortens with an ellipsis
@@ -1663,7 +1666,12 @@ input[type="date"] { color-scheme: dark; }
   max-width: 46%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
 .topstrip .ts-date, .topstrip .ts-wx { flex: none; }
-.topstrip .ts-sync::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+/* The dot used to be a flex item inside the pill, and a flex row cannot ellipsis
+   its text: «شغل لسه مش طالع ↻» printed 142px of words inside a 108px pill and ran
+   out of the box on every screen. The dot is a background now and the words are
+   one run of text, so they shorten instead of overflowing. */
+.topstrip .ts-sync { padding-inline-start: 16px; background-image: radial-gradient(circle, currentColor 0 3px, transparent 3px); background-repeat: no-repeat; background-position: 7px center; background-size: 6px 6px; }
+.topstrip .ts-sync::before { content: none; }
 /* A chip that is not being shown must not be drawn at all. display:inline-flex
    above beats the browser's own [hidden] rule, so an empty pill with its dot
    stayed on the strip for good — which is the red dot he kept seeing. */
@@ -2648,6 +2656,10 @@ p.money-line .ml-fig { white-space: nowrap; }
    it is the largest text in the head, well above the form title, and a long
    name wraps to a second line rather than shrinking to fit beside the mark. */
 .sf-centre { font-size: 21pt; font-weight: 800; color: #12222e; letter-spacing: .1px; line-height: 1.03; text-align: start; overflow-wrap: break-word; hyphens: none; min-width: 0; }
+/* The name is a name, not a paragraph: it may wrap once, and it may never be
+   wider than the box it sits in. At 21pt a long centre name measured 228px in a
+   208px box and printed past the letterhead's edge. */
+.sf-brand .sf-centre { max-width: 100%; font-size: clamp(13pt, 4.2vw, 19pt); }
 .sf-phone { color: #55636e; letter-spacing: 0; margin-inline-start: 2mm; font-size: 7.5pt; unicode-bidi: isolate; }
 .doc-contact { color: #55636e; font-size: 7.5pt; unicode-bidi: isolate; }
 .sf-meta { flex: none; min-width: 46mm; display: grid; gap: .9mm; font-size: 8pt; }

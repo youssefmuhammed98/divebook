@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v771';
+export const APP_BUILD = 'divebook-v772';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11668,15 +11668,43 @@ function renderRatings() {
         ${boats.map((b) => `<button class="rt-chip${boat === b ? ' on' : ''}" data-rtboat="${esc(b)}">${esc(b)}</button>`).join('')}
       </div>`
     : '';
+  // How the month actually sits: five to one, the count beside each bar. A
+  // manager reads the shape of the month at a glance — nine fives and one two
+  // is a different centre from ten 4.1s.
+  const dist = [5, 4, 3, 2, 1].map((n) => ({ n, c: list.filter((r) => Math.round(Number(r.overall || 0)) === n).length }));
+  const top = Math.max(1, ...dist.map((d) => d.c));
+  const distBlock = list.length
+    ? `<div class="rt-dist">${dist
+        .map(
+          (d) => `<div class="rt-drow"><span class="rt-dn">${d.n}<span class="rt-dstar">★</span></span>
+            <span class="rt-dbar"><i style="width:${Math.max(d.c ? 6 : 0, Math.round((d.c / top) * 100))}%"></i></span>
+            <b class="rt-dc">${rtNum(d.c)}</b></div>`,
+        )
+        .join('')}</div>`
+    : '';
+  const stars = (n) => {
+    const k = Math.max(0, Math.min(5, Math.round(Number(n) || 0)));
+    return `<span class="rt-stars" dir="ltr" aria-label="${k}/5">${'★'.repeat(k)}<span class="off">${'★'.repeat(5 - k)}</span></span>`;
+  };
   const rows = list.length
     ? list
         .map((r) => {
           const name = String(r.guest || '').trim() || String(r.serial || '');
           const initial = (name.match(/[\p{L}\p{N}]/u) || [''])[0].toUpperCase();
-          const meta = [r.boat, rtDay(r.day), r.seller].map((x) => String(x || '').trim()).filter(Boolean).join(' · ');
+          // The trip comes from the ticket the rating points at, when this phone
+          // still holds it: the boat alone does not tell a manager which trip the
+          // guest is complaining about.
+          const bk = (state.bookings || []).find((b) => b && r.serial && String(b.serial || '') === String(r.serial || ''));
+          const trip = bk ? String(bk.tripName || '').trim() : '';
+          const meta = [trip, r.boat, rtDay(r.day), r.seller].map((x) => String(x || '').trim()).filter(Boolean).join(' · ');
+          const said = String(r.comment || '').trim();
           return `<button class="rt-row" data-go="#/rating/${esc(r.token)}">
             <span class="rt-av">${esc(initial)}</span>
-            <span class="rt-row-main"><span class="rt-name">${esc(name)}</span><span class="rt-meta">${esc(meta)}</span></span>
+            <span class="rt-row-main">
+              <span class="rt-name">${esc(name)} ${stars(r.overall)}</span>
+              ${said ? `<span class="rt-said">${esc(said)}</span>` : ''}
+              <span class="rt-meta">${esc(meta)}</span>
+            </span>
             <span class="rt-score">${rtNum(Number(r.overall || 0), true)}</span>
           </button>`;
         })
@@ -11694,7 +11722,7 @@ function renderRatings() {
   page(
     `<h2 class="section">${esc(t('التقييمات'))}<span class="rt-sub">${esc(t('آخر ٣٠ يوم'))}</span></h2>
     ${chips}
-    <div class="card rt-sum">${head}</div>
+    <div class="card rt-sum">${head}${distBlock}</div>
     ${rows}`,
     { active: '', back: '#/home' },
   );

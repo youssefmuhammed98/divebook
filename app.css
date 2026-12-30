@@ -4550,3 +4550,16 @@ label.check input { flex: 0 0 auto; }
    the same notches, the same wave. It is drawn at the picture's own ratio, so
    nothing is cropped. */
 .ticket-shot { display: block; width: 100%; height: auto; border-radius: 20px; }
+
+/* The ratings screen with the month in it: the shape of the scores, then one
+   row per guest with his stars, what he said, and the trip it came from. */
+.rt-dist { margin-top: 12px; display: flex; flex-direction: column; gap: 6px; }
+.rt-drow { display: grid; grid-template-columns: 34px 1fr 26px; align-items: center; gap: 8px; }
+.rt-dn { color: var(--muted); font-size: 12.5px; display: inline-flex; align-items: center; gap: 2px; }
+.rt-dstar { color: var(--gold, #e8b04b); font-size: 11px; }
+.rt-dbar { height: 8px; border-radius: 6px; background: rgba(255, 255, 255, .07); overflow: hidden; }
+.rt-dbar i { display: block; height: 100%; border-radius: 6px; background: var(--gold, #e8b04b); }
+.rt-dc { font-size: 12.5px; color: var(--muted); text-align: end; }
+.rt-stars { font-size: 12px; letter-spacing: 1px; color: var(--gold, #e8b04b); }
+.rt-stars .off { color: rgba(255, 255, 255, .18); }
+.rt-said { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; color: var(--text, #e8eef6); font-size: 13px; line-height: 1.45; }

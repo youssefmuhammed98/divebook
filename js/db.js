@@ -654,6 +654,36 @@ export const store = {
     await tx('records', 'readwrite', (s) => s.put({ ...row, updatedAt: when, iv: enc2.iv, ct: enc2.ct }));
   },
 
+  // Marks that already arrived and were filed away before the fix above: the
+  // server will not send them again, because this phone has already taken that
+  // version. They are replayed from the phone's own store, oldest first, so the
+  // last mark on a guest is the one the sheet shows — a guest marked aboard and
+  // then unmarked ends unmarked.
+  async replayStoredBoarding() {
+    const db = await openDb();
+    const rows = await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readonly');
+      const rq = t.objectStore('records').getAll();
+      rq.onsuccess = () => resolve(rq.result || []);
+      rq.onerror = () => reject(rq.error);
+    });
+    const marks = rows.filter((r) => r && r.kind === 'boarding' && !r.deleted && r.iv);
+    marks.sort((a, b) => String(a.updatedAt || '').localeCompare(String(b.updatedAt || '')));
+    let n = 0;
+    for (const m of marks) {
+      let p = null;
+      try {
+        p = await decryptJson({ iv: m.iv, ct: m.ct });
+      } catch (e) {
+        continue;
+      }
+      if (!p || !p.bookingId) continue;
+      await this.applyBoardingLocal(p.bookingId, Number(p.index) || 0, p.on !== false, String(p.at || m.updatedAt || ''));
+      n += 1;
+    }
+    return n;
+  },
+
   // Marks made before boarding was its own kind are sitting on phones as patch
   // rows, and a reception phone may not write a patch: the server refuses them
   // and the guest stays ticked on one phone only. They are turned into boarding
@@ -886,7 +916,12 @@ export const store = {
           skipped++;
           continue;
         }
-        if (r.kind === PATCH_KIND) {
+        // A boarding mark travels as its own kind, and it is applied like a
+        // patch — not filed away as a record nobody reads. It used to fall
+        // through to the plain copy below, so the row arrived on the second
+        // phone, sat there with nothing dirty on it, and the sheet still showed
+        // an empty box: the mark had landed but was never put on the ticket.
+        if (r.kind === PATCH_KIND || r.kind === 'boarding') {
           patchRows.push(r);
           skipped++;
           continue;

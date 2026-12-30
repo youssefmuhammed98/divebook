@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v724';
+export const APP_BUILD = 'divebook-v725';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1338,6 +1338,19 @@ export async function boot() {
       .pruneConflictRows()
       .then((n) => {
         meta.set('conflictsPruned', true).catch(() => null);
+        if (n) reload().catch(() => null);
+      })
+      .catch(() => null);
+  }).catch(() => null);
+  // A boarding row that arrived before the fix was stored and never drawn.
+  // Replayed once from this phone's own store, so the manager's sheet shows the
+  // tick without waiting for a mark that will never be sent again.
+  meta.get('boardingReplayed').then((done) => {
+    if (done) return;
+    store
+      .replayStoredBoarding()
+      .then((n) => {
+        meta.set('boardingReplayed', true).catch(() => null);
         if (n) reload().catch(() => null);
       })
       .catch(() => null);

@@ -1689,6 +1689,9 @@ input[type="date"] { color-scheme: dark; }
    colour, so it reads at a glance without reading the sentence. */
 .topstrip .ts-sync[data-state='off'] { background: #3a1b1b; color: #ff9a90; }
 .topstrip .ts-sync[data-state='weak'] { background: #3a2f14; color: var(--amber); }
+/* Signed out is its own state, in the app's own blue: it is not a fault in the
+   connection, and it must not read like one. */
+.topstrip .ts-sync[data-state='signin'] { background: #12283a; color: var(--cyan); }
 .topstrip .ts-sync[data-state='sync'] { background: #12293f; color: #8fc0e0; }
 .topstrip .ts-sync[data-state='sync']::before { animation: ts-pulse 1.1s ease-in-out infinite; }
 @keyframes ts-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }

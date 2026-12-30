@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v801';
+export const APP_BUILD = 'divebook-v802';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5410,6 +5410,27 @@ async function paintStripSync() {
   // badge says the state and the count, and drops the sentence around them. The
   // long form printed the weekday off the left edge of the screen.
   const tight = typeof window !== 'undefined' && window.innerWidth <= 430;
+  // Signed out is not a weak network, and it was reading as one. The app only
+  // pushes while somebody is signed in: with no session it skips the send
+  // entirely, and the chip blamed the connection while the queue grew behind it
+  // and the licence heartbeat kept the centre looking alive on the panel. This
+  // is asked before any network reading, and it says the true thing with the
+  // door to the sign-in beside it.
+  if (!getSession() && (waiting || heldN)) {
+    delete el.dataset.dot;
+    el.style.display = '';
+    el.dataset.state = 'signin';
+    el.textContent = tight
+      ? en ? `Sign in · ${nWait}` : `سجّل دخول · ${nWait}`
+      : en ? `Sign in to send · ${nWait}` : `سجّل دخول عشان البيانات تطلع · ${nWait}`;
+    el.title = en
+      ? 'Nobody is signed in, so nothing on this phone is being sent. Tap to sign in.'
+      : 'مفيش حد مسجل دخول، فمفيش حاجة بتطلع من التليفون ده. دوس تسجل دخول.';
+    el.onclick = () => {
+      location.hash = '#/login';
+    };
+    return;
+  }
   if (offline || slowLink || linkFailed || waiting) {
     delete el.dataset.dot;
     el.style.display = '';
@@ -11286,6 +11307,11 @@ setWriteGuard((kind) => {
   // new work: a suspended centre may still take it in. A new booking is the one
   // door that stays shut, and it is shut at the booking, not at the cash.
   if (kind === 'payment') return true;
+  // Staff accounts queue like every other write. A manager on a bad connection
+  // adding a seller is not new money and not a new ticket: the account is
+  // written on this phone and goes up with the next send, so a licence reading
+  // reached on a weak connection must not turn the button into a dead one.
+  if (kind === 'account') return true;
   const now = Date.now();
   if (now - writeRefusedAt > 4000) {
     writeRefusedAt = now;
@@ -16792,7 +16818,8 @@ async function renderSellers() {
     const btn = ev && ev.currentTarget;
     if (btn && btn.disabled) return;
     if (btn) btn.disabled = true;
-    if (await licenceLock('إضافة موظف مقفولة')) { if (btn) btn.disabled = false; return; }
+    // No licence gate on staff: the account is a local write that queues, and
+    // the gate turned a weak connection into a button that did nothing.
     const name = $('[name="n-name"]').value.trim();
     const role = $('[name="n-role"]').value;
     const pin = $('[name="n-pin"]').value;

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v746';
+export const APP_BUILD = 'divebook-v747';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4828,8 +4828,8 @@ function syncNote() {
   if (String(state.syncWhy || '') === '401' || state.syncStatus === 'الحساب مش معروف على السيرفر') {
     return `${scope}<div class="sync-note-row bad" id="sync-signin"><span aria-hidden="true">⚠</span><span>${esc(
       getLang() === 'en'
-        ? 'The server does not know this account — sign in again'
-        : 'السيرفر مش عارف الحساب ده — لازم تدخل تاني',
+        ? 'This account needs signing in again'
+        : 'الحساب ده محتاج تسجيل دخول تاني',
     )}</span><button class="link" id="sign-again">${esc(getLang() === 'en' ? 'Sign in again' : 'ادخل تاني')}</button></div>`;
   }
   if (!at || isNaN(at.getTime())) return scope;
@@ -5385,10 +5385,31 @@ function paintSync() {
   const again = document.querySelector('#sign-again');
   if (again)
     again.onclick = () => {
+      // A tap that lands nowhere is worse than no button: the reviewer pressed
+      // one for five hours and nothing moved. The session is dropped, the screen
+      // is drawn here, and if the hash event never arrives the route is called
+      // directly — so the tap always ends on the sign-in list.
       state.account = null;
-      setSession(null);
+      try {
+        setSession(null);
+      } catch (e) {
+        /* the session is dropped below whatever the store says */
+      }
       location.hash = '#/login';
-      renderLogin();
+      try {
+        renderLogin();
+      } catch (e) {
+        /* fall through to the route below */
+      }
+      setTimeout(() => {
+        if (!document.querySelector('#app .accounts')) {
+          try {
+            route('#/login');
+          } catch (e) {
+            /* nothing left to try: the screen is already where it was */
+          }
+        }
+      }, 80);
     };
   const btn = document.querySelector('#sync-now');
   if (btn)
@@ -5396,7 +5417,7 @@ function paintSync() {
       const r = await syncNow({ force: true });
       toast(
         r.error === 401
-          ? 'السيرفر مش عارف الحساب ده — لازم تدخل تاني'
+          ? 'الحساب ده محتاج تسجيل دخول تاني'
           : r.error
             ? 'المزامنة فشلت'
             : r.offline

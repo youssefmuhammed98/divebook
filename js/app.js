@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v751';
+export const APP_BUILD = 'divebook-v752';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4833,6 +4833,18 @@ function syncNote() {
       `${n} ${n === 1 ? t('صف ما قبلوش السيرفر') : t('صفوف ما قبلوهاش السيرفر')} — لسه على التليفون`,
     )}</span><button class="link" id="sync-now">${esc(t('جرّب تاني'))}</button></div>`;
   }
+  // One line, and only when the oldest stuck row is old enough to matter. No
+  // kinds, no counts, no hour to work out, and nothing to tap: the list is gone
+  // by his decision, and a manager reading a queue of codes learns nothing he
+  // can act on.
+  const stuckSince = Number(state.heldOldestAt) || 0;
+  if (isManager() && stuckSince && Date.now() - stuckSince > 6 * 60 * 60 * 1000) {
+    return `${scope}<div class="sync-note-row bad" id="held-old"><span aria-hidden="true">⚠</span><span>${esc(
+      getLang() === 'en'
+        ? 'Work on this phone has not gone out for hours'
+        : 'فيه شغل على التليفون بقاله ساعات مش طالع',
+    )}</span></div>`;
+  }
   if (!at || isNaN(at.getTime())) return scope;
   // An old timestamp is a fault, and it used to be printed in the same grey as a
   // good one — the manager read «آخر مزامنة 09:12» as a fact about his data while
@@ -4929,6 +4941,15 @@ async function paintStripSync() {
     return v && v.at === r.updatedAt ? v : null;
   };
   const held = allRows.filter((r) => !!heldAt(r));
+  // How long the oldest of them has been stuck, so the home can say it in one
+  // line once it is old enough to matter, instead of listing them.
+  const heldTimes = held
+    .map((r) => {
+      const m = heldAt(r);
+      return m && m.at ? Date.parse(String(m.at)) : 0;
+    })
+    .filter((t) => t > 0);
+  state.heldOldestAt = heldTimes.length ? Math.min.apply(null, heldTimes) : 0;
   const rows = allRows.filter((r) => !heldAt(r));
   const pending = rows.length;
   state.pendingRows = pending;
@@ -4998,10 +5019,8 @@ async function paintStripSync() {
       ? getLang() === 'en' ? 'Sign in again ↻' : 'لازم تدخل تاني ↻'
     : serverDown
       ? getLang() === 'en' ? 'Server not answering ↻' : 'السيرفر مش بيرد ↻'
-      : refused > 0
-        ? getLang() === 'en' ? `${nOf(refused)} refused ↻` : `${nOf(refused)} ما قبلوهاش السيرفر ↻`
-        : pending === 0 && heldN > 0
-          ? getLang() === 'en' ? `${nOf(heldN)} refused — retrying ↻` : `${nOf(heldN)} السيرفر رفضها — بتحاول ↻`
+      : refused > 0 || (pending === 0 && heldN > 0)
+        ? getLang() === 'en' ? 'Work not out yet ↻' : 'شغل لسه مش طالع ↻'
           : getLang() === 'en' ? `${nOf(pending)} waiting ↻` : `${nOf(pending)} مستنية ↻`;
   // Which centre these rows belong to. A phone that has opened more than one
   // centre was told «something is waiting» with no way to know which centre's
@@ -5035,13 +5054,9 @@ async function paintStripSync() {
   // The mark is the whole door for a refused sign-in: he asked for one place
   // that shows the state and one tap that fixes it, so tapping «لازم تدخل تاني»
   // opens the account picker instead of trying the same refused request again.
-  const act = unknownAccount
-    ? signInAgain
-    : pending === 0 && heldN > 0
-      ? () => { location.hash = '#/held'; }
-      : refused > 0
-        ? () => refusedSheet()
-        : retry;
+  // The mark never opens a list: the held screen is gone for every role, and a
+  // tap on the mark only asks the phone to try again.
+  const act = unknownAccount ? signInAgain : retry;
   el.onclick = act;
   el.onkeydown = (e) => {
     if (e.key === 'Enter' || e.key === ' ') act();
@@ -5120,124 +5135,11 @@ function renderHeldPlain(held, en) {
 }
 
 async function renderHeld() {
-  if (!state.account) return goHome();
-  // The list is built from the count the strip keeps, and the strip is painted
-  // on its own clock: a phone that opened this screen straight after a start
-  // drew an empty list over rows that were really there. Ask for the count
-  // first, then draw.
-  if (!Array.isArray(state.heldRows) || !state.heldRows.length) {
-    await paintStripSync().catch(() => null);
-  }
-  const held = Array.isArray(state.heldRows) ? state.heldRows : [];
-  const en = getLang() === 'en';
-  // The rows and the reasons are the manager's: he is the one who can act on
-  // them. Every other seat gets the plain screen above.
-  if (!isManager()) return renderHeldPlain(held, en);
-  // A ticket or a payment among these is not a queue to tidy later: it is a
-  // guest on a boat, or money that is not where it should be. It is said first,
-  // on the screen, not folded into a count.
-  const money = held.filter((r) => r.kind === 'booking' || r.kind === 'payment' || r.kind === 'handover');
-  const moneyLines = money
-    .map((r) => {
-      const b = (state.bookings || []).find((x) => String(x.id) === String(r.id));
-      const label = b ? `${esc(b.serial || '')} — ${esc(b.tripName || '')}` : esc(String(r.id).slice(0, 8));
-      return `<li dir="auto">${label}</li>`;
-    })
-    .join('');
-  const byKind = {};
-  for (const r of held) {
-    const k = String(r.kind || 'booking');
-    const why = String(r.why || '');
-    byKind[k] = byKind[k] || {};
-    byKind[k][why] = (byKind[k][why] || 0) + 1;
-  }
-  const lines = Object.keys(byKind)
-    .map((k) => {
-      const reasons = Object.keys(byKind[k])
-        .map((why) => `${arDigits(byKind[k][why])} — ${esc(why ? refusedWhyWords(why) : en ? 'no reason was recorded' : 'مفيش سبب متسجل')}`)
-        .join('<br>');
-      return `<div class="card" style="margin-bottom:8px">
-        <b>${esc(t(REFUSED_KIND[k] || k))}</b>
-        <div class="hint" style="margin:4px 0 0">${reasons}</div>
-      </div>`;
-    })
-    .join('');
-  page(`
-    <h2 class="section">${esc(en ? 'Rows the server refused' : 'صفوف السيرفر رفضها')}</h2>
-    ${
-      money.length
-        ? `<div class="card" style="border:1px solid var(--red,#b3261e);margin-bottom:10px">
-            <b style="color:var(--red,#b3261e)">${esc(en ? 'Money is in these rows' : 'في فلوس في الصفوف دي')}</b>
-            <p class="hint" style="margin:6px 0 0">${esc(
-              en
-                ? 'A ticket or a payment here has not reached the server. Do not leave this screen until it is on the server or you know why it is not.'
-                : 'في تكت أو دفعة هنا ما وصلتش للسيرفر. ما تسيبش الشاشة دي غير لما تطلع للسيرفر أو تعرف ليه لأ.',
-            )}</p>
-            <ul style="margin:6px 0 0;padding-inline-start:18px">${moneyLines}</ul>
-          </div>`
-        : ''
-    }
-    <p class="hint">${esc(
-      en
-        ? `${held.length} row(s) on this phone that the server named and did not take. The phone keeps them and asks again on its own, waiting longer each time. Nothing here has been deleted.`
-        : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم وبيحاول فيهم تاني لوحده، والمدة بين كل محاولة بتطول. مفيش حاجة اتشالت.`,
-    )}</p>
-    ${lines}
-    <div class="card" style="margin-bottom:10px">
-      <b>${esc(en ? 'What to do about it' : 'تعمل إيه فيهم')}</b>
-      <div class="hint" style="margin:4px 0 0">${esc(
-        en
-          ? 'They are retried by themselves, and the wait grows each time the server refuses. A row refused because this account may not write it goes up under the account that made it: sign in as that account and press «Try again».'
-          : 'الصفوف دي بتتحاول لوحدها، والمدة بين كل محاولة بتطول كل مرة السيرفر يرفض. الصف اللي اترفض لأن الحساب ده مش من حقه يكتبه بيطلع لما تسجّل دخول بالحساب اللي عمله وتدوس «جرّب تاني».',
-      )}</div>
-    </div>
-    <div class="card" style="margin-bottom:10px">
-      <b>${esc(en ? 'Every row' : 'كل صف')}</b>
-      <div class="hint" style="margin:4px 0 0">${held
-        .map((r) => {
-          const b = (state.bookings || []).find((x) => String(x.id) === String(r.id));
-          const label = b ? `${esc(b.serial || '')} — ${esc(b.tripName || '')}` : esc(String(r.id).slice(0, 8));
-          const why = String(r.why || '');
-          const left = Number(r.next || 0) - Date.now();
-          const when = left > 0
-            ? (en ? ` · tries again in ${Math.ceil(left / 60000)} min` : ` · هيحاول تاني بعد ${arDigits(Math.ceil(left / 60000))} دقيقة`)
-            : (en ? ' · tries again on the next sync' : ' · هيحاول تاني مع المزامنة الجاية');
-          return `<div dir="auto" style="margin:2px 0">${label} <span class="muted">· ${esc(t(REFUSED_KIND[r.kind] || r.kind || ''))}${why ? ' · ' + esc(refusedWhyWords(why)) : ''}${when}</span></div>`;
-        })
-        .join('')}</div>
-    </div>
-    <div class="btn-row">
-      <button class="primary" id="held-again" type="button">${esc(en ? 'Try again' : 'جرّب تاني')}</button>
-    </div>
-    <p class="hint">${esc(
-      en
-        ? 'Trying again sends them now instead of waiting. Nothing on this screen removes work from this phone.'
-        : '«جرّب تاني» بيبعتهوم دلوقتي بدل ما تستنى. مفيش حاجة على الشاشة دي بتشيل شغل من التليفون.',
-    )}</p>
-  `);
-  const again = document.getElementById('held-again');
-  if (again)
-    again.onclick = async () => {
-      again.disabled = true;
-      // A held row is held because the phone stopped asking. Clearing the memo
-      // for these rows is what makes the next sync try them again; nothing is
-      // deleted, and a row the server still will not take comes straight back
-      // into the memo with the reason it gave this time.
-      const memoLeft = (await meta.get('lostMemo').catch(() => null)) || {};
-      const whyLeft = (await meta.get('lostWhy').catch(() => null)) || {};
-      for (const r of held) {
-        delete memoLeft[String(r.id)];
-        delete whyLeft[String(r.id)];
-      }
-      await meta.set('lostMemo', memoLeft).catch(() => null);
-      await meta.set('lostWhy', whyLeft).catch(() => null);
-      await syncNow({ force: true }).catch(() => null);
-      await reload();
-      await paintStripSync();
-      again.disabled = false;
-      toast(en ? 'Tried again' : 'جرّبت تاني', 'ok');
-      route('#/held');
-    };
+  // The list is gone for every role, by his decision: a seller or an assistant
+  // never sees it, and a manager gets one plain line on the home instead of
+  // kinds and counts. The rows stay on the phone and keep retrying; nothing
+  // here removes or hides work.
+  return goHome();
 }
 
 function refusedSheet() {

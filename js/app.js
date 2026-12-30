@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v798';
+export const APP_BUILD = 'divebook-v799';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4021,13 +4021,103 @@ function renderStoreStuck() {
     ${brandMark()}
     <p class="welcome-line">${esc(
       t2(
-        'بيانات التطبيق على التليفون ده مش بتتفتح. لو مسحت بيانات الموقع، اكتب كود السنتر تاني — البيانات اللي على السيرفر بترجع لوحدها.',
-        'The app\'s data on this phone will not open. If the site data was cleared, type the centre code again — what the server holds comes back by itself.',
+        'بيانات التطبيق على التليفون ده مش بتتفتح. مفيش حاجة اتمسحت — التطبيق بيحاول يفتحها من جديد.',
+        'The app\'s data on this phone will not open. Nothing has been deleted — the app is trying to open it again.',
       ),
     )}</p>
-    <button class="primary" id="stuck-join">${esc(t2('افتح بكود السنتر', 'Open with the centre code'))}</button>
-    <button class="ghost" id="stuck-reload">${esc(t2('جرّب تاني', 'Try again'))}</button>
+    <button class="primary" id="stuck-repair">${esc(t2('صلّح من غير ما تمسح', 'Repair without deleting'))}</button>
+    <button class="ghost" id="stuck-export">${esc(t2('نزّل نسخة من اللي بيتقرأ', 'Download what can still be read'))}</button>
+    <div class="muted" id="stuck-say" style="min-height:18px"></div>
+    <button class="ghost" id="stuck-join">${esc(t2('افتح بكود السنتر', 'Open with the centre code'))}</button>
   </div>`, { label: false });
+  const say = (msg, err) => {
+    const el = $('#stuck-say');
+    if (el) el.textContent = msg;
+    if (err) toast(msg, 'err');
+  };
+  // Repair that deletes nothing: the app's caches are the shell, not the work.
+  // The store is asked to open again with a fresh connection, and the page comes
+  // back only if it did — a reload that lands on the same screen is a reload
+  // that taught nobody anything.
+  const rep = $('#stuck-repair');
+  if (rep)
+    rep.onclick = async () => {
+      rep.disabled = true;
+      rep.textContent = t2('بيصلّح…', 'Repairing…');
+      let opened = false;
+      try {
+        for (const k of await caches.keys()) await caches.delete(k).catch(() => null);
+      } catch (e) {}
+      try {
+        await openDb();
+        opened = true;
+      } catch (e) {
+        opened = false;
+      }
+      if (opened) {
+        say(t2('اتفتحت — بنعيد التحميل', 'It opened — reloading'), false);
+        location.reload();
+        return;
+      }
+      rep.disabled = false;
+      rep.textContent = t2('صلّح من غير ما تمسح', 'Repair without deleting');
+      say(t2('لسه مش بتتفتح. جرّب «نزّل نسخة من اللي بيتقرأ» قبل أي حاجة تانية.', 'Still will not open. Try the download first, before anything else.'), true);
+    };
+  // Everything the phone can still read, as one plain file: a person can open it
+  // on any machine with no app of ours. The count is on the screen, so he knows
+  // whether it found his day or nothing at all.
+  const exp = $('#stuck-export');
+  if (exp)
+    exp.onclick = async () => {
+      exp.disabled = true;
+      exp.textContent = t2('بيجمع…', 'Collecting…');
+      let rows = [];
+      let how = 'plain';
+      try {
+        rows = (await snapshotRecords()) || [];
+      } catch (e) {
+        rows = [];
+      }
+      if (!rows.length) {
+        // The store itself will not answer: take the raw rows out of the browser
+        // so the bytes are not lost, and say plainly that they need the centre
+        // code to be read.
+        try {
+          rows = await rawStoreRows();
+          how = 'raw';
+        } catch (e) {
+          rows = [];
+        }
+      }
+      if (!rows.length) {
+        exp.disabled = false;
+        exp.textContent = t2('نزّل نسخة من اللي بيتقرأ', 'Download what can still be read');
+        say(t2('مفيش حاجة اتقرأت من التخزين. متسمحش حاجة قبل ما تكلم الدعم.', 'Nothing could be read from the store. Do not clear anything before you talk to support.'), true);
+        return;
+      }
+      const name = `octode-${how}-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.json`;
+      const body = JSON.stringify({ app: BUILD, exportedAt: new Date().toISOString(), how, centre: (state.centre && state.centre.name) || '', count: rows.length, rows }, null, 1);
+      try {
+        const url = URL.createObjectURL(new Blob([body], { type: 'application/json' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = name;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      } catch (e) {
+        say(t2('التنزيل مش متاح على التليفون ده', 'The download is not available on this phone'), true);
+      }
+      exp.disabled = false;
+      exp.textContent = t2('نزّل نسخة تانية', 'Download again');
+      say(
+        how === 'raw'
+          ? t2(`نزّلت ${rows.length} صف خام — بيتقرأ بكود السنتر بس`, `Saved ${rows.length} raw rows — they need the centre code to be read`)
+          : t2(`نزّلت ${rows.length} صف — الملف على تليفونك`, `Saved ${rows.length} rows — the file is on your phone`),
+        false,
+      );
+    };
   const j = $('#stuck-join');
   if (j)
     j.onclick = () => {
@@ -4036,8 +4126,37 @@ function renderStoreStuck() {
       location.hash = '#/join';
       location.reload();
     };
-  const r = $('#stuck-reload');
-  if (r) r.onclick = () => location.reload();
+}
+
+// The rows as they sit in the browser, without the app's own layer on top: used
+// only when the store will not open, so that the bytes can leave the phone.
+async function rawStoreRows() {
+  const open = () =>
+    new Promise((res, rej) => {
+      const r = indexedDB.open('divebook');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error || new Error('open failed'));
+      r.onblocked = () => rej(new Error('blocked'));
+    });
+  const db = await open();
+  const names = [...db.objectStoreNames];
+  const out = [];
+  for (const store of names) {
+    const rows = await new Promise((res) => {
+      try {
+        const g = db.transaction(store, 'readonly').objectStore(store).getAll();
+        g.onsuccess = () => res(g.result || []);
+        g.onerror = () => res([]);
+      } catch (e) {
+        res([]);
+      }
+    });
+    for (const r of rows) out.push({ store, row: r });
+  }
+  try {
+    db.close();
+  } catch (e) {}
+  return out;
 }
 
 function renderLogin() {

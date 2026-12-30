@@ -701,11 +701,18 @@ function ageAt(dob, onISO) {
 // Every fixed word on a paper carries both languages now: the Arabic reads
 // first and the English sits under it in the lighter weight. What a person
 // typed — a guest, a hotel, a boat, a seller — is never touched.
-const BI = (ar, en) => `${esc(ar)}<span class="bi-en">${esc(en)}</span>`;
+// One paper, one language. The pair used to print both at once — Arabic then
+// the English in its own span — and a paper he signs came out reading «رقم
+// التكت / Ticket No.». The language asked for is the language printed; the
+// other one is not on the sheet at all.
+const BI = (ar, en) => (arNow() ? esc(ar) : esc(en));
 // A note under a table is a sentence in two languages, so each language gets its
 // own line: the Arabic first, the English under it in the lighter type. Passing
 // markup through BI inside running text printed the two over each other.
-const noteLines = (ar, en) => `<div class="sr-note"><div>${ar}</div><div class="sr-note-en">${en}</div></div>`;
+// One note in one language, the paper's own. It printed the Arabic paragraph
+// and the English one under it, which is the same fault as a label printed
+// twice: the sheet he signs reads in one language.
+const noteLines = (ar, en) => `<div class="sr-note"><div>${arNow() ? ar : en}</div></div>`;
 const AR_WD = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 const AR_MO = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 // Latin digits on the paper too, for the reason arDigits gives in app.js: one

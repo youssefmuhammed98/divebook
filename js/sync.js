@@ -370,6 +370,12 @@ export async function syncNowFresh(opts = {}) {
 // row every couple of seconds burns a customer's data and battery for nothing,
 // and it is the shape that filled a database with dead rows this morning.
 const RETRY_FLOOR_MS = 30000;
+// A refused sign-in is not a slow network. The server answered «I do not know
+// this account», and asking it again every thirty seconds cannot change that:
+// only a fresh sign-in can. The phone stops asking for half an hour and lets
+// the screen ask the person instead, so a dead session does not read as bad
+// wifi and does not burn a customer's data retrying a closed door.
+const AUTH_FLOOR_MS = 30 * 60 * 1000;
 // The floor lives on the phone, not in a variable: a page that reloads, or a
 // build that swaps itself in, used to start again with no floor at all.
 const FLOOR_KEY = 'syncNotBefore';
@@ -518,6 +524,7 @@ async function run(force) {
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     await meta.set('lastSyncError', res.status + ' ' + text.slice(0, 200));
+    if (res.status === 401) await setFloor(AUTH_FLOOR_MS);
     return { error: res.status };
   }
   const json = await res.json();

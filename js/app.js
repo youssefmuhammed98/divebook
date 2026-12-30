@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v742';
+export const APP_BUILD = 'divebook-v743';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4808,6 +4808,18 @@ function syncNote() {
       `${n} ${n === 1 ? t('صف ما قبلوش السيرفر') : t('صفوف ما قبلوهاش السيرفر')} — لسه على التليفون`,
     )}</span><button class="link" id="sync-now">${esc(t('جرّب تاني'))}</button></div>`;
   }
+  // The server answered «I do not know this account». Retrying cannot fix that
+  // and a grey timestamp makes it look like a slow connection: the line says
+  // the one thing that does fix it, and puts the sign-in beside it. The retry
+  // button is deliberately absent — pressing it was the reviewer's whole
+  // afternoon and it never changed the answer.
+  if (state.syncWhy === '401' || state.syncStatus === 'الحساب مش معروف على السيرفر') {
+    return `${scope}<div class="sync-note-row bad" id="sync-signin"><span aria-hidden="true">⚠</span><span>${esc(
+      getLang() === 'en'
+        ? 'The server does not know this account — sign in again'
+        : 'السيرفر مش عارف الحساب ده — لازم تدخل تاني',
+    )}</span><button class="link" id="sign-again">${esc(getLang() === 'en' ? 'Sign in again' : 'ادخل تاني')}</button></div>`;
+  }
   if (!at || isNaN(at.getTime())) return scope;
   // An old timestamp is a fault, and it used to be printed in the same grey as a
   // good one — the manager read «آخر مزامنة 09:12» as a fact about his data while
@@ -4970,7 +4982,7 @@ async function paintStripSync() {
   el.textContent = offlineNow
     ? getLang() === 'en' ? 'No connection' : 'مفيش نت'
     : unknownAccount
-      ? getLang() === 'en' ? 'Account has not reached the server ↻' : 'الحساب لسه موصلش للسيرفر ↻'
+      ? getLang() === 'en' ? 'Sign in again ↻' : 'لازم تدخل تاني ↻'
     : serverDown
       ? getLang() === 'en' ? 'Server not answering ↻' : 'السيرفر مش بيرد ↻'
       : refused > 0
@@ -5372,7 +5384,7 @@ function paintSync() {
       const r = await syncNow({ force: true });
       toast(
         r.error === 401
-          ? 'الحساب لسه موصلش للسيرفر — المدير يضيفه من «الحسابات» في التطبيق'
+          ? 'السيرفر مش عارف الحساب ده — لازم تدخل تاني'
           : r.error
             ? 'المزامنة فشلت'
             : r.offline

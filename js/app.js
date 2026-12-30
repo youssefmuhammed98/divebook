@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v791';
+export const APP_BUILD = 'divebook-v792';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1415,6 +1415,20 @@ export async function boot() {
   // manager had to ask what they were. The code lives in «بيانات السنتر», with
   // its own label and room to read it.
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
+  // A stamp older than the centre itself is another centre's sync. Every build
+  // before this one kept one stamp per phone, so a centre created at 23:34 read
+  // the last sync of the centre the phone held before it - «آخر مزامنة 21:51» on
+  // a centre that did not exist at 21:51. The record's own birth settles it
+  // without waiting for the next switch.
+  {
+    const bornRec = await store.get('centre').catch(() => null);
+    const bornAt = bornRec && bornRec.createdAt ? Date.parse(bornRec.createdAt) : 0;
+    const stampedAt = state.lastSyncAt ? Date.parse(state.lastSyncAt) : 0;
+    if (bornAt && stampedAt && stampedAt < bornAt) {
+      state.lastSyncAt = '';
+      await meta.set('lastSyncAt', null).catch(() => null);
+    }
+  }
   // A refused sign-in is a fact about this phone, not about the last minute: it
   // is read at boot from what the sync client recorded, so a phone that opens
   // on a dead session says so on its first screen instead of waiting for a

@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v775';
+export const APP_BUILD = 'divebook-v776';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1409,15 +1409,10 @@ export async function boot() {
     }).catch(() => null);
   }
   reportCentreInfo(state.centre || {}).catch(() => {});
-  // The last four characters of this centre's own code, so two centres with the
-  // same name can be told apart at the top of the screen. A phone that sat on
-  // the wrong centre and looked right is how tonight's confusion started.
-  try {
-    const ck = await meta.get('centreKey').catch(() => null);
-    state.centreCodeTail = ck ? String(displayCode(ck) || '').replace(/[^A-Z0-9]/gi, '').slice(-4) : '';
-  } catch (e) {
-    state.centreCodeTail = '';
-  }
+  // The header carries the centre's name and its logo, and nothing else: four
+  // characters of the code jammed against the name read as part of it, and a
+  // manager had to ask what they were. The code lives in «بيانات السنتر», with
+  // its own label and room to read it.
   state.lastSyncAt = (await meta.get('lastSyncAt')) || '';
   // A refused sign-in is a fact about this phone, not about the last minute: it
   // is read at boot from what the sync client recorded, so a phone that opens
@@ -2797,10 +2792,6 @@ function topbar({ back = null, action = null } = {}) {
         state.centre && state.centre.name
           ? esc(state.centre.name)
           : `<span class="brand-name-empty">${esc(t('اسم السنتر'))}</span>`
-      }${
-        state.centreCodeTail
-          ? `<span class="brand-code" dir="ltr" style="font-size:10px;opacity:.55;letter-spacing:.6px;margin-inline-start:6px">…${esc(state.centreCodeTail)}</span>`
-          : ''
       }</div>
     </div>
     <div class="top-actions">${state.account ? notifBell() : ''}${side}</div>
@@ -19902,6 +19893,10 @@ async function renderCentreInfo() {
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
       <label>اسم السنتر<input id="ci-name" dir="auto" value="${esc(state.centre.name || '')}"></label>
+      <label>${esc(t('كود السنتر'))} — ${esc(t('بيفتح نفس البيانات على تليفون تاني'))}
+        <input id="ci-code" dir="ltr" readonly value="${esc(centreCode)}" style="text-align:left;letter-spacing:.5px">
+      </label>
+      <div class="btn-row" style="margin:-4px 0 6px"><button class="ghost" type="button" id="ci-code-copy">${esc(t('انسخ كود السنتر'))}</button></div>
       <label>التليفون<input id="ci-phone" type="tel" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(state.centre.phone || '')}"></label>
       <label>الموقع الإلكتروني<input id="ci-site" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" style="text-align:left" placeholder="example.com" value="${esc(state.centre.website || state.centre.location || '')}"></label>
       <label>عنوان السنتر — بيطلع تحت الاسم على كل ورقة
@@ -19993,6 +19988,24 @@ async function renderCentreInfo() {
       const f = logoEl.files && logoEl.files[0];
       const nm = $('#ci-logo-name');
       if (nm) nm.textContent = f ? f.name : 'مفيش صورة مختارة';
+    };
+  // The code is on this screen to be read and copied, never to be typed over:
+  // it is the centre's identity on the licence server and on every phone that
+  // joins, so a stray keystroke here would cut the centre off from its own data.
+  const codeCopy = $('#ci-code-copy');
+  if (codeCopy)
+    codeCopy.onclick = async () => {
+      try {
+        await navigator.clipboard.writeText(String(centreCode || ''));
+        toast(t('اتنسخ'));
+      } catch (e) {
+        const el = $('#ci-code');
+        if (el) {
+          el.focus();
+          el.select();
+        }
+        toast(t('حدد الكود وانسخه'), 'warn');
+      }
     };
   const save = $('#ci-save');
   if (save)

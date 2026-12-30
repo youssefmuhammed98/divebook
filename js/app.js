@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v767';
+export const APP_BUILD = 'divebook-v768';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -16253,7 +16253,7 @@ async function renderSellers() {
   const inactive = state.accounts.filter((a) => a.active === false);
 
   page(
-    `<h2 class="section">الحسابات</h2>
+    `<h2 class="section">${esc(t('الموظفين'))}</h2>
     <div class="card">
       ${active
         .map(

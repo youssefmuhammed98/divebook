@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v733';
+export const APP_BUILD = 'divebook-v734';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -201,7 +201,12 @@ const t2 = (ar, en) => (getLang() === 'en' ? en : ar);
 // The assistant manager reads money: his seat covers the manager's day off, and a
 // screen that hides the figures from him made him the weakest seat in the app.
 const showMoney = () => true;
-const currency = () => state.centre.currency || 'EUR';
+// The centre has no currency of its own any more: the seller picks it on each
+// ticket. What this returns is only the answer a new ticket opens with — the
+// currency this phone last sold in, and the pound for a phone that has never
+// sold. A centre set up before this keeps the answer it was given, so its
+// prices do not change under it.
+const currency = () => (state.centre && state.centre.currency) || lastTicketCurrency() || 'EGP';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
 // A stored instant is read in the phone's own day. `new Date().toISOString()
@@ -2958,13 +2963,6 @@ async function renderSetup() {
           </span>
         </span>
       </label>
-      <label>عملة البيع
-        <select name="currency">
-          ${['EUR', 'USD', 'EGP', 'GBP']
-            .map((c) => `<option value="${c}"${c === (lastCurrency() || 'EGP') ? ' selected' : ''}>${c === 'EGP' ? 'ج.م' : c === 'EUR' ? '€' : c === 'USD' ? '$' : '£'}</option>`)
-            .join('')}
-        </select>
-      </label>
       <label>اسم المركب<input name="boat" required placeholder="مثال: Mr. O"></label>
       <label>رحلة النهارده<input name="trip" required placeholder="مثال: Giftun - 1 Dive"></label>
       <div class="hint">المركب والرحلة بيتعملوا هنا مرة واحدة، وبعدها تزوّد الباقي من «القوائم». من غيرهم التكت الأول مش هيتكتب.</div>
@@ -3044,7 +3042,9 @@ async function renderSetup() {
       await meta.set('centreKey', centreKey);
       await setCentreKey(centreKey);
     }
-    state.centre = { name: f.get('centre'), phone: f.get('phone'), currency: f.get('currency') };
+    // No currency is asked for and none is stored on the centre: the seller
+    // picks it on the ticket, and every centre uses all four.
+    state.centre = { name: f.get('centre'), phone: f.get('phone') };
     const logoFile = f.get('logo');
     if (logoFile && logoFile.size) {
       state.centre.logo = await new Promise((resolve) => {
@@ -6109,7 +6109,7 @@ function tripPricesSheet(item, done) {
     <label>${esc(t('سعر الكبير'))}<input id="tp-price" type="number" inputmode="decimal" step="0.01" value="${item.price == null ? '' : esc(String(item.price))}"></label>
     <label>${esc(t('سعر الطفل'))}<input id="tp-child" type="number" inputmode="decimal" step="0.01" value="${item.priceChild == null ? '' : esc(String(item.priceChild))}" placeholder="زي الكبير"></label>
     <label>${esc(t('سعر الرضيع'))}<input id="tp-infant" type="number" inputmode="decimal" step="0.01" value="${item.priceInfant == null ? '' : esc(String(item.priceInfant))}" placeholder="فاضي = ببلاش"></label>
-    <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP']
+    <label>العملة<select id="tp-cur">${['EUR', 'USD', 'EGP', 'GBP']
       .map((c) => `<option value="${c}" ${cur === c ? 'selected' : ''}>${c}</option>`)
       .join('')}</select></label>
     <label class="check"><input type="checkbox" id="tp-fixed" ${item.fixed ? 'checked' : ''}><span>سعر ثابت — البائع مايغيّروش، وأي سعر تاني محتاج موافقة المدير</span></label>
@@ -7856,7 +7856,7 @@ function renderTrip() {
 
   const trips = [...new Set(state.bookings.map((x) => x.tripName).filter(Boolean))];
   const boats = [...new Set(state.bookings.map((x) => x.boatName).filter(Boolean))];
-  const CURRENCIES = [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']];
+  const CURRENCIES = [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م'], ['GBP', 'GBP £']];
 
   page(
     `${stepTabs('trip')}
@@ -10741,7 +10741,19 @@ function writesBlocked() {
 // drawer of the centres this app is sold to.
 function lastCurrency() {
   const held = (state.centre && state.centre.currency) || '';
-  return held || '';
+  return held || lastTicketCurrency() || '';
+}
+
+// The currency the last ticket on this phone was written in. A seller who sells
+// in dollars all morning never opens the list; a centre that uses all four
+// changes it ticket by ticket, and the change sticks for the next one.
+function lastTicketCurrency() {
+  const rows = (state.bookings || []).filter((b) => b && b.currency && !b.deleted);
+  if (!rows.length) return '';
+  rows.sort((a, b) =>
+    String(b.updatedAt || b.createdAt || '').localeCompare(String(a.updatedAt || a.createdAt || '')),
+  );
+  return String(rows[0].currency || '');
 }
 
 function joinWaitSentence() {
@@ -17990,7 +18002,7 @@ function renderLists() {
             ${textField(`l-price-${type}`, t('سعر الكبير'), '', { type: 'number', step: '0.01' })}
             ${textField(`l-price-child-${type}`, t('سعر الطفل'), '', { type: 'number', step: '0.01', hint: t('فاضي = زي الكبير') })}
             ${textField(`l-price-infant-${type}`, t('سعر الرضيع'), '', { type: 'number', step: '0.01', hint: t('فاضي = ببلاش'), span2: true })}
-            ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م']])}
+            ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م'], ['GBP', 'GBP £']])}
             ${textField(`l-s1-${type}`, 'موقع 1', '')}
             ${textField(`l-s2-${type}`, 'موقع 2', '')}
             ${textField(`l-s3-${type}`, 'موقع 3', '')}

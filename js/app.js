@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v756';
+export const APP_BUILD = 'divebook-v757';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1229,6 +1229,13 @@ async function recentErrors() {
 
 export async function boot() {
   appBooted = false;
+  // A phone whose store will not open — cleared while the app was open in
+  // another tab, or a database the browser refuses — sat on «جارٍ التحميل…»
+  // for ever, and a screen that never changes is a dead app. Ten seconds in,
+  // the splash gives way to a screen that says so and offers the code field.
+  setTimeout(() => {
+    if (!appBooted) renderStoreStuck();
+  }, 10000);
   // A page can come up wearing the new number and running the previous build's
   // JavaScript: the update's reload can beat the new worker's takeover, and the
   // shell and the number are fetched fresh while this script still comes from
@@ -3157,13 +3164,29 @@ function renderRecovery(centreKey, recoverySecret) {
            <label class="check"><input type="checkbox" id="ok-rec"><span>${esc(t('حفظت كود استرجاع المدير'))}</span></label>`
         : ''
     }
-    <button class="ghost" id="to-login" disabled>${esc(t('تمام، كمّل'))}</button>`);
+    <button class="ghost" id="to-login" disabled>${esc(t('تمام، كمّل'))}</button>
+    <p class="hint center" id="rec-hint"></p>`);
   const go = $('#to-login');
   const okCode = $('#ok-code');
   const okRec = $('#ok-rec');
+  const hint = $('#rec-hint');
   const gate = () => {
-    const ready = okCode && okCode.checked && (!recoverySecret || (okRec && okRec.checked));
+    const needCode = !(okCode && okCode.checked);
+    const needRec = !!recoverySecret && !(okRec && okRec.checked);
+    const ready = !needCode && !needRec;
     if (go) go.disabled = !ready;
+    // A button that is off with no reason beside it is a dead end: the screen
+    // said nothing about the two boxes, and the only way to find out was to
+    // tick them one at a time. It now names what is still missing.
+    if (hint) {
+      hint.textContent = ready
+        ? ''
+        : needCode && needRec
+          ? t2('علّم على الكودين الأول — كود السنتر وكود استرجاع المدير', 'Tick both codes first — the centre code and the manager recovery code')
+          : needCode
+            ? t2('علّم على كود السنتر الأول', 'Tick the centre code first')
+            : t2('علّم على كود استرجاع المدير الأول', 'Tick the manager recovery code first');
+    }
   };
   if (okCode) okCode.onchange = gate;
   if (okRec) okRec.onchange = gate;
@@ -3406,7 +3429,18 @@ async function renderJoin(arg, query) {
     codeView.hidden = !v;
     codeView.innerHTML = v ? codeHtml(v) : '';
   };
-  if (codeInput) codeInput.addEventListener('input', paintCode);
+  if (codeInput)
+    codeInput.addEventListener('input', () => {
+      paintCode();
+      // An answer about what he typed a moment ago stops being true the moment
+      // he changes it, and it used to sit under the field until he pressed the
+      // button again.
+      const m = $('#join-msg');
+      if (m && m.dataset.kind === 'err') {
+        m.textContent = '';
+        m.dataset.kind = '';
+      }
+    });
   const msgEl = $('#join-msg');
   const qrBtn = $('#join-qr');
   // This screen never goes quiet. From the tap on it is either working, done, or
@@ -3530,7 +3564,12 @@ async function renderJoin(arg, query) {
       // different mistakes: too short (a group was missed), or a character that
       // is not in the alphabet at all — there is no 0, no 1, no O and no I.
       const typed = String(data.get('code') || '').toUpperCase();
-      const badChar = /[01OI]/.test(typed);
+      // The brand is in front of every code and it carries two O's, so this test
+      // ran on the name and not on the code: every code that did not decode was
+      // told it contained 0, 1, O or I. The name comes off first, and what is
+      // left is either a real mistake or a code the server will answer for.
+      const body = typed.replace(/^\s*OCTODE-?/, '');
+      const badChar = /[01OI]/.test(body);
       say(
         badChar
           ? t2('الكود فيه 0 أو 1 أو O أو I — الحروف دي مش موجودة في كود السنتر. انسخه من الإعدادات على التليفون الأول', 'The code contains 0, 1, O or I, and those characters are not in a centre code. Copy it again from the settings on the first phone')
@@ -3870,6 +3909,35 @@ function accMetaLine(a) {
   return bits.join(' · ');
 }
 
+// The way out of a store that will not open. It says what happened in the words
+// a manager can act on: if the site data was cleared, the centre code brings
+// everything back from the server, and nothing on the phone is lost that the
+// server ever had.
+function renderStoreStuck() {
+  if (appBooted) return;
+  bare(`<div class="welcome">
+    ${brandMark()}
+    <p class="welcome-line">${esc(
+      t2(
+        'بيانات التطبيق على التليفون ده مش بتتفتح. لو مسحت بيانات الموقع، اكتب كود السنتر تاني — البيانات اللي على السيرفر بترجع لوحدها.',
+        'The app\'s data on this phone will not open. If the site data was cleared, type the centre code again — what the server holds comes back by itself.',
+      ),
+    )}</p>
+    <button class="primary" id="stuck-join">${esc(t2('افتح بكود السنتر', 'Open with the centre code'))}</button>
+    <button class="ghost" id="stuck-reload">${esc(t2('جرّب تاني', 'Try again'))}</button>
+  </div>`, { label: false });
+  const j = $('#stuck-join');
+  if (j)
+    j.onclick = () => {
+      // The code field is where a wiped phone comes back, and the address bar
+      // carries it through the reload so the next boot lands on it directly.
+      location.hash = '#/join';
+      location.reload();
+    };
+  const r = $('#stuck-reload');
+  if (r) r.onclick = () => location.reload();
+}
+
 function renderLogin() {
   if (state.account) return goHome();
   const live = state.accounts.filter((a) => a.active !== false);
@@ -3904,6 +3972,9 @@ function renderLogin() {
     </div>
     <div class="center" style="margin-top:22px">
       <button class="link" id="rec-open">${esc(t('نسي الباسورد؟'))}</button>
+    </div>
+    <div class="center" style="margin-top:10px">
+      <button class="link" id="other-centre">${esc(t('سنتر تاني؟ اكتب كوده'))}</button>
     </div>
     <div class="login-build" dir="ltr">${esc(String(BUILD || '').replace(/^divebook-/, ''))}</div>`);
   $('#app').onclick = (e) => {
@@ -3955,6 +4026,15 @@ function renderLogin() {
   // something he cannot use, and the sheet he was shown asked for it anyway.
   const recOpen = $('#rec-open');
   if (recOpen) recOpen.onclick = forgotPinSheet;
+  // The way to another centre. Without it the only door to the code field was a
+  // phone that had never held a centre, and a seller standing at a second centre
+  // had no way to type its code at all.
+  const otherCentre = $('#other-centre');
+  if (otherCentre)
+    otherCentre.onclick = () => {
+      location.hash = '#/join';
+      route('#/join');
+    };
 }
 
 // A forgotten manager PIN. The manager types the recovery code he was given at
@@ -20733,7 +20813,12 @@ async function renderSettings() {
     state.account = null;
     setSession(null);
     forgetSessionForCentre().catch(() => null);
+    // A hash change is a browser event and it does not always arrive — the same
+    // fault that left the join screen standing still. The screen is drawn here
+    // as well, so خروج always lands on the name list instead of appearing to do
+    // nothing at all.
     location.hash = '#/login';
+    route('#/login');
   };
   const resetBtn = $('#reset-start');
   if (resetBtn) resetBtn.onclick = startReset;

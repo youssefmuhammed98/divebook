@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v729';
+export const APP_BUILD = 'divebook-v730';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1987,6 +1987,7 @@ function route(hash) {
     accseller: renderAccountSeller,
     notifications: renderNotifications,
     papers: renderPapers,
+    held: renderHeld,
     settings: renderSettings,
     centreinfo: renderCentreInfo,
     backup: renderBackup,
@@ -4918,9 +4919,9 @@ async function paintStripSync() {
   // A refusal is not a wait: pressing the arrow used to try again, which for a
   // refused row is the one thing that cannot work. It opens the rows instead,
   // with the server's own reason on each, and the retry lives in there.
-  el.onclick = pending === 0 && heldN > 0 ? () => heldSheet() : refused > 0 ? () => refusedSheet() : retry;
+  el.onclick = pending === 0 && heldN > 0 ? () => { location.hash = '#/held'; } : refused > 0 ? () => refusedSheet() : retry;
   el.onkeydown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ') (pending === 0 && heldN > 0 ? heldSheet() : refused > 0 ? refusedSheet() : retry)();
+    if (e.key === 'Enter' || e.key === ' ') (pending === 0 && heldN > 0 ? () => { location.hash = '#/held'; } : refused > 0 ? refusedSheet() : retry)();
   };
 }
 
@@ -4951,9 +4952,21 @@ function refusedWhyWords(why) {
 // in the queue counted as «مستنية», which is the one thing they are not. Here
 // they are named by kind, with the server's reason where it gave one, and the
 // person holding the phone can drop them deliberately.
-function heldSheet() {
+function renderHeld() {
+  if (!state.account) return goHome();
   const held = Array.isArray(state.heldRows) ? state.heldRows : [];
   const en = getLang() === 'en';
+  // A ticket or a payment among these is not a queue to tidy later: it is a
+  // guest on a boat, or money that is not where it should be. It is said first,
+  // on the screen, not folded into a count.
+  const money = held.filter((r) => r.kind === 'booking' || r.kind === 'payment' || r.kind === 'handover');
+  const moneyLines = money
+    .map((r) => {
+      const b = (state.bookings || []).find((x) => String(x.id) === String(r.id));
+      const label = b ? `${esc(b.serial || '')} — ${esc(b.tripName || '')}` : esc(String(r.id).slice(0, 8));
+      return `<li dir="auto">${label}</li>`;
+    })
+    .join('');
   const byKind = {};
   for (const r of held) {
     const k = String(r.kind || 'booking');
@@ -4964,47 +4977,86 @@ function heldSheet() {
   const lines = Object.keys(byKind)
     .map((k) => {
       const reasons = Object.keys(byKind[k])
-        .map((why) => `${arDigits(byKind[k][why])} — ${esc(refusedWhyWords(why))}`)
+        .map((why) => `${arDigits(byKind[k][why])} — ${esc(why ? refusedWhyWords(why) : en ? 'no reason was recorded' : 'مفيش سبب متسجل')}`)
         .join('<br>');
-      return `<div class="row" style="padding:8px 0;border-bottom:1px solid rgba(255,255,255,.08)">
+      return `<div class="card" style="margin-bottom:8px">
         <b>${esc(t(REFUSED_KIND[k] || k))}</b>
-        <div class="hint" style="margin:2px 0 0">${reasons}</div>
+        <div class="hint" style="margin:4px 0 0">${reasons}</div>
       </div>`;
     })
     .join('');
-  const s = sheet(`<div class="pad form">
-    <h3>${esc(en ? 'Rows that will not go up' : 'صفوف مش هتطلع')}</h3>
+  page(`
+    <h2 class="section">${esc(en ? 'Rows that will not go up' : 'صفوف مش هتطلع')}</h2>
+    ${
+      money.length
+        ? `<div class="card" style="border:1px solid var(--red,#b3261e);margin-bottom:10px">
+            <b style="color:var(--red,#b3261e)">${esc(en ? 'Money is in these rows' : 'في فلوس في الصفوف دي')}</b>
+            <p class="hint" style="margin:6px 0 0">${esc(
+              en
+                ? 'A ticket or a payment here has not reached the server. Do not leave this screen until it is on the server or you know why it is not.'
+                : 'في تكت أو دفعة هنا ما وصلتش للسيرفر. ما تسيبش الشاشة دي غير لما تطلع للسيرفر أو تعرف ليه لأ.',
+            )}</p>
+            <ul style="margin:6px 0 0;padding-inline-start:18px">${moneyLines}</ul>
+          </div>`
+        : ''
+    }
     <p class="hint">${esc(
       en
-        ? `${held.length} row(s) on this phone that the server named and did not take. The phone keeps them and stops asking, so they will not move on their own. Nothing is lost, and nothing here has been deleted.`
-        : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم ومش بيحاول يبعتهوم تاني، فمش هيتحركوا لوحدهم. مفيش حاجة ضاعت، ومفيش حاجة اتشالت.`,
+        ? `${held.length} row(s) on this phone that the server named and did not take. The phone keeps them and stops asking, so they will not move on their own. Nothing here has been deleted.`
+        : `${arDigits(held.length)} صف على التليفون، السيرفر رفضهم وقال ليه. التليفون حافظهم ومش بيحاول يبعتهوم تاني، فمش هيتحركوا لوحدهم. مفيش حاجة اتشالت.`,
     )}</p>
     ${lines}
+    <div class="btn-row">
+      <button class="primary" id="held-again" type="button">${esc(en ? 'Try again' : 'جرّب تاني')}</button>
+      <button class="ghost" id="held-drop" type="button">${esc(en ? 'Drop them' : 'شيلها من التليفون')}</button>
+    </div>
     <p class="hint">${esc(
       en
-        ? 'What they say is already on the server from the phone that owns it, so dropping them here does not lose the record.'
-        : 'اللي فيها موجود على السيرفر من التليفون اللي صاحبه، فشيلها من هنا مش بيضيّع حاجة.',
+        ? 'Trying again sends them once more. Dropping removes them from this phone — only do that when you know the server already has what they say.'
+        : 'لو جرّبت تاني هيتبعتوا مرة كمان. الشيل بيمسحهم من التليفون — ما تعملهاش غير لما تكون عارف إن السيرفر عنده اللي فيها.',
     )}</p>
-    <button class="primary" id="held-drop" type="button">${esc(en ? 'Drop them from this phone' : 'شيلها من التليفون')}</button>
-    <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
-  </div>`);
-  const drop = s.el.querySelector('#held-drop');
+  `);
+  const again = document.getElementById('held-again');
+  if (again)
+    again.onclick = async () => {
+      again.disabled = true;
+      // A held row is held because the phone stopped asking. Clearing the memo
+      // for these rows is what makes the next sync try them again; nothing is
+      // deleted, and a row the server still will not take comes straight back
+      // into the memo with the reason it gave this time.
+      const memoLeft = (await meta.get('lostMemo').catch(() => null)) || {};
+      const whyLeft = (await meta.get('lostWhy').catch(() => null)) || {};
+      for (const r of held) {
+        delete memoLeft[String(r.id)];
+        delete whyLeft[String(r.id)];
+      }
+      await meta.set('lostMemo', memoLeft).catch(() => null);
+      await meta.set('lostWhy', whyLeft).catch(() => null);
+      await syncNow({ force: true }).catch(() => null);
+      await reload();
+      await paintStripSync();
+      again.disabled = false;
+      toast(en ? 'Tried again' : 'جرّبت تاني', 'ok');
+      route('#/held');
+    };
+  const drop = document.getElementById('held-drop');
   if (drop)
     drop.onclick = async () => {
       const ids = held.map((r) => String(r.id || '')).filter(Boolean);
       if (!ids.length) return;
       const ok = await askOk({
         title: en ? 'Drop these rows?' : 'تشيل الصفوف دي؟',
-        body: en
-          ? 'They stay on this phone for ever otherwise, and they will never be sent.'
-          : 'لو ما شلناهاش هتفضل على التليفون للأبد، ومش هتتبعت.',
+        body: money.length
+          ? en
+            ? 'There is a ticket or a payment among them. If the server does not already have it, dropping it loses that record from this phone for good.'
+            : 'فيهم تكت أو دفعة. لو السيرفر مش عنده، شيلهم بيضيّع السجل ده من التليفون للأبد.'
+          : en
+            ? 'They stay on this phone for ever otherwise, and they will never be sent.'
+            : 'لو ما شلناهاش هتفضل على التليفون للأبد، ومش هتتبعت.',
         ok: en ? 'Drop them' : 'شيلها',
       });
       if (!ok) return;
       await store.dropRows(ids);
-      // Only the rows that were actually dropped leave the memo: a row still
-      // held here is still a row the server will not take, and clearing the
-      // whole list would put it back in the next batch for ever.
       const memoLeft = (await meta.get('lostMemo').catch(() => null)) || {};
       const whyLeft = (await meta.get('lostWhy').catch(() => null)) || {};
       for (const id of ids) {
@@ -5015,8 +5067,8 @@ function heldSheet() {
       await meta.set('lostWhy', whyLeft).catch(() => null);
       await logEvent(`شال ${ids.length} صف السيرفر كان رافضهم`, { kind: 'log', targetId: ids[0] });
       await reload();
-      s.close();
       toast(en ? 'Dropped' : 'اتشالوا');
+      goHome();
     };
 }
 

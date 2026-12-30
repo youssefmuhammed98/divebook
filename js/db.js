@@ -765,6 +765,23 @@ export const store = {
     return true;
   },
 
+  // Drop rows the server has permanently refused, by id, and only those. The app
+  // never deletes work because it could not be sent; this is the one deliberate
+  // exception, and the caller passes ids the server itself named.
+  async dropRows(ids) {
+    const list = (ids || []).map(String).filter(Boolean);
+    if (!list.length) return 0;
+    const db = await openDb();
+    await new Promise((resolve, reject) => {
+      const t = db.transaction('records', 'readwrite');
+      const s = t.objectStore('records');
+      for (const id of list) s.delete(id);
+      t.oncomplete = resolve;
+      t.onerror = () => reject(t.error);
+    });
+    return list.length;
+  },
+
   async markClean(ids) {
     const db = await openDb();
     await new Promise((resolve, reject) => {

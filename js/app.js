@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v722';
+export const APP_BUILD = 'divebook-v723';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1728,7 +1728,7 @@ function onSyncStatus(r) {
           : r.error
             ? 'تعذر المزامنة'
             : r.offline
-              ? 'بدون نت'
+              ? 'مفيش نت'
               : 'متزامن';
     // A sync that came back clean means the server is reachable: any ticket
     // written with a provisional number takes a real one now.
@@ -4818,14 +4818,14 @@ async function paintStripSync() {
     el.textContent = tickets
       ? getLang() === 'en'
         ? `Offline — ${n} ticket${tickets === 1 ? '' : 's'} waiting`
-        : `بدون نت — ${n} ${tickets === 1 ? 'تكت مستني' : 'تكتات مستنية'}`
+        : `مفيش نت — ${n} ${tickets === 1 ? 'تكت مستني' : 'تكتات مستنية'}`
       : pending
         ? getLang() === 'en'
           ? 'Offline — changes waiting'
           : 'بدون نت — البيانات مستنية'
         : getLang() === 'en'
           ? 'Offline'
-          : 'بدون نت';
+          : 'مفيش نت';
     el.title = getLang() === 'en' ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
     el.onclick = null;
     return;
@@ -4943,8 +4943,38 @@ function refusedSheet() {
     )}</p>
     ${lines || `<p class="hint">${esc(getLang() === 'en' ? 'No details came back with the last sync.' : 'مفيش تفاصيل رجعت مع آخر مزامنة.')}</p>`}
     <button class="primary" id="refused-again" type="button">${esc(getLang() === 'en' ? 'Try again' : 'جرّب تاني')}</button>
+    ${
+      detail.length
+        ? `<button class="ghost" id="refused-drop" type="button">${esc(
+            getLang() === 'en' ? 'Drop these rows' : 'شيل الصفوف دي من التليفون',
+          )}</button>`
+        : ''
+    }
     <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
   </div>`);
+  // The way forward for a row the server has said, in its own words, that it
+  // will not take: a person can drop it, deliberately, and the log says which
+  // row and why. Never automatic, and never anything the server did not name.
+  const drop = s.el.querySelector('#refused-drop');
+  if (drop)
+    drop.onclick = async () => {
+      const ids = detail.map((r) => String((r && r.id) || '')).filter(Boolean);
+      if (!ids.length) return;
+      const ok = await askOk({
+        title: getLang() === 'en' ? 'Drop these rows?' : 'تشيل الصفوف دي؟',
+        body: getLang() === 'en'
+          ? 'They stay on the phone for ever otherwise. The server will not take them, and what they say is already on the server from the phone that owns it.'
+          : 'لو ما شلناهاش هتفضل على التليفون. السيرفر مش هياخدها، واللي فيها موجود على السيرفر من التليفون اللي صاحبه.',
+        ok: getLang() === 'en' ? 'Drop them' : 'شيلها',
+      });
+      if (!ok) return;
+      await store.dropRows(ids);
+      await logEvent(`شال ${ids.length} صف السيرفر رفضهم`, { kind: 'log', targetId: ids[0] });
+      await reload();
+      s.close();
+      toast(getLang() === 'en' ? 'Dropped' : 'اتشالوا');
+      syncNow();
+    };
   const again = s.el.querySelector('#refused-again');
   if (again)
     again.onclick = async () => {

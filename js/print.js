@@ -237,6 +237,87 @@ function pageBoxHeight(landscape = true) {
 // The room is taken from the parts of the sheet, not from its total height: a
 // sheet whose content runs past the paper is clipped to the paper in some
 // layouts, and a height measured off a clipped sheet says every row fits.
+function packByHeightFit(area, { pageSel, tableSel, landscape = true, rebuild } = {}) {
+  const first = packByHeight(area, { pageSel, tableSel, landscape });
+  if (!first || !first.length || !rebuild) return null;
+  // Six pixels short of the paper: a page measured to the last pixel on screen
+  // is a page that can lose its last line when the printer lays it out, and a
+  // row cut in half by the edge of the sheet is the fault this replaces. Two
+  // pixels was not enough: the sheet measured to the edge and the printer put
+  // the foot of the last page on a sheet of its own.
+  const box = pageBoxHeight(landscape) - 6;
+  let pages = first.map((p) => p.slice());
+  const render = (p) => {
+    area.innerHTML = rebuild(p);
+  };
+  const pageHeight = (i) => {
+    const node = area.querySelectorAll(pageSel)[i];
+    return node ? node.getBoundingClientRect().height : 0;
+  };
+  for (let guard = 0; guard < 400; guard++) {
+    render(pages);
+    let changed = false;
+    for (let i = 0; i < pages.length && !changed; i++) {
+      // A page that runs past the paper gives its last row to the next page.
+      if (pageHeight(i) > box + 1 && pages[i].length > 1) {
+        const row = pages[i].pop();
+        if (pages[i + 1]) pages[i + 1].unshift(row);
+        else pages.push([row]);
+        changed = true;
+        break;
+      }
+      // A page with room for one more row takes it from the page after it: an
+      // empty third of a sheet is paper the centre paid for and did not use.
+      if (i + 1 < pages.length && pages[i + 1].length > 0) {
+        // Two pages may become one, but only if the single sheet really fits:
+        // the last page of a split day carries the drawer and the count under
+        // the table, so rows that fit on two pages can overflow when they are
+        // put back together. Measuring the joined sheet is the only way to know,
+        // and it is what stops the two states from chasing each other.
+        if (pages.length === 2 && pages[i + 1].length === 1) {
+          const joined = [...pages[0], pages[1][0]];
+          render([joined]);
+          if (pageHeight(0) <= box + 1) {
+            pages = [joined];
+            changed = true;
+          } else {
+            // Put the two pages back on the sheet before the scan carries on:
+            // what is in the document has to be what the loop is measuring.
+            render(pages);
+          }
+          continue;
+        }
+        const row = pages[i + 1][0];
+        pages[i + 1].shift();
+        pages[i].push(row);
+        render(pages);
+        if (pageHeight(i) > box + 1) {
+          pages[i].pop();
+          pages[i + 1].unshift(row);
+        } else {
+          // The page it came from is gone if that was its only row: a sheet
+          // carrying one line is a sheet wasted.
+          if (!pages[i + 1].length) pages.splice(i + 1, 1);
+          changed = true;
+        }
+      }
+    }
+    if (!changed) break;
+  }
+  // A last page carrying one or two lines is a sheet the centre paid for and got
+  // almost nothing on. Rows move back from the page before it until the last page
+  // holds three, or the page before it would be left with three itself.
+  for (let k = 0; k < 3 && pages.length > 1; k++) {
+    const last = pages[pages.length - 1];
+    const prev = pages[pages.length - 2];
+    if (last.length >= 3 || prev.length <= 3) break;
+    last.unshift(prev.pop());
+  }
+  render(pages);
+  if (typeof window !== 'undefined') window.__fit = { first: first.map((p) => p.length), final: pages.map((p) => p.length), box };
+  return pages.filter((p) => p.length);
+}
+
 function packByHeight(area, { pageSel, tableSel, landscape = true } = {}) {
   const page = area.querySelector(pageSel);
   const table = page && page.querySelector(tableSel);
@@ -2649,7 +2730,28 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     used += h;
   }
   if (cur.length) chunks.push(cur);
-  printDoc(build(chunks.length ? chunks : [[]]), { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' });
+  const opts = { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' };
+  if (rows.length < 2) {
+    printDoc(build(chunks.length ? chunks : [[]]), opts);
+    return;
+  }
+  // The report cuts its own pages by measuring the laid-out sheet, not by a row
+  // count written here: the count was right for one width of hotel name and one
+  // length of guest name, and every report that ran over printed a sheet with a
+  // total on it and an empty sheet after it. The last page's foot is what
+  // overflows, so the number that matters is the height of the sheet itself.
+  printDoc(build([rows]), {
+    ...opts,
+    after: (area) => {
+      const packed = packByHeightFit(area, {
+        pageSel: '.sr-page',
+        tableSel: 'table.report-lines',
+        landscape: true,
+        rebuild: (pages) => build(pages.map((page) => page.map((i) => rows[i]))),
+      });
+      if (packed && packed.length) area.innerHTML = build(packed.map((page) => page.map((i) => rows[i])));
+    },
+  });
 }
 
 // A plain text sheet on A4 portrait — the CDWS notice printed as it reads on

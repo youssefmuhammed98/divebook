@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v701';
+export const APP_BUILD = 'divebook-v702';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -10236,6 +10236,10 @@ setWriteGuard((kind) => {
   const lic = state.licence;
   if (!lic || lic.mode !== 'readonly') return true;
   if (kind === 'licence' || kind === 'log') return true;
+  // Collecting on a ticket that already exists is money the centre is owed, not
+  // new work: a suspended centre may still take it in. A new booking is the one
+  // door that stays shut, and it is shut at the booking, not at the cash.
+  if (kind === 'payment') return true;
   const now = Date.now();
   if (now - writeRefusedAt > 4000) {
     writeRefusedAt = now;

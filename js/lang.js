@@ -1295,6 +1295,7 @@ export const DICT = {
   "التطبيق شغال عادي": "the app works as usual",
   "السيرفر مش عارف السنتر ده — التطبيق شغال عادي": "The server does not know this centre — the app works as usual",
   "التطبيق بيعرض ويطبع اللي عنده، ومش بيسجل ولا بيعدّل ولا بيحصّل ولا بيرجّع": "the app shows and prints what it has; it cannot book, edit, collect or refund",
+  "التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع": "the app shows and prints what it has and can still collect what is owed on it; it cannot take a new booking, edit or refund",
   "الحفظ مقفول": "saving is locked",
   "مش هينفع تسجل جديد": "you cannot add new bookings",
   "الإلغاء مقفول": "cancelling is locked",

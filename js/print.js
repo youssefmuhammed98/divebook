@@ -213,6 +213,57 @@ async function printDoc(inner, { landscape = false, page = '', paper = 'portrait
   setTimeout(cleanup, 1500);
 }
 
+// The paper a report prints on, measured rather than assumed: the @page rule in
+// index.html keeps 12mm top and bottom, so a landscape sheet gives 186mm and a
+// portrait one 273mm of height. A probe element gives it in the pixels the
+// browser lays the sheet out in, so a report breaks where the paper ends on the
+// machine that prints it, not on a count that only suits one sheet.
+function pageBoxHeight(landscape = true) {
+  if (typeof document === 'undefined') return landscape ? 703 : 1032;
+  const probe = document.createElement('div');
+  probe.style.cssText = `position:absolute;left:-9999px;top:0;width:1px;height:${landscape ? '186mm' : '273mm'};`;
+  document.body.appendChild(probe);
+  const h = probe.getBoundingClientRect().height;
+  probe.remove();
+  return h;
+}
+
+// Where a table's rows break, measured on the sheet itself. The sheet is already
+// in the document at the width it prints at when this runs, so a row whose hotel
+// wraps to two lines is measured at the height it will really take. It returns
+// one list of row positions per page, or null when the table cannot be measured
+// (then the caller keeps the single page it built).
+function packByHeight(area, { pageSel, tableSel, landscape = true } = {}) {
+  const page = area.querySelector(pageSel);
+  const table = page && page.querySelector(tableSel);
+  if (!table) return null;
+  const rows = [...table.querySelectorAll('tbody > tr')];
+  if (rows.length < 2) return null;
+  const h = (el) => (el ? el.getBoundingClientRect().height : 0);
+  const theadH = h(table.querySelector('thead'));
+  const tfootH = [...table.querySelectorAll('tfoot > tr')].reduce((sum, r) => sum + h(r), 0);
+  const bodyH = rows.reduce((sum, r) => sum + h(r), 0);
+  // Everything on this sheet that is not a row of the table: the frame, the head
+  // band, the notes under it and the foot with the page number.
+  const fixed = h(page) - bodyH - theadH - tfootH;
+  // The room a page has for rows. The sheet measured here is the first page, the
+  // one carrying the money band, so the pages after it end a line short instead
+  // of running over the foot.
+  const room = pageBoxHeight(landscape) - fixed - theadH - tfootH;
+  if (!(room > 40)) return null;
+  const pages = [];
+  let cur = [];
+  let used = 0;
+  rows.forEach((row, i) => {
+    const rh = h(row);
+    if (cur.length && used + rh > room) { pages.push(cur); cur = []; used = 0; }
+    cur.push(i);
+    used += rh;
+  });
+  if (cur.length) pages.push(cur);
+  return pages;
+}
+
 // A print started from the browser's menu, seconds after the app's own print:
 // put the same sheet back so the paper is the sheet, mark and all.
 let lastSheet = null;
@@ -2417,29 +2468,6 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     if (!list.length) return '—';
     return list.length > 1 ? `${list[0]} +${list.length - 1}` : list[0];
   };
-  const body = rows
-    .map(
-      // A cancelled ticket keeps every figure it was sold with and carries one
-      // clear mark next to its serial. Hiding the money made the line unreadable
-      // — he wants the detail, and the total is the only thing that leaves a
-      // cancelled ticket out.
-      (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
-        <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
-        <td dir="auto" class="nowrap">${paperDate(r.tripDate)}</td>
-        <td dir="auto">${esc(r.tripName || '—')}</td>
-        <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
-        <td dir="auto" class="num">${esc(r.pax || 1)}</td>
-        <td dir="auto" class="cell-main nowrap">${esc(guestShort(r))}</td>
-        <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
-        <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
-        <td dir="auto" class="num nowrap">${
-          r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
-        }</td>
-        <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
-        <td dir="auto">${esc(r.sellerName || '—')}</td>
-      </tr>`,
-    )
-    .join('');
   // The three figures the manager reads first, printed on the sheet instead of
   // only on the screen. Sales basis: a cancelled ticket is out of all three.
   const figList = (k) => [...sums.entries()].map(([cur, v]) => ({ cur, total: v[k] }));
@@ -2465,45 +2493,33 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
       <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>${W('المحصل', 'Collected')}</span></div>
       <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>${W('الباقي', 'Balance due')}</span></div>
     </div>
-    ${backList.length ? `<div class="sr-note">${W('رجع', 'Refunded')}: <b dir="ltr">${figs(backList)}</b> — ${W('مش جزء من إيراد الرحلات', 'not part of the trip revenue')}.</div>` : ''}
+    ${backList.length ? `<div class="sr-note">${shape === 'old' ? W('رجع (نقدي)', 'Refunded (cash)') : W('رجع', 'Refunded')}: <b dir="ltr">${figs(backList)}</b> — ${W('مش جزء من إيراد الرحلات', 'not part of the trip revenue')}.</div>` : ''}
     ${woList.length ? `<div class="sr-note"><span class="nw">${W('مشطوب', 'Written off')}: <b dir="ltr">${figs(woList)}</b></span> — ${W('مش جزء من الباقي', 'not part of the balance')}.</div>` : ''}`;
-  const table = `
-    <table class="doc-table rf-grid report-lines">
-      <colgroup>
-        <col style="width:12%"><col style="width:7%"><col style="width:9%"><col style="width:10%"><col style="width:4%">
-        <col style="width:22%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:11%"><col style="width:4%">
-      </colgroup>
-      <thead><tr>
-        <th class="num">${W('السيريال', 'Serial')}</th><th>${W('التاريخ', 'Date')}</th><th>${W('الرحلة', 'Trip')}</th><th>${W('المركب', 'Boat')}</th><th class="num">${W('أفراد', 'Guests')}</th>
-        <th>${W('اسم الضيف', 'Guest')}</th><th class="num">${W('السعر', 'Price')}</th><th class="num">${W('المدفوع', 'Paid')}</th><th class="num">${W('الباقي', 'Due')}</th>
-        <th>${W('الفندق / الغرفة', 'Hotel / room')}</th><th>${W('البائع', 'Seller')}</th>
-      </tr></thead>
-      <tbody>${body || `<tr><td dir="auto" colspan="11" class="empty">${W('لا توجد حجوزات في هذه الفترة', 'No bookings in this period')}</td></tr>`}</tbody>
-      <tfoot>
-        <tr><td dir="auto" colspan="6">${W('الإجمالي', 'Total')} (${ticketsWord(live.length)})</td><td dir="auto" class="num">${esc(moneyList('rev'))}</td><td dir="auto" class="num">${esc(moneyList('paid'))}</td><td dir="auto" class="num">${esc(moneyList('due'))}</td><td dir="auto" class="num" colspan="2">${esc(moneyList('over') ? W('زيادة ', 'Over ') + moneyList('over') : '')}</td></tr>
-      </tfoot>
-    </table>
-    `;
   // The report cuts its own pages: the browser's own pagination put the total
   // row on top of the foot of the sheet (a total printed over the centre's
   // phone number), and it could not say which page was which. Each page is a
   // sheet of its own with the table's head repeated, the totals under the last
   // line of the report, and its own foot with its page number.
-  const PER_PAGE = 14;
-  const chunks = [];
-  for (let i = 0; i < rows.length; i += PER_PAGE) chunks.push(rows.slice(i, i + PER_PAGE));
-  if (!chunks.length) chunks.push([]);
+  // The shape of this sheet: today's, or the one this report had before the
+  // papers were restyled. Both print the same tickets out of the same data, so
+  // the two can be put side by side and chosen between. The old shape is reached
+  // only for that comparison (window.__srShape = 'old'), never by the app itself.
+  const shape = typeof window !== 'undefined' && window.__srShape === 'old' ? 'old' : 'new';
   const rowOf = (r) => `<tr class="${r.cancelled ? 'cancelled-row' : ''}">
         <td dir="ltr" class="num nowrap">${esc(padSerial(r.serial) || '—')}${r.cancelled ? ` <span class="cxl-tag">${W('ملغي', 'Cancelled')}</span>` : r.writtenOff ? ` <span class="cxl-tag">${W('مشطوب', 'Written off')}</span>` : ''}</td>
         <td dir="auto" class="nowrap">${paperDate(r.tripDate)}</td>
         <td dir="auto">${esc(r.tripName || '—')}</td>
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
-        <td dir="auto" class="cell-main nowrap">${esc(guestShort(r))}</td>
+        <td dir="auto" class="cell-main${shape === 'old' ? '' : ' nowrap'}">${esc(shape === 'old' ? nameOf(r) : guestShort(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
-          r.cancelled ? '—' : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+          r.cancelled
+            ? '—'
+            : r.writtenOff && shape === 'old'
+              ? `<span class="cxl-tag">${W('مشطوب', 'Written off')}</span>`
+              : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
         <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
@@ -2532,11 +2548,16 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   // The widths of his own sheet, measured column by column off the PDF he sent:
   // the guest column gives up seven points of the sheet to the hotel / room
   // column, which is what lets a hotel and a room sit on one line together.
-  const colgroup = `<colgroup>
+  const colgroup = shape === 'old'
+    ? `<colgroup>
+        <col style="width:13%"><col style="width:7%"><col style="width:10%"><col style="width:11%"><col style="width:4%">
+        <col style="width:16%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:12%"><col style="width:6%">
+      </colgroup>`
+    : `<colgroup>
         <col style="width:11.5%"><col style="width:8.3%"><col style="width:10.3%"><col style="width:7.8%"><col style="width:5.2%">
         <col style="width:14.6%"><col style="width:6.4%"><col style="width:6.4%"><col style="width:6.4%"><col style="width:18.1%"><col style="width:5.0%">
       </colgroup>`;
-  const html = chunks
+  const build = (chunks) => chunks
     .map((chunk, i) => {
       const last = i === chunks.length - 1;
       const bodyRows = chunk.length
@@ -2550,9 +2571,11 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
           : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${paperDate(from)} to ${paperDate(to)}`,
         dateLabel: ar ? arabicDay(to) : englishDay(to),
         printTime: clockNow(),
-        form: formNo(centre, 'SR-01'),
+        form: shape === 'old' ? 'SW-SR-01' : formNo(centre, 'SR-01'),
         frameLang: ar ? 'ar' : 'en',
-        pages: chunks.length,
+        // The old sheet let the browser paginate and printed no page number
+        // rather than a false «1 of 1». That is part of its shape.
+        pages: shape === 'old' ? 0 : chunks.length,
         pageNo: i + 1,
         extraClass: 'sr',
         body: `${i === 0 ? head : ''}
@@ -2571,7 +2594,24 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
       })}</div>`;
     })
     .join('');
-  printDoc(html, { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' });
+  // One sheet carrying every ticket is printed first and measured on the paper:
+  // its rows then break where the sheet ends, not after fourteen of them, so a
+  // page is filled before another one is started. A one-page report is printed
+  // exactly as it was built.
+  const opts = { landscape: true, paper: 'landscape', page: 'page-sr', dir: ar ? 'rtl' : 'ltr' };
+  if (rows.length < 2) {
+    printDoc(build([rows]), opts);
+    return;
+  }
+  printDoc(build([rows]), {
+    ...opts,
+    after: (area) => {
+      const packed = packByHeight(area, { pageSel: '.sr-page', tableSel: 'table.report-lines' });
+      if (!packed || packed.length < 2) return;
+      area.innerHTML = build(packed.map((pageRows) => pageRows.map((i) => rows[i])));
+      fitCells(area, false);
+    },
+  });
 }
 
 // A plain text sheet on A4 portrait — the CDWS notice printed as it reads on
@@ -3107,10 +3147,10 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // a row twice or a total that is not the sum of the rows in front of it. Each
   // page carries its own subtotal of the rows printed on it, the last page
   // carries the day's total, and every page has the same foot with its number.
-  const PER_PAGE = 18;
-  const chunks = [];
-  for (let i = 0; i < live.length; i += PER_PAGE) chunks.push(live.slice(i, i + PER_PAGE));
-  if (!chunks.length) chunks.push([]);
+  // The rows a page holds are measured on the paper, never counted: eighteen to
+  // a sheet left a page half empty whenever the tickets were short, and the rest
+  // of the day was pushed onto a second one. The sheet is built once with the
+  // whole day on it, measured, and split where the paper ends.
   const sumOf = (list, key) => {
     const m = new Map();
     for (const r of list) {
@@ -3161,11 +3201,12 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       <div class="dc-sign-box dc-cash"><span>${W('فرق الكاش', 'Cash difference')}</span><i></i></div>
     </div>
 `;
+  const buildPages = (chunks, { probe = false } = {}) => {
   const pages = [];
   chunks.forEach((chunk, i) => {
     const first = i === 0;
     const last = i === chunks.length - 1;
-    const rowsHere = rowList.slice(i * PER_PAGE, i * PER_PAGE + chunk.length);
+    const rowsHere = chunk.map((r) => rowList[live.indexOf(r)]);
     const rowsHtml = rowsHere.length
       ? rowsHere.join('')
       : `<tr><td colspan="10" class="dc-empty">${W('مفيش تكتات بالاسم ده في اليوم ده', 'No tickets under this name on this day')}</td></tr>`;
@@ -3226,7 +3267,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
               ${last ? totalRow(live, `${W('إجمالي اليوم', 'Day total')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
             </tfoot>
           </table>` : ''}
-          ${!many && last ? paperwork : ''}
+          ${!probe && !many && last ? paperwork : ''}
           ${last ? defsFoot(W) : ''}`,
       })}
     </div>`);
@@ -3248,8 +3289,26 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       })}
     </div>`);
   }
-  const inner = pages.join('');
-  printDoc(inner, { page: 'page-dc', paper: 'portrait', dir: ar ? 'rtl' : 'ltr' });
+  return pages.join('');
+  };
+  const opts = { page: 'page-dc', paper: 'portrait', dir: ar ? 'rtl' : 'ltr' };
+  if (live.length < 2) {
+    printDoc(buildPages(live.length ? [live] : [[]]), opts);
+    return;
+  }
+  printDoc(buildPages([live], { probe: true }), {
+    ...opts,
+    after: (area) => {
+      const packed = packByHeight(area, { pageSel: '.dc-page', tableSel: 'table.dc-table', landscape: false });
+      if (!packed || packed.length < 2) {
+        // One sheet holds the day: rebuild it with the paperwork page it carries
+        // when the whole day fits, and leave it alone otherwise.
+        area.innerHTML = buildPages([live]);
+        return;
+      }
+      area.innerHTML = buildPages(packed.map((pageRows) => pageRows.map((i) => live[i])));
+    },
+  });
 }
 
 // --- the ticket as an A4 sheet ----------------------------------------

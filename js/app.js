@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v694';
+export const APP_BUILD = 'divebook-v695';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2787,10 +2787,9 @@ async function renderSetup() {
       </label>
       <label>عملة البيع
         <select name="currency">
-          <option value="EUR">€</option>
-          <option value="USD">$</option>
-          <option value="EGP">ج.م</option>
-          <option value="GBP">£</option>
+          ${['EUR', 'USD', 'EGP', 'GBP']
+            .map((c) => `<option value="${c}"${c === (lastCurrency() || 'EGP') ? ' selected' : ''}>${c === 'EGP' ? 'ج.م' : c === 'EUR' ? '€' : c === 'USD' ? '$' : '£'}</option>`)
+            .join('')}
         </select>
       </label>
       <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
@@ -10134,6 +10133,15 @@ function writesBlocked() {
 // Why the staff list did not arrive, said plainly. A spinner that never ends is
 // a screen with nothing on it; a sentence that names the two things it can be —
 // the connection, or the code — is something the person can act on.
+// The currency a new centre starts on. A centre that has set one before keeps
+// it — a Hurghada desk reopening setup should not be handed euros again — and a
+// centre with nothing set starts on the pound, because that is the money in the
+// drawer of the centres this app is sold to.
+function lastCurrency() {
+  const held = (state.centre && state.centre.currency) || '';
+  return held || '';
+}
+
 function joinWaitSentence() {
   const off = typeof navigator !== 'undefined' && navigator.onLine === false;
   return off

@@ -741,6 +741,43 @@ export async function serverDeletedIds() {
   return gone;
 }
 
+// Read the last few days again, once, without moving the cursor and without
+// sending anything. Used where a phone is missing a fact the server already
+// holds — a receipt it threw away — and its cursor is past the row that carries
+// it, so no ordinary sync will ever look at it again.
+export async function syncReapplyRecent(days = 2) {
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  if (!url || !centreKey) return { error: 'no-url' };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { error: 'offline' };
+  const centre = await centreIdFor(centreKey);
+  const auth = await authFor(centreKey);
+  const since = new Date(Date.now() - Math.max(1, Math.min(2, days)) * 24 * 60 * 60 * 1000).toISOString();
+  let res;
+  try {
+    res = await fetchT(url + '/v1/sync', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        centre,
+        auth,
+        ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
+        since,
+        changes: [],
+      }),
+    }, 12000);
+  } catch (e) {
+    return { error: 'network' };
+  }
+  if (!res.ok) return { error: res.status };
+  const json = await res.json().catch(() => null);
+  if (!json || !Array.isArray(json.changes)) return { error: 'bad-answer' };
+  const ownCentre = await centreIdFor(centreKey).catch(() => null);
+  const applied = await store.applyRemote(json.changes, ownCentre).catch(() => null);
+  // The cursor is deliberately not touched: this is a second look, not a sync.
+  return { rows: json.changes.length, applied: applied && applied.changed ? applied.changed : 0 };
+}
+
 export async function reuploadEverything({ mine = null, all = false } = {}) {
   const n = await markAllDirty({ mine, all });
   await meta.set('lastSeq', 0);

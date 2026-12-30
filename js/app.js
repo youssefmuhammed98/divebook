@@ -11,14 +11,14 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v717';
+export const APP_BUILD = 'divebook-v718';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -342,6 +342,7 @@ async function reload() {
   // is not counted as handed until the accountant (or the manager) confirms it
   // from his own account. Until then the line is pending, and nothing is closed.
   state.handovers = await store.list('handover').catch(() => []);
+  rereadStuckHandover().catch(() => null);
   // A handover the receiver confirmed is a fact the server already holds. A
   // seller's phone that threw the receipt away under the old rule keeps showing
   // the handover as pending and refuses his next one, and the accountant cannot
@@ -5203,6 +5204,42 @@ function handoverDue(sellerId) {
 // covered, so a request whose tickets are all handed over is settled — and a
 // card that keeps saying «مستني تأكيد المحاسب» after the money is in the
 // accountant's hands is a seller ringing the manager for nothing.
+// A handover the seller is still waiting on, whose tickets show a handover the
+// phone recorded as a conflict and no receipt: the server took the accountant's
+// confirmation, this phone threw it away, and its cursor is past the row that
+// carries it. It gets one second look at the last two days — read only, once per
+// handover, and it says in the log that it did.
+let rereadBusy = false;
+async function rereadStuckHandover() {
+  if (rereadBusy || !isSeller() || !state.account) return;
+  const me = state.account;
+  const stuck = (state.handovers || []).find(
+    (h) =>
+      h &&
+      h.sellerId === me.id &&
+      h.status === 'pending' &&
+      !handoverSettled(h) &&
+      (h.tickets || []).some((tid) => {
+        const b = (state.bookings || []).find((x) => x.id === tid);
+        return b && b._conflicts && b._conflicts.handover && !(b.handover && b.handover.byRole);
+      }),
+  );
+  if (!stuck) return;
+  const key = 'handoverReread:' + stuck.id;
+  if (await meta.get(key).catch(() => null)) return;
+  rereadBusy = true;
+  try {
+    await meta.set(key, new Date().toISOString()).catch(() => null);
+    const r = await syncReapplyRecent(2).catch(() => null);
+    if (!r || r.error) return;
+    await logEvent(`راجع تسليم مستني — قرأ تاني آخر يومين`, { kind: 'handover', targetId: stuck.id });
+    await reload();
+    if ((location.hash || '').startsWith('#/home')) route('#/home');
+  } finally {
+    rereadBusy = false;
+  }
+}
+
 function handoverSettled(h) {
   const ids = (h && h.tickets) || [];
   if (!ids.length) return false;

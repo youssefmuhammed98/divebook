@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v802';
+export const APP_BUILD = 'divebook-v803';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1733,6 +1733,11 @@ function showBuildBar(served) {
 // behind a bar nobody tapped.
 let buildCheckBusy = false;
 let lastBuildTry = 0;
+// A phone with no signal cannot update, so «a newer build is waiting» is not a
+// reason to refuse its writes there: on a boat that is every write of the day,
+// and the bar it points at cannot be tapped anyway. The refusal belongs to a
+// phone that can reach the server.
+const netUp = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 async function checkForNewBuild() {
   if (buildCheckBusy) return;
   buildCheckBusy = true;
@@ -9338,7 +9343,7 @@ function renderTrip() {
     // used to be a toast the update banner covered, so the button read as dead
     // with a guest at the desk. It says so on the form, where the seller is
     // looking, and the sentence stays until the screen changes.
-    if (state.behind) {
+    if (state.behind && netUp()) {
       const say = $('#new-err') || (() => {
         const d = document.createElement('div');
         d.id = 'new-err';
@@ -11324,7 +11329,7 @@ async function licenceLock(what) {
   // A build that knows a newer one exists is not trusted with a write: the
   // newest app is one tap away, and every rule the owner changed since this
   // phone was updated lives in it.
-  if (state.behind) {
+  if (state.behind && netUp()) {
     // The reason is kept, not only announced: a toast is gone in two seconds and
     // the desk reads the empty form as «the button does nothing».
     state.saveRefusal = getLang() === 'en'
@@ -15767,6 +15772,28 @@ function renderClose() {
   // The close of the whole centre is the one act that signs off every seller's
   // money: an account whose role is still in doubt does not do it.
   const clWhole = () => roleInDoubt();
+  // The close as it stands on the record, for the paper: who signed it, when,
+  // and its amendments in order with a readable local time on each.
+  const closeRecord = (() => {
+    const row = (state.daycloses || [])
+      .filter((r) => r.date === date && (sellerId ? r.sellerId === sellerId : r.allSellers))
+      .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0];
+    if (!row) return { by: '', at: '', amendments: [] };
+    return {
+      by: row.sellerName || '',
+      at: row.at ? `${fmtDate(dayOf(row.at))} ${fmtTime(row.at)}` : '',
+      amendments: (row.amendments || [])
+        .slice()
+        .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+        .map((a) => ({
+          byName: a.byName || '',
+          when: a.at ? `${fmtDate(dayOf(a.at))} ${fmtTime(a.at)}` : '',
+          from: a.from,
+          to: a.to,
+          reason: a.reason || '',
+        })),
+    };
+  })();
   $('#cl-print').onclick = () => {
     if (clWhole()) return toast(t('الدور لسه مش متأكد على السيرفر — استنى المزامنة تظبطه'), 'err');
     // A sheet that leaves the building with a figure that was still being
@@ -15782,7 +15809,9 @@ function renderClose() {
       lang: paperLang(),
       dayAr: dayNameAr(date),
       dayEn: dayNameEn(date),
-      sellerName: picked === 'all' ? 'All sellers' : pickedName,
+      // The paper's words follow the paper's language, not the phone's: an
+      // English sheet printed from an Arabic phone said «Seller: كل البائعين».
+      sellerName: picked === 'all' ? (paperLang() === 'ar' ? 'كل البائعين' : 'All sellers') : pickedName,
       printTime: fmtTime(new Date().toISOString()),
       live: d.liveRows,
       cancelled: d.cxlRows,
@@ -15800,6 +15829,14 @@ function renderClose() {
       countCur: expCur,
       diff: diffNow(),
       reason: String((reasonInput && reasonInput.value) || '').trim(),
+      // The recorded close, if this day already has one: what it was counted
+      // against, who signed it and when, and every amendment since. A signed
+      // paper that recomputes the day can never agree with the close it was
+      // signed against once another ticket lands.
+      expected: expTotal,
+      amendments: closeRecord.amendments,
+      closedBy: closeRecord.by,
+      closedAt: closeRecord.at,
       currency: currency(),
     });
     logFormPrint('DC-01', { date, boatName: '', tripName: '', count: d.liveRows.length });
@@ -16850,8 +16887,11 @@ async function renderSellers() {
     // The form empties the moment the account is written. It used to keep the
     // last name, so the next one was typed on top of it and «Mona Said» became
     // «Mona SaidMona Said» on the second add.
+    // Clear by id as well as by name: the field is drawn with an id, and a
+    // lookup by name found nothing, so the name stayed in the box and the next
+    // press would have added the same person again.
     for (const n of ['n-name', 'n-pin']) {
-      const el = $(`[name="${n}"]`);
+      const el = $(`[name="${n}"]`) || document.getElementById(n);
       if (el) el.value = '';
     }
     const roleSel = $('[name="n-role"]');
@@ -20997,7 +21037,15 @@ const PAPERS = [
         // printed nothing at all is the one answer a desk cannot use.
         const sellerId = sel && sel.value ? sel.value : null;
         const data = closeData(d, sellerId);
-        const who = sellerId ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || '' : t('كل البائعين');
+        const who = sellerId
+          ? (sellerChoices().find((a) => a.id === sellerId) || {}).name || ''
+          : paperLang() === 'ar' ? 'كل البائعين' : 'All sellers';
+        // The recorded close for this day and seller, so the paper prints the
+        // close that was signed instead of a fresh sum of the tickets.
+        const rec = (state.daycloses || [])
+          .filter((r) => r.date === d && (sellerId ? r.sellerId === sellerId : r.allSellers))
+          .sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')))[0] || null;
+        const recExpected = rec && Array.isArray(rec.expected) && rec.expected[0] ? Number(rec.expected[0].total || 0) : null;
         try {
         printDayClose({
           centre: state.centre,
@@ -21013,6 +21061,25 @@ const PAPERS = [
           writtenOff: data.woRows,
           sums: data.sums,
           cash: cashMethods(d, sellerId),
+          counted: rec && rec.counted !== null && rec.counted !== undefined && rec.counted !== '' ? Number(rec.counted) : null,
+          countCur: (rec && rec.countCur) || currency(),
+          diff: rec ? Number(rec.diff || 0) : null,
+          reason: (rec && rec.reason) || '',
+          expected: recExpected,
+          amendments: rec
+            ? (rec.amendments || [])
+                .slice()
+                .sort((a, b) => String(a.at || '').localeCompare(String(b.at || '')))
+                .map((a) => ({
+                  byName: a.byName || '',
+                  when: a.at ? `${fmtDate(dayOf(a.at))} ${fmtTime(a.at)}` : '',
+                  from: a.from,
+                  to: a.to,
+                  reason: a.reason || '',
+                }))
+            : [],
+          closedBy: (rec && rec.sellerName) || '',
+          closedAt: rec && rec.at ? `${fmtDate(dayOf(rec.at))} ${fmtTime(rec.at)}` : '',
           currency: currency(),
         });
         logFormPrint('DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });

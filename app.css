@@ -2186,6 +2186,19 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    identical on every page, and never re-decided by the longest hotel name. */
 #print-area .bl-grid { table-layout: fixed; width: 100%; border-collapse: collapse; }
 #print-area .bl-grid th, #print-area .bl-grid td { overflow-wrap: anywhere; }
+/* A head that breaks inside a word («Ro om», «Countr y») reads as a printing
+   fault on a paper the coast guard looks at. Heads break between words, and the
+   short cells — the number, the room, the sex, the country — never wrap at all:
+   a two-digit number on a second line doubled half the rows' height. */
+#print-area .bl-grid th { overflow-wrap: normal; word-break: keep-all; }
+#print-area .bl-grid td.c { overflow-wrap: normal; white-space: nowrap; }
+/* The centre's name never goes vertical: on a full sheet the brand column was
+   squeezed until it stacked one letter per line down the left of the head. */
+/* The brand column keeps room for the name: with no floor it was squeezed to
+   one character wide and the name stacked letter by letter down the head. It
+   wraps at its own words now, never inside one, and the sheet stays the sheet. */
+.a4.page-bl .sf-brand { min-width: 62mm; }
+.a4.page-bl .sf-brand .sf-centre { white-space: normal; overflow-wrap: normal; word-break: normal; }
 
 /* --- the sign-in screen, as he drew it -------------------------------
    The mark, the wordmark, one line under it, the language pair, then the

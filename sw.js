@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v802';
+const VERSION = 'divebook-v803';
 const ASSETS = [
   './',
   'index.html',
@@ -106,11 +106,32 @@ self.addEventListener('fetch', (e) => {
     );
     return;
   }
-  // The service worker's own script and the build stamp are never answered from
-  // the cache. This is what broke the "a newer version is ready" bar: the probe
-  // read the cached sw.js, so the served version always matched the one on the
-  // phone and the bar could never appear on a real device.
-  if (url.pathname.endsWith('/sw.js') || url.pathname.endsWith('/js/version.js')) return;
+  // The service worker's own script is never answered from the cache: the update
+  // probe has to reach the server, and a cached sw.js made the served version
+  // always match the one on the phone, so the «newer version is ready» bar could
+  // never appear.
+  if (url.pathname.endsWith('/sw.js')) return;
+  // The build stamp is asked for from the network first, with the HTTP cache
+  // stepped over, and answered from this app's cache only when the network is
+  // not there. It used to be left to the browser entirely, and that is what
+  // stopped the app opening on a boat the morning after a deploy: app.js imports
+  // this file, the import failed with no signal, and the whole app never got
+  // past «جارٍ التحميل…». A stamp on the phone is old, not wrong — the screen
+  // that reads it is the one that decides what to do about it.
+  if (url.pathname.endsWith('/js/version.js')) {
+    e.respondWith(
+      fetch(new Request(req.url, { cache: 'no-store', credentials: 'same-origin' }))
+        .then((res) => {
+          if (res && res.status === 200) {
+            const copy = res.clone();
+            caches.open(VERSION).then((c) => c.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((hit) => hit || caches.match('js/version.js', { ignoreSearch: true }))),
+    );
+    return;
+  }
   // The app's own scripts and styles are asked for from the network first, for
   // the same reason the page is. Cache-first here is what produced a mixture: a
   // new shell and a new number came down while the old worker kept answering

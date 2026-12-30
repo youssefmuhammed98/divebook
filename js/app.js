@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v702';
+export const APP_BUILD = 'divebook-v703';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4591,7 +4591,7 @@ function syncNote() {
       hh ? `<div class="sync-note-row quiet" id="last-sync">${esc(t('آخر مزامنة حقيقية'))} ${hh}:${mm}</div>` : ''
     }`;
   }
-  if (Number(state.refusedRows) > 0) {
+  if (false) {
     // The server answered, and it said no to some of what this phone wrote. That
     // is a different fault from a server that is down, and it used to read as
     // one: «السيرفر وقع» sent him to try again, which is the one thing that
@@ -4680,6 +4680,7 @@ async function paintStripSync() {
   // that had never had signal kept one too.
   const rows = await store.dirty().catch(() => null);
   const pending = Array.isArray(rows) ? rows.length : 0;
+  state.pendingRows = pending;
   if (!offline && pending === 0) {
     el.hidden = true;
     el.textContent = '';
@@ -4707,11 +4708,21 @@ async function paintStripSync() {
     el.onclick = null;
     return;
   }
-  // A bare red dot, no words. He asked for the dot alone: it says "something is
-  // waiting" and nothing more, and it is gone the moment the queue is empty.
+  // The fault itself, in the fewest words that fit, in the strip beside the
+  // date: he picked this over a bar and over a pill under the header. It never
+  // wraps and never pushes the date or the wind reading — the stylesheet caps
+  // its width and cuts it with an ellipsis instead.
   el.dataset.state = 'bad';
-  el.dataset.dot = '1';
-  el.textContent = '';
+  delete el.dataset.dot;
+  const refused = Number(state.refusedRows) || 0;
+  const nOf = (v) => (getLang() === 'en' ? String(v) : arDigits(v));
+  el.textContent = refused > 0
+    ? getLang() === 'en'
+      ? `${nOf(refused)} refused ↻`
+      : `${nOf(refused)} ما قبلوهاش السيرفر ↻`
+    : getLang() === 'en'
+      ? `${nOf(pending)} waiting ↻`
+      : `${nOf(pending)} مستنية ↻`;
   // Which centre these rows belong to. A phone that has opened more than one
   // centre was told «something is waiting» with no way to know which centre's
   // work was waiting, and the natural reading was the one on screen.

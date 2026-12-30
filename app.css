@@ -1632,10 +1632,14 @@ input[type="date"] { color-scheme: dark; }
 /* A phone that has stopped sending says so here, on every screen, and a tap
    tries again. Nothing is drawn while sync is working. */
 .topstrip .ts-sync {
-  display: inline-flex; align-items: center; gap: 4px; flex: none;
+  display: inline-flex; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0;
   font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
   background: #3a1b1b; color: #ff9a90; cursor: pointer;
+  /* It lives in the tightest row on the screen: it shortens with an ellipsis
+     rather than wrapping or pushing the date and the wind reading off. */
+  max-width: 46%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
 }
+.topstrip .ts-date, .topstrip .ts-wx { flex: none; }
 .topstrip .ts-sync::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
 /* A chip that is not being shown must not be drawn at all. display:inline-flex
    above beats the browser's own [hidden] rule, so an empty pill with its dot

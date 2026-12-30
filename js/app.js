@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v769';
+export const APP_BUILD = 'divebook-v770';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -17071,7 +17071,6 @@ async function renderNotify() {
         btn.disabled = false;
       }
     };
-  };
     // One file for the whole day: a sheet per boat, so the man who uploads to
     // the chamber does it once instead of boat by boat. Same sheet, same
     // columns, same guests as the single one above.
@@ -17108,6 +17107,7 @@ async function renderNotify() {
           allBtn.disabled = false;
         }
       };
+  };
   $('#n-date').onchange = () => {
     cdwsSel = { date: $('#n-date').value || todayISO(), boat: '' };
     cdwsRemember();

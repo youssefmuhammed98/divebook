@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v789';
+export const APP_BUILD = 'divebook-v790';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3153,6 +3153,17 @@ async function renderSetup() {
     await store.put('list', { id: boatId, type: 'boat', name: boatName, order: 0, active: true, createdAt: new Date().toISOString() }, boatId);
     const tripId = listId('trip', tripName);
     await store.put('list', { id: tripId, type: 'trip', name: tripName, price: null, currency: '', slots: ['AM', 'PM'], sites: ['', '', ''], active: true, createdAt: new Date().toISOString() }, tripId);
+    // Today's trip on today's boat. A centre that has just been set up could
+    // name a boat and a trip and still take no booking: the home screen and the
+    // ticket form both read the day's schedule, and lists alone are not a day.
+    const firstDay = todayISO();
+    const scId = scheduleId(firstDay, boatName, tripName, '');
+    await store.put(
+      'schedule',
+      { id: scId, date: firstDay, boatName, tripName, time: '', capacity: null, isPrivate: false, by: mgrId, byName: String(f.get('mname') || ''), createdAt: new Date().toISOString() },
+      scId,
+      { revive: true },
+    );
     await reload();
     // The centre now knows its own code, so this is the first moment the licence
     // question can be asked about the right centre. Asked here, the strip never
@@ -3269,7 +3280,12 @@ function renderRecovery(centreKey, recoverySecret) {
 // into the other: the server's idea of this account's role, the last name it
 // signed in with, the rows it could not push and why, the line about a refused
 // seat, and the manager's recovery code.
-const CENTRE_FACTS = ['recoverySecret', 'serverRole', 'lastAccount', 'lostMemo', 'lostWhy', 'verifierPushError', 'ownerMsgAt'];
+// What belongs to a centre rather than to the phone. The sync state is in this
+// list because it was not: a brand-new centre showed the last sync of the centre
+// the phone had held before it — «آخر مزامنة 21:51» on a centre created at 23:34,
+// the same number on every new centre — and a phone that came back to a centre
+// it knew was told it had never synced when it had.
+const CENTRE_FACTS = ['recoverySecret', 'serverRole', 'lastAccount', 'lostMemo', 'lostWhy', 'verifierPushError', 'ownerMsgAt', 'lastSyncAt', 'lastSyncError', 'syncOkOnce'];
 
 async function switchCentreTo(newKey) {
   const currentKey = await meta.get('centreKey').catch(() => null);
@@ -5024,7 +5040,14 @@ function syncNote() {
         : `السيرفر ماخدش ${refusedNames.join('، ')} — الحساب لسه مش على السيرفر`,
     )}</span><button class="link" id="accounts-push">${esc(t('جرّب تاني'))}</button></div>`;
   }
-  if (!at || isNaN(at.getTime())) return scope;
+  if (!at || isNaN(at.getTime())) {
+    // A centre this phone has never synced says it in as many words: an empty
+    // place where the line goes read as "fine" on a phone that had never sent
+    // anything at all.
+    return `${scope}<div class="sync-note-row quiet" id="last-sync">${esc(
+      getLang() === 'en' ? 'Not synced yet' : 'لسه ما زامنش',
+    )}</div>`;
+  }
   // An old timestamp is a fault, and it used to be printed in the same grey as a
   // good one — the manager read «آخر مزامنة 09:12» as a fact about his data while
   // the red line above it was about the account's role, not about syncing. An
@@ -5141,23 +5164,33 @@ async function paintStripSync() {
     return;
   }
   el.hidden = false;
-  const tickets = (rows || []).filter((r) => r && r.kind === 'booking').length;
-  if (offline) {
+  // Three states, his words: no connection, weak connection, syncing. Syncing is
+  // not the same as connected — it stays until the queue is empty and the server
+  // has named every row, which is exactly what a row still in the queue means.
+  // The badge clears on its own when there is nothing left to send.
+  const en = getLang() === 'en';
+  const conn = (typeof navigator !== 'undefined' && (navigator.connection || navigator.mozConnection)) || null;
+  const slowLink = !!(conn && (conn.saveData || /(^|-)2g$/.test(String(conn.effectiveType || ''))));
+  const linkWhy = String(state.syncWhy || '');
+  const linkFailed = !offline && (linkWhy === 'network' || linkWhy === 'offline' || (Number(state.syncFails) >= 2 && !Number(state.refusedRows)));
+  const waiting = pending > 0;
+  const nWait = en ? String(pending) : arDigits(pending);
+  if (offline || slowLink || linkFailed || waiting) {
     delete el.dataset.dot;
-    el.dataset.state = 'quiet';
-    const n = getLang() === 'en' ? String(tickets) : arDigits(tickets);
-    el.textContent = tickets
-      ? getLang() === 'en'
-        ? `Offline — ${n} ticket${tickets === 1 ? '' : 's'} waiting`
-        : `مفيش نت — ${n} ${tickets === 1 ? 'تكت مستني' : 'تكتات مستنية'}`
-      : pending
-        ? getLang() === 'en'
-          ? 'Offline — changes waiting'
-          : 'بدون نت — البيانات مستنية'
-        : getLang() === 'en'
-          ? 'Offline'
-          : 'مفيش نت';
-    el.title = getLang() === 'en' ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
+    el.style.display = '';
+    if (offline) {
+      el.dataset.state = 'off';
+      el.textContent = waiting ? (en ? `Offline — ${nWait} waiting` : `مفيش نت — ${nWait} مستنية`) : en ? 'Offline' : 'مفيش نت';
+      el.title = en ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
+    } else if (slowLink || linkFailed) {
+      el.dataset.state = 'weak';
+      el.textContent = waiting ? (en ? `Weak signal — ${nWait} waiting` : `النت ضعيف — ${nWait} مستنية`) : en ? 'Weak signal' : 'النت ضعيف';
+      el.title = en ? 'The connection is weak — the app keeps trying' : 'النت ضعيف — التطبيق بيحاول لوحده';
+    } else {
+      el.dataset.state = 'sync';
+      el.textContent = en ? `Syncing — ${nWait}` : `بيزامن — ${nWait}`;
+      el.title = en ? 'Sending what this phone recorded' : 'بيرفع اللي اتسجل على التليفون';
+    }
     el.onclick = null;
     return;
   }
@@ -5991,7 +6024,9 @@ function renderHome() {
     const noShows = state.bookings.filter((b) => b.noShow).length;
     if (noShows) job.push([`#/noshow`, ` ${t('اللي مجاش')} (${noShows})`]);
     job.push(['#/close', ' ' + t('تقفيل اليوم')]);
-    if (trips.length) job.push(['#/schedule', ` رحلات النهارده (${trips.length})`]);
+    // Always a door. It was only drawn when the day already had a trip, so a
+    // centre with an empty schedule had no way to put one on a boat.
+    job.push(['#/schedule', trips.length ? ` رحلات النهارده (${trips.length})` : ' جدول الرحلات']);
     if (!job.length) job.push(['#/manager', ' ' + t('لوحة المدير')]);
   }
   const quick = [];
@@ -16458,6 +16493,16 @@ async function renderSellers() {
     const pin = $('[name="n-pin"]').value;
     if (!name) { if (btn) btn.disabled = false; return fieldError($('[name="n-name"]'), t('اكتب الاسم')); }
     if (!isPin(pin)) { if (btn) btn.disabled = false; return fieldError($('[name="n-pin"]'), t2('الرقم السري 4 أرقام بالظبط', 'The PIN is exactly 4 digits')); }
+    // The same name in the same role twice is a twin, not a second employee. The
+    // form keeps what was typed when the server could not take the account, and
+    // the next tap used to add the same person again in silence.
+    const twin = (state.accounts || []).find(
+      (a) => a && a.active !== false && String(a.name || '').trim() === name && String(a.role || '') === role,
+    );
+    if (twin) {
+      if (btn) btn.disabled = false;
+      return fieldError($('[name="n-name"]'), t2('الاسم ده متسجل بنفس الدور بالفعل — غيّر الاسم أو الدور', 'That name already has an account in this role'));
+    }
     const rec = await newPinRecord(String(pin));
     const id = uid();
     const centreKey = await meta.get('centreKey');

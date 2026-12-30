@@ -1669,6 +1669,16 @@ input[type="date"] { color-scheme: dark; }
 }
 .topstrip .ts-sync[data-dot='1']::before { display: none; }
 .topstrip .ts-sync[data-state='quiet'] { background: #26303a; color: var(--muted); }
+/* The badge has three readable states, and each one is a colour before it is a
+   word: red for no connection, amber for a weak one, a calm blue while the phone
+   is sending what it recorded. The dot in front of the word carries the same
+   colour, so it reads at a glance without reading the sentence. */
+.topstrip .ts-sync[data-state='off'] { background: #3a1b1b; color: #ff9a90; }
+.topstrip .ts-sync[data-state='weak'] { background: #3a2f14; color: var(--amber); }
+.topstrip .ts-sync[data-state='sync'] { background: #12293f; color: #8fc0e0; }
+.topstrip .ts-sync[data-state='sync']::before { animation: ts-pulse 1.1s ease-in-out infinite; }
+@keyframes ts-pulse { 0%, 100% { opacity: 1 } 50% { opacity: .35 } }
+@media (prefers-reduced-motion: reduce) { .topstrip .ts-sync[data-state='sync']::before { animation: none } }
 .topstrip .ts-date { font-weight: 600; }
 .topstrip .ts-clock { font-variant-numeric: tabular-nums; letter-spacing: .3px; }
 .topstrip .ts-wx { opacity: .92; font-variant-numeric: tabular-nums; }
@@ -2388,6 +2398,21 @@ p.money-line .ml-fig { white-space: nowrap; }
 }
 .sr-note { font-size: 7.6pt; color: #55636e; margin: 0 0 2.5mm; }
 .sr-note b { color: #0d2b47; }
+/* A note is a sentence in two languages, so each gets its own line: the Arabic
+   first and the English under it in the lighter type. */
+.sr-note-en { opacity: .82; margin-top: .5mm; }
+/* A label in a table cell is one line: a total row is a fixed height, so the two
+   languages sit side by side with a slash instead of stacking out of the cell. */
+.dc-table tfoot td .bi-en, .sr-day-total td .bi-en { display: inline; font-size: .92em; opacity: .8; }
+.dc-table tfoot td .bi-en::before, .sr-day-total td .bi-en::before { content: " / "; opacity: .55; }
+/* The drawer and the count are labels on one line each: a flex row of two-line
+   blocks printed the Arabic and the English over each other. */
+.dc-cashline .bi-en, .dc-countline .bi-en { display: inline; font-size: .95em; opacity: .8; }
+.dc-cashline .bi-en::before, .dc-countline .bi-en::before { content: " / "; opacity: .55; }
+/* The page number is a label, not a paragraph: one line, in both languages. */
+.sf-page { white-space: normal; }
+.sf-page .bi-en { display: inline; font-size: .92em; }
+.sf-page .bi-en::before { content: " / "; opacity: .55; }
 .owed-ages { display: flex; flex-wrap: wrap; gap: 1.6mm 3mm; margin-top: 1.8mm; font-size: 11.5px; color: #55636e; }
 .owed-ages .nw { white-space: nowrap; }
 /* The hand-over row is a door: it opens the close screen. Same height and the
@@ -2606,6 +2631,12 @@ p.money-line .ml-fig { white-space: nowrap; }
 /* The form title is what the sheet is FOR; the centre is who issued it. The
    name is the biggest line on the paper and the title reads under it. */
 .sf-title { font-size: 12.5pt; font-weight: 700; color: #2b4a63; line-height: 1.12; letter-spacing: .3px; }
+/* One paper, two languages: the Arabic reads first and the English sits under it
+   in the quieter type. It is a block, so it takes its own line wherever a fixed
+   word appears - a title, a table heading, a box label or a note - and the line
+   around it grows instead of printing the two over each other. */
+.bi-en { display: block; font-weight: 400; font-size: .72em; line-height: 1.15; opacity: .78; letter-spacing: 0; }
+.sf-title .bi-en { font-size: .52em; }
 .sf-sub { font-size: 8.4pt; color: #55636e; margin-top: .8mm; }
 /* The centre's name is the letterhead, not a caption under the paper's title:
    it is the largest text in the head, well above the form title, and a long

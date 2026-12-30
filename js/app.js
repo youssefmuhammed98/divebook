@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v761';
+export const APP_BUILD = 'divebook-v762';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11714,6 +11714,16 @@ function renderRating(token) {
 // booking, so the ticket, the reminder and the guest page all reach him, and the
 // send carries on by itself once it is written.
 let skipPhoneAsk = null;
+// The ticket screen is redrawn whenever a sync lands, and the send button is
+// replaced under the finger: the tap lands on a node that is no longer the one
+// carrying the handler, and the button reads as dead. One listener on the page,
+// with the handler swapped by each render, is the same cure the sign-in tap got.
+let sendTap = null;
+document.addEventListener('click', (e) => {
+  const b = e.target && e.target.closest ? e.target.closest('#send-ticket') : null;
+  if (!b || !sendTap) return;
+  sendTap();
+});
 function askGuestPhone(bk, go) {
   // One control, the same one the booking sheet carries: the code inside the
   // field on the start side, a thin rule, then the number. Two different-looking
@@ -12131,8 +12141,8 @@ function renderBooking(id) {
         note.appendChild(again);
       }
     };
-    if (send)
-      send.onclick = async () => {
+    if (send) {
+      const doSend = async () => {
         // The ticket goes to the guest's own WhatsApp, and a ticket with no
         // number has nowhere to go: the old path dropped straight to the phone's
         // share sheet and the number was never asked for, so the next reminder
@@ -12324,6 +12334,8 @@ function renderBooking(id) {
           finished();
         }
       };
+      sendTap = doSend;
+    }
     const ppOk = $('#pp-ok');
     if (ppOk)
       ppOk.onclick = async () => {

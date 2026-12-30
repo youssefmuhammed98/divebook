@@ -18,7 +18,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v743';
+export const APP_BUILD = 'divebook-v744';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4813,7 +4813,7 @@ function syncNote() {
   // the one thing that does fix it, and puts the sign-in beside it. The retry
   // button is deliberately absent — pressing it was the reviewer's whole
   // afternoon and it never changed the answer.
-  if (state.syncWhy === '401' || state.syncStatus === 'الحساب مش معروف على السيرفر') {
+  if (String(state.syncWhy || '') === '401' || state.syncStatus === 'الحساب مش معروف على السيرفر') {
     return `${scope}<div class="sync-note-row bad" id="sync-signin"><span aria-hidden="true">⚠</span><span>${esc(
       getLang() === 'en'
         ? 'The server does not know this account — sign in again'

@@ -4827,3 +4827,16 @@ label.check input { flex: 0 0 auto; }
 body.dup-pending #app { filter: brightness(.6) saturate(.85); transition: filter .15s ease-out; }
 @keyframes dup-cue-in { from { transform: translateY(-100%); } to { transform: none; } }
 @keyframes dup-cue-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+
+/* The sales report's total row carries every currency the day took in one cell
+   — «1,700 ج.م · $ 300» — and a money cell was set nowrap, so on a day with two
+   currencies the three totals printed on top of each other across the Price,
+   Paid and Due columns. The total row wraps inside its own column instead: a
+   figure that runs to a second line is readable, a figure printed over its
+   neighbour is not. */
+#print-area.page-sr .report-lines tr.sr-day-total td {
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+  font-size: 6.9pt;
+}

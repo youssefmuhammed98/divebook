@@ -697,6 +697,8 @@ export const DICT = {
   'اسم / جواز سفر / سريل': 'Name / passport / serial',
   'اسم الرحلة': 'Trip name',
   'اسم السنتر': 'Centre name',
+  'عملة السنتر': 'Centre currency',
+  'عملة السنتر هي اللي كل الأرقام والورق بتبدأ بيها. التكت بيفضل بعملته هو، لو بعت حاجة بعملة تانية.': "The centre's currency is what every figure and every sheet starts from. A ticket keeps its own currency if you sell in another one.",
   'اسم العائلة': 'Last name',
   'اسم المدير': 'Manager name',
   'الاسم': 'Name',

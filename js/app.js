@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v842';
+export const APP_BUILD = 'divebook-v843';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -224,6 +224,10 @@ const showMoney = () => true;
 // currency is a setting, not a guess from the last thing through the door; a
 // centre that never set one gets the app's own default.
 const currency = () => (state.centre && state.centre.currency) || 'EGP';
+// The four currencies the app sells in, with the pound first: a centre that has
+// not answered yet starts on the money in the drawer of the centres this app is
+// sold to.
+const CENTRE_CURRENCIES = [['EGP', 'EGP ج.م'], ['EUR', 'EUR €'], ['USD', 'USD $'], ['GBP', 'GBP £']];
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
 // A stored instant is read in the phone's own day. `new Date().toISOString()
@@ -3402,6 +3406,7 @@ async function renderSetup() {
     <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
     <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
       <label>اسم السنتر<input name="centre" required value="${esc(invite ? invite.name : '')}" placeholder="اسم سنترك" autocomplete="organization"></label>
+      <label>عملة السنتر<select name="currency">${CENTRE_CURRENCIES.map(([v, l]) => `<option value="${v}"${v === 'EGP' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(invite ? invite.phone : '')}" placeholder="+20 12 1234 5678"></label>
       <label>لوجو السنتر (اختياري — بيظهر على التكت)
         <span class="file-shell">
@@ -3503,9 +3508,17 @@ async function renderSetup() {
       await meta.set('centreKey', centreKey);
       await setCentreKey(centreKey);
     }
-    // No currency is asked for and none is stored on the centre: the seller
-    // picks it on the ticket, and every centre uses all four.
-    state.centre = { name: f.get('centre'), phone: f.get('phone'), createdAt: new Date().toISOString() };
+    // The centre's own money is asked here, once, and stored on the centre. It
+    // is what every figure, every box and every totals line leads with; without
+    // it the app had to guess, and the guess was the currency of the last ticket
+    // through the door. The per-ticket picker is unchanged: a seller can still
+    // sell a euro ticket on a pound centre, and that ticket still prints in euros.
+    state.centre = {
+      name: f.get('centre'),
+      phone: f.get('phone'),
+      currency: String(f.get('currency') || 'EGP'),
+      createdAt: new Date().toISOString(),
+    };
     const logoFile = f.get('logo');
     if (logoFile && logoFile.size) {
       state.centre.logo = await new Promise((resolve) => {
@@ -11683,8 +11696,12 @@ function writesBlocked() {
 // centre with nothing set starts on the pound, because that is the money in the
 // drawer of the centres this app is sold to.
 function lastCurrency() {
-  const held = (state.centre && state.centre.currency) || '';
-  return held || lastTicketCurrency() || '';
+  // The centre's own currency, and nothing else. It used to fall back to the
+  // currency of the last ticket written, which is how one euro sale turned the
+  // app's own money into euros until the next ticket. A new ticket opens on the
+  // centre's currency; a seller who sells in another one changes it on the
+  // ticket, and that choice is stored on the ticket, not borrowed by the centre.
+  return (state.centre && state.centre.currency) || '';
 }
 
 // The currency the last ticket on this phone was written in. A seller who sells
@@ -20880,6 +20897,8 @@ async function renderCentreInfo() {
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
       <label>اسم السنتر<input id="ci-name" dir="auto" value="${esc(state.centre.name || '')}"></label>
+      <label>عملة السنتر<select id="ci-cur">${CENTRE_CURRENCIES.map(([v, l]) => `<option value="${v}"${v === (state.centre.currency || 'EGP') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <div class="hint">عملة السنتر هي اللي كل الأرقام والورق بتبدأ بيها. التكت بيفضل بعملته هو، لو بعت حاجة بعملة تانية.</div>
       <div class="field-block">
         <span class="lbl-row">${esc(t('كود السنتر'))} — ${esc(t('بيفتح نفس البيانات على تليفون تاني'))}</span>
         <div class="recovery-code small-code" id="ci-code" dir="ltr">${codeHtml(centreCode)}</div>
@@ -20985,6 +21004,7 @@ async function renderCentreInfo() {
       state.centre = {
         ...state.centre,
         name: $('#ci-name').value.trim(),
+        currency: (($('#ci-cur') || {}).value || state.centre.currency || 'EGP'),
         phone: $('#ci-phone').value.trim(),
         // The website, exactly as he types it: no https:// added, no trailing
         // slash stripped. It prints the way he wrote it.

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v852';
+export const APP_BUILD = 'divebook-v853';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5338,7 +5338,12 @@ async function flushVerifiers(force = false) {
         state.accountsUnproven = missing.length ? null : active.map((a) => a.name || '');
         await meta.set('verifierPushError', missing.length ? 'refused' : 'no-verifier');
       }
-      if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
+      // The strip is drawn from this state, and the screen has usually been
+      // drawn already by the sync that got us here. Redraw whatever is current:
+      // on a phone whose home sits at an empty hash, «location.hash is #/home»
+      // is false, so the sentence never appeared at all.
+      if (typeof repaintCurrent === 'function') repaintCurrent();
+      else if (typeof renderHome === 'function' && (location.hash === '#/home' || !location.hash)) renderHome();
     }
     return;
   }

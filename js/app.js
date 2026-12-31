@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v831';
+export const APP_BUILD = 'divebook-v832';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -18376,7 +18376,9 @@ function renderScan() {
 // app in English gets an English sheet, not Arabic headings in an English app.
 const EXCEL_COLS_AR = [
   'التاريخ', 'السريل', 'الاسم', 'الجنسية', 'الفندق', 'الأوضة', 'الرحلة', 'المركب', 'البائع',
-  'Pax', 'Inf', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'الحالة', 'نوع', 'ملاحظات',
+  // The two count columns in the app's own words, not «Pax» and «Inf» inside an
+  // Arabic sheet: these are the words the ticket and the day close already use.
+  'أفراد', 'رضّع', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'الحالة', 'النوع', 'ملاحظات',
 ];
 const EXCEL_COLS_EN = [
   'Date', 'Serial', 'Name', 'Nationality', 'Hotel', 'Room', 'Trip', 'Boat', 'Seller',
@@ -18484,7 +18486,9 @@ async function exportExcel({ from, to, perSeller }) {
     const b = state.bookings.find((x) => x.id === p.bookingId);
     return b ? partyLabel(b) : '—';
   };
-  const cashCols = ['التاريخ', 'السريل', 'الاسم', 'العملة', 'المبلغ', 'الطريقة', 'النوع', 'البائع'];
+  const cashCols = getLang() === 'en'
+    ? ['Date', 'Serial', 'Name', 'Currency', 'Amount', 'Method', 'Kind', 'Seller']
+    : ['التاريخ', 'السريل', 'الاسم', 'العملة', 'المبلغ', 'الطريقة', 'النوع', 'البائع'];
   const cashRows = pays.map((p) => [
     p.day || dayOf(p.at),
     p.serial || '',
@@ -22510,7 +22514,9 @@ async function exportHandover() {
     const b = (state.bookings || []).find((x) => x.id === p.bookingId);
     return b ? partyLabel(b) : '—';
   };
-  const cashCols = ['التاريخ', 'السريل', 'الاسم', 'العملة', 'المبلغ', 'الطريقة', 'النوع', 'البائع'];
+  const cashCols = getLang() === 'en'
+    ? ['Date', 'Serial', 'Name', 'Currency', 'Amount', 'Method', 'Kind', 'Seller']
+    : ['التاريخ', 'السريل', 'الاسم', 'العملة', 'المبلغ', 'الطريقة', 'النوع', 'البائع'];
   const cashRows = pays.map((p) => [
     p.day || dayOf(p.at),
     p.serial || '',

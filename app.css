@@ -4069,7 +4069,17 @@ input[type="number"], input[inputmode="numeric"], input[inputmode="decimal"] { d
   #print-area.page-sr .report-lines tbody td { height: 7.85mm; }
   /* His title is a step lighter than the family's 800 weight, and the date and
      printed values are set at the label's own size, not above it. */
-  #print-area.page-sr .sf-title { font-size: 17pt; font-weight: 700; }
+  /* The sales report's head is the one that broke: a 17pt title in a column
+     with a 120mm floor, a 92mm brand column and a date column with no floor at
+     all, on a 273mm landscape sheet — the date column was squeezed to nothing
+     and printed «Printed 03:», and the centre's name was squeezed to one letter
+     per line. Every column now has a floor and the title wraps instead of taking
+     the room the date needs. */
+  #print-area.page-sr .sf-head {
+    grid-template-columns: minmax(0, 78mm) minmax(0, 1fr) minmax(46mm, auto);
+  }
+  #print-area.page-sr .sf-title { font-size: 14pt; font-weight: 700; }
+  #print-area.page-sr .sf-meta { white-space: nowrap; }
   #print-area.page-sr .sf-meta b { font-size: 8pt; font-weight: 700; }
   /* Two thin grey rules under the head, not the family's navy-and-gold band. */
   #print-area.page-sr .sf-rule {
@@ -4772,3 +4782,48 @@ label.check input { flex: 0 0 auto; }
 /* Three actions share the row equally and never run off the edge: the labels
    are short enough to sit two lines deep inside a third of the screen each. */
 .quick-row > .quick { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; padding-left: 8px; padding-right: 8px; }
+
+/* --- the currency in force, and a form stopped on a question ---------- */
+
+/* The money a seller is charging in is the one figure on the ticket he cannot
+   get wrong: a wrong currency charges the guest in the wrong money. The
+   currency is a dropdown — one <select> with the four currencies in it, not a
+   row of chips — and it now carries its chosen state on the field itself: the
+   label and the value in gold, the frame gold, the arrow gold, the value in the
+   heavier weight. Four pale options with nothing picked was what it looked like
+   before, and a seller could not tell at a glance which money he was in. */
+#app label.field-cur { color: #f0d79a; font-weight: 700; }
+#app label.field-cur > select {
+  border: 1.5px solid var(--amber);
+  background-color: rgba(233, 185, 74, .13);
+  color: #ffd985;
+  font-weight: 800;
+  letter-spacing: .2px;
+  background-image: linear-gradient(45deg, transparent 50%, var(--amber) 50%), linear-gradient(135deg, var(--amber) 50%, transparent 50%);
+}
+#app label.field-cur > select:focus { border-color: var(--amber); box-shadow: 0 0 0 2px rgba(233, 185, 74, .28); }
+#app label.field-cur > select option { background: var(--card); color: var(--text); font-weight: 600; }
+#app label.field-cur > select option:checked { background: rgba(233, 185, 74, .35); color: #fff; font-weight: 800; }
+
+/* A sheet that opens over a filled form looked like a tap that did nothing: the
+   form stayed exactly as it was behind it and the address bar never moved. The
+   form says so now. A gold strip across the top names the two answers that are
+   waiting, above the sheet's own backdrop so it is the first thing the eye
+   lands on, and the form behind it dims: nobody keeps typing into a form that
+   will not save until the question is answered. */
+.dup-cue {
+  position: fixed; inset-inline: 0; top: 0; z-index: 95;
+  display: flex; align-items: center; gap: 10px; justify-content: center;
+  padding: calc(10px + env(safe-area-inset-top, 0px)) 16px 10px;
+  background: var(--amber); color: var(--amber-ink);
+  font-size: 13px; font-weight: 800; line-height: 1.35; text-align: center;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, .45);
+  animation: dup-cue-in .18s ease-out;
+}
+.dup-cue-dot {
+  width: 9px; height: 9px; border-radius: 50%; background: var(--amber-ink);
+  flex: none; animation: dup-cue-pulse 1.1s ease-in-out infinite;
+}
+body.dup-pending #app { filter: brightness(.6) saturate(.85); transition: filter .15s ease-out; }
+@keyframes dup-cue-in { from { transform: translateY(-100%); } to { transform: none; } }
+@keyframes dup-cue-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }

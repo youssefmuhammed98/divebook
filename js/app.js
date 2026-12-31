@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v815';
+export const APP_BUILD = 'divebook-v816';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -8572,7 +8572,7 @@ function selectField(name, label, value, options, opts = {}) {
   // first hotel on the list into it — a value the user never chose.
   const cur = String(value == null ? '' : value);
   const list = cur === '' && !options.some(([v]) => String(v) === '') ? [['', '—'], ...options] : options;
-  return `<label class="${opts.span2 ? 'span2' : ''}">${esc(label)}
+  return `<label class="${opts.span2 ? 'span2' : ''}${opts.cls ? ' ' + opts.cls : ''}">${esc(label)}
     <select name="${name}">
       ${list.map(([val, text]) => `<option value="${esc(val)}" ${String(value) === String(val) ? 'selected' : ''}>${esc(text)}</option>`).join('')}
     </select>
@@ -8643,7 +8643,7 @@ function renderTrip() {
           </div>
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
-          ${selectField('currency', t('العملة'), currency(), CURRENCIES)}
+          ${selectField('currency', t('العملة'), currency(), CURRENCIES, { cls: 'field-cur' })}
           ${textField('amountPaid', t('المدفوع'), '0', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('payMethod', t('طريقة الدفع'), 'cash', PAY_METHODS)}
           <div class="field-block"><span class="lbl-row">${esc(t('عدد الضيوف على التكت'))}</span>
@@ -10392,6 +10392,21 @@ function confirmDuplicates({ date, guests, ignoreId }) {
   if (!hits.length) return Promise.resolve(true);
   return new Promise((resolve) => {
     let answered = false;
+    // A sheet that opens over a filled form used to look like a tap that did
+    // nothing: the form stayed exactly as it was behind it and the address bar
+    // never moved. The form says so now — a gold strip across the top naming the
+    // two answers, and the form behind it dimmed and marked as waiting — so the
+    // seller can see the save is stopped on a question, not lost.
+    const cue = document.createElement('div');
+    cue.className = 'dup-cue';
+    cue.setAttribute('role', 'status');
+    cue.innerHTML = `<span class="dup-cue-dot" aria-hidden="true"></span><span>${esc(t('مستني قرارك: «احفظ برضه» تحت، أو «رجوع» — التكت مش هيتحفظ غير لما تختار'))}</span>`;
+    document.body.appendChild(cue);
+    document.body.classList.add('dup-pending');
+    const dropCue = () => {
+      cue.remove();
+      document.body.classList.remove('dup-pending');
+    };
     const s = sheet(
       `<h2 class="section">${esc(hits.some((h) => h.kind === 'passport') ? t('الرقم ده متسجل قبل كده النهاردة') : t('الاسم ده متسجل قبل كده النهاردة'))}</h2>
       <div class="card">
@@ -10407,10 +10422,11 @@ function confirmDuplicates({ date, guests, ignoreId }) {
       <p class="hint">${esc(t('ممكن يكون ضيف جه قبل كده، أو رقم مكتوب غلط، أو تكت اتكتب مرتين. بص على التكت التاني الأول.'))}</p>
       <button class="primary" id="dup-go" type="button">${esc(t('احفظ برضه'))}</button>
       <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>`,
-      { onClose: () => { if (!answered) resolve(false); } },
+      { onClose: () => { dropCue(); if (!answered) resolve(false); } },
     );
     s.el.querySelector('#dup-go').onclick = () => {
       answered = true;
+      dropCue();
       s.close();
       resolve(true);
     };

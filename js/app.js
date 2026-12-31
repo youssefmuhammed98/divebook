@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v861';
+export const APP_BUILD = 'divebook-v862';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2069,8 +2069,21 @@ if (typeof document !== 'undefined') {
   }, 15 * 1000);
 }
 
+// Sealing waits for the centre to exist on the server, and the server makes it
+// on the first push, which is after the setup screen is gone. So the attempt is
+// made again from here — once a minute at most, and only until it succeeds.
+let sealRetryAt = 0;
+function sealWhenItCan() {
+  if (Date.now() - sealRetryAt < 60000) return;
+  sealRetryAt = Date.now();
+  const me = state.account || null;
+  if (!me || me.role !== 'manager') return;
+  ensureCentreAdopted().catch(() => null);
+}
+
 function onSyncStatus(r) {
   {
+    if (r && !r.error && !r.offline) sealWhenItCan();
     // One failed round trip is not a fault. A phone on a boat's wifi drops a
     // request and answers the next one; a deploy or a blip on the server's side
     // is over in seconds. Counting them is what lets the screen stay quiet for

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v838';
+export const APP_BUILD = 'divebook-v839';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -595,12 +595,15 @@ async function reload() {
   }
 }
 
-// One order for money everywhere: EUR first, then USD, then the rest. Two
-// screens that list the same two currencies in different orders read like two
-// different numbers.
+// One order for money everywhere: the centre's own currency first, then the
+// rest in a fixed order after it. The list used to start at the euro, which put
+// a euro above the pound on a centre that keeps its money in pounds, and a
+// dollar above it on an Egyptian one. A centre reads its own money first.
 const CUR_ORDER = ['EUR', 'USD', 'EGP', 'GBP'];
 const curRank = (cur) => {
-  const i = CUR_ORDER.indexOf(String(cur || '').toUpperCase());
+  const c = String(cur || '').toUpperCase();
+  if (c === String(currency() || '').toUpperCase()) return -1;
+  const i = CUR_ORDER.indexOf(c);
   return i < 0 ? CUR_ORDER.length : i;
 };
 const byCur = (a, b) => curRank(a.cur) - curRank(b.cur) || String(a.cur).localeCompare(String(b.cur));

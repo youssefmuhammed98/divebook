@@ -2436,6 +2436,17 @@ export function barcodeSvg(text, { height = 46, unit = 1.5 } = {}) {
   return `<svg class="tk-barcode" viewBox="0 0 ${width.toFixed(2)} ${height}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="${esc(raw)}">${bars.join('')}</svg>`;
 }
 
+// One order for money on paper, the same rule the screens use: the centre's own
+// currency leads every list and the rest follow it in a stable order. Alphabetical
+// order put a euro above the pound, and on a dollar centre it put the pound above
+// the dollar: the paper and the screen then disagreed about which money is the
+// centre's own.
+function byCurOwn(own) {
+  const o = String(own || '').toUpperCase();
+  const rank = (c) => (String(c || '').toUpperCase() === o ? 0 : 1);
+  return (a, b) => rank(a.cur) - rank(b.cur) || String(a.cur).localeCompare(String(b.cur));
+}
+
 export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EUR', lang = 'en' }) {
   const paid = Number(b.amountPaid || 0);
   const price = Number(b.price || 0);
@@ -2654,7 +2665,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     const cur = c.moneyCurrency || curOf(r);
     refunds.set(cur, Math.round(((refunds.get(cur) || 0) + Number(c.moneyAmount || 0)) * 100) / 100);
   }
-  const backList = [...refunds.entries()].map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+  const backList = [...refunds.entries()].map(([cur, total]) => ({ cur, total })).sort(byCurOwn(currency));
   const woList = [...sums.entries()].filter(([, v]) => Number(v.wo || 0) !== 0).map(([cur, v]) => ({ cur, total: v.wo }));
   const figs = (list) => {
     // A currency with nothing in it is not a figure: «$ 0» next to a real euro
@@ -2718,7 +2729,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
       const cur = curOf(r);
       m.set(cur, Math.round(((m.get(cur) || 0) + Number(pick(r) || 0)) * 100) / 100);
     }
-    return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+    return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCurOwn(currency));
   };
   const figsOf = (list) => (list.length ? list.map((r) => moneyP(r.total, r.cur)).join('\u00a0·\u00a0') : moneyP(0, currency));
   // The report's own total, across the full width of the sheet. Inside the money
@@ -3508,7 +3519,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       const cur = r.cur || currency;
       m.set(cur, Math.round(((m.get(cur) || 0) + Number(r[key] || 0)) * 100) / 100);
     }
-    return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
+    return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort(byCurOwn(currency));
   };
   const paxOf = (list) => list.reduce((n, r) => n + Number(r.pax || 1), 0);
   const tickets = (n) => (ar ? arCount(n, ['تكت', 'تكتان', 'تكتات', 'تكتاً']) : enPlural(n, 'ticket', 'tickets'));

@@ -1657,6 +1657,26 @@ export const DICT = {
   "{} · {} كيلوبايت · {} سجلات": "{} · {} KB · {} records",
   "ورقة الرسابشن": "Reception sheet",
   "أسماء النهاردة على كل مركب، بالأوض والفنادق وجواز السفر، والعدة للغطاسين.": "Today's names on every boat, with rooms, hotels and passports, and the kit for the divers.",
+  // --- English mode, finished (31 Dec) -------------------------------------
+  // Strings the screens printed straight out of a template with no entry in
+  // this table: they stayed Arabic while everything around them was English.
+  "محاسب": "Accountant",
+  "المحصّل النهاردة — السنتر": "Collected today — the centre",
+  "المحصّل النهاردة — بتاعك": "Collected today — yours",
+  "الملفات": "Files",
+  "الكاش": "Cache",
+  "＋ أضف فندق": "＋ Add a hotel",
+  "＋ أضف مركب": "＋ Add a boat",
+  "＋ أضف رحلة": "＋ Add a trip",
+  "ملف اليوم Excel": "Today's Excel file",
+  "ملف الشهر Excel": "This month's Excel file",
+  "عنوان السنتر — بيطلع تحت الاسم على كل ورقة": "The centre's address — it prints under the name on every sheet",
+  "الاسم واللوجو والعنوان والتليفون والموقع بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.": "The name, logo, address, phone and website print at the top of every sheet the app prints. Anything left empty is not printed at all.",
+  "الشارع والمنطقة، مثال: شارع النصر، الغردقة": "Street and area, e.g. El Nasr Street, Hurghada",
+  "المزامنة": "Sync",
+  "التطبيق": "App",
+  "الصفحة": "Page",
+  "الاشتراك": "Subscription",
 };
 
 // Lines built with numbers or names inside them.

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v822';
+export const APP_BUILD = 'divebook-v823';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -230,6 +230,10 @@ const roleLabel = (r) => t(r === 'manager' ? 'مدير' : r === 'assistant' ? '�
 const PAY_METHODS = [['cash', 'كاش'], ['transfer', 'تحويل'], ['card', 'فيزا']];
 const payMethodLabel = (v) => (PAY_METHODS.find(([k]) => k === v) || [])[1] || '';
 const staffLabel = (r) => t(r === 'assistant' ? 'مساعد المدير' : r === 'accountant' ? 'محاسب' : 'بائع');
+// The day a staff account was made, as the staff list prints it: the same two
+// words in the app's own language, never one inside the other.
+const staffAdded = (iso) =>
+  getLang() === 'en' ? ' · added ' + esc(whenShort(iso, true)) : ' · اتضاف ' + esc(whenShort(iso));
 
 // Every passport ticket saved before the leader test was fixed carries its
 // holder a second time in its own guest list. This takes that row off once, on
@@ -482,12 +486,19 @@ async function reload() {
   // the ticket was made, but written after the collection. The rows then really
   // do sum to the doubled figure, so the new rule above cannot heal them on its
   // own. This pass finds them once, says what it found, and takes them out.
-  // It only touches a row whose tell is certain: desk, written after the first
-  // real collection, and dated at the ticket's own creation. Anything else is
-  // reported and left alone.
+  // It only touches a row whose tell is certain: desk, dated at the ticket's own
+  // creation, and written after the moment it claims to be money taken. The
+  // first version of this test compared the write against the first real
+  // collection instead, and that missed every ticket collected after the repair
+  // ran on the morning of 28 December: for those the invented row was written
+  // before the collection, so the test called it uncertain and the money stayed
+  // counted.
   (async () => {
     try {
-      if (await meta.get('deskRowFix1')) return;
+      // The guard moves to 2: the phones that ran the first version set
+      // deskRowFix1, and a build carrying only the corrected test would skip the
+      // pass for ever.
+      if (await meta.get('deskRowFix2')) return;
       const at = (x) => Date.parse(String(x.at || '')) || 0;
       const made = (x) => Date.parse(String(x.updatedAt || x.at || '')) || 0;
       const found = [];
@@ -501,35 +512,52 @@ async function reload() {
           if (!row.desk) continue;
           const written = made(row);
           const dated = String(row.at || '');
-          const certain = born && dated && dated.slice(0, 16) === born.slice(0, 16) && written > firstCol + 1000;
+          const certain = born && dated && dated.slice(0, 16) === born.slice(0, 16) && written > (Date.parse(dated) || 0) + 1000;
           if (certain) found.push({ row, booking: b });
         }
       }
       if (found.length) {
+        // A line the manager can read in his own record, not a blank row: the
+        // pass writes to the log, and an entry with no words beside it read as an
+        // empty amendment.
+        const n = found.length;
+        const fixText = getLang() === 'en'
+          ? `Voided ${n === 1 ? 'one desk row' : n + ' desk rows'} the old repair invented, the money is counted once`
+          : `شال ${n === 1 ? 'صف درج واحد' : n + ' صف درج'} اخترعهم الإصلاح القديم — الفلوس محسوبة مرة واحدة`;
         await store.put('log', {
           id: 'desk-row-fix-' + Date.now(),
           kind: 'desk-row-fix',
           at: new Date().toISOString(),
+          text: fixText,
           found: found.map((f) => ({ payment: f.row.id, booking: f.booking.id, serial: f.booking.serial || '', amount: f.row.amount, dated: f.row.at, written: f.row.updatedAt })),
         }).catch(() => null);
         // Voided, never deleted: the row stays where it is with the reason and
         // the time beside it, the totals stop counting it, and if the tell was
         // ever wrong it can be put back by clearing the flag. Nothing about
         // money should be irreversible on the strength of a rule.
+        // Every void has to land before the pass calls itself done: a write that
+        // failed in silence used to leave the guard set, and the rows it never
+        // voided were never looked at again.
+        let allVoided = true;
         for (const f of found) {
-          await store.patch('payment', f.row.id, {
-            voided: true,
-            voidReason: 'desk-row-invented',
-            voidAt: new Date().toISOString(),
-            voidedBy: (state.account && state.account.name) || 'repair',
-          }).catch(() => null);
-          const left = (state.payments || []).filter((p) => p && p.bookingId === f.booking.id && p.id !== f.row.id && !p.voided);
-          const paid = Math.round(left.reduce((n, p) => n + Number(p.amount || 0), 0) * 100) / 100;
-          await store.patch('booking', f.booking.id, { amountPaid: paid }).catch(() => null);
+          try {
+            await store.patch('payment', f.row.id, {
+              voided: true,
+              voidReason: 'desk-row-invented',
+              voidAt: new Date().toISOString(),
+              voidedBy: (state.account && state.account.name) || 'repair',
+            });
+            const left = (state.payments || []).filter((p) => p && p.bookingId === f.booking.id && p.id !== f.row.id && !p.voided);
+            const paid = Math.round(left.reduce((n, p) => n + Number(p.amount || 0), 0) * 100) / 100;
+            await store.patch('booking', f.booking.id, { amountPaid: paid });
+          } catch (e) {
+            allVoided = false;
+          }
         }
         await reload().catch(() => null);
+        if (!allVoided) return;
       }
-      await meta.set('deskRowFix1', new Date().toISOString()).catch(() => null);
+      await meta.set('deskRowFix2', new Date().toISOString()).catch(() => null);
     } catch (e) {
       /* the next load tries again */
     }
@@ -4281,10 +4309,15 @@ async function pullStaffList() {
 
 // When an account was added and when it was last opened on this phone, in the
 // two numbers that tell two rows apart: day/month and the time of day.
-function whenShort(iso) {
+const EN_MON_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+function whenShort(iso, en = false) {
   const d = new Date(String(iso || ''));
   if (isNaN(d.getTime())) return '';
   const p = (n) => String(n).padStart(2, '0');
+  // English reads the day, then the month's name, then the time: «31 Dec 09:39»
+  // cannot be read as the twelfth of the thirty-first, and a name carries no
+  // digits for a right-to-left run beside it to turn around.
+  if (en) return `${d.getDate()} ${EN_MON_SHORT[d.getMonth()]} ${p(d.getHours())}:${p(d.getMinutes())}`;
   return `${p(d.getDate())}/${p(d.getMonth() + 1)} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
@@ -4293,11 +4326,16 @@ function whenShort(iso) {
 // nothing on either of them said which was which. The line under the name now
 // carries the day the account was made and the last time it was opened here.
 function accMetaLine(a) {
+  // One language on the line, whichever it is: the job, the day the account was
+  // made, the last time it was opened on this phone. The two Arabic words were
+  // written straight into the line with no translation, so an English screen
+  // carried them beside English dates and the numbers came out reversed.
+  const en = getLang() === 'en';
   const bits = [roleLabel(a.role)];
-  const added = whenShort(a.createdAt);
-  if (added) bits.push('اتضاف ' + added);
-  const seen = whenShort(a.lastLogin);
-  if (seen) bits.push('آخر دخول ' + seen);
+  const added = whenShort(a.createdAt, en);
+  if (added) bits.push((en ? 'added ' : 'اتضاف ') + added);
+  const seen = whenShort(a.lastLogin, en);
+  if (seen) bits.push((en ? 'last sign-in ' : 'آخر دخول ') + seen);
   return bits.join(' · ');
 }
 
@@ -17085,7 +17123,7 @@ async function renderSellers() {
           (a) => `<div class="staff-row" data-acc="${esc(a.id)}">
           <div class="staff-main">
             <div class="staff-name">${esc(a.name)}${a.id === state.account.id ? ' <span class="chip ok">حسابك</span>' : ''}</div>
-            <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? ' · اتضاف ' + esc(whenShort(a.createdAt)) : ''}</div>
+            <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? staffAdded(a.createdAt) : ''}</div>
           </div>
           <div class="staff-actions">
             <button class="chip-btn" data-join-qr="${esc(a.id)}" title="${esc(t('كود دخول'))}">${esc(t('كود'))}</button>
@@ -17112,7 +17150,7 @@ async function renderSellers() {
               (a) => `<div class="staff-row">
               <div class="staff-main">
                 <div class="staff-name">${esc(a.name)}</div>
-                <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? ' · اتضاف ' + esc(whenShort(a.createdAt)) : ''} · موقوف — مش بيدخل، وحجوزاته محفوظة</div>
+                <div class="staff-role">${esc(roleLabel(a.role))}${a.createdAt ? staffAdded(a.createdAt) : ''}${getLang() === 'en' ? ' · stopped, he cannot sign in, and his bookings are kept' : ' · موقوف — مش بيدخل، وحجوزاته محفوظة'}</div>
               </div>
               <div class="staff-actions"><button class="chip-btn" data-on="${esc(a.id)}">رجّعه</button><button class="chip-btn danger" data-del-acc="${esc(a.id)}">امسح</button></div>
             </div>`,
@@ -20904,9 +20942,13 @@ async function renderBackup() {
   page(
     `<h2 class="section">النسخ الاحتياطي</h2>
     <div class="card">
-      <p class="hint" style="margin:0">التطبيق بياخد نسخة لوحده على التليفون ده: بعد كل تقفيل، وأثناء الشغل كل شوية لو فيه حاجة اتغيرت.
+      <p class="hint" style="margin:0">${esc(
+        getLang() === 'en'
+          ? `The app keeps a copy of its own on this phone: after every day close, and through the day whenever something has changed. It keeps the last ${AUTO_BACKUP_KEEP} copies, and when the phone fills up it drops the oldest and carries on. The copies live inside the app on this device, so a broken phone takes them with it, which is why «Download a copy» is still here.`
+          : `التطبيق بياخد نسخة لوحده على التليفون ده: بعد كل تقفيل، وأثناء الشغل كل شوية لو فيه حاجة اتغيرت.
       بيحتفظ بآخر ${AUTO_BACKUP_KEEP} نسخ، ولو التليفون اتملى بيشيل الأقدم ويكمّل.
-      النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.</p>
+      النسخ دي جوه التطبيق على الجهاز — لو التليفون اتكسر مش هتلاقيها، عشان كده «نزّل نسخة» لسه موجود.`,
+      )}</p>
       <p class="hint" style="margin:8px 0 0">${esc(bkFreshLine)}</p>
     </div>
     ${

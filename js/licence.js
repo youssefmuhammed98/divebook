@@ -16,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v844';
+export const LICENCE_BUILD = 'divebook-v845';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -247,7 +247,7 @@ export async function licenceConfirmed() {
   return !(st && st.reason === 'first-check');
 }
 
-export async function licenceReadonly({ fresh = false } = {}) {
+export async function licenceReadonly({ fresh = false, manager = true } = {}) {
   if (fresh) {
     // Every write asks. A booking save already waits on the network, and the
     // question is one small request with a short cap: a centre switched off on
@@ -268,6 +268,13 @@ export async function licenceReadonly({ fresh = false } = {}) {
   // The middle state and the full stop both refuse a write in the app: the
   // centre must hear it here, in his own sentence, and not discover it when the
   // server answers 403 after the guest has been typed in.
+  // The middle state is the manager's alone. The owner's rule of 26 December:
+  // past the grace the MANAGER is stopped and the seller and the assistant keep
+  // recording, because the centre is still trading while he sorts the renewal.
+  // This answer used to ignore who was asking, so a seller whose phone had not
+  // yet seen the middle state was refused a ticket he was allowed to write —
+  // eleven days in, with a boat going out in the morning.
+  if (st.mode === 'held' && !manager) return false;
   return st.mode === 'readonly' || st.mode === 'held' || st.mode === 'locked';
 }
 

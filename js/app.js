@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v844';
+export const APP_BUILD = 'divebook-v845';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2393,25 +2393,24 @@ function route(hash) {
   // signed in before the suspension had the old answer and let him through.
   if (state.account && ['new', 'review', 'edit'].includes(path)) {
     const heldBlocks = state.licence && state.licence.mode === 'held' && isManager();
-    if (state.licence && (state.licence.mode === 'readonly' || heldBlocks)) {
+    if (state.licence && (state.licence.mode === 'readonly' || state.licence.mode === 'locked' || heldBlocks)) {
       toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
       location.hash = '#/home';
       return;
     }
     // The middle state is the manager's: a seller or an assistant walks into the
-    // form and records, and the question is not even asked on his phone.
-    const sellerInHeld = state.licence && state.licence.mode === 'held' && !isManager();
-    if (!sellerInHeld) {
-      licenceReadonly({ fresh: true })
-        .then(async (stopped) => {
-          state.licence = await licenceState().catch(() => state.licence);
-          if (stopped) {
-            toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
-            location.hash = '#/home';
-          }
-        })
-        .catch(() => null);
-    }
+    // form and records. The question is asked on every phone and answered with
+    // the role, so a seller whose phone still reads the old state is not thrown
+    // out of the form he is allowed to fill.
+    licenceReadonly({ fresh: true, manager: isManager() })
+      .then(async (stopped) => {
+        state.licence = await licenceState().catch(() => state.licence);
+        if (stopped) {
+          toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
+          location.hash = '#/home';
+        }
+      })
+      .catch(() => null);
   }
   // Every navigation asks, so the strip a seller sees is the strip the server
   // is telling, not the one the app woke up with.
@@ -11824,9 +11823,12 @@ async function licenceLock(what) {
   // Asked fresh, not from the answer the app woke up with: a centre suspended
   // this morning was still taking tickets in the afternoon on a phone that had
   // been open since the morning. A failed question keeps the last answer.
-  // A held centre is the manager's problem: the seller's save goes through.
-  const heldNow = state.licence && state.licence.mode === 'held';
-  if (!(heldNow && !isManager()) && !(await licenceReadonly({ fresh: true }))) return false;
+  // The role goes with the question. A held centre is the manager's problem and
+  // the seller's and the assistant's save goes through — and that has to hold
+  // on a phone that woke up before the centre crossed into the middle state,
+  // which is the phone at the desk. Reading the role off the cached answer left
+  // exactly that phone refused.
+  if (!(await licenceReadonly({ fresh: true, manager: isManager() }))) return false;
   try {
     state.licence = await licenceState();
   } catch (e) {}

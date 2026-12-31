@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v823';
+export const APP_BUILD = 'divebook-v824';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2463,6 +2463,11 @@ const accountStopped = () => !!(state.account && (state.account.active === false
 // licence. Nothing is drawn when he has not set one: a button that dials
 // nothing is worse than no button.
 function ownerCallHtml(cls) {
+  // The owner is the manager's line, not the staff's: a seller at the desk has
+  // no business messaging the man who sells the app, and a centre that has
+  // stopped is the manager's to renew. Nobody signed in still sees it, because
+  // the screens that use it are the way into a centre, not a seat inside one.
+  if (state.account && !isManager()) return '';
   const oc = ownerContactNow();
   if (!oc) return '';
   const label = t('كلّم صاحب التطبيق');
@@ -2476,6 +2481,11 @@ function ownerCallHtml(cls) {
 // nothing to fill in. No phone number is shown anywhere — the centre writes, the
 // owner reads it in the panel and answers.
 function ownerMsgHtml() {
+  // Manager only. He said it plainly: this button is the manager's, because the
+  // manager is the one who writes to the owner. A seller, an assistant or the
+  // accountant on a stopped centre gets the sentence that tells him to go to his
+  // manager, and the row closes up with nothing left behind it.
+  if (!isManager()) return '';
   const sentAt = String(state.ownerMsgAt || '');
   if (sentAt) {
     return `<p class="hint">${esc(t('اتبعتت رسالة لصاحب التطبيق'))} · ${esc(fmtTime(sentAt))}</p>

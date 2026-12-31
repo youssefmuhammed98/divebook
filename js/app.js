@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v847';
+export const APP_BUILD = 'divebook-v848';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -11740,6 +11740,10 @@ async function boatListSetupSheet(pairs, onSave) {
 // owner deleted is closed, not suspended, and telling a seller «موقوف» invites
 // him to wait for a switch-on that is not coming.
 function licenceStopWord() {
+  // The word at the head of every refusal. A phone taken off the device list is
+  // not a stopped subscription, and telling the desk «الاشتراك موقوف» would send
+  // the manager to renew something that is paid.
+  if (state.licence && state.licence.reason === 'device-blocked') return t('التليفون ده اتشال من السنتر — كلّم المدير');
   return t(state.licence && state.licence.reason === 'deleted' ? 'السنتر ده مقفول' : 'الاشتراك موقوف');
 }
 

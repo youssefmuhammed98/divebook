@@ -1364,6 +1364,8 @@ export const DICT = {
   "التطبيق مقفول": "The app is locked",
   'مسح جواز السفر': 'Scan passport',
   'التليفون ده اتشال من السنتر — كلّم المدير': 'This phone was removed from the centre — ask the manager',
+  'صاحب التطبيق بيرجّع التليفون من لوحة السناتر': "the app's owner puts the phone back from the panel",
+  'كلّم المدير يرجّعه': 'ask the manager to put it back',
   'التليفون ده اتشال من السنتر — كلّم المدير يرجّعه': 'This phone was removed from the centre — ask the manager to put it back',
   'التطبيق موقف مؤقتًا — مش هينفع تسجل حجز جديد، وكل حاجه متسجلة موجودة وبتتطبع عادي. كلّم صاحب التطبيق عشان تجدد.': "The app is stopped for now — you cannot record a new booking, and everything already recorded is here and prints as usual. Call the app's owner to renew.",
   'مستني قرارك: «احفظ برضه» تحت، أو «رجوع» — التكت مش هيتحفظ غير لما تختار': 'Waiting for your decision: «Save anyway» below, or «Back» — the ticket is not saved until you choose.',

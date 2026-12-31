@@ -16,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v847';
+export const LICENCE_BUILD = 'divebook-v848';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -511,9 +511,17 @@ export function licenceBanner(st, opts = {}) {
     const call = SUPPORT_PHONE ? ` · ${t('كلمنا على {}').replace('{}', SUPPORT_PHONE)}` : ` · ${t('كلّم صاحب البرنامج')}`;
     return `<div class="lic-strip stop">${why}${call}</div>`;
   }
-  const stopTail = manager
-    ? `${t('التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع')} · ${t('الاشتراك وقف — كلمنا عشان نجدده')}`
-    : `${t('التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع')} · ${t('كلم المدير عشان يتجدد')}`;
+  // A phone that was taken off the centre's device list is not a centre whose
+  // subscription stopped: renewing it would change nothing. Its own tail says
+  // what actually happened and who can undo it.
+  const blockedPhone = st.reason === 'device-blocked';
+  const stopTail = blockedPhone
+    ? manager
+      ? `${t('التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع')} · ${t('صاحب التطبيق بيرجّع التليفون من لوحة السناتر')}`
+      : `${t('التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع')} · ${t('كلّم المدير يرجّعه')}`
+    : manager
+      ? `${t('التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع')} · ${t('الاشتراك وقف — كلمنا عشان نجدده')}`
+      : `${t('التطبيق بيعرض ويطبع ويحصّل اللي عليه، ومش بيسجل حجز جديد ولا بيعدّل ولا بيرجّع')} · ${t('كلم المدير عشان يتجدد')}`;
   return `<div class="lic-strip stop">${why} — ${stopTail}</div>`;
 }
 

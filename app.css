@@ -197,6 +197,14 @@ h2.section { font-size: 14px; color: var(--muted); margin: 22px 4px 10px; font-w
   min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .brand-name { font-size: 19px; font-weight: 800; letter-spacing: .2px; }
+/* A centre called «Blue Reef Diving Centre» must read as itself in the header:
+   the long name takes a smaller size and a second line rather than being cut to
+   a different name. */
+.topbar .brand-name.long {
+  font-size: 14.5px; line-height: 1.14; white-space: normal; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  text-overflow: clip;
+}
 .brand-sub { font-size: 11.5px; color: var(--muted); margin-top: 1px; }
 .round-btn {
   flex: none; width: 46px; height: 46px; border-radius: 14px; border: none;

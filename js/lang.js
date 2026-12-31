@@ -151,6 +151,7 @@ export const DICT = {
   'محصّل النهاردة': 'Collected today',
   'بنجيب أرقام النهاردة من السيرفر — ثانية واحدة.': 'Fetching today\'s figures from the server — one moment.',
   'الباقي النهاردة': 'Due today',
+  'مبيعاتك النهارده': 'Your sales today',
   'اليوم ده مقفول — المدير بس اللي يعدّل فيه': 'This day is closed — only the manager can change it',
   'الموقع ١': 'Site 1',
   'الموقع ٢': 'Site 2',

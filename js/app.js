@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v829';
+export const APP_BUILD = 'divebook-v830';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3146,7 +3146,7 @@ function topbar({ back = null, action = null } = {}) {
   return `<header class="topbar">
     <div class="brand">
       ${brandLogo()}
-      <div class="brand-name">${
+      <div class="brand-name${state.centre && String(state.centre.name || '').length > 16 ? ' long' : ''}">${
         state.centre && state.centre.name
           ? esc(state.centre.name)
           : `<span class="brand-name-empty">${esc(t('اسم السنتر'))}</span>`
@@ -6676,7 +6676,7 @@ function renderHome() {
       <div class="stat rev money inrow"><b class="rev-figs">…</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>
     <p class="hint center">${esc(t('بنجيب أرقام النهاردة من السيرفر — ثانية واحدة.'))}</p>` : ''}
-    ${isSeller() && !firstPull ? `<div class="stat-grid home-band">
+    ${isSeller() && !firstPull ? `<h2 class="section">${esc(t('مبيعاتك النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>

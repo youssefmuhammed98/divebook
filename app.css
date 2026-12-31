@@ -4847,3 +4847,22 @@ body.dup-pending #app { filter: brightness(.6) saturate(.85); transition: filter
   line-height: 1.15;
   font-size: 6.9pt;
 }
+
+/* --- the subscription card, in Settings, for the manager ---------------- */
+/* Same card as everything else on the screen: the app's own navy, the gold that
+   marks the one figure that matters, one hairline between the two rows. No new
+   shape for it — it sits in the settings list beside «بيانات السنتر» and reads
+   as one of them. */
+.sub-card { display: block; padding: 14px 16px; }
+.sub-head { display: flex; align-items: center; gap: 8px; }
+.sub-ico { display: inline-flex; width: 22px; height: 22px; color: var(--amber); }
+.sub-ico svg { width: 22px; height: 22px; }
+.sub-title { flex: 1; font-size: 14px; font-weight: 700; color: var(--text); }
+.sub-state { font-size: 11.5px; font-weight: 700; color: var(--amber); background: rgba(233, 185, 74, .14); border: 1px solid rgba(233, 185, 74, .35); border-radius: 999px; padding: 3px 9px; }
+.sub-rows { margin-top: 10px; display: grid; gap: 0; }
+.sub-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line-soft); }
+.sub-row:first-child { border-top: 0; }
+.sub-row span { font-size: 12px; color: var(--muted); }
+.sub-row b { font-size: 15px; color: var(--text); font-weight: 800; }
+.sub-card.stale .sub-row b { color: #f0d79a; }
+.sub-note { margin: 4px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted-2); }

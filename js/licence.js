@@ -16,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v818';
+export const LICENCE_BUILD = 'divebook-v819';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -86,7 +86,19 @@ function rememberLicence(st) {
     if (st.mode === 'ok' || st.mode === 'warn') {
       localStorage.setItem(
         'licenceLast',
-        JSON.stringify({ mode: st.mode, reason: st.reason, paidUntil: st.paidUntil || '', daysLeft: st.daysLeft == null ? null : st.daysLeft }),
+        JSON.stringify({
+          mode: st.mode,
+          reason: st.reason,
+          paidUntil: st.paidUntil || '',
+          daysLeft: st.daysLeft == null ? null : st.daysLeft,
+          // The plan the centre is on — monthly or yearly, as the owner set it
+          // on the panel — and the moment this answer was read. Both are new
+          // with the subscription card: the app has always known the date it
+          // ends and never what it bought, and a card that prints a date has to
+          // be able to say how old the date is.
+          plan: st.plan || '',
+          at: new Date().toISOString(),
+        }),
       );
     } else {
       localStorage.removeItem('licenceLast');
@@ -156,6 +168,12 @@ async function licenceStateInner() {
     lastTryAt: (c && c.lastTryAt) || '',
     configured: licenceConfigured(),
   });
+  // The plan the owner put the centre on — monthly or yearly, set on the panel —
+  // comes back on the licence answer as `plan`, proved against the live worker
+  // on a monthly centre and a yearly one. It is still read defensively, because
+  // a phone holding an answer from before this field existed must say «مش محددة»
+  // rather than invent a plan.
+  st.plan = String((c && c.row && (c.row.plan || c.row.billing)) || st.plan || '');
   rememberLicence(st);
   if (!licenceConfigured() || !c) return st;
   // The server does not know this centre. A phone that is selling keeps

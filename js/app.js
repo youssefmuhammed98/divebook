@@ -14,12 +14,12 @@ import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, ra
 import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
 import { nowStamp } from './clock.js';
 import { BUILD } from './version.js';
-import { LICENCE_BUILD } from './licence.js';
+import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // The build this file is. js/version.js is fetched fresh on every reload while
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v818';
+export const APP_BUILD = 'divebook-v819';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -21859,6 +21859,53 @@ function renderMixedBuild(app, lic, page) {
   };
 }
 
+// The subscription card, in Settings, for the manager only. He asked for the
+// plan the centre is on — monthly or yearly, as he set it on the panel — and the
+// day the subscription ends, and for it to be his screen and nobody else's.
+//
+// Two honest states, because a date is a promise: when the last answer came from
+// the licence server the card says the date plainly; when the phone is holding
+// an older answer it says when that answer was read, and never prints a date as
+// if it had just been confirmed. A centre with no licence at all is not shown a
+// date it does not have.
+function subCardHtml() {
+  const st = state.licence || {};
+  const cached = lastKnownLicence() || {};
+  const live = st.mode === 'ok' || (st.mode === 'warn' && String(st.paidUntil || ''));
+  const src = live ? st : cached;
+  const paidUntil = String(src.paidUntil || '');
+  const daysLeft = src.daysLeft == null ? null : Number(src.daysLeft);
+  const plan = String(src.plan || '');
+  const en = getLang() === 'en';
+  const planWord = plan === 'monthly' ? (en ? 'Monthly' : 'شهري') : plan === 'yearly' ? (en ? 'Yearly' : 'سنوي') : (en ? 'Not set' : 'مش محددة');
+  const day = paidUntil ? fmtDate(paidUntil) : '';
+  const readAt = String(cached.at || '');
+  const stale = !live && !!paidUntil;
+  // The chip carries the state of the subscription and never the plan: the plan
+  // is the row under it, and a chip that repeats it says nothing twice. «نشط» is
+  // the plain word for a subscription that is running; the countdown takes over
+  // in the last fortnight, and a stopped one says so.
+  const stateLine = st.mode === 'readonly'
+    ? (en ? 'Stopped' : 'واقف')
+    : daysLeft != null && daysLeft <= 0
+      ? (en ? 'Ended' : 'خلص')
+      : daysLeft != null && daysLeft <= 14
+        ? (en ? `${daysLeft} days left` : `باقي ${daysLeft} يوم`)
+        : (en ? 'Active' : 'نشط');
+  return `<div class="card sub-card${stale ? ' stale' : ''}">
+    <div class="sub-head">
+      <span class="sub-ico">${icon('chart')}</span>
+      <span class="sub-title">${en ? 'Subscription' : 'الاشتراك'}</span>
+      <span class="sub-state">${esc(stateLine)}</span>
+    </div>
+    <div class="sub-rows">
+      <div class="sub-row"><span>${en ? 'Plan' : 'الباقة'}</span><b>${esc(planWord)}</b></div>
+      <div class="sub-row"><span>${en ? 'Ends' : 'بتنتهي'}</span><b><bdi dir="${en ? 'ltr' : 'auto'}">${esc(day || (en ? 'Not known yet' : 'لسه مش معروف'))}</bdi></b></div>
+    </div>
+    ${stale ? `<p class="sub-note">${esc(readAt ? t2(`آخر قراءة من السيرفر: ${fmtDate(readAt.slice(0, 10))} — مش قراءة النهاردة.`, `Last read from the server on ${fmtDate(readAt.slice(0, 10))} — not read today.`) : t2('دي آخر قراءة محفوظة، مش قراءة النهاردة.', 'This is the last saved reading, not today’s.'))}</p>` : ''}
+  </div>`;
+}
+
 async function renderSettings() {
   // The device lock's state, read once so the row can say it without a second
   // trip into the store while the screen is being drawn.
@@ -21884,6 +21931,7 @@ async function renderSettings() {
     </button>`
         : ''
     }
+    ${isManager() ? subCardHtml() : ''}
     <div class="card set-line">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
       ${kv('النسخة', BUILD)}${state.buildCheckFailed ? `<div class="hint">${esc(t2('مش قادر يتأكد من النسخة — مش واصل للسيرفر. النسخة اللي فوق هي اللي على التليفون.', 'Could not check for a newer build — the site cannot be reached. The number above is the one on this phone.'))}</div>` : ''}

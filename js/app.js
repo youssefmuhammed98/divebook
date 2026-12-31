@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v835';
+export const APP_BUILD = 'divebook-v836';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -18422,6 +18422,20 @@ const EXCEL_COLS_EN = [
 ];
 const excelCols = () => (getLang() === 'en' ? EXCEL_COLS_EN : EXCEL_COLS_AR);
 
+// The workbook is one language. A label is a label: state, kind and the method
+// of a payment follow the file, while a name, a trip or a boat is whatever the
+// centre typed. The currency cell prints the sign the Arabic screens print in an
+// Arabic file («ج.م», «$») and the code in an English one — the amounts beside it
+// stay numeric so the totals still add up.
+const EXCEL_LABELS_EN = { 'ملغي': 'Cancelled', 'مشطوب': 'Written off', 'مجاش': 'No-show', 'شغال': 'Working', 'سنوركل': 'Snorkel', 'غوص': 'Dive', 'كاش': 'Cash', 'تحويل': 'Transfer', 'فيزا': 'Card', 'تحصيل': 'Collection', 'استرجاع': 'Refund' };
+const excelLabel = (v) => (getLang() === 'en' ? EXCEL_LABELS_EN[String(v || '')] || v : v);
+const excelCur = (code) => {
+  const c = String(code || currency() || '').trim().toUpperCase();
+  if (!c) return '';
+  if (getLang() !== 'en') return { EUR: '€', USD: '$', GBP: '£', EGP: 'ج.م' }[c] || c;
+  return c;
+};
+
 function excelRow(b) {
   return [
     b.tripDate || '',
@@ -18435,7 +18449,7 @@ function excelRow(b) {
     b.sellerName || '',
     Number(b.pax || 1),
     Number(b.infants || 0),
-    b.currency || currency(),
+    excelCur(b.currency || currency()),
     Number(b.price || 0),
     Number(b.amountPaid || 0),
     // What is still owed, the same way the handover file and the screen work it
@@ -18443,8 +18457,8 @@ function excelRow(b) {
     // ticket paid past its price owes nothing rather than a negative. The row
     // and the total are the same arithmetic, so they cannot disagree.
     bookingDue(b),
-    b.cancelled ? 'ملغي' : b.writtenOff ? 'مشطوب' : b.noShow ? 'مجاش' : 'شغال',
-    b.snorkelOnly || tripIsSnorkel(b.tripName) ? 'سنوركل' : 'غوص',
+    excelLabel(b.cancelled ? 'ملغي' : b.writtenOff ? 'مشطوب' : b.noShow ? 'مجاش' : 'شغال'),
+    excelLabel(b.snorkelOnly || tripIsSnorkel(b.tripName) ? 'سنوركل' : 'غوص'),
     b.notes || '',
   ];
 }
@@ -18482,7 +18496,7 @@ function totalsRows(rows) {
   const out = [enFile
     ? [...blank, 'Currency', 'Price', 'Paid', 'Balance', 'Count', '', '']
     : [...blank, 'العملة', 'السعر', 'المدفوع', 'الباقي', 'عدد', '', '']];
-  for (const [cur, t] of by) out.push([...blank, cur, t.price, t.paid, t.due, t.count, '', '']);
+  for (const [cur, t] of by) out.push([...blank, excelCur(cur), t.price, t.paid, t.due, t.count, '', '']);
   return out;
 }
 
@@ -18504,7 +18518,7 @@ async function exportExcel({ from, to, perSeller }) {
 
   const en = getLang() === 'en';
   const sheets = [{ name: en ? 'Bookings' : 'الحجوزات', rows: [excelCols(), ...rows.map(excelRow), [], ...totalsRows(rows)] }];
-  if (perSeller && isManager()) {
+  if (perSeller) {
     const sellers = [...new Set(rows.map((b) => b.sellerName || '—'))].sort();
     for (const name of sellers) {
       const mine = rows.filter((b) => (b.sellerName || '—') === name);
@@ -18534,10 +18548,10 @@ async function exportExcel({ from, to, perSeller }) {
     p.day || dayOf(p.at),
     p.serial || '',
     guestOf(p),
-    p.currency || currency(),
+    excelCur(p.currency || currency()),
     Number(p.amount || 0),
-    payMethodLabel(p.method) || '',
-    p.refund ? 'استرجاع' : 'تحصيل',
+    excelLabel(payMethodLabel(p.method) || ''),
+    excelLabel(p.refund ? 'استرجاع' : 'تحصيل'),
     p.byName || '',
   ]);
   const cashBy = new Map();
@@ -18553,13 +18567,13 @@ async function exportExcel({ from, to, perSeller }) {
     ? ['Total', '', '', 'Currency', 'Net', 'In', 'Out', '']
     : ['الإجمالي', '', '', 'العملة', 'الصافي', 'داخل', 'خارج', '']];
   for (const [cur, t] of cashBy) {
-    cashTotals.push(['', '', '', cur, Math.round((t.in - t.out) * 100) / 100, Math.round(t.in * 100) / 100, Math.round(t.out * 100) / 100, '']);
+    cashTotals.push(['', '', '', excelCur(cur), Math.round((t.in - t.out) * 100) / 100, Math.round(t.in * 100) / 100, Math.round(t.out * 100) / 100, '']);
   }
   if (cashRows.length) sheets.push({ name: en ? 'Cash' : 'الفلوس', rows: [cashCols, ...cashRows, [], ...cashTotals] });
   const blob = buildXlsx(sheets);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `divebook-${from}-${to}${perSeller && isManager() ? '-per-seller' : ''}.xlsx`;
+  a.download = `divebook-${from}-${to}${perSeller ? '-per-seller' : ''}.xlsx`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
   toast(`${rows.length} حجز في الملف`);

@@ -126,67 +126,6 @@ export async function setCentreKey(centreKeyB64) {
   return recordKey;
 }
 
-// --- the records key that is not the code ------------------------------
-//
-// The code used to BE the records key: HKDF over the code bytes, and nothing
-// else. A code that changed therefore orphaned every row written under the old
-// one. The records now have a key of their own. It is sealed with a key derived
-// from the code and kept beside the centre on the server, so a new phone opens
-// it with the code it was given, and a rotation re-seals the same key under the
-// new code instead of replacing it. A centre that has not been sealed yet keeps
-// working exactly as before: the key is then the one the code derives, and the
-// first phone to open it seals that key as it stands.
-const KEK_INFO = 'divebook-dek';
-const RECORD_INFO = 'records';
-
-export async function codeKeyBytes(centreKeyB64) {
-  const raw = b64.dec(centreKeyB64);
-  const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits(
-    { name: 'HKDF', hash: 'SHA-256', salt: textEnc.encode('divebook-v1'), info: textEnc.encode(RECORD_INFO) },
-    base,
-    256,
-  );
-  return b64.enc(bits);
-}
-
-export async function setDataKeyB64(b64key) {
-  const raw = b64.dec(b64key);
-  recordKey = await crypto.subtle.importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
-  return recordKey;
-}
-
-// The key a sealed package is opened with: derived from the code, used for
-// nothing but sealing and opening that one package.
-export async function codeKek(centreKeyB64) {
-  const raw = b64.dec(centreKeyB64);
-  const base = await crypto.subtle.importKey('raw', raw, 'HKDF', false, ['deriveKey']);
-  return crypto.subtle.deriveKey(
-    { name: 'HKDF', hash: 'SHA-256', salt: textEnc.encode('divebook-v1'), info: textEnc.encode(KEK_INFO) },
-    base,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt'],
-  );
-}
-
-export async function sealWithKek(kek, b64bytes) {
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, kek, b64.dec(b64bytes));
-  return b64.enc(iv) + '.' + b64.enc(ct);
-}
-
-export async function openWithKek(kek, sealed) {
-  const parts = String(sealed || '').split('.');
-  if (parts.length !== 2) throw new Error('bad package');
-  const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64.dec(parts[0]) }, kek, b64.dec(parts[1]));
-  return b64.enc(pt);
-}
-
-export function newKeySalt() {
-  return randomB64(16);
-}
-
 export async function encryptJson(obj) {
   if (!recordKey) throw new Error('locked');
   const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -288,20 +227,7 @@ export async function newPinRecord(pin) {
 // here, on the phone, from the centre key plus the account id and the PIN; the
 // PIN itself never leaves the device and the server only ever stores a hash of
 // this value.
-export async function deriveAccountKey(centreKeyB64, accountId, pin, keySalt) {
-  // A salt of the account's own: the key is then made of the PIN alone, and
-  // changing the centre code cannot touch it. Accounts made before this carry
-  // no salt and keep the old derivation until they sign in once, so nobody is
-  // locked out in the middle of an upgrade.
-  if (keySalt) {
-    const base2 = await crypto.subtle.importKey('raw', textEnc.encode(String(pin)), 'PBKDF2', false, ['deriveBits']);
-    const bits2 = await crypto.subtle.deriveBits(
-      { name: 'PBKDF2', salt: b64.dec(keySalt), iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
-      base2,
-      256,
-    );
-    return [...new Uint8Array(bits2)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  }
+export async function deriveAccountKey(centreKeyB64, accountId, pin) {
   const raw = b64.dec(centreKeyB64);
   const salt = new TextEncoder().encode('divebook-account|' + String(accountId));
   const base = await crypto.subtle.importKey('raw', raw, 'PBKDF2', false, ['deriveBits']);

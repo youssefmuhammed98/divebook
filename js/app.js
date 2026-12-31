@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v819';
+export const APP_BUILD = 'divebook-v820';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -21934,9 +21934,6 @@ async function renderSettings() {
     ${isManager() ? subCardHtml() : ''}
     <div class="card set-line">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
-      ${kv('النسخة', BUILD)}${state.buildCheckFailed ? `<div class="hint">${esc(t2('مش قادر يتأكد من النسخة — مش واصل للسيرفر. النسخة اللي فوق هي اللي على التليفون.', 'Could not check for a newer build — the site cannot be reached. The number above is the one on this phone.'))}</div>` : ''}
-      ${kv('الملفات', `${APP_BUILD} · ${LICENCE_BUILD}`)}
-      ${kv('الكاش', await swCacheName())}
     </div>
     <button class="card set-row" id="dl-open" type="button">
       <span class="set-main">
@@ -21994,6 +21991,48 @@ async function renderSettings() {
     { active: '', back: '#/home' },
   );
 
+  // The build number is one small line at the very foot of Settings, under
+  // «Octode» — the screen's own foot, the same line every screen carries. The
+  // files and the cache behind it are support's, not the manager's: they used to
+  // sit in the account block as two rows of hashes, which is noise on the screen
+  // he opens to run his centre. Five taps on the number opens them in a sheet.
+  // The one warning the version row carried and the number alone cannot: a phone
+  // that could not reach the site to compare builds. It sits above the foot,
+  // where the number is, and says which number is the one on this phone.
+  if (state.buildCheckFailed) {
+    const foot = document.querySelector('.screen-foot');
+    if (foot && !document.querySelector('.build-warn')) {
+      const w = document.createElement('p');
+      w.className = 'hint build-warn';
+      w.textContent = t2('مش قادر يتأكد من النسخة — مش واصل للسيرفر. الرقم اللي تحت هو اللي على التليفون.', 'Could not check for a newer build — the site cannot be reached. The number below is the one on this phone.');
+      foot.parentNode.insertBefore(w, foot);
+    }
+  }
+  const footBuild = document.querySelector('.screen-foot .foot-build');
+  if (footBuild) {
+    let taps = 0;
+    let lastTap = 0;
+    footBuild.style.cursor = 'pointer';
+    footBuild.onclick = async () => {
+      const now = Date.now();
+      taps = now - lastTap < 1200 ? taps + 1 : 1;
+      lastTap = now;
+      if (taps < 5) return;
+      taps = 0;
+      const cache = await swCacheName().catch(() => '—');
+      const s = sheet(`<div class="pad form">
+        <h3>${esc(t2('الملفات', 'Build files'))}</h3>
+        <div class="card set-line">
+          ${kv('التطبيق', APP_BUILD)}
+          ${kv('الاشتراك', LICENCE_BUILD)}
+          ${kv('الصفحة', BUILD)}
+          ${kv('الكاش', cache)}
+        </div>
+        <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
+      </div>`);
+      void s;
+    };
+  }
   const buildUpd = $('#build-upd');
   if (buildUpd) buildUpd.onclick = () => (window.__swApplyUpdate ? window.__swApplyUpdate() : updateToNewest());
 

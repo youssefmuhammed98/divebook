@@ -22,7 +22,17 @@ const CURRENCY = { EUR: '€', USD: '$', EGP: 'ج.م', GBP: '£' };
 // English ticket already prints EGP through print.js, the Arabic papers keep ج.م.
 const CURRENCY_EN = { EGP: 'EGP' };
 
-export function money(amount, currency = 'EUR') {
+// The money a line prints in when nobody names a currency. It used to be the
+// euro, always: a log line on an Egyptian pound ticket read «€60 → €120», and a
+// centre reading its own log would notice. The app sets this to the centre's own
+// currency as soon as the centre is known, so every formatter that leaves the
+// currency out prints the centre's money rather than somebody else's.
+let defaultCurrency = 'EUR';
+export function setDefaultCurrency(code) {
+  const c = String(code || '').trim().toUpperCase();
+  if (c) defaultCurrency = c;
+}
+export function money(amount, currency = defaultCurrency) {
   const n = Number(amount || 0);
   // Grouped from a thousand up: «€ 86,800» is read at a glance, «€ 86800» is
   // counted digit by digit. Same separator the count cards use, so a big day

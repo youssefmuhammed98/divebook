@@ -19,14 +19,14 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v812';
+export const APP_BUILD = 'divebook-v813';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
 // answer that comes from the code in front of them, not from the server.
 if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
-import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber } from './ui.js';
+import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber, setDefaultCurrency} from './ui.js';
 import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow, sendCentreMessage } from './licence.js';
 import { welcomeParts, welcomeMessage, whatsappMessage, welcomeLang } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
@@ -340,7 +340,12 @@ async function reload() {
   // folded into amountPaid here, in memory only, so every screen that already
   // reads amountPaid keeps reading the truth. Nothing writes this folded value
   // back: the stored amountPaid stays what was taken at the desk.
-  state.payments = await store.list('payment').catch(() => []);
+  // A voided row stays in the store with its reason beside it, and is kept out
+  // of the money from here: every total on every screen is built from this list,
+  // so one filter keeps the day's cash, the ticket's paid and the workbook
+  // honest at once, and the log carries the line that says what was voided and
+  // why. Nothing is deleted; clearing the flag puts the money back.
+  state.payments = (await store.list('payment').catch(() => [])).filter((p) => !(p && p.voided));
   // The days that were closed, for the history screen and for the warning when
   // the same seller closes the same day twice.
   state.daycloses = await store.list('dayclose').catch(() => []);
@@ -385,7 +390,7 @@ async function reload() {
   }
   const repairs = [];
   for (const b of state.bookings) {
-    const list = rowsBy.get(b.id) || [];
+    const list = (rowsBy.get(b.id) || []).filter((x) => x && !x.voided);
     // A ticket with no rows at all keeps what it was written with, and gets the
     // desk row it should have had: tickets from before rows were written for the
     // desk's money have nothing else, and without a row that money disappears
@@ -411,7 +416,7 @@ async function reload() {
     // only the earliest one, before any collection, is money.
     const deskRows = list.filter((x) => x.desk && (firstCollection == null || at(x) <= firstCollection)).sort((x, y) => at(x) - at(y));
     let sum = deskRows.length ? Number(deskRows[0].amount || 0) : 0;
-    for (const x of list) if (!x.desk) sum += Number(x.amount || 0);
+    for (const x of list) if (!x.desk && !x.voided) sum += Number(x.amount || 0);
     let derived = Math.round(sum * 100) / 100;
     // A ticket with collections but no desk row is one of two things, and the
     // difference is money:
@@ -426,9 +431,17 @@ async function reload() {
     if (!deskRows.length && Number(b.amountPaid || 0) > 0) {
       const firstColAt = firstCollection == null ? Infinity : firstCollection;
       const recordAt = Date.parse(String(b.updatedAt || b.createdAt || '')) || 0;
-      if (recordAt <= firstColAt) {
-        derived = Math.round((derived + Number(b.amountPaid || 0)) * 100) / 100;
-        repairs.push({ id: b.id, deskRow: Math.round(Number(b.amountPaid) * 100) / 100, serial: b.serial || '', currency: b.currency || currency(), at: String(b.createdAt || new Date().toISOString()), method: b.payMethod || 'cash' });
+      // Only money that no row already accounts for can be reconstructed, and
+      // never more than the ticket says was paid. The repair used to add the
+      // stored figure on top of the rows it could see: a ticket written unpaid
+      // and collected at the boat had its collection counted twice the next time
+      // this ran — the stored figure WAS that collection — and the centre's
+      // takings went up by its own app, silently, on the most ordinary sequence
+      // a desk has. The gap is what is missing, and it cannot be negative.
+      const gap = Math.round((Number(b.amountPaid || 0) - derived) * 100) / 100;
+      if (recordAt <= firstColAt && gap > 0.004) {
+        derived = Math.round((derived + gap) * 100) / 100;
+        repairs.push({ id: b.id, deskRow: gap, serial: b.serial || '', currency: b.currency || currency(), at: String(b.createdAt || new Date().toISOString()), method: b.payMethod || 'cash' });
       }
     }
     if (Math.abs(Number(b.amountPaid || 0) - derived) > 0.004) {
@@ -464,6 +477,64 @@ async function reload() {
       }
     })();
   }
+  // The old repair invented desk rows for tickets that were written unpaid and
+  // collected later: a row claiming to be money taken at the desk at the moment
+  // the ticket was made, but written after the collection. The rows then really
+  // do sum to the doubled figure, so the new rule above cannot heal them on its
+  // own. This pass finds them once, says what it found, and takes them out.
+  // It only touches a row whose tell is certain: desk, written after the first
+  // real collection, and dated at the ticket's own creation. Anything else is
+  // reported and left alone.
+  (async () => {
+    try {
+      if (await meta.get('deskRowFix1')) return;
+      const at = (x) => Date.parse(String(x.at || '')) || 0;
+      const made = (x) => Date.parse(String(x.updatedAt || x.at || '')) || 0;
+      const found = [];
+      for (const b of state.bookings) {
+        const list = (state.payments || []).filter((p) => p && p.bookingId === b.id);
+        const real = list.filter((x) => !x.desk).map((x) => at(x)).sort((a, c) => a - c);
+        if (!real.length) continue;
+        const firstCol = real[0];
+        const born = String(b.createdAt || '');
+        for (const row of list) {
+          if (!row.desk) continue;
+          const written = made(row);
+          const dated = String(row.at || '');
+          const certain = born && dated && dated.slice(0, 16) === born.slice(0, 16) && written > firstCol + 1000;
+          if (certain) found.push({ row, booking: b });
+        }
+      }
+      if (found.length) {
+        await store.put('log', {
+          id: 'desk-row-fix-' + Date.now(),
+          kind: 'desk-row-fix',
+          at: new Date().toISOString(),
+          found: found.map((f) => ({ payment: f.row.id, booking: f.booking.id, serial: f.booking.serial || '', amount: f.row.amount, dated: f.row.at, written: f.row.updatedAt })),
+        }).catch(() => null);
+        // Voided, never deleted: the row stays where it is with the reason and
+        // the time beside it, the totals stop counting it, and if the tell was
+        // ever wrong it can be put back by clearing the flag. Nothing about
+        // money should be irreversible on the strength of a rule.
+        for (const f of found) {
+          await store.patch('payment', f.row.id, {
+            voided: true,
+            voidReason: 'desk-row-invented',
+            voidAt: new Date().toISOString(),
+            voidedBy: (state.account && state.account.name) || 'repair',
+          }).catch(() => null);
+          const left = (state.payments || []).filter((p) => p && p.bookingId === f.booking.id && p.id !== f.row.id && !p.voided);
+          const paid = Math.round(left.reduce((n, p) => n + Number(p.amount || 0), 0) * 100) / 100;
+          await store.patch('booking', f.booking.id, { amountPaid: paid }).catch(() => null);
+        }
+        await reload().catch(() => null);
+      }
+      await meta.set('deskRowFix1', new Date().toISOString()).catch(() => null);
+    } catch (e) {
+      /* the next load tries again */
+    }
+  })();
+
   registerBoats(state.lists.filter((l) => l.type === 'boat'));
   registerHotels(state.lists.filter((l) => l.type === 'hotel'));
 
@@ -1404,6 +1475,9 @@ export async function boot() {
   }
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
+  // Every money line that does not name a currency prints the centre's own from
+  // here on: a euro sign on an Egyptian pound ticket was the app slipping.
+  setDefaultCurrency(currency());
   state.lastCurrency = (await meta.get('lastCurrency')) || 'EUR';
   // The language the last paper was printed in. A seller prints a tourist's
   // ticket in English and the manager's day close in Arabic, so the choice
@@ -1651,23 +1725,37 @@ function snapshotFields() {
   }
   return snap;
 }
-function restoreFields(snap) {
+function restoreFields(snap, tries = 0) {
   if (!snap || (location.hash || '') !== snap.hash) return;
+  let missing = 0;
   for (const f of snap.fields) {
     const el = document.querySelector(`#app [name="${CSS.escape(f.key)}"], #app [id="${CSS.escape(f.key)}"]`);
-    if (!el) continue;
+    // The screen may not have drawn its fields yet: a screen that renders after
+    // the redraw returns leaves nothing to put the text back into, and the field
+    // came back empty with the caret with it. Missing is not «nothing to do» —
+    // it is «come back in a moment».
+    if (!el) { missing++; continue; }
     if (typeof f.value === 'boolean') {
       if (el.checked !== f.value) el.checked = f.value;
-    } else if (el.value !== f.value) {
-      el.value = f.value;
+      continue;
     }
+    // Only what the redraw emptied is put back: a field he has typed into since
+    // belongs to him, not to the snapshot.
+    if (el.value === '' && f.value !== '') el.value = f.value;
   }
   if (snap.focus) {
     const el = document.querySelector(`#app [name="${CSS.escape(snap.focus.key)}"], #app [id="${CSS.escape(snap.focus.key)}"]`);
-    if (el) {
+    if (el && document.activeElement !== el) {
       el.focus();
       try { el.setSelectionRange(snap.focus.start, snap.focus.end); } catch (e) { /* not a text field */ }
+    } else if (el) {
+      try { el.setSelectionRange(snap.focus.start, snap.focus.end); } catch (e) { /* not a text field */ }
     }
+  }
+  // Once on the next frame, once more shortly after: enough for a screen that
+  // draws itself after the redraw, and it stops as soon as everything is back.
+  if (missing > 0 && tries < 4) {
+    setTimeout(() => restoreFields(snap, tries + 1), tries === 0 ? 0 : 150);
   }
 }
 function repaintCurrent() {
@@ -6056,7 +6144,7 @@ function ticketHanded(b) {
 }
 function ticketCash(b) {
   if (!b) return 0;
-  const recorded = (state.payments || []).filter((p) => p && p.bookingId === b.id && !p.refund).reduce((n, p) => n + Number(p.amount || 0), 0);
+  const recorded = (state.payments || []).filter((p) => p && p.bookingId === b.id && !p.refund && !p.voided).reduce((n, p) => n + Number(p.amount || 0), 0);
   const base = (b.payMethod || 'cash') === 'cash' ? Math.round((Number(b.amountPaid || 0) - recorded) * 100) / 100 : 0;
   const rows = (state.payments || [])
     .filter((p) => p && p.bookingId === b.id)

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v860';
+export const APP_BUILD = 'divebook-v861';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3629,13 +3629,17 @@ async function renderSetup() {
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));
     const pin = await newPinRecord(String(f.get('mpin')));
     const mgrId = uid();
-    const mgrKey = await deriveAccountKey(centreKey, mgrId, String(f.get('mpin'))).catch(() => null);
+    // The manager made here gets a salt of his own too, so his key is made of his
+    // PIN and not of the code: the first centre this app ever makes is already
+    // one that a later code change cannot lock out.
+    const mgrSalt = newKeySalt();
+    const mgrKey = await deriveAccountKey(centreKey, mgrId, String(f.get('mpin')), mgrSalt).catch(() => null);
     freshManager = mgrKey ? { id: mgrId, key: mgrKey, name: String(f.get('mname') || '') } : null;
     // The row the server can recognise. Without the verifier the manager went up
     // with a PIN verifier and no account verifier, the worker skipped the row,
     // answered 200, and the centre stayed managerless on the server for ever:
     // every second phone that entered the code was told «مفيش مدير على السنتر ده».
-    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin, ...(mgrKey ? { verifier: await verifierFor(mgrKey) } : {}) }, mgrId);
+    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), keySalt: mgrSalt, ...pin, ...(mgrKey ? { verifier: await verifierFor(mgrKey) } : {}) }, mgrId);
     await seedLists();
     // The two lists the first ticket needs. Written after the centre is stored,
     // so they belong to it, and keyed like every other list row so a second
@@ -3749,6 +3753,10 @@ function renderRecovery(centreKey, recoverySecret) {
         setSession({ accountId: fresh.id, accountKey: fresh.key });
         await meta.set('lastAccount', fresh.id).catch(() => null);
         state.account = (state.accounts || []).find((a) => a && a.id === fresh.id) || { id: fresh.id, name: fresh.name, role: 'manager', active: true };
+        // The centre is born on the server a moment before this screen: seal its
+        // records key now, so a centre is protected from its first minute and not
+        // from its manager's next sign-in.
+        ensureCentreAdopted().catch(() => null);
         location.hash = '#/home';
         route('#/home');
         // The sync ticker starts where a centre is born, not only where a phone

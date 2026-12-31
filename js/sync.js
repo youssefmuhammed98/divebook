@@ -313,8 +313,21 @@ export async function fetchAccounts(centreKeyB64) {
     });
     const text = await res.text().catch(() => '');
     if (!res.ok) return { error: res.status, text: text.slice(0, 120) };
-    const data = JSON.parse(text);
-    return { accounts: Array.isArray(data.accounts) ? data.accounts : [] };
+    // The server answered. What it said may still be unreadable — a proxy page,
+    // a half-written body, a shape this build does not know — and that is not a
+    // network fault: calling it one put «cannot reach the server» on a phone
+    // whose sync loop was getting 200s every fifteen seconds, and locked the
+    // person out of an app that was working underneath. The two are said apart.
+    let data = null;
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      return { error: 'bad-answer', text: text.slice(0, 120) };
+    }
+    if (!data || typeof data !== 'object' || !Array.isArray(data.accounts)) {
+      return { error: 'bad-answer', text: text.slice(0, 120) };
+    }
+    return { accounts: data.accounts };
   } catch (e) {
     return { error: 'network' };
   }

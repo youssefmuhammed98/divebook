@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v810';
+export const APP_BUILD = 'divebook-v811';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3879,7 +3879,9 @@ async function renderJoin(arg, query) {
                   ? 'The server did not answer — check the connection and try again'
                   : typeof r.error === 'number' && r.error >= 500
                     ? 'The server could not open the centre just now — try again in a minute'
-                    : 'Could not reach the centre — try once more'
+                    : r.error === 'bad-answer'
+                      ? 'The server answered with something this app cannot read — try again, and if it stays like this contact whoever owns the app'
+                      : 'Could not reach the centre — try once more'
           : r.error === 'network'
             ? t2('مفيش نت على التليفون', 'No connection on this phone')
             : r.error === 401 || r.error === 403 || r.error === 404
@@ -3888,7 +3890,9 @@ async function renderJoin(arg, query) {
                 ? 'السيرفر مشغول دلوقتي — استنى شوية وحاول تاني'
                 : typeof r.error === 'number' && r.error >= 500
                   ? 'السيرفر مفتحش السنتر دلوقتي — جرّب تاني بعد دقيقة'
-                  : 'مقدرتش أوصل للسنتر — جرّب كمان مرة';
+                  : r.error === 'bad-answer'
+                    ? 'السيرفر رد برد التطبيق مش عارف يقراه — جرّب تاني، ولو فضل كده كلّم صاحب التطبيق'
+                    : 'مقدرتش أوصل للسنتر — جرّب كمان مرة';
         busy(false);
         say((getLang() === 'en' ? 'Could not open the data: ' : 'مقدرتش أفتح البيانات — ') + why, 'err');
         return;
@@ -4343,6 +4347,7 @@ function renderLogin() {
         const got = await pullStaffList();
         if (got) return;
       }
+      if (resumeHeldSession()) return;
       if (spinText) spinText.textContent = joinWaitSentence();
       retry.disabled = false;
       retry.textContent = t('حاول تاني');
@@ -4358,6 +4363,7 @@ function renderLogin() {
         if ((location.hash || '#/login') !== '#/login' || state.account) return;
         if (await pullStaffList()) return;
       }
+      if (resumeHeldSession()) return;
       const spinText = $('#login-pull-text');
       if (spinText) spinText.textContent = joinWaitSentence();
     })();
@@ -11343,10 +11349,29 @@ function lastTicketCurrency() {
 }
 
 let lastJoinWhy = '';
+// A phone that is already signed in must not be locked out by a door that cannot
+// list the names: the session it holds is proof the PIN was given on this device,
+// and the server still accepts it. The door's job is to list the people; when it
+// cannot, the person standing in front of it still gets in.
+function resumeHeldSession() {
+  const held = getSession();
+  if (!held || !held.accountId) return false;
+  const mine = (state.accounts || []).find((a) => a && a.id === held.accountId && a.active !== false);
+  if (!mine) return false;
+  state.account = mine;
+  route('#/home');
+  return true;
+}
+
 function joinWaitSentence() {
   const en = getLang() === 'en';
   const off = typeof navigator !== 'undefined' && navigator.onLine === false;
   if (off) return t('مفيش نت على التليفون — جرّب لما الشبكة ترجع.');
+  if (lastJoinWhy === 'bad-answer') {
+    return en
+      ? 'The server answered with something this app cannot read — try again.'
+      : 'السيرفر رد برد التطبيق مش عارف يقراه — جرّب تاني.';
+  }
   const code = Number(lastJoinWhy);
   if (!lastJoinWhy || lastJoinWhy === 'network' || lastJoinWhy === 'failed' || lastJoinWhy === 'no-answer') {
     return en

@@ -1,6 +1,6 @@
 // Offline shell. The app, the OCR engine and its model all cache on install so
 // a boat with no signal behaves exactly like the office.
-const VERSION = 'divebook-v810';
+const VERSION = 'divebook-v811';
 const ASSETS = [
   './',
   'index.html',
@@ -164,7 +164,13 @@ self.addEventListener('fetch', (e) => {
           }
           return res;
         })
-        .catch(() => caches.match('index.html'));
+        // Never answer for the network with the shell. A page that asked for a
+        // file and got yesterday's HTML back reads as a server that answered
+        // nonsense, and a POST that got one reads as an empty 200 — the app then
+        // says the server is unreachable while it is answering every other call.
+        // The shell answers a navigation and nothing else; anything else that
+        // fails fails as a network error, which is the truth.
+        .catch(() => (req.mode === 'navigate' ? caches.match('index.html') : Response.error()));
     }),
   );
 });

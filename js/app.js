@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v830';
+export const APP_BUILD = 'divebook-v831';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -21604,7 +21604,10 @@ const PAPERS = [
         const to = body.querySelector('#pw-sr-to').value || todayISO();
         if (from > to) return toast(t('المدى مقلوب — «من» بعد «إلى»'), 'err');
         const sel = body.querySelector('#pw-sr-seller-value');
-        const sellerId = sel ? sel.value || null : me.id;
+        // No seller picked is «all sellers» on this report: `me` is not in scope
+        // in the papers card, and reading it killed the handler before the paper
+        // was built — the button did nothing at all.
+        const sellerId = sel && sel.value ? sel.value : null;
         const rows = state.bookings
           .filter((b) => b.tripDate >= from && b.tripDate <= to && (!sellerId || b.sellerId === sellerId))
           .sort((a, b) => (a.tripDate < b.tripDate ? -1 : 1));

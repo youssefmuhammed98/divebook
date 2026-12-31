@@ -2582,7 +2582,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   const W = (a, e) => (ar ? a : e);
   // «6 تذاكر», never «6 تذكرة»: the count carries its own plural, and the
   // number is printed once.
-  // His word for it is «تكت», in one set: تكت، تكتين، 3 تكتات، 6 تكتات.
+  // His word for it is «تكت», in one set: تكت، تكتان، 3 تكتات، 6 تكتات.
   const ticketsWord = (n) =>
     ar ? arCount(n, ['تكت', 'تكتان', 'تكتات', 'تكت']) : `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
   // One line per ticket, the way the manager reads a seller's day: the serial he
@@ -3146,6 +3146,14 @@ function ppCell(r) {
 function paperStamp(value) {
   const raw = String(value || '');
   if (!raw) return '';
+  // Read as a moment, then printed on the phone's own clock — the same clock the
+  // print header beside it uses. Formatting the stored string as it stands put a
+  // close saved at 11:13 on the paper as 09:13, three hours early.
+  const d = new Date(raw);
+  if (!Number.isNaN(d.getTime())) {
+    const iso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    return `${paperDate(iso)} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
   const m = raw.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
   if (m) return `${paperDate(`${m[1]}-${m[2]}-${m[3]}`)} ${m[4]}:${m[5]}`;
   return raw;
@@ -3166,6 +3174,9 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // once; what a person typed - a guest, a hotel, a boat, a seller - never goes
   // through it and is never translated or printed twice.
   const W = (a, e) => BI(a, e);
+  // One word for written off on this paper, taken from one place: the counter,
+  // the block heading and the row tag cannot drift apart into three forms.
+  const WO = ar ? 'مشطوب' : 'written off';
   const money1 = (v, cur) => (ar ? moneyP(v, cur) : moneyEn(v, cur));
   // Every figure on the sheet is in the day's own money, the zeros included. A
   // euro day that prints «EGP 0» beside «€20» reads as two currencies on one
@@ -3247,7 +3258,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
         <td class="dc-num" dir="ltr">${esc(r.pax || 1)}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.total, r.cur))}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.paid, r.cur))}</td>
-        <td class="dc-money" dir="ltr">${r.wo ? `<span class="cxl-tag">${W('مشطوب', 'written off')}</span>` : esc(money1(r.due, r.cur))}</td>
+        <td class="dc-money" dir="ltr">${r.wo ? `<span class="cxl-tag">${WO}</span>` : esc(money1(r.due, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || W('مش مسجل', 'not recorded'))}</td>
       </tr>`,
     );
@@ -3430,9 +3441,9 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   const afterBlock =
     after && (afterRows.length || Number(after.count || 0) > 0)
       ? `<div class="dc-after-block">
-          <div class="dc-after-head">${W('مكتوب بعد التقفيل', 'Written after the close')} — ${esc(
-            String(afterRows.length || Number(after.count || 0)),
-          )} ${W('تكت', (afterRows.length || Number(after.count || 0)) === 1 ? 'ticket' : 'tickets')} · ${
+          <div class="dc-after-head">${W('مكتوب بعد التقفيل', 'Written after the close')} — ${ar
+            ? arCount(afterRows.length || Number(after.count || 0), ['تكت', 'تكتان', 'تكتات', 'تكتاً'])
+            : `${esc(String(afterRows.length || Number(after.count || 0)))} ${(afterRows.length || Number(after.count || 0)) === 1 ? 'ticket' : 'tickets'}`} · ${
             (after.money || []).length
               ? after.money.map((x) => `<b dir="ltr">${esc(money1(Number(x.total || 0), x.cur || currency))}</b>`).join(' · ')
               : esc(money1(0, currency))
@@ -3505,7 +3516,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
     </table>
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
-      <thead><tr><th colspan="5" class="dc-mini-head">${W('مشطوب', 'Written off')} — ${esc(writtenOff.length)}</th></tr></thead>
+      <thead><tr><th colspan="5" class="dc-mini-head">${WO} — ${esc(writtenOff.length)}</th></tr></thead>
       <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('اللي شطبه', 'Written off by')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
       <tbody>${woBody}</tbody>
     </table>
@@ -3550,7 +3561,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       ${surplusBox}
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, sheetCur))}</b><span>${W('اتحصّل النهاردة', 'collected today')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, sheetCur))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
-      <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, sheetCur))}</b><span>${W('مشطوب', 'written off')}</span></div>
+      <div class="dc-box dc-box-money"><b>${dcFigs(sums.wo, money1(0, sheetCur))}</b><span>${WO}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, sheetCur))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
     ${noteLines(

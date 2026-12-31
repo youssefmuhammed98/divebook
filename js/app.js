@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v856';
+export const APP_BUILD = 'divebook-v857';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5674,6 +5674,12 @@ function syncStoppedWhy() {
   const lic = state.licence || {};
   if (lic.reason === 'device-blocked') return t('المزامنة متوقفة — التليفون ده اتشال من السنتر، والمدير بيرجّعه من اللوحة');
   if (lic.reason === 'deleted') return t('المزامنة متوقفة — السنتر ده مقفول');
+  // A centre that has paid and been suspended is not a centre that never
+  // registered. Telling its staff «لحد ما الاشتراك يتسجل» sent a manager whose
+  // subscription was switched off looking for a payment that was already made;
+  // the words now name the thing that actually stopped the sync.
+  if (lic.reason === 'suspended') return t('المزامنة متوقفة — الاشتراك موقوف، وصاحب التطبيق هو اللي بيرجّعه');
+  if (lic.reason === 'expired' || lic.mode === 'held') return t('المزامنة متوقفة — الاشتراك خلص');
   return t('المزامنة متوقفة لحد ما الاشتراك يتسجل');
 }
 
@@ -5681,6 +5687,12 @@ function syncStopped() {
   const lic = state.licence || {};
   return (
     lic.mode === 'readonly' ||
+    // A suspended or expired licence stops the writes at the server, so the
+    // phone must not say it is syncing: the strip said «not registered» over a
+    // queue the server was refusing, and a manager read it as a billing fault.
+    lic.mode === 'held' ||
+    lic.reason === 'suspended' ||
+    lic.reason === 'expired' ||
     lic.reason === 'unregistered' ||
     lic.reason === 'unknown-centre' ||
     lic.reason === 'no-licence'

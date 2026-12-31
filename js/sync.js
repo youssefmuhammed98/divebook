@@ -433,14 +433,24 @@ export async function syncFloorLeft() {
   return floorLeft();
 }
 
-async function run(force) {
+async function run(force, retriedAuth = false) {
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
   if (!url || !centreKey) return { skipped: true };
   if (!navigator.onLine && !force) return { offline: true };
   if (!force) {
     const left = await floorLeft();
-    if (left > 0) return { skipped: true, floorMs: left };
+    if (left > 0) {
+      // A floor is for a closed door, not for work. While rows are waiting the
+      // phone keeps trying on the short retry floor instead of sitting still for
+      // half an hour: a brand-new centre's first booking used to wait out an
+      // auth floor set before the centre existed, with nothing on the screen
+      // saying so.
+      const queued = await store.dirty().catch(() => null);
+      const waiting = Array.isArray(queued) ? queued.length : 0;
+      const sinceFloor = AUTH_FLOOR_MS - left;
+      if (!waiting || sinceFloor < RETRY_FLOOR_MS) return { skipped: true, floorMs: left };
+    }
   }
   // Nothing to sync as before a PIN is entered: the centre key alone is refused
   // once the centre has accounts, and a 403 in the log looks like a bug. A
@@ -571,6 +581,22 @@ async function run(force) {
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     await meta.set('lastSyncError', res.status + ' ' + text.slice(0, 200));
+    // A 401 on a centre that has just been set up means «not provisioned yet»,
+    // not «wrong token»: the accounts push is what creates the centre and its
+    // accounts on the server, and until that has landed the sync is asking
+    // about a centre the server has never heard of. So the phone provisions
+    // first and asks once more straight away; only a refusal after that is a
+    // real refusal, and only that sets the long floor.
+    if ((res.status === 401 || res.status === 409 || res.status === 428) && !retriedAuth) {
+      try {
+        // The accounts on this phone, verifiers and all: this is the call that
+        // creates the centre and its accounts on the server.
+        await pushAllAccounts(await store.list('account'));
+      } catch (e) {
+        /* the retry below is what answers */
+      }
+      return run(force, true);
+    }
     if (res.status === 401) await setFloor(AUTH_FLOOR_MS);
     return { error: res.status };
   }

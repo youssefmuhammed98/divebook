@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v806';
+export const APP_BUILD = 'divebook-v807';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3803,7 +3803,15 @@ async function renderJoin(arg, query) {
         // — a code he had just made could not be used on a fresh phone. So the
         // licence is asked next, and an active one carries this phone into
         // setup the way an invite link already does.
-        if (r.error === 401 || r.error === 403 || r.error === 404) {
+        // 409 is the server's «not yet»: the centre exists in the panel, with a
+        // licence and a code, and has no sync row because no phone has ever
+        // provisioned it. A fresh phone read that as «could not open the centre
+        // just now, try again in a minute» and sat there — waiting changes
+        // nothing, and the manager could not reach setup to make the first
+        // account. It belongs in the same branch as a centre with nothing to
+        // list: the licence row below is still what decides whether this phone
+        // may carry it.
+        if (r.error === 401 || r.error === 403 || r.error === 404 || r.error === 409 || r.error === 428) {
           let row = null;
           try {
             row = await licenceRow(await centreHash(key));
@@ -3836,14 +3844,18 @@ async function renderJoin(arg, query) {
                 ? 'The server is busy right now — wait a moment and try again'
                 : r.error === 'failed' || r.error === 'no-answer'
                   ? 'The server did not answer — check the connection and try again'
-                  : 'The server could not open the centre just now — try again in a minute'
+                  : typeof r.error === 'number' && r.error >= 500
+                    ? 'The server could not open the centre just now — try again in a minute'
+                    : 'Could not reach the centre — try once more'
           : r.error === 'network'
             ? t2('مفيش نت على التليفون', 'No connection on this phone')
             : r.error === 401 || r.error === 403 || r.error === 404
               ? 'الكود ده مش سنتر معروف. راجعه مع السنتر اللي اداك الكود'
               : r.error === 429
                 ? 'السيرفر مشغول دلوقتي — استنى شوية وحاول تاني'
-                : 'السيرفر مفتحش السنتر دلوقتي — جرّب تاني بعد دقيقة';
+                : typeof r.error === 'number' && r.error >= 500
+                  ? 'السيرفر مفتحش السنتر دلوقتي — جرّب تاني بعد دقيقة'
+                  : 'مقدرتش أوصل للسنتر — جرّب كمان مرة';
         busy(false);
         say((getLang() === 'en' ? 'Could not open the data: ' : 'مقدرتش أفتح البيانات — ') + why, 'err');
         return;

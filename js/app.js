@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v848';
+export const APP_BUILD = 'divebook-v849';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2130,7 +2130,7 @@ function onSyncStatus(r) {
     // A 401 is not «sync broke»: it is the server saying it does not know this
     // account, and that has its own sentence and its own fix.
     state.syncStatus = syncStopped()
-      ? 'المزامنة متوقفة لحد ما الاشتراك يتسجل'
+      ? syncStoppedWhy()
       : r.error === 401
         ? 'الحساب مش معروف على السيرفر'
         : r.error === 429
@@ -5605,6 +5605,17 @@ async function repairRoleOnce() {
 // unknown centre and an unregistered one as the same state; this function did
 // not, so the settings line could read «متزامن» under a banner that said the
 // data never leaves the phone. Same fact, one place.
+// Why this phone's data is not reaching the server, in the words of the thing
+// that actually stopped it. It used to say «waiting for the subscription to be
+// registered» for every stopped licence, which sent a manager whose phone had
+// simply been removed from the centre hunting for a billing problem.
+function syncStoppedWhy() {
+  const lic = state.licence || {};
+  if (lic.reason === 'device-blocked') return t('المزامنة متوقفة — التليفون ده اتشال من السنتر، والمدير بيرجّعه من اللوحة');
+  if (lic.reason === 'deleted') return t('المزامنة متوقفة — السنتر ده مقفول');
+  return t('المزامنة متوقفة لحد ما الاشتراك يتسجل');
+}
+
 function syncStopped() {
   const lic = state.licence || {};
   return (
@@ -5643,7 +5654,7 @@ function syncNote() {
   // the day he loses a phone he finds out it never was.
   if (syncStopped()) {
     return `${scope}<div class="sync-note-row bad" id="sync-off"><span>${esc(
-      t('المزامنة متوقفة لحد ما الاشتراك يتسجل'),
+      syncStoppedWhy(),
     )}</span></div>${
       hh ? `<div class="sync-note-row quiet" id="last-sync">${esc(t('آخر مزامنة حقيقية'))} ${hh}:${mm}</div>` : ''
     }`;
@@ -5853,6 +5864,20 @@ async function paintStripSync() {
   // and the licence heartbeat kept the centre looking alive on the panel. This
   // is asked before any network reading, and it says the true thing with the
   // door to the sign-in beside it.
+  // A phone that was taken off the centre's list is not «syncing · 7»: it is
+  // not sending anything and it will not until it is put back. The strip below
+  // said stopped while this badge said syncing, on the same screen.
+  if (state.licence && state.licence.reason === 'device-blocked') {
+    delete el.dataset.dot;
+    el.style.display = '';
+    el.dataset.state = 'stopped';
+    el.textContent = tight ? (en ? 'Removed' : 'متشال') : en ? 'This phone was removed' : 'التليفون ده اتشال';
+    el.title = en
+      ? 'This phone was removed from the centre. Nothing is lost on it, and the manager puts it back from the panel.'
+      : 'التليفون ده اتشال من السنتر. مفيش حاجة ضاعت عليه، والمدير بيرجّعه من اللوحة.';
+    el.onclick = null;
+    return;
+  }
   if (!getSession() && (waiting || heldN)) {
     delete el.dataset.dot;
     el.style.display = '';
@@ -21015,7 +21040,7 @@ async function renderCentreInfo() {
           // Read at the moment the screen is drawn, from the licence, not from
           // whatever the last round trip said: a centre whose subscription has
           // lapsed must never read «متزامن» here.
-          syncStopped() ? t('المزامنة متوقفة لحد ما الاشتراك يتسجل') : state.syncStatus || ''
+          syncStopped() ? syncStoppedWhy() : state.syncStatus || ''
         )}</div>
       </div>
     </div>

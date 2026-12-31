@@ -21955,8 +21955,13 @@ function renderMixedBuild(app, lic, page) {
 function subCardHtml() {
   const st = state.licence || {};
   const cached = lastKnownLicence() || {};
+  // The same licence the banner reads, not a copy of it: the card said «Active»
+  // and «Plan: Not set» while the strip at the top of the same screen said the
+  // subscription was stopped, because a stopped licence was not «live» and the
+  // cached copy carries no plan. Every field is taken from the licence the app
+  // holds, and the cached reading only fills a gap the live one leaves.
   const live = st.mode === 'ok' || (st.mode === 'warn' && String(st.paidUntil || ''));
-  const src = live ? st : cached;
+  const src = live ? st : { ...cached, plan: st.plan || cached.plan || '', paidUntil: st.paidUntil || cached.paidUntil || '', daysLeft: st.daysLeft == null ? cached.daysLeft : st.daysLeft };
   const paidUntil = String(src.paidUntil || '');
   const daysLeft = src.daysLeft == null ? null : Number(src.daysLeft);
   const plan = String(src.plan || '');
@@ -21964,12 +21969,14 @@ function subCardHtml() {
   const planWord = plan === 'monthly' ? (en ? 'Monthly' : 'شهري') : plan === 'yearly' ? (en ? 'Yearly' : 'سنوي') : (en ? 'Not set' : 'مش محددة');
   const day = paidUntil ? fmtDate(paidUntil) : '';
   const readAt = String(cached.at || '');
-  const stale = !live && !!paidUntil;
+  // Stale only when the date comes from an old saved reading: a licence the app
+  // holds right now, stopped or not, is the answer it is printing.
+  const stale = !live && !String(st.plan || st.paidUntil || '') && !!paidUntil;
   // The chip carries the state of the subscription and never the plan: the plan
   // is the row under it, and a chip that repeats it says nothing twice. «نشط» is
   // the plain word for a subscription that is running; the countdown takes over
   // in the last fortnight, and a stopped one says so.
-  const stateLine = st.mode === 'readonly'
+  const stateLine = ['readonly', 'locked', 'held'].includes(st.mode)
     ? (en ? 'Stopped' : 'واقف')
     : daysLeft != null && daysLeft <= 0
       ? (en ? 'Ended' : 'خلص')

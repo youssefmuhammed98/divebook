@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v821';
+export const APP_BUILD = 'divebook-v822';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5357,14 +5357,13 @@ function scopeNote() {
     // pushes the centre's account rows again (the manager's row says manager),
     // asks the server for the role once more, and pulls the day again; the line
     // below reports that attempt instead of instructing him.
+    // The repair still runs by itself; it no longer writes a line into the
+    // screen. His rule: this must not be shown on the page — if it has to
+    // appear at all it appears as the red dot, and it goes when the sync
+    // finishes. The dot is painted by paintStripSync, which reads the same
+    // two fields this branch does.
     repairRoleOnce();
-    return state.roleRepair === 'fixed'
-      ? ''
-      : `<div class="sync-note-row bad" id="role-mismatch"><span>${
-          state.roleRepair === 'failed'
-            ? 'السيرفر لسه شايف الحساب ده بائع — التليفون بيحاول تاني مع كل مزامنة.'
-            : 'بصلّح دور الحساب على السيرفر وبسترجع باقي حجوزات النهاردة…'
-        }</span><button class="link" id="role-repair">صلّح الدور</button></div>`;
+    return '';
   }
   return '';
 }
@@ -5615,7 +5614,14 @@ async function paintStripSync() {
   state.pendingRows = pending;
   state.heldRows = held.map((r) => ({ id: String(r.id), kind: String(r.kind || 'booking'), why: String(heldWhy[String(r.id)] || ''), next: Number((heldAt(r) || {}).next || 0), n: Number((heldAt(r) || {}).n || 0) }));
   const heldN = held.length;
-  if (!offline && pending === 0 && heldN === 0) {
+  // A phone whose account the server still sees as a seller is being repaired in
+  // the background, and that is «something waiting» too: it is said with the same
+  // red dot the queue uses, never with a line on the screen, and it clears itself
+  // the moment the repair lands or the queue empties. It is asked here, before
+  // the badge is allowed to hide itself, because an empty queue is exactly the
+  // state this dot has to be visible in.
+  const rolePending = isManager() && state.serverRole === 'seller' && state.roleRepair !== 'fixed';
+  if (!offline && pending === 0 && heldN === 0 && !rolePending) {
     el.hidden = true;
     el.textContent = '';
     el.onclick = null;
@@ -5635,7 +5641,7 @@ async function paintStripSync() {
   // that came back over a working connection.
   const serverSays = /^(4\d\d|5\d\d)$/.test(linkWhy);
   const linkFailed = !offline && !serverSays && (linkWhy === 'network' || linkWhy === 'offline' || (Number(state.syncFails) >= 2 && !Number(state.refusedRows)));
-  const waiting = pending > 0;
+  const waiting = pending > 0 || rolePending;
   const nWait = en ? String(pending) : arDigits(pending);
   // On a phone the strip is 390 wide and every word costs the date a letter: the
   // badge says the state and the count, and drops the sentence around them. The
@@ -5660,6 +5666,17 @@ async function paintStripSync() {
     el.onclick = () => {
       location.hash = '#/login';
     };
+    return;
+  }
+  if (rolePending && pending === 0 && !offline && !slowLink && !linkFailed) {
+    el.hidden = false;
+    el.dataset.dot = '1';
+    el.dataset.state = 'bad';
+    el.textContent = '';
+    el.title = en
+      ? 'Repairing this account\'s role on the server — it clears itself when the sync finishes'
+      : 'بيصلّح دور الحساب على السيرفر — بيروح لوحده لما المزامنة تخلص';
+    el.onclick = null;
     return;
   }
   if (offline || slowLink || linkFailed || waiting) {
@@ -20686,7 +20703,6 @@ function renderRank() {
 // the name on every ticket by accident.
 async function renderCentreInfo() {
   if (!isManager()) return goHome();
-  const syncUrl = await meta.get('syncUrl', '');
   const centreCode = displayCode(await meta.get('centreKey'));
   page(
     `<h2 class="section">بيانات السنتر</h2>
@@ -20725,17 +20741,13 @@ async function renderCentreInfo() {
       <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
     </div>
     <p class="hint">الاسم واللوجو والعنوان والتليفون والموقع بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.</p>
-    <h2 class="section">المزامنة والكود</h2>
+    <h2 class="section">المزامنة</h2>
     <div class="set-list">
       <div class="card form">
-        <label>عنوان المزامنة (URL)<input id="s-sync" inputmode="url" autocapitalize="none" spellcheck="false" dir="ltr" placeholder="https://…" value="${esc(syncUrl || DEFAULT_SYNC_URL)}"></label>
-        <div class="btn-row">
-          <button class="ghost" id="s-sync-save">احفظ العنوان</button>
-        </div>
         <div class="hint" id="s-sync-out">${esc(
           // Read at the moment the screen is drawn, from the licence, not from
           // whatever the last round trip said: a centre whose subscription has
-          // lapsed must never see «متزامن» under the sync address.
+          // lapsed must never read «متزامن» here.
           syncStopped() ? t('المزامنة متوقفة لحد ما الاشتراك يتسجل') : state.syncStatus || ''
         )}</div>
       </div>
@@ -20743,12 +20755,6 @@ async function renderCentreInfo() {
     `,
     { active: 'settings', back: '#/settings' },
   );
-  const syncSave = $('#s-sync-save');
-  if (syncSave)
-    syncSave.onclick = async () => {
-      await setSyncUrl($('#s-sync').value);
-      toast('اتحفظ عنوان المزامنة');
-    };
   // The centre code is a key to every record on the centre's server, and this
   // screen is one anyone can be handed. It stays hidden until he asks for it.
   // Bound once, on the app container, not on the button of this render: the
@@ -22020,6 +22026,13 @@ async function renderSettings() {
       if (taps < 5) return;
       taps = 0;
       const cache = await swCacheName().catch(() => '—');
+      // The address the phone talks to is support's fact, not the manager's
+      // setting: it is read here, behind the same five taps as the build
+      // numbers, and it is read-only. A manager cannot change it and does not
+      // meet it in the normal flow, because an address typed wrong or cleared
+      // by hand stops the whole centre syncing with nothing on screen to say
+      // why.
+      const syncAddr = String((await meta.get('syncUrl', '')) || DEFAULT_SYNC_URL);
       const s = sheet(`<div class="pad form">
         <h3>${esc(t2('الملفات', 'Build files'))}</h3>
         <div class="card set-line">
@@ -22027,6 +22040,7 @@ async function renderSettings() {
           ${kv('الاشتراك', LICENCE_BUILD)}
           ${kv('الصفحة', BUILD)}
           ${kv('الكاش', cache)}
+          ${kv(t2('المزامنة', 'Sync'), syncAddr, true)}
         </div>
         <button class="ghost" type="button" data-close>${esc(t('رجوع'))}</button>
       </div>`);

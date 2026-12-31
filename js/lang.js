@@ -930,6 +930,7 @@ export const DICT = {
   'البائع الموقوف حجوزاته وتكاته بتفضل زي ما هي وبيفضل في تقارير الشهور اللي اشتغل فيها. الاسم بيتحرر، فتقدر تعمل بائع جديد بنفس الاسم.': 'A stopped seller keeps his bookings and tickets and stays in the months he worked. The name is freed, so a new seller can take it.',
   'المدير يقدر يعدّل تكت موجود، والتعديل بيتسجل في تاريخ التكت باسمه ووقته. مفيش حذف: التكت بيتلغي ويفضل في السجل.': 'The manager can edit a ticket that already exists, and the change is written into its history with his name and the time. Nothing is deleted: a ticket is cancelled and stays in the log.',
   'لوحة المدير': 'Manager panel',
+  'السنتر النهارده': 'The centre today',
   'تقارير البائعين': 'Seller reports',
   'تقرير مبيعات': 'Sales report',
   'تصدير Excel': 'Excel export',

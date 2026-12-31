@@ -874,6 +874,13 @@ async function run(force, retriedAuth = false) {
     dead: dead.length,
   };
   return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail, batch,
+    // Whether the centre's records key is sealed, exactly as the server said it.
+    // The answer has carried this since the sync answer learned to, but this
+    // summary dropped it on the way, so the seal that waits for «not sealed»
+    // never heard the word and no phone ever sealed. A null means the server
+    // said nothing about it and the phone must not act on a guess.
+    sealed: json.sealed === true ? true : json.sealed === false ? false : null,
+    dekVersion: Number(json.dekVersion || 0),
     // The server's own answer about the centre's record: whether it holds one,
     // and the timestamp of the newest it holds. A phone decides whether to write
     // its own copy up from this, not from what it happens to have locally.

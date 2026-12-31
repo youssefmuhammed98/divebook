@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v845';
+export const APP_BUILD = 'divebook-v846';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2381,6 +2381,14 @@ function route(hash) {
     // on the app. Without this the gate closed before the login screen and no
     // manager could ever reach his own centre's data.
     if (!state.account) return renderLogin();
+    // One door stays open: joining a different centre. A phone that belonged to
+    // a centre the owner deleted could not do anything at all — every address
+    // returned this screen, and the only way out was clearing the phone's data,
+    // which nobody at a dive centre can do. Joining another centre is a fresh
+    // start, not a resurrection: switchCentreTo keeps the old centre's rows
+    // under its own key, derives a new key, ends the session and starts the new
+    // centre empty, so a deleted centre cannot come back through it.
+    if (path === 'join') return renderJoin();
     // Twenty days past the paid date, or a centre the owner deleted: nothing is
     // let through but the lock screen itself. It used to list twelve screens a
     // stopped centre could still open, which read as an app that worked until
@@ -2627,6 +2635,9 @@ function renderLocked() {
     <div class="center" style="margin-top:18px">
       <button class="link" id="locked-forgot">${esc(t2('نسي الباسورد؟', 'Forgot the password?'))}</button>
     </div>
+    <div class="center" style="margin-top:10px">
+      <button class="ghost" id="locked-other">${esc(t2('سنتر تاني؟ اكتب كوده', 'Another centre? Enter its code'))}</button>
+    </div>
   </div>`);
   const msgBtn = $('#owner-msg');
   if (msgBtn) msgBtn.onclick = () => ownerMessageSheet();
@@ -2637,6 +2648,11 @@ function renderLocked() {
   // app can reach it.
   const forgot = $('#locked-forgot');
   if (forgot) forgot.onclick = forgotPinSheet;
+  // The way to another centre, for every role on the phone: a seller on a
+  // centre the owner deleted has nothing else, and the manager's recovery code
+  // only ever restores the centre he is already on.
+  const other = $('#locked-other');
+  if (other) other.onclick = () => { location.hash = '#/join'; route('#/join'); };
   const btn = $('#locked-xlsx');
   if (btn)
     btn.onclick = async () => {
@@ -15595,7 +15611,11 @@ function closeData(date, sellerId) {
 // together and one figure is never broken across a line.
 function closeFigHtml(list) {
   if (!list.length) return `<span class="cf-fig">${esc(money(0, currency()))}</span>`;
-  return list.map((r) => `<span class="cf-fig">${esc(money(r.total, r.cur))}</span>`).join('');
+  // The figures on one line, separated the way the total line under them is.
+  // They were run together, which is invisible in Arabic — «ج.م 4,240» already
+  // carries a word before the number — and unreadable in English, where the
+  // same row printed «EGP 4,240€ 120$ 40» and three amounts read as one number.
+  return list.map((r) => `<span class="cf-fig">${esc(money(r.total, r.cur))}</span>`).join(' · ');
 }
 
 function closeTableHtml(d) {

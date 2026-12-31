@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v857';
+export const APP_BUILD = 'divebook-v858';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2083,6 +2083,14 @@ function onSyncStatus(r) {
     if (r && typeof r.refused === 'number') {
       state.refusedRows = r.refused;
       meta.set('refusedRows', r.refused).catch(() => null);
+      // A clean answer closes the refusal: the rows that were refused for the
+      // account's role stay in the detail list, and the strip counted them as
+      // "refused" for ever, so a seller's healthy phone said the server was
+      // refusing its data on every screen.
+      if (!r.refused) {
+        state.refusedDetail = [];
+        meta.set('refusedDetail', []).catch(() => null);
+      }
     }
     if (r && r.batch) {
       state.batch = r.batch;
@@ -3378,7 +3386,7 @@ async function renderInvite(token) {
     bare(`${inviteMark(info.logo)}${brandCentre()}
       <p class="muted">${offline ? 'مفيش نت — اللينك محتاج نت عشان يتأكد.' : 'اللينك ده مش معروف. اطلب من صاحب التطبيق لينك جديد.'}</p>
       ${offline ? retry : ''}
-      <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
+      <button class="ghost" data-go="#/join">${esc(t('عندي كود السنتر — جهاز تاني'))}</button>`);
     return;
   }
   if (info.used) {
@@ -3435,12 +3443,12 @@ async function renderSetup() {
     </div>
     ${brandCentre(invite.name || '')}
     ${invite && invite.name ? `<div class="card"><b>اتفتحلك سنتر «${esc(invite.name)}»</b>${invite.paidUntil ? `<div class="muted">الاشتراك لحد ${esc(fmtDate(invite.paidUntil))}</div>` : ''}</div>` : ''}
-    <p class="muted">أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.</p>
+    <p class="muted">${esc(t('أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.'))}</p>
     <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
-      <label>اسم السنتر<input name="centre" required value="${esc(invite ? invite.name : '')}" placeholder="اسم سنترك" autocomplete="organization"></label>
-      <label>عملة السنتر<select name="currency">${CENTRE_CURRENCIES.map(([v, l]) => `<option value="${v}"${v === 'EGP' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <label>رقم التليفون (يظهر على التكت)<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(invite ? invite.phone : '')}" placeholder="+20 12 1234 5678"></label>
-      <label>لوجو السنتر (اختياري — بيظهر على التكت)
+      <label>${esc(t('اسم السنتر'))}<input name="centre" required value="${esc(invite ? invite.name : '')}" placeholder="اسم سنترك" autocomplete="organization"></label>
+      <label>${esc(t('عملة السنتر'))}<select name="currency">${CENTRE_CURRENCIES.map(([v, l]) => `<option value="${v}"${v === 'EGP' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
+      <label>${esc(t('رقم التليفون (يظهر على التكت)'))}<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(invite ? invite.phone : '')}" placeholder="+20 12 1234 5678"></label>
+      <label>${esc(t('لوجو السنتر (اختياري — بيظهر على التكت)'))}
         <span class="file-shell">
           <input type="file" name="logo" class="file-native" accept="image/*">
           <span class="file-face">
@@ -3449,13 +3457,13 @@ async function renderSetup() {
           </span>
         </span>
       </label>
-      <label>اسم المركب<input name="boat" required placeholder="مثال: Mr. O"></label>
-      <label>رحلة النهارده<input name="trip" required placeholder="مثال: Giftun - 1 Dive"></label>
-      <div class="hint">المركب والرحلة بيتعملوا هنا مرة واحدة، وبعدها تزوّد الباقي من «القوائم». من غيرهم التكت الأول مش هيتكتب.</div>
-      <label>اسم المدير<input name="mname" required placeholder="اسمك"></label>
-      <label>رقم سري للمدير (4 أرقام)<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
+      <label>${esc(t('اسم المركب'))}<input name="boat" required placeholder="مثال: Mr. O"></label>
+      <label>${esc(t('رحلة النهارده'))}<input name="trip" required placeholder="مثال: Giftun - 1 Dive"></label>
+      <div class="hint">${esc(t('المركب والرحلة بيتعملوا هنا مرة واحدة، وبعدها تزوّد الباقي من «القوائم». من غيرهم التكت الأول مش هيتكتب.'))}</div>
+      <label>${esc(t('اسم المدير'))}<input name="mname" required placeholder="اسمك"></label>
+      <label>${esc(t('رقم سري للمدير (4 أرقام)'))}<input name="mpin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="off" data-pin-field required></label>
       <div class="err" id="setup-err" role="status" aria-live="polite"></div>
-      <button class="primary" type="submit">ابدأ</button>
+      <button class="primary" type="submit">${esc(t('ابدأ'))}</button>
     </form>
     <button class="ghost" data-go="#/join">عندي كود السنتر — جهاز تاني</button>`);
   // The same pair the sign-in screen carries, wired the same way: the screen is
@@ -6190,7 +6198,7 @@ async function renderHeld() {
 
 function refusedSheet() {
   const detail = Array.isArray(state.refusedDetail) ? state.refusedDetail : [];
-  const count = Number(state.refusedRows) || detail.length || 0;
+  const count = typeof state.refusedRows === 'number' ? state.refusedRows : (detail.length || 0);
   const byKind = {};
   for (const row of detail) {
     const k = String((row && row.kind) || 'booking');
@@ -20544,7 +20552,19 @@ function logBodyText(r) {
 }
 
 function logTextFor(text) {
-  const t = logText(text);
+  // A log line is written once, in the language the phone was in at that
+  // moment, so a centre that switches to English reads its own history with
+  // Arabic role words in it («Added the account of Sara (محاسب)»). The words
+  // are translated on the way out instead, which also repairs the lines already
+  // stored.
+  const swapped = getLang() === 'en'
+    ? String(text || '')
+        .replace(/مساعد المدير/g, 'Assistant manager')
+        .replace(/محاسب/g, 'Accountant')
+        .replace(/بائع/g, 'Seller')
+        .replace(/مدير/g, 'Manager')
+    : text;
+  const t = logText(swapped);
   return showMoney() ? t : t.replace(MONEY_IN_TEXT, '—');
 }
 

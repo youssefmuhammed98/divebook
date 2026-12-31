@@ -727,6 +727,37 @@ async function run(force, retriedAuth = false) {
     await meta.set('lostMemo', memoNow).catch(() => null);
     await meta.set('lostWhy', whyNow).catch(() => null);
   }
+  // The server can hold a newer copy of the centre's own record than this phone
+  // does: a restore, a repair made on the server, or another phone's rename that
+  // this one was never handed. A phone that keeps its older copy goes on pushing
+  // a row the server will not take, so the row never turns clean and the badge
+  // sits on «شغل لسه مش طالع» for ever while everything else is synced.
+  // The sync answer already says what the server holds and when. When its copy is
+  // newer than this phone's, the server's copy is the one that governs, so the
+  // row is marked sent and the badge settles; an edit made here afterwards is
+  // stamped later than the server's and goes up normally.
+  const srvCentre = json && json.centreRecord;
+  let adoptedCentre = false;
+  if (srvCentre && srvCentre.has && srvCentre.updatedAt) {
+    const mine = await store.get('centre').catch(() => null);
+    const mineAt = String((mine && mine.updatedAt) || '');
+    if (mineAt && String(srvCentre.updatedAt) > mineAt) {
+      await store.markClean(['centre']).catch(() => null);
+      const memo0 = (await meta.get('lostMemo')) || {};
+      const why0 = (await meta.get('lostWhy')) || {};
+      if (memo0['centre'] || why0['centre']) {
+        delete memo0['centre'];
+        delete why0['centre'];
+        await meta.set('lostMemo', memo0).catch(() => null);
+        await meta.set('lostWhy', why0).catch(() => null);
+      }
+      adoptedCentre = true;
+      // The queue this run counted still holds the row, so one more tick says
+      // the truth to the badge instead of leaving it on «not out yet» until the
+      // next scheduled one. It cannot loop: the row is clean by then.
+      setTimeout(() => { syncNow().catch(() => {}); }, 500);
+    }
+  }
   // A floor is for a phone that made no progress at all. A queue that is moving
   // — even with one row held back — must not be slowed to a batch every thirty
   // seconds, or a centre stands still on its busiest morning.

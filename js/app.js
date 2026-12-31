@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v841';
+export const APP_BUILD = 'divebook-v842';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -216,7 +216,14 @@ const showMoney = () => true;
 // currency this phone last sold in, and the pound for a phone that has never
 // sold. A centre set up before this keeps the answer it was given, so its
 // prices do not change under it.
-const currency = () => (state.centre && state.centre.currency) || lastTicketCurrency() || 'EGP';
+// The centre's own money, and nothing else. This used to fall back to the
+// currency of the last ticket written, so one euro ticket sold on a pound
+// centre made the euro the app's own currency until the next ticket: the
+// ranking list then put the euro first in every figure, every box and every
+// totals line, and the pound was demoted on its own dashboard. A centre's
+// currency is a setting, not a guess from the last thing through the door; a
+// centre that never set one gets the app's own default.
+const currency = () => (state.centre && state.centre.currency) || 'EGP';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
 // A stored instant is read in the phone's own day. `new Date().toISOString()
@@ -6720,12 +6727,12 @@ function renderHome() {
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
-    ${isAssistant() && !firstPull ? `<div class="stat-grid home-band">
+    ${isAssistant() && !firstPull ? `<h2 class="section">${esc(t('السنتر النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${dueFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('الباقي النهاردة'))}</span></div>
     </div>` : ''}
-    ${(isManager() || isAccountant()) && !firstPull ? `<div class="stat-grid home-band">
+    ${(isManager() || isAccountant()) && !firstPull ? `<h2 class="section">${esc(t('السنتر النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
       <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>

@@ -4789,6 +4789,14 @@ label.check input { flex: 0 0 auto; }
 /* Three actions share the row equally and never run off the edge: the labels
    are short enough to sit two lines deep inside a third of the screen each. */
 .quick-row > .quick { flex: 1 1 0; min-width: 0; white-space: normal; line-height: 1.25; padding-left: 8px; padding-right: 8px; }
+/* The equal-thirds rule above is right for a row of two or three actions and
+   wrong for a row of destinations: the manager's dashboard puts seven in one
+   row, and seven sharing one line equally turned each pill into a narrow tall
+   oval with its label on two lines. From the fourth button on, a pill sizes to
+   its own words and the row wraps — the way it printed before v786 — while the
+   wrap keeps the edge protection v786 was written for: nothing runs off the
+   screen, the row grows downwards instead. */
+.quick-row:has(> .quick:nth-child(4)) > .quick { flex: 0 1 auto; }
 
 /* --- the currency in force, and a form stopped on a question ---------- */
 

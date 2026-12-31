@@ -723,7 +723,9 @@ const arD = (v) => String(v == null ? '' : v);
 export function arabicDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
   if (!y || !m || !d) return '';
-  return `${AR_WD[new Date(y, m - 1, d).getDay()]} ${arD(d)} ${AR_MO[m - 1]} ${arD(y)}`;
+  // One run, so the year stays at the end of the day instead of jumping into the
+  // middle of it: «31 ديسمبر 2026», never «31 2026 ديسمبر».
+  return `\u2066${AR_WD[new Date(y, m - 1, d).getDay()]} ${arD(d)} ${AR_MO[m - 1]} ${arD(y)}\u2069`;
 }
 
 // The phone's own day, never the UTC one: see dayOf() in app.js.
@@ -1312,7 +1314,9 @@ function paperDate(iso) {
   // An Arabic paper writes its month in Arabic, with the same Latin figures:
   // «28 ديسمبر 2026». An English month under an Arabic head reads as a paper
   // that was translated word by word.
-  if (arNow()) return `${d} ${AR_MO[m - 1]} ${y}`;
+  // The month is isolated as an Arabic run of its own, so the day stays in front
+  // of it and the year behind it: «31 \u062f\u064a\u0633\u0645\u0628\u0631 2026», never «31 2026 \u062f\u064a\u0633\u0645\u0628\u0631».
+  if (arNow()) return `${d} \u2067${AR_MO[m - 1]}\u2069 ${y}`;
   return `${d} ${MON_EN[m - 1]} ${y}`;
 }
 
@@ -2260,15 +2264,20 @@ const ARABIC_CUR = { EUR: '\u20ac', USD: '$', GBP: '\u00a3', EGP: '\u062c.\u0645
 // Grouped from a thousand up, so a figure is read at a glance rather than counted
 // digit by digit: «EGP 1,900», never «EGP 1900».
 const grouped = (n) => (Math.abs(n) >= 1000 ? n.toLocaleString('en-US') : String(n));
+// A figure is a run of its own. On an Arabic sheet the pound sign, the digits and
+// the separator between two currencies are three directions in one line, and
+// without the isolate pair the reader sees «ج.م € 120 · 2,000» — the number wearing the
+// other currency's sign. Each figure is wrapped so it always prints as written.
+const ISO = (s) => `\u2066${s}\u2069`;
 function moneyEn(amount, currency = 'EUR') {
   const n = Number(amount || 0);
   const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
-  return `${LATIN_CUR[currency] || currency} ${s}`;
+  return ISO(`${LATIN_CUR[currency] || currency}\u00a0${s}`);
 }
 function moneyAr(amount, currency = 'EUR') {
   const n = Number(amount || 0);
   const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
-  return `${ARABIC_CUR[currency] || currency} ${s}`;
+  return ISO(`${ARABIC_CUR[currency] || currency}\u00a0${s}`);
 }
 // The money on a paper, in the paper's language: the app's own moneyP() reads the
 // screen's language, which is how an English day close printed «EGP 1900» beside
@@ -2606,7 +2615,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     // as «زيادة $ 0» on a euro-only report.
     const list = [...sums.entries()].filter(([, v]) => (k !== 'over' && k !== 'due') || Number(v[k] || 0) !== 0);
     if (!list.length) return k === 'over' ? '' : moneyP(0, currency);
-    return list.map(([cur, v]) => moneyP(v[k], cur)).join(' · ');
+    return list.map(([cur, v]) => moneyP(v[k], cur)).join('\u00a0·\u00a0');
   };
   const nameOf = (r) => partyOf(r).map(fullName).filter(Boolean).join(' · ') || '—';
   // The same short form the ticket, the boat list and the day close print: the
@@ -2693,8 +2702,14 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     }
     return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
   };
-  const figsOf = (list) => (list.length ? list.map((r) => moneyP(r.total, r.cur)).join(' · ') : moneyP(0, currency));
-  const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
+  const figsOf = (list) => (list.length ? list.map((r) => moneyP(r.total, r.cur)).join('\u00a0·\u00a0') : moneyP(0, currency));
+  // The report's own total, across the full width of the sheet. Inside the money
+  // columns it did not fit: two currencies in a column five characters wide broke
+  // over two lines, or printed over the label beside it. One line, one row, the
+  // three figures named — the same three the head of the report opens with.
+  const totalBand = (list, label) => `<tr class="sr-day-total"><td colspan="11" dir="auto" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;text-align:center;font-size:8.6pt;padding:3px 4px">
+        <b>${label}</b> — ${BI('السعر', 'Price')}: <b>${esc(figsOf(sumOfRows(list, (r) => r.price)))}</b> · ${BI('المدفوع', 'Paid')}: <b>${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</b> · ${BI('الباقي', 'Due')}: <b>${esc(figsOf(sumOfRows(list, dueOfRow)))}</b></td></tr>`;
+  const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num nowrap" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:7pt;letter-spacing:-.2px;padding-left:1px;padding-right:1px">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num nowrap" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:7pt;letter-spacing:-.2px;padding-left:1px;padding-right:1px">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num nowrap" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:7pt;letter-spacing:-.2px;padding-left:1px;padding-right:1px">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
   // The widths of his own sheet, measured column by column off the PDF he sent:
   // the guest column gives up seven points of the sheet to the hotel / room
   // column, which is what lets a hotel and a room sit on one line together.
@@ -2737,10 +2752,9 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
             // a cancelled ticket has its own line on the paper, and folding it
             // into the money columns made the page disagree with its headline.
             last
-              ? totalRow(
+              ? totalBand(
                   live,
                   BI(`الإجمالي (${arCount(live.length, ['تذكرة', 'تذكرتين', 'تذاكر', 'تذكرة'])})`, `Total (${ticketsWord(live.length).replace(/^\d+\s*/, '')} · ${live.length})`),
-                  'sr-day-total',
                 )
               : ''
           }</tfoot></table>${last ? defsFoot(W) : ''}`,
@@ -3190,6 +3204,19 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
     : sellerName;
 
   const moneyCells = (list) => `<td class="dc-money">${dcFigs(list, money1(0, sheetCur))}</td>`;
+  // The day's total, across the width of the sheet: inside the money columns a
+  // second currency broke the figure over two lines, and the row's label ran
+  // over the columns beside it. One line, the three figures named.
+  const dcSumOf = (list, key) => {
+    const m = new Map();
+    for (const r of list) {
+      const cur = r.cur || sheetCur;
+      m.set(cur, Math.round(((m.get(cur) || 0) + Number(r[key] || 0)) * 100) / 100);
+    }
+    const parts = [...m.entries()].filter(([, v]) => v).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+    return parts.length ? parts.map(([cur, v]) => money1(v, cur)).join('\u00a0·\u00a0') : money1(0, sheetCur);
+  };
+  const dcBand = (list, label, cls) => `<tr class="${cls}"><td colspan="10" dir="auto" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;text-align:center;font-size:8.6pt;padding:3px 4px"><b>${label}</b> — ${W('السعر', 'Total')}: <b>${esc(dcSumOf(list, 'total'))}</b> · ${W('المدفوع', 'Paid')}: <b>${esc(dcSumOf(list, 'paid'))}</b> · ${W('الباقي', 'Balance')}: <b>${esc(dcSumOf(list, 'due'))}</b></td></tr>`;
   const rowList = live
     .map(
       (r) => `<tr>
@@ -3540,8 +3567,8 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       </tr></thead>
             <tbody>${rowsHtml}</tbody>
             <tfoot>
-              ${many ? totalRow(chunk, `${W('إجمالي الصفحة دي', 'This page')} — ${tickets(chunk.length)}`, 'dc-page-total') : ''}
-              ${last ? totalRow(live, `${W('إجمالي اليوم', 'Day total')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
+              ${many ? dcBand(chunk, `${W('إجمالي الصفحة دي', 'This page')} — ${tickets(chunk.length)}`, 'dc-page-total') : ''}
+              ${last ? dcBand(live, `${W('إجمالي اليوم', 'Day total')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
             </tfoot>
           </table>` : ''}
           ${!probe && !many && last ? paperwork : ''}

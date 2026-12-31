@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v825';
+export const APP_BUILD = 'divebook-v826';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -21457,7 +21457,12 @@ const PAPERS = [
     build(body) {
       body.innerHTML = `${paperDateField('pw-dc-date')}${paperSellerSelectHtml('pw-dc-seller')}
         <p class="hint" id="pw-dc-which">${esc(t('من غير ما تختار بائع، الورقة بتطلع لكل البائعين.'))}</p>
+        ${printLangSeg('pw-dclang')}
         <div class="btn-row"><button class="primary" id="pw-go">${icon('print')} ${esc(t('اطبع تقفيل اليوم'))}</button></div>`;
+      // The day close carries the same switch as the sales report. Without one of
+      // its own it printed in whatever language the last paper was printed in —
+      // an Arabic manager's day close came out English after an English report.
+      bindPrintLang(body.querySelector('#pw-dclang'));
       body.querySelector('#pw-go').onclick = () => {
         // A sheet that leaves the building with a figure still being written is
         // worse than a sheet that waits: while the money is settling this

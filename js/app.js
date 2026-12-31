@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v855';
+export const APP_BUILD = 'divebook-v856';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3477,8 +3477,19 @@ async function renderSetup() {
       const f = logoIn.files && logoIn.files[0];
       logoName.textContent = f ? f.name : t('مفيش صورة مختارة');
     });
+  // A second press of «ابدأ» while the first is still writing made a second
+  // centre. The code's key lives in pendingCentreKey for one run only, and it
+  // was cleared as soon as it was read: the second press found nothing there,
+  // invented a random key, and moved the phone onto a centre the licence server
+  // had never written anything against — the code he was given opened nothing,
+  // and the phone never synced. A press inside the same write is ignored, and
+  // the pending key is cleared only once the centre has actually been made.
+  let setupAt = 0;
   $('#setup-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const nowAt = Date.now();
+    if (nowAt - setupAt < 8000) return;
+    setupAt = nowAt;
     const f = new FormData(e.target);
     // A centre with no boat and no trip cannot write its first ticket, and the
     // first thing a new manager does is write one. So the two names are asked
@@ -3530,7 +3541,6 @@ async function renderSetup() {
     // licence is written against it: setup uses that key rather than making a
     // new one, so the phone and the licence row are the same centre.
     const centreKey = (await meta.get('pendingCentreKey').catch(() => null)) || randomB64(20);
-    await meta.set('pendingCentreKey', null);
     // A phone that already holds another centre keeps it: setup switches the
     // same way a typed code does, so the centre it came from is not thrown away.
     const heldKey = await meta.get('centreKey').catch(() => null);
@@ -3540,6 +3550,10 @@ async function renderSetup() {
       await meta.set('centreKey', centreKey);
       await setCentreKey(centreKey);
     }
+    // The key the owner's code stands for is spent only now, with the centre on
+    // the phone. Cleared earlier, a retry after any hiccup made a second centre
+    // under a random code that no licence named.
+    await meta.set('pendingCentreKey', null);
     // The centre's own money is asked here, once, and stored on the centre. It
     // is what every figure, every box and every totals line leads with; without
     // it the app had to guess, and the guess was the currency of the last ticket

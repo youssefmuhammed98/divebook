@@ -1547,6 +1547,21 @@ export async function boot() {
     return;
   }
   await setCentreKey(centreKey);
+  // A centre born on a build that gives it a key of its own keeps its records
+  // under that key, not under the one its code derives. Reading them with the
+  // code's key found nothing, and a phone holding a centre and no accounts is
+  // shown the front door: it looked like a phone that had never been set up.
+  // So the phone's own records key is applied before a single row is read, and
+  // a centre sealed elsewhere has its package opened first.
+  try {
+    const heldDataKey = await meta.get('dataKey').catch(() => null);
+    const codeIdNow = await codeIdFor(centreKey).catch(() => null);
+    if (heldDataKey && heldDataKey.dek && codeIdNow && heldDataKey.codeId === codeIdNow) {
+      await setDataKeyB64(heldDataKey.dek);
+    } else if (codeIdNow) {
+      await applyCentreSeal(centreKey);
+    }
+  } catch (e) {}
   state.centre = (await meta.get('centre')) || state.centre;
   // The centre's own record, from the store, which is what the server settles
   // between phones. A phone that holds one in meta only seeds the store from it.
@@ -1701,6 +1716,11 @@ export async function boot() {
   window.__divebookAdd = ensureListItem;
   if (state.accounts.length === 0) {
     appBooted = true;
+    // A phone that holds a centre and cannot read a single account is not a
+    // phone with no centre. Saying nothing here drew the front door over a real
+    // fault, and the manager's next move would have been to set the centre up
+    // again on top of data that is still on the phone.
+    toast(t2('السنتر على التليفون ده بس حساباته مش بتتقرا — متعملش سنتر جديد. كلّم صاحب التطبيق.', 'This phone holds a centre but cannot read its accounts — do not set up a new centre. Contact whoever owns the app.'), 'err');
     renderJoin();
     return;
   }

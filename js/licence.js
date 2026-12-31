@@ -7,6 +7,10 @@
 import { meta } from './db.js';
 import { authFor } from './sync.js';
 import { LICENCE_URL } from './config.js';
+// The build this phone is actually running, from the one place the build stamp
+// lives — the same value the foot of every screen shows. It travels with the
+// licence check so the panel can say which build each phone is on; reading it
+// from anywhere else is how the two could disagree.
 import { keyToCode } from './db.js';
 import { decideLicence, EXPIRY_GRACE_DAYS, EXPIRY_BLIND_DAYS } from './licence-core.js';
 import { t, getLang } from './lang.js';
@@ -16,7 +20,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v853';
+export const LICENCE_BUILD = 'divebook-v854';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -315,7 +319,7 @@ export async function licenceRow(centre) {
   if (!licenceConfigured() || !centre) return null;
   try {
     const device = await deviceId();
-    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}`);
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}&ver=${encodeURIComponent(BUILD)}`);
     if (!res.ok) return null;
     const row = await res.json();
     return row && row.centre ? row : null;
@@ -352,7 +356,7 @@ export async function refreshLicence() {
     // never slowed down by a licence question.
     const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = abort ? setTimeout(() => abort.abort(), 9000) : null;
-    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}`, {
+    const res = await fetch(`${LICENCE_URL.replace(/\/$/, '')}/v1/licence?centre=${encodeURIComponent(centre)}&device=${encodeURIComponent(device)}&ver=${encodeURIComponent(BUILD)}`, {
       cache: 'no-store',
       headers: { accept: 'application/json' },
       signal: abort ? abort.signal : undefined,

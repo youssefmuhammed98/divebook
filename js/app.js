@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v846';
+export const APP_BUILD = 'divebook-v847';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1548,6 +1548,9 @@ export async function boot() {
   }
   await setCentreKey(centreKey);
   state.centre = (await meta.get('centre')) || state.centre;
+  // The centre's own record, from the store, which is what the server settles
+  // between phones. A phone that holds one in meta only seeds the store from it.
+  await adoptCentreRecord({ seed: true }).catch(() => null);
   // Every money line that does not name a currency prints the centre's own from
   // here on: a euro sign on an Egyptian pound ticket was the app slipping.
   setDefaultCurrency(currency());
@@ -2199,6 +2202,17 @@ function onSyncStatus(r) {
         reuploadEverything({ mine, all: isManager() || never }).catch(() => null);
       }).catch(() => null);
       state.syncEverOk = true;
+      // A sync that brought rows may have brought the centre's own record from
+      // another phone: the name, the phone, the logo. Taken here, before the
+      // screen is drawn again, so a manager who renames the centre on one phone
+      // finds the other phone already showing it.
+      if (r.pulled) {
+        adoptCentreRecord()
+          .then((changed) => {
+            if (changed && typeof repaintCurrent === 'function') repaintCurrent();
+          })
+          .catch(() => null);
+      }
       if (state.blockedByServer) {
         state.blockedByServer = false;
         meta.set('blockedByServer', null).catch(() => {});
@@ -5395,6 +5409,42 @@ function groupTrips(list) {
 // The name on the phone's home screen is the centre's name, not the one that
 // was hard-coded into the manifest when the app was built: a second centre, a
 // branch, or a centre that renamed itself after installing the app.
+// The centre's own record — its name, its phone, its logo — belongs to the
+// centre, not to the phone it happens to be typed on. It travels as a record
+// like every other row, so the server settles which copy is current and every
+// phone of that centre reads the same one. Until this build each phone kept its
+// own copy in meta: the record was written and pushed, and nothing ever read it
+// back, so two phones of one centre could print two different names on the
+// paper and neither was wrong on its own screen.
+async function adoptCentreRecord({ seed = false } = {}) {
+  let rec = null;
+  try {
+    rec = await store.get('centre');
+  } catch (e) {
+    rec = null;
+  }
+  if (!rec && seed) {
+    // A centre set up before this build has its record in meta only. It is
+    // written to the store once, so it goes up with the next push and the other
+    // phones receive it. Nothing this phone already prints changes.
+    const held = (await meta.get('centre')) || state.centre || null;
+    if (held && (held.name || held.phone || held.logo)) {
+      const born = { ...held, createdAt: held.createdAt || new Date().toISOString() };
+      await store.put('centre', born, 'centre').catch(() => null);
+      rec = born;
+    }
+  }
+  if (!rec) return false;
+  const next = { ...(state.centre || {}), ...rec };
+  delete next.id;
+  delete next.updatedAt;
+  if (JSON.stringify(next) === JSON.stringify(state.centre || {})) return false;
+  state.centre = next;
+  await meta.set('centre', next).catch(() => null);
+  applyAppName();
+  return true;
+}
+
 async function applyAppName() {
   const name = String((state.centre && state.centre.name) || '').trim();
   if (!name) return;

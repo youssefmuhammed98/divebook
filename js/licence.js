@@ -16,7 +16,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v846';
+export const LICENCE_BUILD = 'divebook-v847';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -154,6 +154,21 @@ export async function sendCentreMessage(text) {
 async function licenceStateInner() {
   const c = await cached();
   ownerNow = (c && c.row && c.row.owner) || null;
+  // A phone the owner took off the centre's device list, and that answered
+  // back anyway. Removal used to be one row deleted from a list, and the phone
+  // put itself straight back on its next check: the panel said two of eight and
+  // the centre had three. The server keeps the removal now, and answers it on
+  // the licence itself; this is the phone reading that answer. It stops, and it
+  // says which phone and who to ask, instead of quietly re-registering.
+  if (c && c.row && (c.row.blocked === true || c.row.deviceBlocked === true || String(c.row.deviceState || '') === 'blocked')) {
+    return {
+      mode: 'readonly',
+      reason: 'device-blocked',
+      paidUntil: (c.row && c.row.paidUntil) || '',
+      daysLeft: null,
+      detail: 'التليفون ده اتشال من السنتر — كلّم المدير',
+    };
+  }
   // A phone the cap turned away, and that has no licence of its own to fall
   // back on: it says so plainly instead of pretending the centre has none.
   if (c && c.limit && !c.row) {
@@ -476,6 +491,8 @@ export function licenceBanner(st, opts = {}) {
   }
   const why = st.reason === 'deleted'
     ? t('السنتر ده مقفول')
+    : st.reason === 'device-blocked'
+    ? t('التليفون ده اتشال من السنتر — كلّم المدير يرجّعه')
     : st.reason === 'device-limit'
     ? t('الاشتراك متسجل على {} أجهزة — كلمنا نزود العدد').replace('{}', String(st.cap || 0))
     : st.reason === 'suspended'

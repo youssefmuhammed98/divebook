@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v811';
+export const APP_BUILD = 'divebook-v812';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1626,15 +1626,69 @@ function screenBusy() {
   if (state.moneyWrite) return true;
   const a = document.activeElement;
   if (a && a.closest && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
-  // A caret is not the only sign of work in progress. A phone keyboard that has
-  // been dismissed, or a name typed and then a tap on the list behind it, leaves
-  // a filled field that no longer has focus — and the next tick redrew the screen
-  // and emptied it, so the add button below it refused what he had just typed.
-  // A field whose content differs from the one it was drawn with is work not yet
-  // committed: nothing redraws over it.
-  for (const b of document.querySelectorAll('#app input, #app textarea')) {
-    if (/^(checkbox|radio|file|submit|button|hidden)$/.test(String(b.type || ''))) continue;
-    if (String(b.value || '') !== String(b.defaultValue || '')) return true;
+  return false;
+}
+
+// A redraw must not cost the desk the words he has typed, and it must not be
+// refused for ever because a character was left in a box. So the values are
+// carried across the redraw and the caret put back where it was: the screen
+// refreshes and the field still says what he wrote. Refusing to redraw (which is
+// what the guard below used to do) left the day's numbers frozen on any screen
+// with a stray character in it, and nobody could see that it had stopped.
+function snapshotFields() {
+  const snap = { hash: location.hash || '', fields: [], focus: null };
+  for (const el of document.querySelectorAll('#app input, #app textarea, #app select')) {
+    const key = el.name || el.id;
+    if (!key) continue;
+    if (/^(checkbox|radio|file|submit|button|hidden)$/.test(String(el.type || ''))) {
+      snap.fields.push({ key, value: el.type === 'checkbox' || el.type === 'radio' ? !!el.checked : el.value });
+      continue;
+    }
+    snap.fields.push({ key, value: el.value });
+    if (el === document.activeElement) {
+      snap.focus = { key, start: el.selectionStart, end: el.selectionEnd };
+    }
+  }
+  return snap;
+}
+function restoreFields(snap) {
+  if (!snap || (location.hash || '') !== snap.hash) return;
+  for (const f of snap.fields) {
+    const el = document.querySelector(`#app [name="${CSS.escape(f.key)}"], #app [id="${CSS.escape(f.key)}"]`);
+    if (!el) continue;
+    if (typeof f.value === 'boolean') {
+      if (el.checked !== f.value) el.checked = f.value;
+    } else if (el.value !== f.value) {
+      el.value = f.value;
+    }
+  }
+  if (snap.focus) {
+    const el = document.querySelector(`#app [name="${CSS.escape(snap.focus.key)}"], #app [id="${CSS.escape(snap.focus.key)}"]`);
+    if (el) {
+      el.focus();
+      try { el.setSelectionRange(snap.focus.start, snap.focus.end); } catch (e) { /* not a text field */ }
+    }
+  }
+}
+function repaintCurrent() {
+  const snap = snapshotFields();
+  route(location.hash || '#/home');
+  restoreFields(snap);
+}
+
+// The reasons a redraw still has to wait: a question on screen, a camera that is
+// live, a scan in progress, half of a money write, a sheet in the print area.
+// A touched or filled field is not one of them any more — its content is carried.
+function repaintBlocked() {
+  try {
+    if (drawBusyNow()) return true; // a sheet, or a caret in a field
+    if (state.cameraLive) return true;
+    if ((location.hash || '').split('?')[0] === '#/scan') return true;
+    if (state.moneyWrite) return true;
+    const pa = document.getElementById('print-area');
+    if (pa && String(pa.textContent || '').trim()) return true;
+  } catch (e) {
+    return true;
   }
   return false;
 }
@@ -1677,7 +1731,11 @@ let buildPending = false;
 function updateSafeNow() {
   try {
     if (document.querySelector('.sheet')) return false;
-    if (document.getElementById('lock-screen')) return false;
+    // The lock screen used to hold the update back, and a phone left open and
+    // locked overnight reported its old build every few minutes and never moved:
+    // the person came back in the morning to a build we had replaced hours
+    // earlier. A locked screen has nothing half-typed to lose, and the reload
+    // happens behind the lock.
     if (state.formTouched) return false;
     const pa = document.getElementById('print-area');
     if (pa && String(pa.textContent || '').trim()) return false;
@@ -1753,10 +1811,16 @@ async function checkForNewBuild() {
   buildCheckBusy = true;
   try {
     const res = await fetch(`./sw.js?probe=${Date.now()}`, { cache: 'no-store' });
-    if (!res.ok) return;
+    if (!res.ok) {
+      // Could not check is not the same as up to date: the settings line says so
+      // rather than showing an old build as if it were current.
+      state.buildCheckFailed = true;
+      return;
+    }
     const text = await res.text();
     const m = text.match(/const VERSION = '([^']+)'/);
     const served = m && m[1];
+    state.buildCheckFailed = !served;
     if (!served || served === BUILD) {
       buildChecked = true; // this phone is current
       const bar = document.getElementById('sw-bar');
@@ -1769,7 +1833,9 @@ async function checkForNewBuild() {
     // so, and the move itself happens here, at a safe moment.
     applyNewBuild(served);
   } catch (e) {
-    /* no network, no notice: a seller offline is not behind, just offline */
+    /* no network, no notice: a seller offline is not behind, just offline —
+       but the settings line records that the check could not be made */
+    state.buildCheckFailed = true;
   } finally {
     buildCheckBusy = false;
   }
@@ -2012,11 +2078,14 @@ function onSyncStatus(r) {
           // the gangway sees the camera close on its own.
           if (accountStopped()) return renderStopped();
           const onScan = (location.hash || '').split('?')[0] === '#/scan';
-          if (screenBusy() || state.cameraLive || onScan) {
-            state.syncPending = true;
+          if (repaintBlocked()) {
+            // Held, not dropped: the existing deferred draw retries every 700ms
+            // and goes through as soon as nothing is in the way.
+            deferredDraw = (location.hash || '#/home');
+            armDeferredDraw();
             return;
           }
-          route(location.hash || '#/home');
+          repaintCurrent();
         })
         .catch((e) => logError('reload after sync', e));
     }
@@ -2072,9 +2141,9 @@ function armDeferredDraw() {
     deferredDraw = '';
     deferredArmed = false;
     // Nothing is focused and no sheet is open, so the screen is free: the held
-    // draw goes through now.
+    // draw goes through now, carrying whatever he typed across it.
     state.formTouched = false;
-    if (h === (location.hash || '#/home')) route(h);
+    if (h === (location.hash || '#/home')) repaintCurrent();
   };
   setTimeout(tryDraw, 700);
 }
@@ -7800,6 +7869,7 @@ function lockScreen() {
       ${state.centre.logo ? `<img class="lock-logo" src="${esc(state.centre.logo)}" alt="" data-mono="${esc(centreMonogram())}">` : ''}
       <div class="lock-title">التطبيق مقفول</div>
       <div class="lock-who">${esc((state.account && state.account.name) || '')}</div>
+      ${state.behind || buildPending ? `<div class="lock-new">${esc(t2('فيه نسخة جديدة من التطبيق — افتحه مرة وهو هيتحدّث لوحده', 'A new version of the app is waiting — open it once and it will update itself'))}</div>` : ''}
       <div class="lock-dots" id="lock-dots">••••</div>
       <div class="keypad" id="lock-pad">
         ${['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => `<button type="button" data-k="${d}">${d}</button>`).join('')}
@@ -9345,9 +9415,12 @@ function renderTrip() {
   };
   const tripNameEl = form.querySelector('[name="tripName"]');
   if (tripNameEl) tripNameEl.addEventListener('change', followTripMode);
-  followTripMode();
-  prefillTime();
-  lockPrice();
+  // setMode is defined below, and followTripMode calls it whenever the form
+  // opens with a trip already chosen — a resumed draft, which is a normal
+  // Tuesday at a desk. Called here, it threw «Cannot access 'setMode' before
+  // initialization»: the rest of the render never ran, the submit handler was
+  // never attached, and the browser posted the form to the page itself. The
+  // three calls that need the mode moved below its definition.
   const setMode = (snorkel) => {
     snorkelOnly = snorkel;
     modeTouched = true;
@@ -9364,6 +9437,9 @@ function renderTrip() {
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
+  followTripMode();
+  prefillTime();
+  lockPrice();
 
   // The diving half of the form is the diving half of the ticket: on a snorkel
   // booking it is not shown and it is not saved. The segments write into hidden
@@ -21685,7 +21761,7 @@ async function renderSettings() {
     }
     <div class="card set-line">
       ${kv('الحساب', `${state.account.name} — ${roleLabel(state.account.role)}`)}
-      ${kv('النسخة', BUILD)}
+      ${kv('النسخة', BUILD)}${state.buildCheckFailed ? `<div class="hint">${esc(t2('مش قادر يتأكد من النسخة — مش واصل للسيرفر. النسخة اللي فوق هي اللي على التليفون.', 'Could not check for a newer build — the site cannot be reached. The number above is the one on this phone.'))}</div>` : ''}
       ${kv('الملفات', `${APP_BUILD} · ${LICENCE_BUILD}`)}
       ${kv('الكاش', await swCacheName())}
     </div>

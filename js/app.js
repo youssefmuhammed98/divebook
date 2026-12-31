@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v813';
+export const APP_BUILD = 'divebook-v814';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1754,7 +1754,11 @@ function restoreFields(snap, tries = 0) {
   }
   // Once on the next frame, once more shortly after: enough for a screen that
   // draws itself after the redraw, and it stops as soon as everything is back.
-  if (missing > 0 && tries < 4) {
+  // Retried whether or not a field looked missing. The screen may still be
+  // showing the old input when this runs — it holds the text, so nothing looks
+  // wrong — and replace it with an empty one a moment later. Missing is not the
+  // only way to lose a value.
+  if (tries < 3) {
     setTimeout(() => restoreFields(snap, tries + 1), tries === 0 ? 0 : 150);
   }
 }

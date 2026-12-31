@@ -1362,6 +1362,8 @@ export const DICT = {
   "مقدرتش أضيف جواز السفر:": "Could not add the passport:",
   "Germany / ألمانيا / DE / DEU": "Germany / DE / DEU",
   "التطبيق مقفول": "The app is locked",
+  'التطبيق موقف مؤقتًا — مش هينفع تسجل حجز جديد، وكل حاجه متسجلة موجودة وبتتطبع عادي. كلّم صاحب التطبيق عشان تجدد.': "The app is stopped for now — you cannot record a new booking, and everything already recorded is here and prints as usual. Call the app's owner to renew.",
+  'مستني قرارك: «احفظ برضه» تحت، أو «رجوع» — التكت مش هيتحفظ غير لما تختار': 'Waiting for your decision: «Save anyway» below, or «Back» — the ticket is not saved until you choose.',
   "فتح": "Open",
   "افتح بقفل الجهاز": "Unlock with your device lock",
   "نسيت الرقم؟": "Forgot the number?",

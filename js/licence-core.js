@@ -28,15 +28,20 @@ export const LICENCE_RULES = {
   // The days after the paid date: the app works, the bar counts down. He chose
   // seven, and a centre inside them keeps selling: the grace is a countdown,
   // not a stop. One value, and every screen reads it from here.
-  graceDays: 7,
+  graceDays: 10,
   // How long a phone may go without reaching the licence server before the pen
-  // stops. This used to be 14; he asked for 10, and the two now agree.
-  offlineDays: 10,
-  // The switch he must confirm. true = a suspended centre locks every account
-  // out completely, the way he described it. false = the older rule, where a
-  // suspended centre keeps showing, printing and collecting old balances and
-  // only the manager is told. Delete always locks: a deleted centre is gone.
-  lockOnSuspend: true,
+  // stops. Fourteen, his number of 23 December: the app had ten, and this is his
+  // rule restored rather than a new one. The behaviour is unchanged — the pen
+  // stops and the app keeps reading.
+  offlineDays: 14,
+  // A panel stop is the middle state, not the lock: the owner stops a centre
+  // because he means it, and the centre feels it the same day — it can still
+  // read, print and collect what it is owed, and cannot write new business.
+  // Delete always locks: a deleted centre is gone.
+  holdOnSuspend: true,
+  // The middle state ends here: ten days of grace and ten of it, counted from
+  // the paid date itself. Main's reading of his note; he is being asked.
+  holdDays: 20,
   lockOnDelete: true,
 };
 
@@ -131,16 +136,31 @@ export function decideLicence({ licence, lastCheckAt, now = new Date(), configur
   }
 
   if (String(licence.state || 'active') === 'suspended') {
-    if (LICENCE_RULES.lockOnSuspend) {
-      return { mode: 'locked', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
+    if (LICENCE_RULES.holdOnSuspend) {
+      // No grace on a panel stop: he means it today.
+      return { mode: 'held', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
     }
     return { mode: 'readonly', reason: 'suspended', paidUntil, daysLeft, detail: 'الاشتراك موقوف' };
   }
 
-  // The grace is over with no payment: every account at the centre stops on
-  // the same screen. Nothing is deleted, and the manager can take the whole
-  // centre out of the app as Excel from that screen.
-  if (until && daysLeft < -EXPIRY_GRACE_DAYS) {
+  // Past the grace and not yet at the full stop: the middle state. The seller
+  // keeps recording, nothing reaches the manager, and the manager's own screens
+  // say it is stopped until it is renewed.
+  if (until && daysLeft < -EXPIRY_GRACE_DAYS && -daysLeft <= LICENCE_RULES.holdDays) {
+    return {
+      mode: 'held',
+      reason: 'expired-held',
+      paidUntil,
+      daysLeft,
+      daysOver: -daysLeft,
+      detail: 'الاشتراك واقف مؤقتًا',
+    };
+  }
+
+  // Twenty days past the paid date with no payment: every account at the centre
+  // stops on the same screen. Nothing is deleted, and the manager can take the
+  // whole centre out of the app as Excel from that screen.
+  if (until && daysLeft < -LICENCE_RULES.holdDays) {
     return {
       mode: 'locked',
       reason: 'expired',

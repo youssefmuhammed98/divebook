@@ -2582,8 +2582,9 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   const W = (a, e) => (ar ? a : e);
   // «6 تذاكر», never «6 تذكرة»: the count carries its own plural, and the
   // number is printed once.
+  // His word for it is «تكت», in one set: تكت، تكتين، 3 تكتات، 6 تكتات.
   const ticketsWord = (n) =>
-    ar ? arCount(n, ['تذكرة', 'تذكرتين', 'تذاكر', 'تذكرة']) : `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
+    ar ? arCount(n, ['تكت', 'تكتان', 'تكتات', 'تكت']) : `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
   // One line per ticket, the way the manager reads a seller's day: the serial he
   // can find the ticket by, who the guest was, what the trip and boat were, and
   // the three money figures side by side. A cancelled ticket keeps its line and
@@ -2755,7 +2756,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
             last
               ? totalBand(
                   live,
-                  BI(`الإجمالي (${arCount(live.length, ['تذكرة', 'تذكرتين', 'تذاكر', 'تذكرة'])})`, `Total (${ticketsWord(live.length).replace(/^\d+\s*/, '')} · ${live.length})`),
+                  BI(`الإجمالي (${arCount(live.length, ['تكت', 'تكتان', 'تكتات', 'تكت'])})`, `Total (${ticketsWord(live.length).replace(/^\d+\s*/, '')} · ${live.length})`),
                 )
               : ''
           }</tfoot></table>${last ? defsFoot(W) : ''}`,
@@ -3140,6 +3141,15 @@ function ppCell(r) {
   return esc(num);
 }
 
+// The moment the day was closed, on the paper's own terms: an Arabic sheet
+// carries an Arabic date, whichever language the phone is in.
+function paperStamp(value) {
+  const raw = String(value || '');
+  if (!raw) return '';
+  const m = raw.match(/(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})/);
+  if (m) return `${paperDate(`${m[1]}-${m[2]}-${m[3]}`)} ${m[4]}:${m[5]}`;
+  return raw;
+}
 export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn = '', lang = '', sellerName = '', printTime = '', live = [], cancelled = [], refunds = [], writtenOff = [], sums = {}, cash = [], counted = null, countCur = '', diff = null, reason = '', expected = null, amendments = [], closedBy = '', closedAt = '', after = null, currency = 'EUR' }) {
   // The day close is the centre's own paper: a seller and a manager sign it
   // against the cash, so it is Arabic for an Arabic manager and English all the
@@ -3250,7 +3260,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
-        <td>${esc(r.reasonEn || r.reason || '—')}</td>
+        <td>${esc(ar ? (r.reason || r.reasonEn || '—') : (r.reasonEn || r.reason || '—'))}</td>
       </tr>`,
         )
         .join('')
@@ -3269,7 +3279,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td>${esc(r.by || '—')}</td>
-        <td>${esc(r.reasonEn || r.reason || '—')}</td>
+        <td>${esc(ar ? (r.reason || r.reasonEn || '—') : (r.reasonEn || r.reason || '—'))}</td>
       </tr>`,
         )
         .join('')
@@ -3282,7 +3292,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
         <td class="dc-guest">${esc(paperName(r.guest) || '—')}</td>
         <td class="dc-money" dir="ltr">${esc(money1(r.amount, r.cur))}</td>
         <td class="dc-method">${esc(dcMethod(r.method) || W('مش مسجل', 'not recorded'))}</td>
-        <td>${esc(r.reasonEn || r.reason || '—')}</td>
+        <td>${esc(ar ? (r.reason || r.reasonEn || '—') : (r.reasonEn || r.reason || '—'))}</td>
       </tr>`,
         )
         .join('')
@@ -3400,7 +3410,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
     closedBy || closedAt || amendList.length
       ? `<div class="dc-countline dc-closerec"><span class="dc-cash-lb">${W('التقفيل', 'The close')}</span><span class="dc-cash-figs"><span dir="auto">${esc(
           closedBy || '',
-        )}</span>${closedAt ? ` <span dir="ltr">${esc(closedAt)}</span>` : ''}</span>${amendList
+        )}</span>${closedAt ? ` <span dir="auto">${esc(paperStamp(closedAt))}</span>` : ''}</span>${amendList
           .map(
             (a) =>
               `<span class="dc-cash-old">${W('تعديل', 'Amendment')} ${esc(a.byName || '')}${a.when ? ' · ' + esc(a.when) : ''} · <span dir="ltr">${esc(
@@ -3496,7 +3506,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
     <table class="dc-mini dc-block">
       <colgroup><col style="width:22%"><col style="width:26%"><col style="width:15%"><col style="width:15%"><col style="width:22%"></colgroup>
       <thead><tr><th colspan="5" class="dc-mini-head">${W('مشطوب', 'Written off')} — ${esc(writtenOff.length)}</th></tr></thead>
-      <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('شطبه', 'Written off by')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
+      <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('اللي شطبه', 'Written off by')}</th><th>${W('السبب', 'Reason')}</th></tr></thead>
       <tbody>${woBody}</tbody>
     </table>
     <div class="dc-notes dc-block">
@@ -3536,7 +3546,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
         body: `${first ? `    <div class="dc-band">
       ${dcBox(sums.bookings || 0, 'booking')}
       ${dcBox(sums.guests || 0, 'guest')}
-      ${dcBox(sums.cancelled || 0, 'cancel')}
+      ${dcBox((cancelled || []).length, 'cancel')}
       ${surplusBox}
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.taken && sums.taken.length ? sums.taken : sums.paid, money1(0, sheetCur))}</b><span>${W('اتحصّل النهاردة', 'collected today')}</span></div>
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.back, money1(0, sheetCur))}</b><span>${W('رجع للضيوف', 'went back to guests')}</span></div>
@@ -3577,7 +3587,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
             <tbody>${rowsHtml}</tbody>
             <tfoot>
               ${many ? dcBand(chunk, `${W('إجمالي الصفحة دي', 'This page')} — ${tickets(chunk.length)}`, 'dc-page-total') : ''}
-              ${last ? dcBand(live, `${W('إجمالي اليوم', 'Day total')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
+              ${last ? dcBand(live, `${W('الإجمالي وقت التقفيل', 'Total at the close')} — ${tickets(live.length)}`, 'dc-day-total') : ''}
             </tfoot>
           </table>` : ''}
           ${!probe && !many && last ? paperwork : ''}

@@ -9,14 +9,14 @@ import { authFor } from './sync.js';
 import { LICENCE_URL } from './config.js';
 import { keyToCode } from './db.js';
 import { decideLicence, EXPIRY_GRACE_DAYS, EXPIRY_BLIND_DAYS } from './licence-core.js';
-import { t } from './lang.js';
+import { t, getLang } from './lang.js';
 import { BUILD } from './version.js';
 
 // The build this file is, written by the release script with the others. The
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v827';
+export const LICENCE_BUILD = 'divebook-v829';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -265,7 +265,10 @@ export async function licenceReadonly({ fresh = false } = {}) {
     }
   }
   const st = await licenceState();
-  return st.mode === 'readonly';
+  // The middle state and the full stop both refuse a write in the app: the
+  // centre must hear it here, in his own sentence, and not discover it when the
+  // server answers 403 after the guest has been typed in.
+  return st.mode === 'readonly' || st.mode === 'held' || st.mode === 'locked';
 }
 
 // The phone's own check while the app sits open: the strip on the home screen
@@ -371,6 +374,17 @@ export async function refreshLicence() {
 // be Arabic whatever the language, and it dropped Arabic into the middle of a
 // translated line — «The subscription is not registered yet · باقي 14 يوم».
 // Every piece here goes through t(), placeholders included.
+// How many days are left, said the way each language says it. Arabic agrees the
+// number with the noun — «يوم واحد», «يومين», «4 أيام», «15 يوم» — and «4 يوم»
+// on a strip he reads line by line comes straight back as a fault.
+function daysWord(n) {
+  const v = Math.abs(Number(n) || 0);
+  if (getLang() === 'en') return `${v} ${v === 1 ? 'day' : 'days'}`;
+  if (v === 1) return 'يوم واحد';
+  if (v === 2) return 'يومين';
+  if (v >= 3 && v <= 10) return `${v} أيام`;
+  return `${v} يوم`;
+}
 export function licenceBanner(st, opts = {}) {
   // The countdown is the manager's business: he is the one who pays it. A seller
   // reading «باقي 3 أيام» on the home screen is noise he cannot act on, and it
@@ -386,24 +400,34 @@ export function licenceBanner(st, opts = {}) {
   // connectivity state lives in the Octode manager panel, where it belongs.
   const stale = '';
   if (st.mode === 'ok') return manager ? stale : '';
-  const days = st.daysLeft == null ? '' : String(Math.abs(st.daysLeft));
+  // Whole phrases, not dictionary fragments: «باقي» alone is the word for money
+  // owed, and it must not be borrowed for days.
   const left = st.daysLeft == null
     ? ''
     : st.daysLeft >= 0
-      ? ' · ' + t('باقي {} يوم').replace('{}', days)
-      : ' · ' + t('خلص من {} يوم').replace('{}', days);
+      ? ' · ' + (getLang() === 'en' ? `${daysWord(st.daysLeft)} left` : `باقي ${daysWord(st.daysLeft)}`)
+      : ' · ' + (getLang() === 'en' ? `${daysWord(st.daysLeft)} over` : `خلص من ${daysWord(st.daysLeft)}`);
   // The grace he asked for, in his own numbers: the manager is told plainly
   // that he has ten days, and the app works exactly as before.
   if (st.mode === 'warn' && st.reason === 'grace') {
-    const leftInGrace = String(Math.max(0, EXPIRY_GRACE_DAYS + (st.daysLeft == null ? 0 : st.daysLeft)));
+    const leftInGrace = Math.max(0, EXPIRY_GRACE_DAYS + (st.daysLeft == null ? 0 : st.daysLeft));
     if (!manager) return '';
-    return `<div class="lic-strip warn">${t('الاشتراك خلص — عندك {} يوم تجدد').replace('{}', leftInGrace)}</div>`;
+    const line = getLang() === 'en'
+      ? `The subscription has ended — ${daysWord(leftInGrace)} to renew`
+      : `الاشتراك خلص — فاضل ${daysWord(leftInGrace)} للتجديد`;
+    return `<div class="lic-strip warn">${line}</div>`;
   }
   // Past the grace: the manager's screens stop receiving, the seller keeps
   // selling. Said as what it is — stopped for now, nothing lost.
   if (st.mode === 'held') {
+    // The middle state is the manager's, and only his. His own words on 26
+    // December: «يظهر للمدير رساله مكتوبه أن التطبيق موقف مؤقتا و البائع يقدر
+    // يسجل عليه» — the manager is stopped, the seller keeps recording. So a
+    // seller or an assistant sees no strip at all: nothing on his side is wrong.
     if (!manager) return '';
-    return `<div class="lic-strip warn">${t('التطبيق واقف مؤقتًا — البائع بيسجل، وكل حاجة هتيجي لما يتجدد')}</div>`;
+    // One sentence for both roads into this state, the panel's stop and the
+    // expired subscription: he used one phrase for both.
+    return `<div class="lic-strip warn">${t('التطبيق موقف مؤقتًا — مش هينفع تسجل حجز جديد، وكل حاجه متسجلة موجودة وبتتطبع عادي. كلّم صاحب التطبيق عشان تجدد.')}</div>`;
   }
   if (st.mode === 'warn') {
     // An unregistered centre has nothing to count down: a day figure here read

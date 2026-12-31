@@ -4874,3 +4874,7 @@ body.dup-pending #app { filter: brightness(.6) saturate(.85); transition: filter
 .sub-row b { font-size: 15px; color: var(--text); font-weight: 800; }
 .sub-card.stale .sub-row b { color: #f0d79a; }
 .sub-note { margin: 4px 0 0; font-size: 11.5px; line-height: 1.45; color: var(--muted-2); }
+
+/* The new-ticket button on a stopped centre: dimmed to the same weight as a
+   disabled control, but still a button. It is the tap that says why. */
+.quick.job.quick-dim{opacity:.5;filter:grayscale(.3)}

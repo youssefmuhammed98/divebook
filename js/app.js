@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v827';
+export const APP_BUILD = 'divebook-v829';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -195,6 +195,15 @@ const iReceive = () => !!state.account && state.account.active !== false && stat
 // the assistant manager takes bookings and payments, and the seller prints and
 // checks a guest in.
 const canSell = () => isSeller() || isManager() || isAssistant();
+// «باقي 4 أيام», never «باقي 4 يوم»: Arabic agrees the number with the noun, and
+// the countdown on the settings row and the strip say it the same way.
+function daysCountAr(n) {
+  const v = Math.abs(Number(n) || 0);
+  if (v === 1) return 'يوم واحد';
+  if (v === 2) return 'يومين';
+  if (v >= 3 && v <= 10) return `${v} أيام`;
+  return `${v} يوم`;
+}
 const canEdit = (b) => !!b && (isSeller() || isAssistant()) && b.sellerId === state.account.id;
 // Two words for a screen that has no entry in the language table: the front
 // door and the recovery sheet talk before anything else is loaded.
@@ -2336,34 +2345,37 @@ function route(hash) {
     // on the app. Without this the gate closed before the login screen and no
     // manager could ever reach his own centre's data.
     if (!state.account) return renderLogin();
-    // A stopped centre still owns its records. Viewing a ticket, printing a
-    // paper and collecting a balance the guest already owes are not new
-    // business, and locking a centre out of them took the money it had earned
-    // away from it: the manager could not open the list, the close or a ticket
-    // at all. What stays shut is writing new business — a ticket, an edit.
-    const first = String(path || '').split('/')[0];
-    const mayLook = ['home', 'list', 'booking', 'close', 'closes', 'report', 'owed', 'reception', 'settings', 'notifications', 'log', 'manager'].includes(first);
-    if (!mayLook) return renderLocked();
+    // Twenty days past the paid date, or a centre the owner deleted: nothing is
+    // let through but the lock screen itself. It used to list twelve screens a
+    // stopped centre could still open, which read as an app that worked until
+    // the save failed.
+    return renderLocked();
   }
   // A licence that is switched off stops the pen, not the records. The answer
   // is asked again here, because a seller must not fill a guest's passport and
   // a price on a centre that was switched off this morning: the phone that
   // signed in before the suspension had the old answer and let him through.
   if (state.account && ['new', 'review', 'edit'].includes(path)) {
-    if (state.licence && state.licence.mode === 'readonly') {
+    const heldBlocks = state.licence && state.licence.mode === 'held' && isManager();
+    if (state.licence && (state.licence.mode === 'readonly' || heldBlocks)) {
       toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
       location.hash = '#/home';
       return;
     }
-    licenceReadonly({ fresh: true })
-      .then(async (stopped) => {
-        state.licence = await licenceState().catch(() => state.licence);
-        if (stopped) {
-          toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
-          location.hash = '#/home';
-        }
-      })
-      .catch(() => null);
+    // The middle state is the manager's: a seller or an assistant walks into the
+    // form and records, and the question is not even asked on his phone.
+    const sellerInHeld = state.licence && state.licence.mode === 'held' && !isManager();
+    if (!sellerInHeld) {
+      licenceReadonly({ fresh: true })
+        .then(async (stopped) => {
+          state.licence = await licenceState().catch(() => state.licence);
+          if (stopped) {
+            toast(`${licenceStopWord()} — ${t('مش هينفع تسجل جديد')}`, 'err');
+            location.hash = '#/home';
+          }
+        })
+        .catch(() => null);
+    }
   }
   // Every navigation asks, so the strip a seller sees is the strip the server
   // is telling, not the one the app woke up with.
@@ -6696,7 +6708,14 @@ function renderHome() {
       return `${managerNotOnServer() ? `<div class="warn">حسابك لسه موصلش للسيرفر، فالتليفونات التانية مش هتلاقي اسمك.
       <button class="chip-btn" id="push-again">حاول تاني</button></div>` : ''}
     <h2 class="section">شغلك النهارده</h2>
-    <div class="quick-row job-row">${all.map(([go, label]) => `<button class="quick job${go === '#/new' ? ' quick-primary' : ''}" data-go="${go}"${licenceStops(go)}>${label}</button>`).join('')}</div>`;
+    <div class="quick-row job-row">${all.map(([go, label]) => {
+      // A stopped centre's new-ticket button is dimmed, not dead. It stays
+      // tappable, and the tap gives him the sentence: a button that looks
+      // pressable and then refuses is the app arguing with the desk.
+      const held = state.licence && (state.licence.mode === 'readonly' || state.licence.mode === 'locked' || (state.licence.mode === 'held' && isManager()));
+      const cls = go === '#/new' ? (held ? ' quick-dim' : ' quick-primary') : '';
+      return `<button class="quick job${cls}" data-go="${go}"${licenceStops(go)}>${label}</button>`;
+    }).join('')}</div>`;
     })()}
     `,
     { active: 'home', action: { go: '#/settings', icon: icon('gear'), label: 'الإعدادات' } },
@@ -11673,12 +11692,10 @@ function joinWaitSentence() {
 }
 
 function licenceStops(go) {
-  const stop = state.licence && state.licence.mode === 'readonly';
-  // Reading what is still owed is not a write, and it was the one control the
-  // accountant presses all day: a suspended centre kept the button disabled, so
-  // «الفلوس اللي لسه متحصّلتش» did nothing at all on his screen. Only the door
-  // to a new ticket closes.
-  return stop && go === '#/new' ? ' disabled title="الاشتراك موقوف"' : '';
+  // Nothing is disabled here any more. A stopped centre's new-ticket button is
+  // dimmed (see the job row) and still tappable: the tap is what carries the
+  // sentence. A dead control told the desk nothing.
+  return '';
 }
 
 // What a suspended centre may still do, and what it may not.
@@ -11702,7 +11719,14 @@ function licenceStops(go) {
 let writeRefusedAt = 0;
 setWriteGuard((kind) => {
   const lic = state.licence;
-  if (!lic || lic.mode !== 'readonly') return true;
+  // Three modes stop a write, not one: the plain stop, the middle state and the
+  // full lock. Collecting is money the centre is owed and stays open in all
+  // three; a new booking, an edit and a refund do not.
+  // The middle state stops the manager only: his own rule is that the seller
+  // keeps recording while the owner has not paid. readonly and locked stop
+  // every role.
+  const stopping = !!lic && (lic.mode === 'readonly' || lic.mode === 'locked' || (lic.mode === 'held' && isManager()));
+  if (!stopping) return true;
   if (kind === 'licence' || kind === 'log') return true;
   // Collecting on a ticket that already exists is money the centre is owed, not
   // new work: a suspended centre may still take it in. A new booking is the one
@@ -11737,7 +11761,9 @@ async function licenceLock(what) {
   // Asked fresh, not from the answer the app woke up with: a centre suspended
   // this morning was still taking tickets in the afternoon on a phone that had
   // been open since the morning. A failed question keeps the last answer.
-  if (!(await licenceReadonly({ fresh: true }))) return false;
+  // A held centre is the manager's problem: the seller's save goes through.
+  const heldNow = state.licence && state.licence.mode === 'held';
+  if (!(heldNow && !isManager()) && !(await licenceReadonly({ fresh: true }))) return false;
   try {
     state.licence = await licenceState();
   } catch (e) {}
@@ -18346,26 +18372,17 @@ function renderScan() {
 
 // One currency per row, never a single total across currencies: the sheet has a
 // currency column and the totals are printed per currency, each on its own line.
-const EXCEL_COLS = [
-  'التاريخ',
-  'السريل',
-  'الاسم',
-  'الجنسية',
-  'الفندق',
-  'الغرفة',
-  'الرحلة',
-  'المركب',
-  'البائع',
-  'Pax',
-  'Inf',
-  'العملة',
-  'السعر',
-  'المدفوع',
-  'الباقي',
-  'الحالة',
-  'نوع',
-  'ملاحظات',
+// The file follows the app's language, like the papers do: a manager reading the
+// app in English gets an English sheet, not Arabic headings in an English app.
+const EXCEL_COLS_AR = [
+  'التاريخ', 'السريل', 'الاسم', 'الجنسية', 'الفندق', 'الأوضة', 'الرحلة', 'المركب', 'البائع',
+  'Pax', 'Inf', 'العملة', 'السعر', 'المدفوع', 'الباقي', 'الحالة', 'نوع', 'ملاحظات',
 ];
+const EXCEL_COLS_EN = [
+  'Date', 'Serial', 'Name', 'Nationality', 'Hotel', 'Room', 'Trip', 'Boat', 'Seller',
+  'Pax', 'Inf', 'Currency', 'Price', 'Paid', 'Balance', 'State', 'Kind', 'Notes',
+];
+const excelCols = () => (getLang() === 'en' ? EXCEL_COLS_EN : EXCEL_COLS_AR);
 
 function excelRow(b) {
   return [
@@ -18442,7 +18459,8 @@ async function exportExcel({ from, to, perSeller }) {
     .sort((a, b) => String(a.tripDate).localeCompare(String(b.tripDate)) || String(a.serial).localeCompare(String(b.serial)));
   if (!rows.length) return toast('مفيش حجوزات في الفترة دي', 'warn');
 
-  const sheets = [{ name: 'الحجوزات', rows: [EXCEL_COLS, ...rows.map(excelRow), [], ...totalsRows(rows)] }];
+  const en = getLang() === 'en';
+  const sheets = [{ name: en ? 'Bookings' : 'الحجوزات', rows: [excelCols(), ...rows.map(excelRow), [], ...totalsRows(rows)] }];
   if (perSeller && isManager()) {
     const sellers = [...new Set(rows.map((b) => b.sellerName || '—'))].sort();
     for (const name of sellers) {
@@ -18490,7 +18508,7 @@ async function exportExcel({ from, to, perSeller }) {
   for (const [cur, t] of cashBy) {
     cashTotals.push(['', '', '', cur, Math.round((t.in - t.out) * 100) / 100, Math.round(t.in * 100) / 100, Math.round(t.out * 100) / 100, '']);
   }
-  if (cashRows.length) sheets.push({ name: 'الفلوس', rows: [cashCols, ...cashRows, [], ...cashTotals] });
+  if (cashRows.length) sheets.push({ name: en ? 'Cash' : 'الفلوس', rows: [cashCols, ...cashRows, [], ...cashTotals] });
   const blob = buildXlsx(sheets);
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
@@ -21553,7 +21571,9 @@ const PAPERS = [
                 }))
             : [],
           closedBy: (rec && rec.sellerName) || '',
-          closedAt: rec && rec.at ? `${fmtDate(dayOf(rec.at))} ${fmtTime(rec.at)}` : '',
+          // The raw moment: the paper formats it in its own language, so an
+          // Arabic sheet never carries an English date.
+          closedAt: rec && rec.at ? rec.at : '',
           currency: currency(),
         });
         logFormPrint('DC-01', { date: d, boatName: '', tripName: '', count: data.liveRows.length });
@@ -21986,7 +22006,7 @@ function subCardHtml() {
     : daysLeft != null && daysLeft <= 0
       ? (en ? 'Ended' : 'خلص')
       : daysLeft != null && daysLeft <= 14
-        ? (en ? `${daysLeft} days left` : `باقي ${daysLeft} يوم`)
+        ? (en ? `${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left` : `باقي ${daysCountAr(daysLeft)}`)
         : (en ? 'Active' : 'نشط');
   return `<div class="card sub-card${stale ? ' stale' : ''}">
     <div class="sub-head">

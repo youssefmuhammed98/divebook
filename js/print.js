@@ -969,11 +969,11 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
       const c = x.r.currency || currency;
       m.set(c, Math.round(((m.get(c) || 0) + balanceOf(x.r)) * 100) / 100);
     }
-    // The paper's own currency rule, not the screen's: money() prints the
+    // The paper's own currency rule, not the screen's: moneyP() prints the
     // Egyptian pound as «ج.م», which at 6.8pt in a Latin cell reads as one
     // strange letter — the manager read it as a broken euro sign. An English
     // sheet says EGP, an Arabic sheet keeps ج.م.
-    const cash = (v, c) => (arNow() ? money(v, c) : moneyEn(v, c));
+    const cash = (v, c) => (arNow() ? moneyP(v, c) : moneyEn(v, c));
     return [...m.entries()].filter(([, v]) => v).map(([c, v]) => cash(v, c)).join(' + ') || cash(0, currency);
   })();
 
@@ -1055,7 +1055,7 @@ function dailySheetHtml({ centre = {}, date, groups, currency = 'EUR' }) {
         <td class="c">${esc(adultsOf(r))}</td>
         <td class="c">${esc(childrenOf(r))}</td>
         <td class="c">${esc(infantsOf(r))}</td>
-        <td class="num">${esc(arNow() ? money(bal, r.currency || currency) : moneyEn(bal, r.currency || currency))}</td>
+        <td class="num">${esc(arNow() ? moneyP(bal, r.currency || currency) : moneyEn(bal, r.currency || currency))}</td>
         <td class="c ds-arr">${r.boardedAt ? '<b>&#9745;</b>' : '&#9744;'}</td>
       </tr>`;
   };
@@ -2252,15 +2252,28 @@ export function printBlankPaper(code, { centre = {}, copies = 1, lang = 'en' } =
 // Everything on it is what the seller wrote on the booking — the level, the
 // gas, the kit and the box number are the desk's record of what the diver
 // actually took to the water, so the paper and the app cannot disagree.
-// Money on a paper that is English only. money() in ui.js prints the Egyptian
+// Money on a paper that is English only. moneyP() in ui.js prints the Egyptian
 // pound as «ج.م», which is right on an Arabic screen and wrong on the ticket the
 // guest keeps: the ticket is English, so its currency is the Latin code.
 const LATIN_CUR = { EUR: '\u20ac', USD: '$', GBP: '\u00a3', EGP: 'EGP' };
+const ARABIC_CUR = { EUR: '\u20ac', USD: '$', GBP: '\u00a3', EGP: '\u062c.\u0645' };
+// Grouped from a thousand up, so a figure is read at a glance rather than counted
+// digit by digit: «EGP 1,900», never «EGP 1900».
+const grouped = (n) => (Math.abs(n) >= 1000 ? n.toLocaleString('en-US') : String(n));
 function moneyEn(amount, currency = 'EUR') {
   const n = Number(amount || 0);
-  const s = n % 1 === 0 ? String(n) : n.toFixed(2);
+  const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
   return `${LATIN_CUR[currency] || currency} ${s}`;
 }
+function moneyAr(amount, currency = 'EUR') {
+  const n = Number(amount || 0);
+  const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
+  return `${ARABIC_CUR[currency] || currency} ${s}`;
+}
+// The money on a paper, in the paper's language: the app's own moneyP() reads the
+// screen's language, which is how an English day close printed «EGP 1900» beside
+// a sales report printing «1,900 \u062c.\u0645» for the same money on the same day.
+const moneyP = (amount, currency = 'EUR') => (arNow() ? moneyAr(amount, currency) : moneyEn(amount, currency));
 
 const GAS_LABEL = {
   air: 'Air',
@@ -2592,8 +2605,8 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     // A zero surplus in a currency that never had one is not a figure: it prints
     // as «زيادة $ 0» on a euro-only report.
     const list = [...sums.entries()].filter(([, v]) => (k !== 'over' && k !== 'due') || Number(v[k] || 0) !== 0);
-    if (!list.length) return k === 'over' ? '' : money(0, currency);
-    return list.map(([cur, v]) => money(v[k], cur)).join(' · ');
+    if (!list.length) return k === 'over' ? '' : moneyP(0, currency);
+    return list.map(([cur, v]) => moneyP(v[k], cur)).join(' · ');
   };
   const nameOf = (r) => partyOf(r).map(fullName).filter(Boolean).join(' · ') || '—';
   // The same short form the ticket, the boat list and the day close print: the
@@ -2621,7 +2634,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     // balance reads as a dollar debt.
     const use = list.filter((r) => Number(r.total || 0) !== 0);
     const show = use.length ? use : list.length ? [list[0]] : [{ cur: currency, total: 0 }];
-    return show.map((r) => `<b dir="ltr">${esc(money(r.total, r.cur))}</b>`).join(' · ');
+    return show.map((r) => `<b dir="ltr">${esc(moneyP(r.total, r.cur))}</b>`).join(' · ');
   };
   const head = `
     <div class="dc-band sr-band">
@@ -2649,14 +2662,14 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
         <td dir="auto" class="boat-cell">${esc(softBreak(boatPair(r.boatName) || '—'))}</td>
         <td dir="auto" class="num">${esc(r.pax || 1)}</td>
         <td dir="auto" class="cell-main${shape === 'old' ? '' : ' nowrap'}">${esc(shape === 'old' ? nameOf(r) : guestShort(r))}</td>
-        <td dir="auto" class="num nowrap">${money(r.price, curOf(r))}</td>
-        <td dir="auto" class="num nowrap">${money(r.amountPaid, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${moneyP(r.price, curOf(r))}</td>
+        <td dir="auto" class="num nowrap">${moneyP(r.amountPaid, curOf(r))}</td>
         <td dir="auto" class="num nowrap">${
           r.cancelled
             ? '—'
             : r.writtenOff && shape === 'old'
               ? `<span class="cxl-tag">${BI('مشطوب', 'Written off')}</span>`
-              : money(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
+              : moneyP(r.writtenOff ? 0 : Math.max(0, Math.round((Number(r.price || 0) - Number(r.amountPaid || 0)) * 100) / 100), curOf(r))
         }</td>
         <td dir="auto" class="nowrap">${esc([r.hotel, r.room].filter(Boolean).join(' / ') || '—')}</td>
         <td dir="auto">${esc(r.sellerName || '—')}</td>
@@ -2680,7 +2693,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     }
     return [...m.entries()].filter(([, v]) => v).map(([cur, total]) => ({ cur, total })).sort((a, b) => String(a.cur).localeCompare(String(b.cur)));
   };
-  const figsOf = (list) => (list.length ? list.map((r) => money(r.total, r.cur)).join(' · ') : money(0, currency));
+  const figsOf = (list) => (list.length ? list.map((r) => moneyP(r.total, r.cur)).join(' · ') : moneyP(0, currency));
   const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
   // The widths of his own sheet, measured column by column off the PDF he sent:
   // the guest column gives up seven points of the sheet to the hotel / room
@@ -2993,8 +3006,10 @@ function kitWordsAr(b) {
 // «Friday 25 December 2026».
 const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export function paperDay(iso) {
-  return PAPERS_FOLLOW_APP_LANGUAGE && getLang() === 'ar' ? arabicDay(iso) : englishDay(iso);
+export function paperDay(iso, lang) {
+  // The date on a paper follows the paper: an Arabic sheet has an Arabic day,
+  // an English sheet an English one, whatever language the app is in.
+  return arNow(lang) ? arabicDay(iso) : englishDay(iso);
 }
 function englishDay(iso) {
   const [y, m, d] = String(iso || '').split('-').map(Number);
@@ -3126,7 +3141,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // once; what a person typed - a guest, a hotel, a boat, a seller - never goes
   // through it and is never translated or printed twice.
   const W = (a, e) => BI(a, e);
-  const money1 = (v, cur) => (ar ? money(v, cur) : moneyEn(v, cur));
+  const money1 = (v, cur) => (ar ? moneyP(v, cur) : moneyEn(v, cur));
   // Every figure on the sheet is in the day's own money, the zeros included. A
   // euro day that prints «EGP 0» beside «€20» reads as two currencies on one
   // cash sheet, and the manager signs the cash line under it. The day's money is
@@ -4150,9 +4165,9 @@ export async function ticketCanvas(b, centre) {
   cy += P + 4;
   const money = (v) => moneyEn(v, cur);
   const figs = [
-    ['Price', money(price), TEXT, 'left'],
-    ['Paid', money(paid), TEXT, 'center'],
-    ['Balance', money(balance), AMBER, 'right'],
+    ['Price', moneyP(price), TEXT, 'left'],
+    ['Paid', moneyP(paid), TEXT, 'center'],
+    ['Balance', moneyP(balance), AMBER, 'right'],
   ];
   const third = CW / 3;
   figs.forEach(([k, v, col, align], i) => {

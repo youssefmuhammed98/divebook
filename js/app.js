@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v824';
+export const APP_BUILD = 'divebook-v825';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2548,21 +2548,37 @@ async function ownerMessageSheet() {
 function renderLocked() {
   const st = state.licence || {};
   const manager = isManager();
-  const why =
-    st.reason === 'deleted' ? 'السنتر ده مقفول' : st.reason === 'suspended' ? 'الاشتراك موقوف' : 'الاشتراك خلص';
+  const en = getLang() === 'en';
+  // One language on the wall, like everywhere else: these were the last Arabic
+  // words a stopped centre showed an English manager.
+  const why = st.reason === 'deleted'
+    ? t2('السنتر ده مقفول', 'This centre is closed')
+    : st.reason === 'suspended'
+      ? t2('الاشتراك موقوف', 'The subscription is stopped')
+      : t2('الاشتراك خلص', 'The subscription has run out');
   bare(`<div class="locked">
     <div class="locked-mark">${icon('warn')}</div>
-    <h1 class="locked-title">التطبيق موقوف مؤقتًا</h1>
-    <p class="locked-body">${esc(why)} — التطبيق هيرجع زي ما هو أول ما الاشتراك يتجدد. كل اللي على التليفون محفوظ ومش متمسوح.</p>
+    <h1 class="locked-title">${esc(t2('التطبيق موقوف مؤقتًا', 'The app is stopped for now'))}</h1>
+    <p class="locked-body">${esc(why)}${en ? '. ' : ' — '}${esc(
+      t2(
+        'التطبيق هيرجع زي ما هو أول ما الاشتراك يتجدد. كل اللي على التليفون محفوظ ومش متمسوح.',
+        'The app comes back exactly as it was the moment the subscription is renewed. Everything on this phone is kept, and nothing is deleted.',
+      ),
+    )}</p>
     ${
       manager
-        ? `<button class="primary" id="locked-xlsx">${icon('chart')} نزّل بيانات السنتر Excel</button>
-    <p class="hint">الملف فيه الحجوزات والحسابات والقوائم والدفعات — نزّله على التليفون قبل أي حاجة.</p>`
-        : `<p class="hint">كلّم المدير عشان يجدد الاشتراك.</p>`
+        ? `<button class="primary" id="locked-xlsx">${icon('chart')} ${esc(t2('نزّل بيانات السنتر Excel', 'Download the centre\'s data as Excel'))}</button>
+    <p class="hint">${esc(
+      t2(
+        'الملف فيه الحجوزات والحسابات والقوائم والدفعات — نزّله على التليفون قبل أي حاجة.',
+        'The file holds the bookings, the accounts, the lists and the payments. Download it to the phone before anything else.',
+      ),
+    )}</p>`
+        : `<p class="hint">${esc(t2('كلّم المدير عشان يجدد الاشتراك.', 'Ask the manager to renew it.'))}</p>`
     }
     ${ownerMsgHtml()}
     <div class="center" style="margin-top:18px">
-      <button class="link" id="locked-forgot">${esc(t('نسي الباسورد؟'))}</button>
+      <button class="link" id="locked-forgot">${esc(t2('نسي الباسورد؟', 'Forgot the password?'))}</button>
     </div>
   </div>`);
   const msgBtn = $('#owner-msg');
@@ -6569,6 +6585,10 @@ function renderHome() {
       // Every ticket in the centre, by name, serial, hotel or number: the
       // accountant checks what the sellers wrote, so the search is his too.
       ['#/search', ' ' + t('دوّر على تكت')],
+      // The file and the papers are the accountant's tools: the Excel file he
+      // hands over daily and monthly, and the papers he prints to check a close.
+      ['#/excel', ' ' + t('تصدير Excel')],
+      ['#/papers', ' ' + t('أوراق السنتر')],
     );
   if (isAssistant())
     // No close for the assistant. It is the screen that writes the day's count,
@@ -15565,7 +15585,11 @@ function moneyFp() {
 // Which language the next paper prints in: the one picked on the print action,
 // or — until one is picked — the app's own language under the standing rule.
 function paperLang() {
-  return state.printLang === 'ar' ? 'ar' : 'en';
+  // Until somebody picks one on the print action, a paper prints in the app's
+  // own language: an Arabic app printed its sales report in English because the
+  // fallback here was hard-wired to 'en'.
+  if (state.printLang === 'ar' || state.printLang === 'en') return state.printLang;
+  return getLang() === 'ar' ? 'ar' : 'en';
 }
 // The language choice sits on the print action itself, beside the button that
 // prints: a paper is printed by whoever is holding the phone at that moment,
@@ -16221,7 +16245,7 @@ function renderClose() {
       centre: state.centre,
       // The paper follows the app's language: Arabic for an Arabic manager,
       // English for an English one. paperDay() picks the same day either way.
-      dateLabel: paperDay(date),
+      dateLabel: paperDay(date, paperLang()),
       lang: paperLang(),
       dayAr: dayNameAr(date),
       dayEn: dayNameEn(date),
@@ -21487,7 +21511,7 @@ const PAPERS = [
         try {
         printDayClose({
           centre: state.centre,
-          dateLabel: paperDay(d),
+          dateLabel: paperDay(d, paperLang()),
           lang: paperLang(),
           dayAr: dayNameAr(d),
           dayEn: dayNameEn(d),
@@ -21636,7 +21660,9 @@ function paperCardHtml(p) {
 // day he ran. What stays away from him is the collection sheet's own actions,
 // not the paper that lists the day. A seller has no papers hub here at all.
 function papersForRole() {
-  if (!isManager() && !isAssistant()) return [];
+  // The accountant is the drawer: he checks the day close against the cash and
+  // hands the numbers to the centre's accountant, so the papers are his to print.
+  if (!isManager() && !isAssistant() && !isAccountant()) return [];
   return PAPERS.slice();
 }
 
@@ -22007,7 +22033,7 @@ async function renderSettings() {
       </span>
       <span class="set-chev">›</span>
     </button>
-    ${isManager() || isAssistant() ? papersEntryHtml() : ''}
+    ${isManager() || isAssistant() || isAccountant() ? papersEntryHtml() : ''}
     ${
       isManager()
         ? `    <button class="card set-row" data-go="#/sellers">

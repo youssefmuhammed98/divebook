@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v808';
+export const APP_BUILD = 'divebook-v809';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1626,6 +1626,16 @@ function screenBusy() {
   if (state.moneyWrite) return true;
   const a = document.activeElement;
   if (a && a.closest && a.closest('#app') && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)) return true;
+  // A caret is not the only sign of work in progress. A phone keyboard that has
+  // been dismissed, or a name typed and then a tap on the list behind it, leaves
+  // a filled field that no longer has focus — and the next tick redrew the screen
+  // and emptied it, so the add button below it refused what he had just typed.
+  // A field whose content differs from the one it was drawn with is work not yet
+  // committed: nothing redraws over it.
+  for (const b of document.querySelectorAll('#app input, #app textarea')) {
+    if (/^(checkbox|radio|file|submit|button|hidden)$/.test(String(b.type || ''))) continue;
+    if (String(b.value || '') !== String(b.defaultValue || '')) return true;
+  }
   return false;
 }
 

@@ -2657,7 +2657,11 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   };
   // The three figures the manager reads first, printed on the sheet instead of
   // only on the screen. Sales basis: a cancelled ticket is out of all three.
-  const figList = (k) => [...sums.entries()].map(([cur, v]) => ({ cur, total: v[k] }));
+  // The three boxes at the head of the sheet carried the currencies in whatever
+  // order the map was filled, so a pound centre's own money could sit second
+  // behind a forty dollar card payment. Same rule as the screen: the centre's
+  // currency leads.
+  const figList = (k) => [...sums.entries()].map(([cur, v]) => ({ cur, total: v[k] })).sort(byCurOwn(currency));
   const refunds = new Map();
   for (const r of rows) {
     const c = r.cancelled || {};
@@ -2666,7 +2670,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
     refunds.set(cur, Math.round(((refunds.get(cur) || 0) + Number(c.moneyAmount || 0)) * 100) / 100);
   }
   const backList = [...refunds.entries()].map(([cur, total]) => ({ cur, total })).sort(byCurOwn(currency));
-  const woList = [...sums.entries()].filter(([, v]) => Number(v.wo || 0) !== 0).map(([cur, v]) => ({ cur, total: v.wo }));
+  const woList = [...sums.entries()].filter(([, v]) => Number(v.wo || 0) !== 0).map(([cur, v]) => ({ cur, total: v.wo })).sort(byCurOwn(currency));
   const figs = (list) => {
     // A currency with nothing in it is not a figure: «$ 0» next to a real euro
     // balance reads as a dollar debt.

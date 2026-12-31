@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v817';
+export const APP_BUILD = 'divebook-v818';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6127,7 +6127,19 @@ function repaintNow() {
     // sellers screen was not on this list, and a sync landing while he typed a
     // new employee wiped the name and the PIN by itself.
     if (/^#\/(trip|review|new|edit|sellers)(\/|\?|$)/.test(here)) return;
-    route(here);
+    // A sync never redraws the screen under a caret. This path used to call
+    // route() from nothing: a landing while he typed in «دوّر على تكت» emptied
+    // the search box, and the redraw that followed took its snapshot from the
+    // already-empty field and put the emptiness back — so the whole query went,
+    // never half of it. The draw is held instead, through the same deferred draw
+    // every other held redraw uses: it retries and releases itself the moment
+    // the field is let go, and the rows that arrived are drawn then.
+    if (drawBusyNow()) {
+      deferredDraw = here;
+      armDeferredDraw();
+      return;
+    }
+    repaintCurrent();
   } catch (e) {}
 }
 

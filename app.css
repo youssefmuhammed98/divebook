@@ -2641,7 +2641,14 @@ p.money-line .ml-fig { white-space: nowrap; }
      name and its description wrapped under the print time. The first column is
      capped and the middle one has a floor, so the name wraps inside its own
      column and the head grows taller instead of the title being squeezed. */
-  display: grid; grid-template-columns: minmax(0, 66mm) minmax(68mm, 1fr) auto;
+  /* Every column has a floor, and the brand's is the one that decides how the
+     centre's name reads: at minmax(0, 66mm) the left column could be squeezed
+     to nothing by a wide date on the right, and the day close — whose date is
+     «Thursday 31 December 2026», not the day sheet's «31 Dec 2026» — printed
+     the name one word per line, six lines tall, while the same name fitted in
+     three on the day sheet. The brand keeps the room the name needs, the
+     paper's own name takes the rest, and the date keeps its own floor. */
+  display: grid; grid-template-columns: minmax(72mm, 72mm) minmax(0, 1fr) minmax(46mm, auto);
   align-items: center; gap: 3mm; padding-bottom: 2mm;
 }
 /* The landscape sheet is 273mm across, the portrait one 190mm: the letterhead

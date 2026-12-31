@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v850';
+export const APP_BUILD = 'divebook-v851';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1550,7 +1550,7 @@ export async function boot() {
   state.centre = (await meta.get('centre')) || state.centre;
   // The centre's own record, from the store, which is what the server settles
   // between phones. A phone that holds one in meta only seeds the store from it.
-  await adoptCentreRecord({ seed: true }).catch(() => null);
+  await adoptCentreRecord().catch(() => null);
   // Every money line that does not name a currency prints the centre's own from
   // here on: a euro sign on an Egyptian pound ticket was the app slipping.
   setDefaultCurrency(currency());
@@ -2206,13 +2206,16 @@ function onSyncStatus(r) {
       // another phone: the name, the phone, the logo. Taken here, before the
       // screen is drawn again, so a manager who renames the centre on one phone
       // finds the other phone already showing it.
-      if (r.pulled) {
-        adoptCentreRecord()
-          .then((changed) => {
-            if (changed && typeof repaintCurrent === 'function') repaintCurrent();
-          })
-          .catch(() => null);
-      }
+      // The centre's own record is settled here, after the server has answered,
+      // and only here. The server says whether it holds one; a phone writes its
+      // own copy up only when the answer is that it holds none. A phone that
+      // wrote its copy up regardless is how a rename made on another phone came
+      // back as the old name.
+      adoptCentreRecord({ seed: true, hasServer: r.centreRecord ? r.centreRecord.has : null })
+        .then((changed) => {
+          if (changed && typeof repaintCurrent === 'function') repaintCurrent();
+        })
+        .catch(() => null);
       if (state.blockedByServer) {
         state.blockedByServer = false;
         meta.set('blockedByServer', null).catch(() => {});
@@ -5424,21 +5427,27 @@ function groupTrips(list) {
 // own copy in meta: the record was written and pushed, and nothing ever read it
 // back, so two phones of one centre could print two different names on the
 // paper and neither was wrong on its own screen.
-async function adoptCentreRecord({ seed = false } = {}) {
+async function adoptCentreRecord({ seed = false, hasServer = null } = {}) {
   let rec = null;
   try {
     rec = await store.get('centre');
   } catch (e) {
     rec = null;
   }
-  if (!rec && seed) {
+  if (!rec && seed && hasServer === false) {
     // A centre set up before this build has its record in meta only. It is
     // written to the store once, so it goes up with the next push and the other
     // phones receive it. Nothing this phone already prints changes.
+    // Two conditions, and both matter. The server has to say it holds no record
+    // for this centre: a phone that writes its own copy up while the server has
+    // a newer one is how a rename made on another phone came back as the old
+    // name. And the copy carries the record's own createdAt, not the moment it
+    // was rescued, so a rescue can never look like a newer edit than it is.
     const held = (await meta.get('centre')) || state.centre || null;
     if (held && (held.name || held.phone || held.logo)) {
       const born = { ...held, createdAt: held.createdAt || new Date().toISOString() };
-      await store.put('centre', born, 'centre').catch(() => null);
+      const stamp = born.createdAt || born.updatedAt || '2000-01-01T00:00:00.000Z';
+      await store.put('centre', born, 'centre', { stamp }).catch(() => null);
       rec = born;
     }
   }

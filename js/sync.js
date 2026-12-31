@@ -741,7 +741,11 @@ async function run(force, retriedAuth = false) {
     waiting: Math.max(0, dirty.length - chunk.length),
     dead: dead.length,
   };
-  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail, batch };
+  return { pushed: chunk.length, pulled: (json.changes || []).length, changed, cursor: json.cursor, cursorId: json.cursorId || null, role: json.role || null, queued, refused, refusedDetail, batch,
+    // The server's own answer about the centre's record: whether it holds one,
+    // and the timestamp of the newest it holds. A phone decides whether to write
+    // its own copy up from this, not from what it happens to have locally.
+    centreRecord: (json && json.centreRecord) || null };
 }
 
 let started = false;

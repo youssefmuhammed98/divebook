@@ -415,7 +415,10 @@ export const store = {
     const row = {
       id: key,
       kind,
-      updatedAt: nowStamp(),
+      // A rescue copy of a record that already existed is not a new edit: the
+      // caller says what time it belongs to, so it can never outrank a change
+      // somebody made since. Everything else is stamped now.
+      updatedAt: opts.stamp || nowStamp(),
       deleted: 0,
       dirty: 1,
       iv: enc.iv,

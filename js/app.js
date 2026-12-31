@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v837';
+export const APP_BUILD = 'divebook-v838';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -16867,11 +16867,14 @@ function renderManager() {
   // said €0 while the cash box held the €50 the guest had paid.
   const revCards = netOn(todayISO(), isManager() ? null : (state.account && state.account.id) || null);
   // The card is an ordinary stat card in the row with the other two. Its main
-  // figure is the euro total; when another currency was also paid today the
-  // euro figure steps down and the others sit under it, smaller, one per line.
-  // With no euro paid today the main figure is the currency that was used.
-  const eurIdx = revCards.findIndex((r) => r.cur === 'EUR');
-  const revMain = eurIdx >= 0 ? revCards[eurIdx] : revCards[0] || { cur: currency(), total: 0 };
+  // figure is the centre's own money; when another currency was paid today that
+  // one steps down and the rest sit under it, smaller, one per line. It used to
+  // be the euro that led, and then whichever currency the list ranked first —
+  // which put a 40 dollar card payment above 4,240 pounds on an Egyptian
+  // centre's own dashboard, and made the card's headline a currency the centre
+  // does not keep its money in.
+  const ownIdx = revCards.findIndex((r) => r.cur === currency());
+  const revMain = ownIdx >= 0 ? revCards[ownIdx] : revCards[0] || { cur: currency(), total: 0 };
   const revRest = revCards.filter((r) => r !== revMain);
 
   const bySeller = {};

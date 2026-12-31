@@ -2686,7 +2686,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   const thead = `<thead><tr>
         <th class="num">${BI('السيريال', 'Serial')}</th><th>${BI('التاريخ', 'Date')}</th><th>${BI('الرحلة', 'Trip')}</th><th>${BI('المركب', 'Boat')}</th><th class="num">${BI('أفراد', 'Guests')}</th>
         <th>${BI('اسم الضيف', 'Guest')}</th><th class="num">${BI('السعر', 'Price')}</th><th class="num">${BI('المدفوع', 'Paid')}</th><th class="num">${BI('الباقي', 'Due')}</th>
-        <th>${BI('الفندق / الغرفة', 'Hotel / room')}</th><th>${BI('البائع', 'Seller')}</th>
+        <th>${BI('الفندق / الأوضة', 'Hotel / room')}</th><th>${BI('البائع', 'Seller')}</th>
       </tr></thead>`;
   // A subtotal that is the sum of the lines printed above it, and a day total
   // that is the sum of every line: the two figures a man adds up by hand. The
@@ -2707,8 +2707,9 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   // columns it did not fit: two currencies in a column five characters wide broke
   // over two lines, or printed over the label beside it. One line, one row, the
   // three figures named — the same three the head of the report opens with.
+  const srPair = (lab, figs) => `<span style="display:inline-block;white-space:nowrap;margin:0 7px"><b>${lab}:</b> ${figs}</span>`;
   const totalBand = (list, label) => `<tr class="sr-day-total"><td colspan="11" dir="auto" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;text-align:center;font-size:8.6pt;padding:3px 4px">
-        <b>${label}</b> — ${BI('السعر', 'Price')}: <b>${esc(figsOf(sumOfRows(list, (r) => r.price)))}</b> · ${BI('المدفوع', 'Paid')}: <b>${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</b> · ${BI('الباقي', 'Due')}: <b>${esc(figsOf(sumOfRows(list, dueOfRow)))}</b></td></tr>`;
+        <b>${label}</b> — ${srPair(BI('السعر', 'Price'), `<b>${esc(figsOf(sumOfRows(list, (r) => r.price)))}</b>`)}${srPair(BI('المدفوع', 'Paid'), `<b>${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</b>`)}${srPair(BI('الباقي', 'Due'), `<b>${esc(figsOf(sumOfRows(list, dueOfRow)))}</b>`)}</td></tr>`;
   const totalRow = (list, label, cls) => `<tr class="${cls || ''}"><td dir="auto" colspan="6">${label}</td><td dir="auto" class="num nowrap" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:7pt;letter-spacing:-.2px;padding-left:1px;padding-right:1px">${esc(figsOf(sumOfRows(list, (r) => r.price)))}</td><td dir="auto" class="num nowrap" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:7pt;letter-spacing:-.2px;padding-left:1px;padding-right:1px">${esc(figsOf(sumOfRows(list, (r) => r.amountPaid)))}</td><td dir="auto" class="num nowrap" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;font-size:7pt;letter-spacing:-.2px;padding-left:1px;padding-right:1px">${esc(figsOf(sumOfRows(list, dueOfRow)))}</td><td dir="auto" class="num" colspan="2"></td></tr>`;
   // The widths of his own sheet, measured column by column off the PDF he sent:
   // the guest column gives up seven points of the sheet to the hotel / room
@@ -3185,7 +3186,10 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   const dcBox = (n, kind) => {
     const v = Math.abs(Number(n) || 0);
     const word = ar ? arWord(n, DC_COUNT_AR[kind] || DC_COUNT_AR.booking) : (v === 1 ? (DC_COUNT[kind] || DC_COUNT.booking)[0] : (DC_COUNT[kind] || DC_COUNT.booking)[1]);
-    return `<div class="dc-box"><b>${v}</b><span>${esc(word)}</span></div>`;
+    // «حجزان» is already two: an Arabic counter does not write «2 حجزان», the
+    // way it does write «4 حجوزات». The numeral stays for every other count.
+    const num = ar && v === 2 ? '' : `<b>${v}</b>`;
+    return `<div class="dc-box">${num}<span>${esc(word)}</span></div>`;
   };
   const DC_METHOD_AR = { cash: 'كاش', transfer: 'تحويل', card: 'فيزا' };
   const dcMethod = (v) => (ar ? DC_METHOD_AR[v] || '' : DC_METHOD[v] || '');
@@ -3216,7 +3220,12 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
     const parts = [...m.entries()].filter(([, v]) => v).sort((a, b) => String(a[0]).localeCompare(String(b[0])));
     return parts.length ? parts.map(([cur, v]) => money1(v, cur)).join('\u00a0·\u00a0') : money1(0, sheetCur);
   };
-  const dcBand = (list, label, cls) => `<tr class="${cls}"><td colspan="10" dir="auto" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;text-align:center;font-size:8.6pt;padding:3px 4px"><b>${label}</b> — ${W('السعر', 'Total')}: <b>${esc(dcSumOf(list, 'total'))}</b> · ${W('المدفوع', 'Paid')}: <b>${esc(dcSumOf(list, 'paid'))}</b> · ${W('الباقي', 'Balance')}: <b>${esc(dcSumOf(list, 'due'))}</b></td></tr>`;
+  // Each figure is boxed with its own label. On one long Arabic line the label
+  // and the figure beside it are read in opposite directions, and «السعر» ends
+  // up looking as if it belonged to the balance's figures. A box cannot be read
+  // apart from the figure inside it.
+  const dcPair = (lab, figs) => `<span style="display:inline-block;white-space:nowrap;margin:0 7px"><b>${lab}:</b> ${figs}</span>`;
+  const dcBand = (list, label, cls) => `<tr class="${cls}"><td colspan="10" dir="auto" style="white-space:nowrap;word-break:keep-all;overflow-wrap:normal;text-align:center;font-size:8.6pt;padding:3px 4px"><b>${label}</b> — ${dcPair(W('السعر', 'Total'), `<b>${esc(dcSumOf(list, 'total'))}</b>`)}${dcPair(W('المدفوع', 'Paid'), `<b>${esc(dcSumOf(list, 'paid'))}</b>`)}${dcPair(W('الباقي', 'Balance'), `<b>${esc(dcSumOf(list, 'due'))}</b>`)}</td></tr>`;
   const rowList = live
     .map(
       (r) => `<tr>

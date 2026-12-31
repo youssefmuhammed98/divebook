@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v836';
+export const APP_BUILD = 'divebook-v837';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -15512,7 +15512,7 @@ function closeData(date, sellerId) {
     // on the sheet and its own counter, so nothing is lost by this.
     // The same function the cash card under this figure uses, so the headline and
     // the card can never print two different numbers for the same money.
-    paid: cashOn(date, sellerId || null).map((r) => ({ cur: r.cur, total: r.total })),
+    paid: netOn(date, sellerId || null).map((r) => ({ cur: r.cur, total: r.total })),
     // What was taken on this day's tickets: the Paid column of the table above,
     // added up. It is a different question from what came into the box today,
     // and the card that asks it printed the box figure, so the same paper said
@@ -16805,11 +16805,11 @@ function renderToday() {
   for (const b of live) rowFor(b.sellerId, b.sellerName, '').made.push(b);
   // The money column is the drawer: what each person took in today, on any
   // ticket, old or new.
-  for (const person of people.values()) person.money = cashOn(day, person.id);
+  for (const person of people.values()) person.money = netOn(day, person.id);
   const rows = [...people.values()]
     .filter((p) => p.made.length || p.money.length || p.role === 'seller')
     .sort((a, b) => b.made.length - a.made.length || String(a.name).localeCompare(String(b.name)));
-  const allMoney = cashOn(day, null);
+  const allMoney = netOn(day, null);
 
   page(
     `<h2 class="section">${esc(t('تكتات النهاردة'))} — ${esc(fmtDate(day))}</h2>
@@ -20174,6 +20174,13 @@ function cashMethods(day, sellerId) {
     if (dayOf(pay.at) !== day) continue;
     const bk = byBooking.get(pay.bookingId);
     if (!bk) continue;
+    // A refund is written as a negative row, and it is money going back, not
+    // money coming in: netOn subtracts every refund once, from refundsOn. Left
+    // in here it was subtracted twice — once by its own minus sign and once by
+    // the net — and a day with a cancelled ticket read 600 short of its own
+    // report. Collections count here whatever state the ticket is in now: money
+    // that came in came in.
+    if (pay.refund) continue;
     // Whose money is it? The person who took it. A manager collecting the rest
     // of a seller's ticket was counted as the seller's collection, so the
     // seller's close charged him for money he never held and his «عليك تسلّم»

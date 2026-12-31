@@ -20,7 +20,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v858';
+export const LICENCE_BUILD = 'divebook-v859';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -74,6 +74,26 @@ async function cached() {
 // before the first read. It is replaced by the real answer the moment that
 // arrives, and a stop that came from the server is never softened by it: only a
 // good answer is remembered here.
+// A phone that moves to another centre must not carry the answer for the one it
+// left. The licence on file is the answer for the centre key the phone held when
+// it was asked, and after a switch it was still being read for a quarter of a
+// minute: a phone moved onto a centre whose subscription had stopped read
+// «ok, paid 2027-01-31» and would have sold on it. The stored answer is dropped
+// the moment the key changes, so the first question of the new centre is the
+// first answer the screen sees.
+export async function forgetLicence() {
+  try {
+    await meta.set(KEY, null);
+  } catch (e) {
+    /* the next question overwrites it anyway */
+  }
+  try {
+    localStorage.removeItem('licenceLast');
+  } catch (e) {
+    /* nothing to clear */
+  }
+}
+
 export function lastKnownLicence() {
   try {
     const raw = localStorage.getItem('licenceLast');

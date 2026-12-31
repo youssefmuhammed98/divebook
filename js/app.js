@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v858';
+export const APP_BUILD = 'divebook-v859';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -27,7 +27,7 @@ export const APP_BUILD = 'divebook-v858';
 if (typeof window !== 'undefined') window.__build = BUILD;
 import { MrzScanner, interpret, interpretLoose, verifyRaw, checkField } from './mrz.js';
 import { $, $$, esc, on, money, todayISO, fmtDate, fmtDateEn, fmtTime, timeText, monthLabel, thisMonth, toast, sheet, busy, sum, roomCount, uid, icon, padSerial, formatSerial, readNumber, setDefaultCurrency} from './ui.js';
-import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow, sendCentreMessage } from './licence.js';
+import { licenceState, refreshLicence, licenceTick, licenceBanner, licenceReadonly, reportCentreInfo, inviteInfo, claimInvite, licenceRow, centreHash, ownerContactNow, sendCentreMessage, forgetLicence } from './licence.js';
 import { welcomeParts, welcomeMessage, whatsappMessage, welcomeLang } from './welcome.js';
 import { EXPIRY_GRACE_DAYS } from './licence-core.js';
 import { MONEY_RULES } from './rules.js';
@@ -3844,6 +3844,8 @@ async function switchCentreTo(newKey) {
   await clearRecords().catch(() => null);
   await setCentreKey(newKey);
   await meta.set('centreKey', newKey);
+  // The licence answer on the phone belongs to the centre that has just left.
+  await forgetLicence();
   await meta.set('session', null).catch(() => null);
   // The session ends here, in memory as well as on disk. It used to end on
   // disk only, so the person who was signed in at the centre he left was still

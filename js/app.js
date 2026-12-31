@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v851';
+export const APP_BUILD = 'divebook-v852';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5311,9 +5311,33 @@ async function flushVerifiers(force = false) {
     // server checks. Silence here is what left a centre managerless on the
     // server while every screen said «آخر مزامنة»; the only thing that can
     // rebuild the verifier is the PIN, so the line says that instead.
+    // The line must not say the account is missing when the server has it. This
+    // phone asks the server what it holds before it claims anything: a restored
+    // phone, or one that signed in without its PIN, can hold an account it
+    // cannot prove, and telling its manager «the server did not take Builder»
+    // while the server lists Builder is worse than saying nothing — especially
+    // with a retry that can never clear it.
     if (state.accounts.length && isManager()) {
-      state.accountsRefused = state.accounts.filter((a) => a.active !== false).map((a) => a.name || '');
-      await meta.set('verifierPushError', 'no-verifier');
+      const active = state.accounts.filter((a) => a.active !== false);
+      let srv = null;
+      try {
+        srv = await fetchAccounts(await meta.get('centreKey'));
+      } catch (e) {
+        srv = null;
+      }
+      const listed =
+        srv && !srv.error && Array.isArray(srv.accounts) ? new Set(srv.accounts.map((a) => String((a && a.name) || ''))) : null;
+      if (!listed) {
+        // No answer from the server. Say nothing that may be false; the next
+        // sync asks again.
+        state.accountsRefused = null;
+        state.accountsUnproven = null;
+      } else {
+        const missing = active.filter((a) => !listed.has(String(a.name || '')));
+        state.accountsRefused = missing.length ? missing.map((a) => a.name || '') : null;
+        state.accountsUnproven = missing.length ? null : active.map((a) => a.name || '');
+        await meta.set('verifierPushError', missing.length ? 'refused' : 'no-verifier');
+      }
       if (typeof renderHome === 'function' && location.hash === '#/home') renderHome();
     }
     return;
@@ -5354,6 +5378,7 @@ async function flushVerifiers(force = false) {
   }
   if (r && r.ok) {
     state.accountsRefused = null;
+    state.accountsUnproven = null;
     for (const a of all) await saveAccount(a.id, { verifierPushed: true });
     await meta.set('verifierPushError', null);
     await reload();
@@ -5708,6 +5733,17 @@ function syncNote() {
         ? `The server did not take ${refusedNames.join(', ')} — the account is not on the server yet`
         : `السيرفر ماخدش ${refusedNames.join('، ')} — الحساب لسه مش على السيرفر`,
     )}</span><button class="link" id="accounts-push">${esc(t('جرّب تاني'))}</button></div>`;
+  }
+  // The account is on the server and this phone cannot prove it. Said plainly,
+  // with the one thing that rebuilds the proof: the PIN. This used to read as
+  // «the server did not take Builder», with a retry that could never work.
+  const unproven = (state.accountsUnproven || []).filter(Boolean);
+  if (isManager() && unproven.length) {
+    return `${scope}<div class="sync-note-row bad" id="accounts-unproven"><span aria-hidden="true">⚠</span><span>${esc(
+      getLang() === 'en'
+        ? `${unproven.join(', ')} is on the server — this phone cannot prove it. Sign in with the PIN once`
+        : `${unproven.join('، ')} على السيرفر — التليفون ده مش قادر يثبته. ادخل بالرقم السري مرة`,
+    )}</span><button class="link" id="accounts-relogin">${esc(t('ادخل بالرقم السري'))}</button></div>`;
   }
   // Rows on this phone that cannot be read are said out loud, above the sync
   // line: a seller whose ticket vanished must not be left to notice it himself.
@@ -6252,6 +6288,8 @@ function paintSync() {
   // sign-in recovered. The line offers the sign-in beside it.
   const again = document.querySelector('#sign-again');
   if (again) again.onclick = signInAgain;
+  const relog = document.querySelector('#accounts-relogin');
+  if (relog) relog.onclick = signInAgain;
   const ap = document.querySelector('#accounts-push');
   if (ap)
     ap.onclick = async () => {

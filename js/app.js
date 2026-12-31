@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v862';
+export const APP_BUILD = 'divebook-v863';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3849,6 +3849,22 @@ async function applyCentreSeal(centreKey) {
 // seals is the one this phone is already writing with, so nothing already stored
 // changes and nothing is re-encrypted. A centre sealed by another phone answers
 // with that phone's package, and this one takes it.
+// A seal that cannot be done is not allowed to be silent. Every failure here
+// is kept with the step it died on and said out loud once, because a centre that
+// cannot be sealed is a centre the owner's panel will refuse to give a new code
+// to, and the manager would have had nothing on screen to explain it.
+async function sealFail(why) {
+  try {
+    await meta.set('sealError', { why: String(why || ''), at: new Date().toISOString() }).catch(() => null);
+    await logEvent(`قفل مفتاح السنتر ما تمّش — ${String(why || '')}`, { kind: 'centre' }).catch(() => null);
+  } catch (e) {}
+  if (!sealFail.said) {
+    sealFail.said = true;
+    toast(t2('مفتاح بيانات السنتر ما اتقفلش — البيانات شغالة عادي، بس السنتر مش هيقبل كود جديد لحد ما يتظبط', 'The centre\'s data key was not sealed — everything works, but the centre will refuse a new code until this is fixed'), 'warn');
+  }
+  return null;
+}
+
 async function ensureCentreAdopted() {
   const centreKey = await meta.get('centreKey').catch(() => null);
   if (!centreKey) return null;
@@ -3857,7 +3873,7 @@ async function ensureCentreAdopted() {
   const held = await meta.get('dataKey').catch(() => null);
   if (held && held.codeId === codeId && held.dek) return held;
   const r = await centreLookup(centreKey).catch(() => null);
-  if (!r || r.error) return null;
+  if (!r || r.error) return sealFail('lookup ' + (r && r.error ? r.error : 'no answer'));
   await meta.set('centreId', r.centreId || null).catch(() => null);
   if (r.dekWrapped) {
     try {
@@ -3871,10 +3887,18 @@ async function ensureCentreAdopted() {
     }
   }
   // Not sealed yet: seal the key this phone already holds.
-  const dek = held && held.codeId === codeId && held.dek ? held.dek : await codeKeyBytes(centreKey);
-  const sealed = await sealWithKek(await codeKek(centreKey), dek);
+  let dek = null;
+  let sealed = null;
+  try {
+    dek = held && held.codeId === codeId && held.dek ? held.dek : await codeKeyBytes(centreKey);
+    sealed = await sealWithKek(await codeKek(centreKey), dek);
+  } catch (e) {
+    return sealFail('crypto ' + ((e && e.message) || e));
+  }
   const out = await centreAdopt(centreKey, sealed).catch(() => null);
-  if (!out || !out.ok || !out.dekWrapped) return null;
+  if (!out || !out.ok || !out.dekWrapped) {
+    return sealFail('adopt ' + (out && out.error ? out.error : 'no answer'));
+  }
   let finalDek = dek;
   try {
     finalDek = await openWithKek(await codeKek(centreKey), out.dekWrapped);
@@ -3884,6 +3908,8 @@ async function ensureCentreAdopted() {
   await setDataKeyB64(finalDek);
   const rec = { codeId, dek: finalDek, centreId: r.centreId || null, at: new Date().toISOString() };
   await meta.set('dataKey', rec).catch(() => null);
+  await meta.set('sealError', null).catch(() => null);
+  sealFail.said = false;
   return rec;
 }
 

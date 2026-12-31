@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v849';
+export const APP_BUILD = 'divebook-v850';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3714,6 +3714,14 @@ function renderRecovery(centreKey, recoverySecret) {
         state.account = (state.accounts || []).find((a) => a && a.id === fresh.id) || { id: fresh.id, name: fresh.name, role: 'manager', active: true };
         location.hash = '#/home';
         route('#/home');
+        // The sync ticker starts where a centre is born, not only where a phone
+        // boots. A phone that set up a new centre had booted with no centre at
+        // all, so it never started one: the manager made his account and then
+        // sat on a home screen that talked to nothing until the app was closed
+        // and opened again. On the first day of a new centre that is the whole
+        // morning. This is the same call the sign-in path makes.
+        startAutoSync(onSyncStatus);
+        syncNow({ force: true }).catch(() => null);
         return;
       } catch (e) {
         /* the name list is still there if anything above fails */

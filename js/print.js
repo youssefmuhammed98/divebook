@@ -2429,7 +2429,11 @@ export function ticketCopy({ centre = {}, b = {}, copy = 'guest', currency = 'EU
   const paid = Number(b.amountPaid || 0);
   const price = Number(b.price || 0);
   const balance = Math.max(0, Math.round((price - paid) * 100) / 100);
-  const cur = b.currency || currency;
+  // A booking with no currency named is not a euro booking: it takes the one the
+  // caller resolved for it (the trip's, then the centre's), and only then the
+  // old euro default. An empty string used to fall straight through to «€» on a
+  // guest's ticket while the centre's own report printed the booking in dollars.
+  const cur = String(b.currency || '').trim() || String(currency || '').trim() || 'EUR';
   const snorkel = !!b.snorkelOnly;
   const heads = Number(b.pax || 1) || 1;
   // One word, and the party word agrees with it: «1 diver · Dive», «3 guests ·
@@ -2583,6 +2587,8 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   // «6 تذاكر», never «6 تذكرة»: the count carries its own plural, and the
   // number is printed once.
   // His word for it is «تكت», in one set: تكت، تكتان، 3 تكتات، 6 تكتات.
+  // Whether this run is the whole shop or one seller's page.
+  const allSellers = !sellerName || /^(all sellers|كل البائعين)$/i.test(String(sellerName).trim());
   const ticketsWord = (n) =>
     ar ? arCount(n, ['تكت', 'تكتان', 'تكتات', 'تكت']) : `${n} ${n === 1 ? 'ticket' : 'tickets'}`;
   // One line per ticket, the way the manager reads a seller's day: the serial he
@@ -2732,8 +2738,12 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
         : `<tr><td dir="auto" colspan="11" class="empty">${W('لا توجد حجوزات في هذه الفترة', 'No bookings in this period')}</td></tr>`;
       return `<div class="sr-page">${sheetFrame({
         centre,
-        title: W('تقرير مبيعات بائع', 'Seller sales report'),
-        titleHtml: BI('تقرير مبيعات بائع', 'Seller sales report'),
+        // One seller's report says «بائع»; the whole shop's says «البائعين». The
+        // paper is run for all sellers as often as for one.
+        title: allSellers ? W('تقرير مبيعات البائعين', 'Sellers sales report') : W('تقرير مبيعات بائع', 'Seller sales report'),
+        titleHtml: allSellers
+          ? BI('تقرير مبيعات البائعين', 'Sellers sales report')
+          : BI('تقرير مبيعات بائع', 'Seller sales report'),
         sub: ar
           ? `${sellerName || 'الكل'} — من ${paperDate(from)} إلى ${paperDate(to)}`
           : `${sellerName && sellerName !== 'كل البائعين' ? sellerName : 'All'} — from ${paperDate(from)} to ${paperDate(to)}`,
@@ -2756,7 +2766,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
             last
               ? totalBand(
                   live,
-                  BI(`الإجمالي (${arCount(live.length, ['تكت', 'تكتان', 'تكتات', 'تكت'])})`, `Total (${ticketsWord(live.length).replace(/^\d+\s*/, '')} · ${live.length})`),
+                  BI(`الإجمالي (${arCount(live.length, ['تكت', 'تكتان', 'تكتات', 'تكت'])})`, `Total (${ticketsWord(live.length)})`),
                 )
               : ''
           }</tfoot></table>${last ? defsFoot(W) : ''}`,
@@ -3816,7 +3826,8 @@ export function printTicketPlaceholder({ centre, b, currency, lang = '' }) {
   const due = hasMoney ? Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100) : null;
   // The money is written the Latin way on both tickets: the currency code and
   // Latin figures, so a figure is read the same way on either language.
-  const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, b.currency || currency));
+  const ticketCur = String(b.currency || '').trim() || String(currency || '').trim() || 'EUR';
+  const cash = (v) => (v == null || v === '' ? '—' : moneyEn(v, ticketCur));
   const party = partyOf(b);
   // Two tickets on one sheet, cut down the middle: the guest takes one and the
   // office keeps the other, and each carries its own QR so either can be

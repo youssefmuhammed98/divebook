@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v832';
+export const APP_BUILD = 'divebook-v833';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3065,6 +3065,20 @@ function renderNotifications() {
 
 function listSep() {
   return getLang() === 'en' ? ', ' : '، ';
+}
+
+// The money on a ticket is the money the booking is in. A booking carries its
+// own currency; one written before that field existed, or saved while its trip
+// had none, takes its trip's currency; only then the app's own. One resolution,
+// used by the ticket and by the report, so the two cannot print two currencies
+// for the same guest.
+function bookingCurrency(b) {
+  const own = String((b && b.currency) || '').trim();
+  if (own) return own;
+  const trip = (state.lists || []).find(
+    (l) => l && l.type === 'trip' && l.active !== false && String(l.name || '').trim() === String((b && b.tripName) || '').trim(),
+  );
+  return String((trip && trip.currency) || '').trim() || currency();
 }
 
 function centreSub() {
@@ -13182,11 +13196,11 @@ function renderBooking(id) {
         // sheet it always had.
         await lockSerial(bk, 'printed');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
+          printDiveTicket({ centre: state.centre, b: bk, currency: bookingCurrency(bk), lang: 'en' });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
-        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: bookingCurrency(bk), lang: 'en' });
       };
     const pds = $('#print-ds');
     if (pds)

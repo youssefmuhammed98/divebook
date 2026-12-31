@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v863';
+export const APP_BUILD = 'divebook-v864';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2072,18 +2072,20 @@ if (typeof document !== 'undefined') {
 // Sealing waits for the centre to exist on the server, and the server makes it
 // on the first push, which is after the setup screen is gone. So the attempt is
 // made again from here — once a minute at most, and only until it succeeds.
-let sealRetryAt = 0;
-function sealWhenItCan() {
-  if (Date.now() - sealRetryAt < 60000) return;
-  sealRetryAt = Date.now();
+// The server says, in every sync answer, whether this centre's key is sealed.
+// So there is no timing to guess: the manager's phone seals the first time an
+// answer says "not sealed", and stops asking once one says it is.
+function sealWhenItCan(r) {
   const me = state.account || null;
   if (!me || me.role !== 'manager') return;
+  if (!r || r.error || r.offline) return;
+  if (r.sealed !== false) return;
   ensureCentreAdopted().catch(() => null);
 }
 
 function onSyncStatus(r) {
   {
-    if (r && !r.error && !r.offline) sealWhenItCan();
+    if (r && !r.error && !r.offline) sealWhenItCan(r);
     // One failed round trip is not a fault. A phone on a boat's wifi drops a
     // request and answers the next one; a deploy or a blip on the server's side
     // is over in seconds. Counting them is what lets the screen stay quiet for

@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v807';
+export const APP_BUILD = 'divebook-v808';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1861,7 +1861,11 @@ function onSyncStatus(r) {
     // no row on the sync side until a phone makes its first account, and nothing
     // in the app ever made that call: the rows queued for ever and every push was
     // refused. One account push is what puts the row there.
-    if (r && r.error === 401) repairCentreOnServer();
+    // 409 and 428 are the sync worker's other «not yet» answers: the centre has
+    // a licence and a code and no row on the sync side. Keyed to 401 alone, the
+    // repair never ran on a centre the panel had just made, and its rows sat in
+    // the queue while every push was refused.
+    if (r && (r.error === 401 || r.error === 409 || r.error === 428)) repairCentreOnServer();
     // The server's word on what this account is, kept so the app can say when
     // it disagrees with the screen he is looking at. A phone the server scopes
     // as a seller is handed its own tickets and nothing else: a manager reading
@@ -2307,7 +2311,17 @@ async function ownerMessageSheet() {
         toast('اتبعتت رسالة لصاحب التطبيق');
         return route(location.hash || '#/home');
       }
-      return toast(t('مقدرتش أبعت — جرّب تاني لما النت يرجع'), 'err');
+      // The network is named only when the network is the fault: a refusal
+      // from the server used to be reported as «try when the connection is
+      // back», which sent the manager to look at his wifi for an answer that
+      // came back over it.
+      const offNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+      return toast(
+        offNow
+          ? t2('مفيش نت — الرسالة ما اتبعتتش. جرّب لما الشبكة ترجع.', 'No connection — the message was not sent. Try when the network is back.')
+          : t2('الرسالة ما اتبعتتش — السيرفر مردّش عليها. جرّب تاني بعد شوية.', 'The message was not sent — the server did not take it. Try again in a little while.'),
+        'err',
+      );
     }
     state.ownerMsgAt = r.at || new Date().toISOString();
     await meta.set('ownerMsgAt', state.ownerMsgAt).catch(() => null);
@@ -3231,7 +3245,16 @@ async function renderSetup() {
       } else if (claimed && claimed.error === 'expired') {
         toast('اللينك ده انتهى — كلم صاحب التطبيق', 'err');
       } else {
-        toast('الاشتراك لسه ما اتسجلش — هيحاول تاني لما النت يرجع', 'err');
+        // Not «it will try again by itself when the network comes back»: the
+        // app does not retry a claim, and the promise was only true if the
+        // network was the fault.
+        const offClaim = typeof navigator !== 'undefined' && navigator.onLine === false;
+        toast(
+          offClaim
+            ? t2('الاشتراك ما اتسجلش — مفيش نت. جرّب لما الشبكة ترجع، أو كلّم صاحب التطبيق.', 'The subscription was not recorded — no connection. Try when the network is back, or contact whoever owns the app.')
+            : t2('الاشتراك ما اتسجلش — السيرفر مردّش. جرّب تاني، ولو فضل كده كلّم صاحب التطبيق.', 'The subscription was not recorded — the server did not answer. Try again, and if it stays like this, contact whoever owns the app.'),
+          'err',
+        );
       }
     }
     // The manager's own recovery code, separate from the centre code the
@@ -4058,6 +4081,11 @@ async function pullStaffList() {
     const key = await meta.get('centreKey').catch(() => null);
     if (!key) return false;
     const r = await fetchAccounts(key).catch(() => null);
+    // What came back is kept: the door used to throw it away and then guess
+    // between «the network dropped» and «the code is wrong», which taught the
+    // reader to distrust both.
+    if (!r) lastJoinWhy = 'network';
+    else if (r.error) lastJoinWhy = r.error;
     if (!r || r.error || !Array.isArray(r.accounts)) return false;
     if (!r.accounts.length) return false;
     await reload().catch(() => null);
@@ -4885,7 +4913,7 @@ async function checkManagerOnServer() {
   // account arrives. Giving up on those is what left a paying centre with
   // nothing on the server and every push refused; the push is the call that
   // creates it. A network error is different and is still left alone.
-  const unknown = !!r && (r.error === 401 || r.error === 403 || r.error === 404);
+  const unknown = !!r && (r.error === 401 || r.error === 403 || r.error === 404 || r.error === 409 || r.error === 428);
   if (!r || (r.error && !unknown)) return; // say nothing when the answer is unknown
   state.managerOnServer = (r.accounts || []).some((a) => a.id === me.id);
   // A first push that failed used to leave the manager off the server for good:
@@ -5420,7 +5448,11 @@ async function paintStripSync() {
   const conn = (typeof navigator !== 'undefined' && (navigator.connection || navigator.mozConnection)) || null;
   const slowLink = !!(conn && (conn.saveData || /(^|-)2g$/.test(String(conn.effectiveType || ''))));
   const linkWhy = String(state.syncWhy || '');
-  const linkFailed = !offline && (linkWhy === 'network' || linkWhy === 'offline' || (Number(state.syncFails) >= 2 && !Number(state.refusedRows)));
+  // A refusal from the server is not a weak signal, and the chip used to say
+  // «النت ضعيف» for one: the desk was sent to look at the wifi for an answer
+  // that came back over a working connection.
+  const serverSays = /^(4\d\d|5\d\d)$/.test(linkWhy);
+  const linkFailed = !offline && !serverSays && (linkWhy === 'network' || linkWhy === 'offline' || (Number(state.syncFails) >= 2 && !Number(state.refusedRows)));
   const waiting = pending > 0;
   const nWait = en ? String(pending) : arDigits(pending);
   // On a phone the strip is 390 wide and every word costs the date a letter: the
@@ -5457,6 +5489,14 @@ async function paintStripSync() {
         ? tight ? (en ? `Offline · ${nWait}` : `مفيش نت · ${nWait}`) : en ? `Offline — ${nWait} waiting` : `مفيش نت — ${nWait} مستنية`
         : en ? 'Offline' : 'مفيش نت';
       el.title = en ? 'No connection — everything is saved on this phone' : 'مفيش نت — كل حاجة محفوظة على التليفون';
+    } else if (serverSays) {
+      el.dataset.state = 'weak';
+      el.textContent = waiting
+        ? tight ? (en ? `Server refused · ${nWait}` : `السيرفر رفض · ${nWait}`) : en ? `The server refused the data — ${nWait} waiting` : `السيرفر رفض البيانات — ${nWait} مستنية`
+        : en ? 'The server refused the data' : 'السيرفر رفض البيانات';
+      el.title = en
+        ? 'The server refused this phone\'s data. Nothing is lost — it stays on the phone and the app keeps trying.'
+        : 'السيرفر رفض بيانات التليفون. مفيش حاجة ضاعت — محفوظة على التليفون والتطبيق بيحاول.';
     } else if (slowLink || linkFailed) {
       el.dataset.state = 'weak';
       el.textContent = waiting
@@ -5541,7 +5581,7 @@ async function paintStripSync() {
     await paintStripSync();
     toast(
       r && r.error
-        ? getLang() === 'en' ? 'Still not synced — try when the signal is back' : 'لسه مش متزامن — جرّب لما النت يرجع'
+        ? (getLang() === 'en' ? 'Still not synced. ' : 'لسه مش متزامن. ') + syncWhyText(r.error)
         : getLang() === 'en' ? 'Synced' : 'تمام، اتزامن',
       r && r.error ? 'err' : 'ok',
     );
@@ -11281,11 +11321,23 @@ function lastTicketCurrency() {
   return String(rows[0].currency || '');
 }
 
+let lastJoinWhy = '';
 function joinWaitSentence() {
+  const en = getLang() === 'en';
   const off = typeof navigator !== 'undefined' && navigator.onLine === false;
-  return off
-    ? t('مفيش نت على التليفون — جرّب لما الشبكة ترجع.')
-    : t('مش قادرين نجيب حسابات السنتر — يا إما النت فصل، يا إما الكود مش صح. جرّب تاني.');
+  if (off) return t('مفيش نت على التليفون — جرّب لما الشبكة ترجع.');
+  const code = Number(lastJoinWhy);
+  if (!lastJoinWhy || lastJoinWhy === 'network' || lastJoinWhy === 'failed' || lastJoinWhy === 'no-answer') {
+    return en
+      ? 'We cannot reach the server — check the connection and try again.'
+      : 'مش قادرين نوصل للسيرفر — راجع الشبكة وجرّب تاني.';
+  }
+  if (code >= 500) {
+    return en ? 'The server had a fault — try again in a little while.' : 'السيرفر وقع — جرّب تاني بعد شوية.';
+  }
+  return en
+    ? 'The server refused the request — the code may be wrong. Check it with the centre that gave it to you.'
+    : 'السيرفر رفض الطلب — الكود ممكن يكون مش صح. راجعه مع اللي اداك الكود.';
 }
 
 function licenceStops(go) {
@@ -20658,7 +20710,7 @@ async function renderBackup() {
         await meta.set('lastSeqId', null);
         const r = await syncNowFresh({ force: true });
         if (r && r.error) {
-          if (note) note.textContent = `ما نزلش (${r.error}). جرّب تاني لما النت يرجع.`;
+          if (note) note.textContent = (getLang() === 'en' ? 'Nothing came down — ' : 'ما نزلش — ') + syncWhyText(r.error);
         } else {
           const got = r && typeof r.pulled === 'number' ? r.pulled : 0;
           if (note) note.textContent = `نزل ${got} سجل من السيرفر. لو السنتر كبير سيب التطبيق مفتوح شوية وهو بيكمّل.`;
@@ -20681,7 +20733,7 @@ async function renderBackup() {
         const res = r.result || {};
         if (!res.error) await flushVerifiers(true).catch(() => {});
         if (res.error) {
-          if (note) note.textContent = `ما اتبعتش (${res.error}). جرّب تاني لما النت يرجع.`;
+          if (note) note.textContent = (getLang() === 'en' ? 'Nothing went up — ' : 'ما اتبعتش — ') + syncWhyText(res.error);
         } else {
           if (note) note.textContent = `اتبعت ${r.marked} سجل للسيرفر.`;
           toast(`اتبعت ${r.marked} سجل`);
@@ -21437,7 +21489,7 @@ function dataSheet() {
       if (!res.error) await flushVerifiers(true).catch(() => {});
       if (row)
         row.textContent = res.error
-          ? `ما اتبعتش (${res.error}). جرّب تاني لما النت يرجع.`
+          ? (getLang() === 'en' ? 'Nothing went up — ' : 'ما اتبعتش — ') + syncWhyText(res.error)
           : `اتبعت ${r.marked} سجل للسيرفر.`;
       if (!res.error) toast(`اتبعت ${r.marked} سجل`);
     } catch (e) {

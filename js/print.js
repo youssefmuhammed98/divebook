@@ -3347,9 +3347,9 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   const amendList = (Array.isArray(amendments) ? amendments : []).filter(Boolean);
   const closeRecord =
     closedBy || closedAt || amendList.length
-      ? `<div class="dc-countline dc-closerec"><span class="dc-cash-lb">${W('التقفيل', 'The close')}</span><span class="dc-cash-figs" dir="ltr">${esc(
-          [closedBy, closedAt].filter(Boolean).join(' · '),
-        )}</span>${amendList
+      ? `<div class="dc-countline dc-closerec"><span class="dc-cash-lb">${W('التقفيل', 'The close')}</span><span class="dc-cash-figs"><span dir="auto">${esc(
+          closedBy || '',
+        )}</span>${closedAt ? ` <span dir="ltr">${esc(closedAt)}</span>` : ''}</span>${amendList
           .map(
             (a) =>
               `<span class="dc-cash-old">${W('تعديل', 'Amendment')} ${esc(a.byName || '')}${a.when ? ' · ' + esc(a.when) : ''} · <span dir="ltr">${esc(
@@ -3361,15 +3361,42 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
   // A ticket written after the close is not folded into the figures above it:
   // it is named here, with its count and its money, so the sheet a manager signs
   // carries the close's numbers and still says what came later.
+  // Everything written after the close, named one by one in its own block with
+  // its own subtotal. A heading with a count and a figure over a table that
+  // belongs to the close read as the paper contradicting itself: two tickets and
+  // EGP 75 in the heading, one ticket and EGP 50 in the total under it.
+  const afterRows = (after && Array.isArray(after.rows) ? after.rows : []).filter(Boolean);
   const afterBlock =
-    after && Number(after.count || 0) > 0
-      ? `<div class="dc-countline dc-after"><span class="dc-cash-lb">${W('مكتوب بعد التقفيل', 'Written after the close')}</span><span class="dc-cash-figs" dir="ltr">${esc(
-          String(Number(after.count || 0)),
-        )} ${W('تكت', Number(after.count || 0) === 1 ? 'ticket' : 'tickets')} · ${
-          (after.money || []).length
-            ? after.money.map((x) => `<b dir="ltr">${esc(money1(Number(x.total || 0), x.cur || currency))}</b>`).join(' · ')
-            : esc(money1(0, currency))
-        }</span></div>`
+    after && (afterRows.length || Number(after.count || 0) > 0)
+      ? `<div class="dc-after-block">
+          <div class="dc-after-head">${W('مكتوب بعد التقفيل', 'Written after the close')} — ${esc(
+            String(afterRows.length || Number(after.count || 0)),
+          )} ${W('تكت', (afterRows.length || Number(after.count || 0)) === 1 ? 'ticket' : 'tickets')} · ${
+            (after.money || []).length
+              ? after.money.map((x) => `<b dir="ltr">${esc(money1(Number(x.total || 0), x.cur || currency))}</b>`).join(' · ')
+              : esc(money1(0, currency))
+          }</div>
+          <table class="dc-mini dc-after-table">
+            <colgroup><col style="width:22%"><col style="width:34%"><col style="width:20%"><col style="width:24%"></colgroup>
+            <thead><tr><th>${W('رقم التكت', 'Ticket No.')}</th><th>${W('الضيف', 'Guest')}</th><th class="dc-money">${W('المبلغ', 'Amount')}</th><th>${W('اللي كتبه', 'Taken by')}</th></tr></thead>
+            <tbody>${
+              afterRows.length
+                ? afterRows
+                    .map(
+                      (r) => `<tr><td dir="ltr">${esc(r.serial || '')}</td><td dir="auto">${esc(r.guest || '')}</td><td class="dc-money" dir="ltr">${esc(
+                        money1(Number(r.total || 0), r.cur || currency),
+                      )}</td><td dir="auto">${esc(r.by || '')}</td></tr>`,
+                    )
+                    .join('')
+                : `<tr><td colspan="4" class="dc-empty">${W('مفيش تفاصيل محفوظة للتكتات دي', 'No details kept for those tickets')}</td></tr>`
+            }</tbody>
+            <tfoot><tr><td colspan="2">${W('إجمالي اللي بعد التقفيل', 'Total after the close')}</td><td class="dc-money" dir="ltr">${esc(
+              (after.money || []).length
+                ? after.money.map((x) => money1(Number(x.total || 0), x.cur || currency)).join(' · ')
+                : money1(0, currency),
+            )}</td><td></td></tr></tfoot>
+          </table>
+        </div>`
       : '';
   const centreName = String(centre.name || '');
   // The day close cuts its own pages. Left to the browser it printed twenty-one

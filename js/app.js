@@ -19,7 +19,7 @@ import { LICENCE_BUILD } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v805';
+export const APP_BUILD = 'divebook-v806';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -15824,7 +15824,13 @@ function renderClose() {
         wo: rec.written || [],
         cancelled: 0,
       },
-      after: late.length ? { count: late.length, money: [...m.entries()].map(([cur, total]) => ({ cur, total })) } : null,
+      after: late.length
+        ? {
+            count: late.length,
+            money: [...m.entries()].map(([cur, total]) => ({ cur, total })),
+            rows: late.map((r) => ({ serial: r.serial || '', guest: r.guest || '', total: Number(r.total || 0), cur: r.cur || currency(), by: r.seller || '' })),
+          }
+        : null,
     };
   };
   $('#cl-print').onclick = () => {
@@ -21123,7 +21129,13 @@ const PAPERS = [
           refunds: data.backRows,
           writtenOff: data.woRows,
           sums: paperSums,
-          after: afterClose.length ? { count: afterClose.length, money: afterMoney } : null,
+          after: afterClose.length
+            ? {
+                count: afterClose.length,
+                money: afterMoney,
+                rows: afterClose.map((r) => ({ serial: r.serial || '', guest: r.guest || '', total: Number(r.total || 0), cur: r.cur || currency(), by: r.seller || '' })),
+              }
+            : null,
           cash: cashMethods(d, sellerId),
           counted: rec && rec.counted !== null && rec.counted !== undefined && rec.counted !== '' ? Number(rec.counted) : null,
           countCur: (rec && rec.countCur) || currency(),

@@ -2190,6 +2190,14 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
    fault on a paper the coast guard looks at. Heads break between words, and the
    short cells — the number, the room, the sex, the country — never wrap at all:
    a two-digit number on a second line doubled half the rows' height. */
+/* The block for what was written after the close: its own line for the head,
+   its own table under it, and nothing of the close's table inside it. It used to
+   be a one-line strip whose text ran into the pale box. */
+.dc-after-block { margin: 2.5mm 0 3mm; padding: 1.6mm 2mm; border: .5pt solid #12222e; border-radius: 1.2mm; }
+.dc-after-head { font-size: 9pt; font-weight: 800; margin-bottom: 1.2mm; }
+.dc-after-table { width: 100%; border-collapse: collapse; }
+.dc-after-table th, .dc-after-table td { border: .4pt solid #12222e; padding: .9mm 1.2mm; font-size: 8.4pt; }
+.dc-after-table tfoot td { font-weight: 800; }
 #print-area .bl-grid th { overflow-wrap: normal; word-break: keep-all; }
 #print-area .bl-grid td.c { overflow-wrap: normal; white-space: nowrap; }
 /* The centre's name never goes vertical: on a full sheet the brand column was

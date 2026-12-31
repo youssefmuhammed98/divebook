@@ -16,7 +16,7 @@
 
 // The papers are English-only, so their dates are English whatever language
 // the screen that printed them is in.
-import { esc, money, fmtDateEn as fmtDate, timeText, padSerial, toast } from './ui.js';
+import { esc, money, fmtDateEn as fmtDate, timeText, padSerial, toast, currentCurrency } from './ui.js';
 import { boatPair } from './seed-boats.js';
 import { iso3 } from './iso.js';
 import { getLang } from './lang.js';
@@ -2269,20 +2269,31 @@ const grouped = (n) => (Math.abs(n) >= 1000 ? n.toLocaleString('en-US') : String
 // without the isolate pair the reader sees «ج.م € 120 · 2,000» — the number wearing the
 // other currency's sign. Each figure is wrapped so it always prints as written.
 const ISO = (s) => `\u2066${s}\u2069`;
-function moneyEn(amount, currency = 'EUR') {
-  const n = Number(amount || 0);
-  const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
-  return ISO(`${LATIN_CUR[currency] || currency}\u00a0${s}`);
+// A formatter never invents a currency. With none named it takes the app's own;
+// with none known either, it prints the amount and no symbol — never a euro.
+// An unknown code prints as the code itself, not as another country's symbol,
+// and «undefined 40» cannot happen any more: the lookup is guarded.
+function curCode(currency) {
+  return String(currency || currentCurrency() || '').trim().toUpperCase();
 }
-function moneyAr(amount, currency = 'EUR') {
+function moneyEn(amount, currency) {
   const n = Number(amount || 0);
   const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
-  return ISO(`${ARABIC_CUR[currency] || currency}\u00a0${s}`);
+  const code = curCode(currency);
+  if (!code) return ISO(s);
+  return ISO(`${LATIN_CUR[code] || code}\u00a0${s}`);
+}
+function moneyAr(amount, currency) {
+  const n = Number(amount || 0);
+  const s = n % 1 === 0 ? grouped(n) : n.toFixed(2);
+  const code = curCode(currency);
+  if (!code) return ISO(s);
+  return ISO(`${ARABIC_CUR[code] || code}\u00a0${s}`);
 }
 // The money on a paper, in the paper's language: the app's own moneyP() reads the
 // screen's language, which is how an English day close printed «EGP 1900» beside
 // a sales report printing «1,900 \u062c.\u0645» for the same money on the same day.
-const moneyP = (amount, currency = 'EUR') => (arNow() ? moneyAr(amount, currency) : moneyEn(amount, currency));
+const moneyP = (amount, currency) => (arNow() ? moneyAr(amount, currency) : moneyEn(amount, currency));
 
 const GAS_LABEL = {
   air: 'Air',

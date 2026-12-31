@@ -27,7 +27,13 @@ const CURRENCY_EN = { EGP: 'EGP' };
 // centre reading its own log would notice. The app sets this to the centre's own
 // currency as soon as the centre is known, so every formatter that leaves the
 // currency out prints the centre's money rather than somebody else's.
-let defaultCurrency = 'EUR';
+// Empty until the centre is known: the app has no currency of its own to
+// assume, and a hardcoded euro here stamped «€» on the money of a centre that
+// sells in pounds. With nothing known the amount prints without a symbol.
+let defaultCurrency = '';
+export function currentCurrency() {
+  return defaultCurrency;
+}
 export function setDefaultCurrency(code) {
   const c = String(code || '').trim().toUpperCase();
   if (c) defaultCurrency = c;
@@ -45,7 +51,11 @@ export function money(amount, currency = defaultCurrency) {
   // "ج.م 500", never "500 م.ج". A plain LRM was not enough for ج.م: the dot
   // inside it let the run split and the two letters came out reversed.
   const en = typeof document !== 'undefined' && document.documentElement.lang === 'en';
-  const sym = (en && CURRENCY_EN[currency]) || CURRENCY[currency] || currency;
+  // No currency named is not a euro: the amount prints on its own. An unknown
+  // code prints as the code itself, never as another country's symbol.
+  const code = String(currency || '').trim().toUpperCase();
+  if (!code) return `\u2066${s}\u2069`;
+  const sym = (en && CURRENCY_EN[code]) || CURRENCY[code] || code;
   return `\u2066${sym} ${s}\u2069`;
 }
 

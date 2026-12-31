@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v833';
+export const APP_BUILD = 'divebook-v834';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -271,11 +271,20 @@ async function reload() {
     reload.toppedUp = true;
     await migrateGuestLeader().catch(() => 0);
     await migrateLists().catch(() => 0);
-    await migrateCurrency().catch(() => 0);
+    // The currency repair is not in here: it runs below, on every reload, so a
+    // row that arrives from the server without a currency is repaired on the
+    // sync that brought it rather than at the next start of the app.
     await migrateManagerPhone().catch(() => 0);
     await migrateNames().catch(() => 0);
     await migrateDropBoatMaster().catch(() => 0);
     await migrateDemoCleanup().catch(() => 0);
+  }
+  // Rows arriving from the server can carry no currency at all — a booking
+  // written by an older build — and reload() runs after every sync. Capped so a
+  // screen that reloads often does not walk the bookings each time.
+  if (!reload.curAt || Date.now() - reload.curAt > 300000) {
+    reload.curAt = Date.now();
+    await migrateCurrency().catch(() => 0);
   }
   const centreRec = await store.get('centre').catch(() => null);
   if (centreRec) state.centre = { ...state.centre, ...centreRec };
@@ -1200,15 +1209,28 @@ async function markListsSeeded() {
 // none, and euro is what those rows were counted in, so that is what they
 // become. Idempotent: a row that already names its currency is left alone.
 async function migrateCurrency() {
+  // A row with no currency is a row whose currency is unknown. The repair writes
+  // only what it can resolve — the row's own trip, then the centre's currency —
+  // and leaves every other row exactly as it is. Stamping euros on an unknown
+  // row was a wrong fact, silently and for ever, that no later fix could undo.
   const rows = await store.list('booking').catch(() => []);
   let fixed = 0;
+  let unknown = 0;
   for (const b of rows) {
-    if (!b.currency) {
-      await patchBk(b.id, { currency: 'EUR' });
-      fixed++;
+    if (String(b.currency || '').trim()) continue;
+    const trip = (state.lists || []).find(
+      (l) => l && l.type === 'trip' && l.active !== false && String(l.name || '').trim() === String(b.tripName || '').trim(),
+    );
+    const resolved = String((trip && trip.currency) || '').trim() || String((state.centre && state.centre.currency) || '').trim();
+    if (!resolved) {
+      unknown++;
+      continue;
     }
+    await patchBk(b.id, { currency: resolved });
+    fixed++;
   }
-  return fixed;
+  if (unknown) logEvent('حجوزات من غير عملة — محتاجة تتحدد', { kind: 'licence', count: unknown }).catch(() => {});
+  return { fixed, unknown };
 }
 
 // The manager's own WhatsApp number is not part of the app any more: a ticket

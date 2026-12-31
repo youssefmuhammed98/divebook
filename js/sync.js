@@ -57,74 +57,9 @@ export async function publishGuestTicket(token, snapshot) {
   }
 }
 
-// The id a code hashes to. It is what a phone with nothing but a code sends to
-// ask where that code's centre lives; it is no longer necessarily the id the
-// records are kept under.
-export async function codeIdFor(centreKeyB64) {
+export async function centreIdFor(centreKeyB64) {
   const raw = atob(centreKeyB64);
   return sha256Hex(raw + '|divebook-centre');
-}
-
-// The id this phone's centre lives under on the server. A centre that has been
-// sealed has an identity of its own, kept here when the phone learns it, and a
-// code that is later changed does not move it. A centre that has never been
-// sealed answers with the code's own hash, exactly as before.
-export async function centreIdFor(centreKeyB64) {
-  try {
-    const held = await meta.get('centreId', '');
-    if (held && /^[0-9a-f]{64}$/.test(String(held))) return String(held);
-  } catch (e) {}
-  return codeIdFor(centreKeyB64);
-}
-
-// Where a code points, and the sealed records key that travels with it.
-export async function centreLookup(centreKeyB64) {
-  const url = await syncConfig();
-  if (!url || !centreKeyB64) return { error: 'no-url' };
-  try {
-    const res = await fetchT(url + '/v1/lookup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code: await codeIdFor(centreKeyB64) }),
-    });
-    const text = await res.text().catch(() => '');
-    let data = null;
-    try {
-      data = JSON.parse(text);
-    } catch (e) {}
-    if (!res.ok || !data) return { error: res.status || 'bad-answer' };
-    return data;
-  } catch (e) {
-    return { error: 'network' };
-  }
-}
-
-// Seal this centre's records key so that a phone holding only a code can open
-// it. The server answers with what is already stored and never overwrites it,
-// so the second phone to ask cannot replace the key the first one sealed.
-export async function centreAdopt(centreKeyB64, dekWrapped) {
-  const url = await syncConfig();
-  if (!url || !centreKeyB64) return { error: 'no-url' };
-  try {
-    const res = await fetchT(url + '/v1/adopt', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        centre: await codeIdFor(centreKeyB64),
-        auth: await authFor(centreKeyB64),
-        dekWrapped,
-      }),
-    });
-    const text = await res.text().catch(() => '');
-    let data = null;
-    try {
-      data = JSON.parse(text);
-    } catch (e) {}
-    if (!res.ok || !data) return { error: res.status || 'bad-answer' };
-    return data;
-  } catch (e) {
-    return { error: 'network' };
-  }
 }
 
 export async function authFor(centreKeyB64) {
@@ -396,42 +331,6 @@ export async function fetchAccounts(centreKeyB64) {
   } catch (e) {
     return { error: 'network' };
   }
-}
-
-// One account, telling the server the two things only it can know: the
-// fingerprint of its PIN, and the key it now presents, which is made from that
-// PIN and a salt of its own. Two doors, in this order: an account the server
-// has no fingerprint for proves itself with the key it already holds; an account
-// it does know proves itself with the PIN. Neither door can create an account,
-// change a name or a role, or touch anybody else's row.
-export async function pushOwnKey({ accountId, verifier, pinv, keySalt, pin }) {
-  const url = await syncConfig();
-  const centreKey = await meta.get('centreKey');
-  if (!url || !centreKey || !accountId || !verifier) return { skipped: true };
-  const base = { centre: await centreIdFor(centreKey), auth: await authFor(centreKey), accountId };
-  const row = { id: accountId, verifier, ...(pinv ? { pinv } : {}), ...(keySalt ? { keySalt } : {}) };
-  const session = getSession();
-  const post = async (body) => {
-    try {
-      const res = await fetchT(url + '/v1/accounts', {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const text = await res.text().catch(() => '');
-      let data = null;
-      try {
-        data = JSON.parse(text);
-      } catch (e) {}
-      return { ok: res.ok, status: res.status, data };
-    } catch (e) {
-      return { error: 'network' };
-    }
-  };
-  const first = await post({ ...base, ...(session && session.accountKey ? { token: session.accountKey } : {}), accounts: [row] });
-  if (first && first.ok) return first;
-  if (!pin) return first;
-  return await post({ ...base, accounts: [row], pin: String(pin) });
 }
 
 // The ratings the guests wrote on their own ticket pages, read back for the

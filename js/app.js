@@ -10,8 +10,8 @@
 //                read-only, no ticket editing, no per-seller figures.
 //   manager    — sees every seller's sales, prints them, manages staff.
 
-import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany, unreadableCount } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession } from './sync.js';
+import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, setDataKeyB64, codeKeyBytes, codeKek, sealWithKek, openWithKek, newKeySalt, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany, unreadableCount } from './db.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession, codeIdFor, centreLookup, centreAdopt, pushOwnKey } from './sync.js';
 import { nowStamp } from './clock.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v859';
+export const APP_BUILD = 'divebook-v864';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2069,8 +2069,23 @@ if (typeof document !== 'undefined') {
   }, 15 * 1000);
 }
 
+// Sealing waits for the centre to exist on the server, and the server makes it
+// on the first push, which is after the setup screen is gone. So the attempt is
+// made again from here — once a minute at most, and only until it succeeds.
+// The server says, in every sync answer, whether this centre's key is sealed.
+// So there is no timing to guess: the manager's phone seals the first time an
+// answer says "not sealed", and stops asking once one says it is.
+function sealWhenItCan(r) {
+  const me = state.account || null;
+  if (!me || me.role !== 'manager') return;
+  if (!r || r.error || r.offline) return;
+  if (r.sealed !== false) return;
+  ensureCentreAdopted().catch(() => null);
+}
+
 function onSyncStatus(r) {
   {
+    if (r && !r.error && !r.offline) sealWhenItCan(r);
     // One failed round trip is not a fault. A phone on a boat's wifi drops a
     // request and answers the next one; a deploy or a blip on the server's side
     // is over in seconds. Counting them is what lets the screen stay quiet for
@@ -3562,6 +3577,18 @@ async function renderSetup() {
     // the phone. Cleared earlier, a retry after any hiccup made a second centre
     // under a random code that no licence named.
     await meta.set('pendingCentreKey', null);
+    // A centre born now gets a records key of its own rather than one made from
+    // its code, so the code only ever carries it: a code changed later revokes
+    // the code and nothing else.
+    try {
+      const codeId = await codeIdFor(centreKey).catch(() => null);
+      const heldDek = await meta.get('dataKey').catch(() => null);
+      if (codeId && !(heldDek && heldDek.codeId === codeId && heldDek.dek)) {
+        const dek = randomB64(32);
+        await setDataKeyB64(dek);
+        await meta.set('dataKey', { codeId, dek, at: new Date().toISOString() }).catch(() => null);
+      }
+    } catch (e) {}
     // The centre's own money is asked here, once, and stored on the centre. It
     // is what every figure, every box and every totals line leads with; without
     // it the app had to guess, and the guess was the currency of the last ticket
@@ -3617,13 +3644,17 @@ async function renderSetup() {
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));
     const pin = await newPinRecord(String(f.get('mpin')));
     const mgrId = uid();
-    const mgrKey = await deriveAccountKey(centreKey, mgrId, String(f.get('mpin'))).catch(() => null);
+    // The manager made here gets a salt of his own too, so his key is made of his
+    // PIN and not of the code: the first centre this app ever makes is already
+    // one that a later code change cannot lock out.
+    const mgrSalt = newKeySalt();
+    const mgrKey = await deriveAccountKey(centreKey, mgrId, String(f.get('mpin')), mgrSalt).catch(() => null);
     freshManager = mgrKey ? { id: mgrId, key: mgrKey, name: String(f.get('mname') || '') } : null;
     // The row the server can recognise. Without the verifier the manager went up
     // with a PIN verifier and no account verifier, the worker skipped the row,
     // answered 200, and the centre stayed managerless on the server for ever:
     // every second phone that entered the code was told «مفيش مدير على السنتر ده».
-    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), ...pin, ...(mgrKey ? { verifier: await verifierFor(mgrKey) } : {}) }, mgrId);
+    await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), keySalt: mgrSalt, ...pin, ...(mgrKey ? { verifier: await verifierFor(mgrKey) } : {}) }, mgrId);
     await seedLists();
     // The two lists the first ticket needs. Written after the centre is stored,
     // so they belong to it, and keyed like every other list row so a second
@@ -3737,6 +3768,10 @@ function renderRecovery(centreKey, recoverySecret) {
         setSession({ accountId: fresh.id, accountKey: fresh.key });
         await meta.set('lastAccount', fresh.id).catch(() => null);
         state.account = (state.accounts || []).find((a) => a && a.id === fresh.id) || { id: fresh.id, name: fresh.name, role: 'manager', active: true };
+        // The centre is born on the server a moment before this screen: seal its
+        // records key now, so a centre is protected from its first minute and not
+        // from its manager's next sign-in.
+        ensureCentreAdopted().catch(() => null);
         location.hash = '#/home';
         route('#/home');
         // The sync ticker starts where a centre is born, not only where a phone
@@ -3773,6 +3808,112 @@ function renderRecovery(centreKey, recoverySecret) {
 // the same number on every new centre — and a phone that came back to a centre
 // it knew was told it had never synced when it had.
 const CENTRE_FACTS = ['recoverySecret', 'serverRole', 'lastAccount', 'lostMemo', 'lostWhy', 'verifierPushError', 'ownerMsgAt', 'lastSyncAt', 'lastSyncError', 'syncOkOnce'];
+
+// --- the centre's records key -------------------------------------------
+//
+// The code opens the centre; it no longer has to BE the records key. A centre
+// that has been sealed keeps its own key on the server, sealed with a key the
+// code derives, so a phone holding the code opens it and a code that is changed
+// re-seals the same key instead of leaving every row behind. A centre that has
+// not been sealed yet is opened exactly as before, with the key the code
+// derives, and the first phone to open it seals that key as it stands.
+async function applyCentreSeal(centreKey) {
+  const codeId = await codeIdFor(centreKey).catch(() => null);
+  if (!codeId) return;
+  const held = await meta.get('dataKey').catch(() => null);
+  if (held && held.codeId === codeId && held.dek) {
+    await setDataKeyB64(held.dek);
+    await meta.set('centreId', held.centreId || null).catch(() => null);
+    return;
+  }
+  const r = await centreLookup(centreKey).catch(() => null);
+  if (!r || r.error) {
+    // No answer is not a reason to lose the centre: whatever this phone already
+    // knows stays, and the code's own key is still the key of an unsealed centre.
+    await meta.set('centreId', held && held.codeId === codeId ? held.centreId || null : null).catch(() => null);
+    return;
+  }
+  await meta.set('centreId', r.centreId || null).catch(() => null);
+  if (!r.dekWrapped) return;
+  try {
+    const dek = await openWithKek(await codeKek(centreKey), r.dekWrapped);
+    await setDataKeyB64(dek);
+    await meta.set('dataKey', { codeId, dek, centreId: r.centreId || null, at: new Date().toISOString() }).catch(() => null);
+  } catch (e) {
+    // A package that does not open with this code means this code is not the one
+    // the centre was sealed with. Saying so is better than a screen of rows that
+    // cannot be read with no reason given.
+    await meta.set('dataKey', { codeId, dek: null, centreId: r.centreId || null, failed: true, at: new Date().toISOString() }).catch(() => null);
+  }
+}
+
+// Seal the centre the first time a phone that may do it opens it. The key it
+// seals is the one this phone is already writing with, so nothing already stored
+// changes and nothing is re-encrypted. A centre sealed by another phone answers
+// with that phone's package, and this one takes it.
+// A seal that cannot be done is not allowed to be silent. Every failure here
+// is kept with the step it died on and said out loud once, because a centre that
+// cannot be sealed is a centre the owner's panel will refuse to give a new code
+// to, and the manager would have had nothing on screen to explain it.
+async function sealFail(why) {
+  try {
+    await meta.set('sealError', { why: String(why || ''), at: new Date().toISOString() }).catch(() => null);
+    await logEvent(`قفل مفتاح السنتر ما تمّش — ${String(why || '')}`, { kind: 'centre' }).catch(() => null);
+  } catch (e) {}
+  if (!sealFail.said) {
+    sealFail.said = true;
+    toast(t2('مفتاح بيانات السنتر ما اتقفلش — البيانات شغالة عادي، بس السنتر مش هيقبل كود جديد لحد ما يتظبط', 'The centre\'s data key was not sealed — everything works, but the centre will refuse a new code until this is fixed'), 'warn');
+  }
+  return null;
+}
+
+async function ensureCentreAdopted() {
+  const centreKey = await meta.get('centreKey').catch(() => null);
+  if (!centreKey) return null;
+  const codeId = await codeIdFor(centreKey).catch(() => null);
+  if (!codeId) return null;
+  const held = await meta.get('dataKey').catch(() => null);
+  if (held && held.codeId === codeId && held.dek) return held;
+  const r = await centreLookup(centreKey).catch(() => null);
+  if (!r || r.error) return sealFail('lookup ' + (r && r.error ? r.error : 'no answer'));
+  await meta.set('centreId', r.centreId || null).catch(() => null);
+  if (r.dekWrapped) {
+    try {
+      const dek = await openWithKek(await codeKek(centreKey), r.dekWrapped);
+      await setDataKeyB64(dek);
+      const rec = { codeId, dek, centreId: r.centreId || null, at: new Date().toISOString() };
+      await meta.set('dataKey', rec).catch(() => null);
+      return rec;
+    } catch (e) {
+      return null;
+    }
+  }
+  // Not sealed yet: seal the key this phone already holds.
+  let dek = null;
+  let sealed = null;
+  try {
+    dek = held && held.codeId === codeId && held.dek ? held.dek : await codeKeyBytes(centreKey);
+    sealed = await sealWithKek(await codeKek(centreKey), dek);
+  } catch (e) {
+    return sealFail('crypto ' + ((e && e.message) || e));
+  }
+  const out = await centreAdopt(centreKey, sealed).catch(() => null);
+  if (!out || !out.ok || !out.dekWrapped) {
+    return sealFail('adopt ' + (out && out.error ? out.error : 'no answer'));
+  }
+  let finalDek = dek;
+  try {
+    finalDek = await openWithKek(await codeKek(centreKey), out.dekWrapped);
+  } catch (e) {
+    finalDek = dek;
+  }
+  await setDataKeyB64(finalDek);
+  const rec = { codeId, dek: finalDek, centreId: r.centreId || null, at: new Date().toISOString() };
+  await meta.set('dataKey', rec).catch(() => null);
+  await meta.set('sealError', null).catch(() => null);
+  sealFail.said = false;
+  return rec;
+}
 
 async function switchCentreTo(newKey) {
   const currentKey = await meta.get('centreKey').catch(() => null);
@@ -3844,6 +3985,8 @@ async function switchCentreTo(newKey) {
   await clearRecords().catch(() => null);
   await setCentreKey(newKey);
   await meta.set('centreKey', newKey);
+  // Before a single row is read: the centre's own records key, if it has one.
+  await applyCentreSeal(newKey).catch(() => null);
   // The licence answer on the phone belongs to the centre that has just left.
   await forgetLicence();
   await meta.set('session', null).catch(() => null);
@@ -4803,7 +4946,8 @@ function managerRecoverySheet() {
       return;
     }
     const centreKey = await meta.get('centreKey');
-    const accountKey = await deriveAccountKey(centreKey, mgr.id, pin);
+    const keySalt = mgr.keySalt || newKeySalt();
+    const accountKey = await deriveAccountKey(centreKey, mgr.id, pin, keySalt);
     const verifier = await verifierFor(accountKey);
     setSession({ accountId: mgr.id, accountKey });
     const r = await pushAllAccounts([{ ...mgr, verifier }]);
@@ -4820,7 +4964,7 @@ function managerRecoverySheet() {
       return;
     }
     const rec = await newPinRecord(pin);
-    await saveAccount(mgr.id, { ...rec, verifier, pinv: await pinVerifier(mgr.id, String(pin)), verifierPushed: true });
+    await saveAccount(mgr.id, { ...rec, keySalt, verifier, pinv: await pinVerifier(mgr.id, String(pin)), verifierPushed: true });
     await reload();
     toast('اتسترجع — ادخل بالرقم الجديد', 'ok');
     location.hash = '#/login';
@@ -5109,16 +5253,28 @@ function pinSheet(account) {
       // key plus his PIN. The PIN itself is not sent anywhere.
       try {
         const centreKey = await meta.get('centreKey');
-        const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin));
+        // A salt of the account's own, so the key this phone presents is made of
+        // the PIN and nothing else. An account created before this has none yet:
+        // it gets one on this sign-in, and this is the last time the centre code
+        // has any say in that key.
+        const keySalt = fresh.keySalt || newKeySalt();
+        const accountKey = await deriveAccountKey(centreKey, fresh.id, String(pin), keySalt);
         setSession({ accountId: fresh.id, accountKey });
+        const verifier = await verifierFor(accountKey);
+        const pinv = await pinVerifier(fresh.id, String(pin));
         // The first sign-in is also when an account's key reaches the server.
         // The manager's own verifier has to land before any other account, or
         // the server ends up with rows it cannot authenticate.
-        if (!fresh.verifier) {
-          const verifier = await verifierFor(accountKey);
-          await saveAccount(fresh.id, { verifier });
-          state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, verifier } : a));
+        if (!fresh.verifier || !fresh.keySalt) {
+          await saveAccount(fresh.id, { verifier, keySalt });
+          state.accounts = state.accounts.map((a) => (a.id === fresh.id ? { ...a, verifier, keySalt } : a));
         }
+        // Tell the server what only this phone can: the fingerprint of the PIN,
+        // so no rotation of the centre code can ever lock this person out, and
+        // the key made from the PIN alone.
+        pushOwnKey({ accountId: fresh.id, verifier, pinv, keySalt, pin: String(pin) }).catch(() => null);
+        // The manager's phone is the one that seals the centre for everyone else.
+        if (fresh.role === 'manager') ensureCentreAdopted().catch(() => null);
       } catch (e) {
         setSession(null);
       }

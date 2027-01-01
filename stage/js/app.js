@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v866';
+export const APP_BUILD = 'divebook-v867';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3893,15 +3893,26 @@ async function ensureCentreAdopted() {
   const codeId = await codeIdFor(centreKey).catch(() => null);
   if (!codeId) return null;
   const held = await meta.get('dataKey').catch(() => null);
-  if (held && held.codeId === codeId && held.dek) return held;
+  const heldHere = held && held.codeId === codeId && held.dek ? held : null;
+  // Holding a key of its own is not the same as the centre being sealed. Every
+  // phone that sets up a centre writes one at setup, and this used to answer
+  // "already sealed" for that reason alone, so the phone never asked the server
+  // and no centre was ever sealed. Only the server can say the centre is sealed:
+  // it says so once the wrapped key is on it, and the phone remembers that.
+  if (heldHere && heldHere.sealed) return heldHere;
   const r = await centreLookup(centreKey).catch(() => null);
-  if (!r || r.error) return sealFail('lookup ' + (r && r.error ? r.error : 'no answer'));
+  if (!r || r.error) {
+    // No answer is not a reason to lose the centre, and a key the phone already
+    // holds is still the key its rows are under.
+    if (heldHere) return heldHere;
+    return sealFail('lookup ' + (r && r.error ? r.error : 'no answer'));
+  }
   await meta.set('centreId', r.centreId || null).catch(() => null);
   if (r.dekWrapped) {
     try {
       const dek = await openWithKek(await codeKek(centreKey), r.dekWrapped);
       await setDataKeyB64(dek);
-      const rec = { codeId, dek, centreId: r.centreId || null, at: new Date().toISOString() };
+      const rec = { codeId, dek, centreId: r.centreId || null, sealed: true, at: new Date().toISOString() };
       await meta.set('dataKey', rec).catch(() => null);
       return rec;
     } catch (e) {
@@ -3928,6 +3939,7 @@ async function ensureCentreAdopted() {
     finalDek = dek;
   }
   await setDataKeyB64(finalDek);
+  await meta.set('dataKey', { codeId, dek: finalDek, centreId: out.centreId || (held && held.centreId) || null, sealed: true, at: new Date().toISOString() }).catch(() => null);
   const rec = { codeId, dek: finalDek, centreId: r.centreId || null, at: new Date().toISOString() };
   await meta.set('dataKey', rec).catch(() => null);
   await meta.set('sealError', null).catch(() => null);

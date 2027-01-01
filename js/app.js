@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v885';
+export const APP_BUILD = 'divebook-v886';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -16112,17 +16112,21 @@ function closeTableHtml(d) {
   };
   const body = d.liveRows
     .map(
+      // Every cell carries its own name: on a phone the table becomes a block per
+      // ticket, and the name has to travel with the figure. Without it the narrow
+      // layout printed a column of numbers with nothing to say which was paid and
+      // which was still owed.
       (r) => `<tr>
-        <td class="ct-ser" dir="ltr">${esc(r.serial || '—')}</td>
-        <td class="ct-guest">${esc(r.guest || '—')}</td>
-        <td>${esc(r.trip || '—')}</td>
-        <td>${esc(r.boat || '—')}</td>
-        <td class="ct-place">${esc(r.place || '—')}</td>
-        <td class="ct-num" dir="ltr">${esc(r.pax)}</td>
-        <td class="ct-money" dir="ltr">${esc(money(r.total, r.cur))}</td>
-        <td class="ct-money" dir="ltr">${esc(money(r.paid, r.cur))}</td>
-        <td class="ct-money" dir="ltr">${esc(money(r.due, r.cur))}</td>
-        <td class="ct-method">${esc(payMethodLabel(r.method) || t('مش مسجّل'))}</td>
+        <td class="ct-ser" dir="ltr" data-label="${esc(t('السيريال'))}">${esc(r.serial || '—')}</td>
+        <td class="ct-guest" data-label="${esc(t('اسم الضيف'))}">${esc(r.guest || '—')}</td>
+        <td data-label="${esc(t('الرحلة'))}">${esc(r.trip || '—')}</td>
+        <td data-label="${esc(t('المركب'))}">${esc(r.boat || '—')}</td>
+        <td class="ct-place" data-label="${esc(t('الفندق / الأوضة'))}">${esc(r.place || '—')}</td>
+        <td class="ct-num" dir="ltr" data-label="${esc(t('أفراد'))}">${esc(r.pax)}</td>
+        <td class="ct-money" dir="ltr" data-label="${esc(t('الإجمالي'))}">${esc(money(r.total, r.cur))}</td>
+        <td class="ct-money" dir="ltr" data-label="${esc(t('المدفوع'))}">${esc(money(r.paid, r.cur))}</td>
+        <td class="ct-money" dir="ltr" data-label="${esc(t('الباقي'))}">${esc(money(r.due, r.cur))}</td>
+        <td class="ct-method" data-label="${esc(t('الدفع'))}">${esc(payMethodLabel(r.method) || t('مش مسجّل'))}</td>
       </tr>`,
     )
     .join('');
@@ -16134,10 +16138,10 @@ function closeTableHtml(d) {
     <tbody>${body || '<tr><td colspan="10" class="ct-empty">مفيش تكتات على اسمك في اليوم ده</td></tr>'}</tbody>
     <tfoot><tr>
       <td colspan="5">${esc(t('الإجمالي'))} — ${esc(countPhrase(d.liveRows.length, 'ticket'))}</td>
-      <td class="ct-num" dir="ltr">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
-      <td class="ct-money" dir="ltr">${closeTableSum('total')}</td>
-      <td class="ct-money" dir="ltr">${closeTableSum('paid')}</td>
-      <td class="ct-money" dir="ltr">${closeTableSum('due')}</td>
+      <td class="ct-num" dir="ltr" data-label="${esc(t('أفراد'))}">${esc(d.liveRows.reduce((n, r) => n + Number(r.pax || 1), 0))}</td>
+      <td class="ct-money" dir="ltr" data-label="${esc(t('الإجمالي'))}">${closeTableSum('total')}</td>
+      <td class="ct-money" dir="ltr" data-label="${esc(t('المدفوع'))}">${closeTableSum('paid')}</td>
+      <td class="ct-money" dir="ltr" data-label="${esc(t('الباقي'))}">${closeTableSum('due')}</td>
       <td></td>
     </tr></tfoot>
   </table></div>`;

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v876';
+export const APP_BUILD = 'divebook-v877';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1478,6 +1478,15 @@ export async function boot() {
       } catch (e) {}
       try {
         for (const k of await caches.keys()) await caches.delete(k).catch(() => {});
+      } catch (e) {}
+      // Clearing the caches is not enough on its own: the service worker is
+      // still in charge, and it serves the previous build's modules out of
+      // whatever it holds next, so the same mixture comes straight back and the
+      // phone is stuck on this screen for good. The repair takes the worker out
+      // of the way too, so the reload after it reads every file from the server.
+      try {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister().catch(() => false)));
       } catch (e) {}
       location.reload();
       return;

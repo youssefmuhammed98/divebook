@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v895';
+export const APP_BUILD = 'divebook-v896';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3495,6 +3495,21 @@ async function renderInvite(token) {
 }
 
 async function renderSetup() {
+  // A centre that is already made is not made a second time. Setup ends on the
+  // codes screen and leaves the address at #/setup, and a phone that went to the
+  // background there and came back drew the setup form again — blank — over a
+  // centre that existed. Filling it a second time switched the phone onto a new
+  // centre under a fresh key and orphaned the one the manager had just made: his
+  // code opened nothing and his first morning was on an empty centre. The only
+  // phones that belong here are a phone with no centre yet, and a phone in the
+  // middle of switching to the centre whose code it just typed.
+  const heldCentre = await meta.get('centreKey').catch(() => null);
+  const pendingCentre = await meta.get('pendingCentreKey').catch(() => null);
+  const alreadySetUp = heldCentre && !pendingCentre && (await store.list('account').catch(() => [])).some((a) => a && a.role === 'manager');
+  if (alreadySetUp) {
+    location.hash = state.account ? '#/home' : '#/login';
+    return state.account ? renderHome() : renderLogin();
+  }
   // A centre born in the admin arrives with its name and phone already known:
   // the link carried a token, the server answered with the shop's name, and the
   // manager only has to write his own name and PIN.

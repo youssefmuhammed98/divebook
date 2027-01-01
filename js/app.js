@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v870';
+export const APP_BUILD = 'divebook-v871';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -18408,6 +18408,10 @@ async function renderNotify() {
       .map((g) => `<option value="${esc(g.key)}">${esc(g.boatName || '—')}</option>`)
       .join('')}`;
     if (groups.some((g) => g.key === keep)) sel.value = keep;
+    // The day has boats, so the first one is the notice he is looking for. Left
+    // on «اختار المركب» the screen showed an empty body under a full dropdown
+    // and a man on the boat had to guess that the blank line was a question.
+    else if (groups.length) sel.value = groups[0].key;
     // The choice is written down before anything can redraw the screen: coming
     // back from the print dialog must land on the same date and the same boat.
     cdwsSel = { date, boat: sel.value || '' };
@@ -18416,7 +18420,7 @@ async function renderNotify() {
     if (!g) {
       $('#n-body').innerHTML = `<div class="card"><div class="empty">${
         groups.length
-          ? esc(t('اختار المركب عشان يظهر الإشعار'))
+          ? esc(t('اختار المركب من القايمة فوق'))
           : t2(`مفيش ضيوف على ${esc(fmtDate(date))} — غيّر التاريخ`, `No guests on ${esc(fmtDate(date))} — change the date`)
       }</div></div>`;
       return;

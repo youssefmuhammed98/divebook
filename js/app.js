@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v878';
+export const APP_BUILD = 'divebook-v879';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5093,10 +5093,6 @@ function pinSheet(account) {
       <span>${esc(t('اكتب الرمز (4 أرقام)'))}</span>
     </div>
     <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
-    <p class="pin-note" id="pin-note">${esc(t2(
-      'لو الحساب ده مفتوح على تليفون تاني، الدخول هنا هينقله على التليفون ده — والتليفون التاني هيطلب الرمز تاني.',
-      'If this account is open on another phone, signing in here moves it to this phone, and the other phone asks for the PIN again.',
-    ))}</p>
     <div class="keypad" id="keypad">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
       <button class="pin-go" id="pin-go" type="button">${esc(t('دخول'))}</button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>
@@ -6659,7 +6655,6 @@ const Q_LINES = {
   diff: 'الفرق = عدّيت أقل أو أكتر من المتوقع بكام.',
   closediff: 'الفرق عن أول تقفيل = لو اليوم اتقفل أكتر من مرة، الرقم ده بيقول اتغيّر بكام.',
   repaired: 'اتظبط من الدفعات = الأرقام اتحدّثت لوحدها من الدفعات بعد ما اليوم اتقفل.',
-  overpaid: 'دفع زيادة = فلوس اتحصّلت أكتر من سعر التكت، وبتترجع أو بتتحوّل لتكت تاني.',
   written: 'مشطوب = الباقي اللي المدير شطبه، مش هيترجع.',
   role: 'الدور = المدير بيشوف كل حاجة، والبائع بيشوف حجوزاته بس.',
   stop: 'إيقاف = الحساب بيتقفل من الدخول، وحجوزاته بتفضل مكانها.',
@@ -10876,14 +10871,7 @@ function moneyProblem(price, paid) {
 // prices times the party. A number the seller typed himself says so, so nobody
 // later mistakes it for the app's own sum.
 function priceWorkLine(bk) {
-  // A ticket written before the rule existed can still say it took more than its
-  // price. It is not corrected here and its money is not hidden: the line names
-  // it so a manager can fix the ticket instead of trusting the number.
-  const overPaid =
-    Number(bk.amountPaid || 0) - Number(bk.price || 0) > 0.004
-      ? `<div class="warn">المدفوع أكتر من السعر — عدّل السعر أو المدفوع</div>`
-      : '';
-  if (bk.priceAdult == null) return overPaid;
+  if (bk.priceAdult == null) return '';
   const split = partySplit(bk);
   const bits = [`${split.adults} × ${money(bk.priceAdult, bk.currency)}`];
   if (split.children) bits.push(`${split.children} × ${money(bk.priceChild == null ? bk.priceAdult : bk.priceChild, bk.currency)}`);
@@ -11721,7 +11709,6 @@ function ticketPanel(bk) {
   // number: money taken above the price is an overpayment, and it is said in
   // words on its own line instead of reading as «€-150» in a column that
   // means «still to pay».
-  const overpaid = hasMoney ? Math.max(0, Math.round((Number(bk.amountPaid || 0) - Number(bk.price || 0)) * 100) / 100) : 0;
   const due = hasMoney ? Math.max(0, Math.round((Number(bk.price || 0) - Number(bk.amountPaid || 0)) * 100) / 100) : null;
   const cash = (v) => (v == null || v === '' ? '—' : money(v, bk.currency));
   // Anyone on the team may print or resend a ticket: a lost ticket at reception
@@ -11784,7 +11771,6 @@ function ticketPanel(bk) {
             // fact, not a warning, so it reads in the ticket's own ink.
             bk.writtenOff ? '' : `<div class="tp-row due${Number(due) > 0 ? ' owed' : ''}"><span class="tlabel">Balance</span><b>${esc(cash(due))}</b></div>`
           }
-          ${overpaid > 0 ? `<div class="tp-row"><span class="tlabel">${esc(t('دفع زيادة'))}${qmark('overpaid')}</span><b>${esc(cash(overpaid))}</b></div>` : ''}
           <div class="ticket-serial"><span dir="ltr">${esc(padSerial(bk.serial))}</span>${
             bk.sellerName ? ' · ' + esc(bk.sellerName) : ''
           }</div>
@@ -14642,10 +14628,8 @@ function renderList(arg, query) {
                 // separator is written, not implied, because the pieces were glued
                 // together («حجوزاتمحصّل») when they were pasted without a space.
                 // One line per currency, three figures in one fixed order —
-                // total, collected, balance — and «دفع زيادة» in the same place
-                // when the collected money is larger than the tickets. A zero
-                // balance is printed, because a zero in its place is a fact and
-                // a missing line is a question.
+                // total, collected, balance. A zero balance is printed, because
+                // a zero in its place is a fact and a missing line is a question.
                 .map((e) => {
                   const due = Math.max(0, Math.round((e.price - e.paid) * 100) / 100);
                   const over = Math.max(0, Math.round((e.paid - e.price) * 100) / 100);
@@ -14653,7 +14637,6 @@ function renderList(arg, query) {
                     <span class="sum-cell"><i>${esc(t('إجمالي'))}</i><b dir="ltr">${esc(money(e.price, e.cur))}</b></span>
                     ${isAssistant() ? '' : `<span class="sum-cell"><i>${esc(t('محصّل'))}</i><b dir="ltr">${esc(money(e.paid, e.cur))}</b></span>`}
                     <span class="sum-cell"><i>${esc(t('الباقي'))}</i><b dir="ltr">${esc(money(due, e.cur))}</b></span>
-                    ${over > 0 ? `<span class="sum-cell over"><i>${esc(t('دفع زيادة'))}</i><b dir="ltr">${esc(money(over, e.cur))}</b></span>` : ''}
                   </div>`;
                 })
                 .join('');
@@ -15536,11 +15519,7 @@ async function renderSheets() {
                 g.rows.length
                   ? `<span>${esc(countPhrase(g.rows.reduce((n, r) => n + partySize(r), 0), 'guest'))}</span>
               <span>${esc(t('الباقي'))} <b>${esc(moneyTotals(dueOf(g.rows), 'amountPaid'))}</b></span>
-              ${
-                moneyTotals(overOf(g.rows), 'amountPaid') === money(0, currency())
-                  ? ''
-                  : `<span class="over">${esc(t('زيادة'))} <b>${esc(moneyTotals(overOf(g.rows), 'amountPaid'))}</b></span>`
-              }`
+              `
                   : `<span class="sr-none">مفيش حجوزات — الرحلة مجدولة، والإعداد والورقة شغالين</span>`
               }
             </div>
@@ -20470,15 +20449,9 @@ function moneySummary(rows) {
   // Label on the right, money on the left, each figure unbroken: the Arabic
   // label and the Latin money are two separate runs, so neither one flips.
   const row = (label, moneyHtml) => `<span class="ml-row"><span class="ml-lb">${esc(label)}</span><span class="ml-figs" dir="ltr">${moneyHtml}</span></span>`;
-  // One figure per currency, like رجع and الصافي: two €15 surpluses are €30.
-  const overMap = new Map();
-  for (const r of overOf(rows)) {
-    if (!(Number(r.amountPaid) > 0)) continue;
-    const cur = r.currency || currency();
-    overMap.set(cur, Math.round(((overMap.get(cur) || 0) + Number(r.amountPaid)) * 100) / 100);
-  }
-  const over = [...overMap.entries()].map(([cur, total]) => ({ cur, total })).sort(byCur);
-  return `<p class="hint money-line">${row(t('رجع'), fig(back))}${row(t('الصافي'), fig(net))}${over.length ? row(t('زيادة'), fig(over)) : ''}</p>`;
+  // No «زيادة» line: a guest never pays above the price, so money above a
+  // ticket is not a state this app makes or names any more.
+  return `<p class="hint money-line">${row(t('رجع'), fig(back))}${row(t('الصافي'), fig(net))}</p>`;
 }
 // تقرير مبيعات is a sales report. The only cash figures it carries are the
 // refund, named as cash so it can never be read as part of إيراد الرحلات, and
@@ -20531,7 +20504,6 @@ function reportCashNote(rows) {
   if (backCancelled.length) bits.push(chip(t('رجع'), t('على تكت ملغي'), moneyLine(backCancelled)));
   if (backLive.length) bits.push(chip(t('رجع'), t('على تكت لسه شغال'), moneyLine(backLive)));
   if (backRest.length) bits.push(chip(t('رجع'), '', moneyLine(backRest)));
-  if (over.length) bits.push(chip(t('زيادة'), t('دفع أكتر من السعر'), moneyLine(over)));
   return bits.length ? `<div class="money-notes">${bits.join('')}</div>` : '';
 }
 function netTotals(rows) {
@@ -20963,12 +20935,6 @@ function dueOfBooking(b) {
   // Never a negative balance: an overpayment is not money still owed, and a
   // negative here would flow into every total that adds a balance up.
   return Math.max(0, Math.round((Number(b.price || 0) - Number(b.amountPaid || 0)) * 100) / 100);
-}
-
-// Money taken above the price. It is not a balance and it is never silent: the
-// ticket screen and the paper name it on its own line.
-function overpaidOf(b) {
-  return Math.max(0, Math.round((Number(b.amountPaid || 0) - Number(b.price || 0)) * 100) / 100);
 }
 
 function owedBookings() {
@@ -21413,17 +21379,6 @@ async function renderCentreInfo() {
       <button class="primary" id="ci-save">${esc(t('احفظ'))}</button>
     </div>
     <p class="hint">الاسم واللوجو والعنوان والتليفون والموقع بيطلعوا فوق كل ورقة من ورق التطبيق. اللي تسيبه فاضي مش بيتطبع خالص.</p>
-    <h2 class="section">المزامنة</h2>
-    <div class="set-list">
-      <div class="card form">
-        <div class="hint" id="s-sync-out">${esc(
-          // Read at the moment the screen is drawn, from the licence, not from
-          // whatever the last round trip said: a centre whose subscription has
-          // lapsed must never read «متزامن» here.
-          syncStopped() ? syncStoppedWhy() : state.syncStatus || ''
-        )}</div>
-      </div>
-    </div>
     `,
     { active: 'settings', back: '#/settings' },
   );

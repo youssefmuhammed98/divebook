@@ -27,7 +27,7 @@ import { getLang } from './lang.js';
 // every paper, so the explanation is learned once.
 export function defsFoot(W) {
   return `<div class="doc-defs"><div>${W(
-    '«محصّل النهاردة» = فلوس التكتات اللي اتعملت النهاردة.',
+    '«التحصيل النهاردة» = فلوس التكتات اللي اتعملت النهاردة.',
     '“Collected today” = money on the tickets written today.',
   )}</div><div>${W(
     '«هتسلّم النهاردة» = كل كاش دخل النهاردة، حتى لو على تكت قديم، ناقص اللي رجع للضيوف.',
@@ -2681,7 +2681,7 @@ export function printSalesReport({ centre, sellerName, from, to, rows, currency,
   const head = `
     <div class="dc-band sr-band">
       <div class="dc-box dc-box-money"><b>${figs(figList('rev'))}</b><span>${BI('إيراد الرحلات', 'Trip revenue')}</span></div>
-      <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>${BI('المحصل', 'Collected')}</span></div>
+      <div class="dc-box dc-box-money"><b>${figs(figList('paid'))}</b><span>${BI('التحصيل', 'Collected')}</span></div>
       <div class="dc-box dc-box-money"><b>${figs(figList('due'))}</b><span>${BI('الباقي', 'Balance due')}</span></div>
     </div>
     ${backList.length ? noteLines(
@@ -3601,7 +3601,7 @@ export function printDayClose({ centre = {}, dateLabel = '', dayAr = '', dayEn =
       <div class="dc-box dc-box-money"><b>${dcFigs(sums.due, money1(0, sheetCur))}</b><span>${W('لسه ما اتدفعش', 'still owed')}</span></div>
     </div>
     ${noteLines(
-      'الأرقام دي مش طرح بعض: المحصّل اللي اتحصّل في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. الكاش هو السطر اللي تحت.',
+      'الأرقام دي مش طرح بعض: التحصيل اللي دخل في اليوم ده على تكتات اليوم، والمرتجع اللي رجع للضيوف، والمشطوب اللي اتشطب، والباقي اللي لسه ما اتدفعش. الكاش هو السطر اللي تحت.',
       'These figures do not subtract into each other: what was collected on this day on this day\u2019s tickets, what went back to guests, what was written off from the balance, and what guests still owe. The drawer is below: cash in less cash out.',
     )}
     ${(() => {

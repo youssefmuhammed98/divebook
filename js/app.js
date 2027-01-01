@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v899';
+export const APP_BUILD = 'divebook-v900';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6742,7 +6742,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeTips(
 // words. Small and quiet, the same weight as the marker that was already on the
 // card — a marker is not a button and must not make a row taller.
 const Q_LINES = {
-  paid: 'محصّل النهاردة = فلوس التكتات اللي اتعملت النهاردة.',
+  paid: 'التحصيل النهاردة = فلوس التكتات اللي اتعملت النهاردة.',
   booking: 'حجز = عدد التكتات اللي على اليوم ده.',
   guest: 'ضيف = عدد الضيوف على التكتات دي، كبار وأطفال ورضّع.',
   trip: 'رحلة = عدد الرحلات اللي بتمشي النهاردة.',
@@ -7263,13 +7263,13 @@ function renderHome() {
     ${firstPull ? `<div class="stat-grid home-band">
       <div class="stat"><b class="rev-figs">…</b><span>${esc(t('رحلات النهاردة'))}</span></div>
       <div class="stat"><b class="rev-figs">…</b><span>${esc(t('ضيوف النهاردة'))}</span></div>
-      <div class="stat rev money inrow"><b class="rev-figs">…</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">…</b><span>${esc(t('التحصيل النهاردة'))}</span></div>
     </div>
     <p class="hint center">${esc(t('بنجيب أرقام النهاردة من السيرفر — ثانية واحدة.'))}</p>` : ''}
     ${isSeller() && !firstPull ? `<h2 class="section">${esc(t('مبيعاتك النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('التحصيل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isAssistant() && !firstPull ? `<h2 class="section">${esc(t('السنتر النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
@@ -7279,7 +7279,7 @@ function renderHome() {
     ${(isManager() || isAccountant()) && !firstPull ? `<h2 class="section">${esc(t('السنتر النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('محصّل النهاردة'))}</span></div>
+      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('التحصيل النهاردة'))}</span></div>
     </div>${pendingHandoverRows()}${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${(() => {
@@ -10990,7 +10990,7 @@ function priceOf(v) {
 // What is wrong with the money he typed, in his words, or an empty string. The
 // field refuses it as he types and saveBooking refuses it again before the
 // ticket is written: a negative price is not a discount, it is a hole in the
-// day's takings, and the seller's home printed it as «€ -50 محصّل».
+// day's takings, and the seller's home printed it as «€ -50 التحصيل».
 function moneyProblem(price, paid) {
   if (!Number.isFinite(price) || !Number.isFinite(paid)) return 'اكتب السعر والمدفوع أرقام';
   if (price < 0) return 'السعر مش ممكن يكون بالسالب';
@@ -14725,7 +14725,7 @@ function renderList(arg, query) {
       )} — ${countPhrase(rows.filter((r) => !r.cancelled).length, 'booking')}${
         showMoney()
           ? // One currency per line. moneyTotals() joined two currencies into one
-            // string — «محصّل €900 · ج.م 0 · إجمالي €720 · ج.م 500» — and in an RTL
+            // string — «التحصيل €900 · ج.م 0 · إجمالي €720 · ج.م 500» — and in an RTL
             // line the second currency sat between the two labelled figures, so
             // each number bound to the wrong label. The sums were right; the
             // sentence was not.
@@ -14762,7 +14762,7 @@ function renderList(arg, query) {
                 // currencies used to sit inside one sentence, and in an RTL line the
                 // second currency landed between the two labelled figures. The
                 // separator is written, not implied, because the pieces were glued
-                // together («حجوزاتمحصّل») when they were pasted without a space.
+                // together («حجوزاتالتحصيل») when they were pasted without a space.
                 // One line per currency, three figures in one fixed order —
                 // total, collected, balance. A zero balance is printed, because
                 // a zero in its place is a fact and a missing line is a question.
@@ -14771,7 +14771,7 @@ function renderList(arg, query) {
                   const over = Math.max(0, Math.round((e.paid - e.price) * 100) / 100);
                   return `<div class="sum-line">
                     <span class="sum-cell"><i>${esc(t('إجمالي'))}</i><b dir="ltr">${esc(money(e.price, e.cur))}</b></span>
-                    ${isAssistant() ? '' : `<span class="sum-cell"><i>${esc(t('محصّل'))}</i><b dir="ltr">${esc(money(e.paid, e.cur))}</b></span>`}
+                    ${isAssistant() ? '' : `<span class="sum-cell"><i>${esc(t('التحصيل'))}</i><b dir="ltr">${esc(money(e.paid, e.cur))}</b></span>`}
                     <span class="sum-cell"><i>${esc(t('الباقي'))}</i><b dir="ltr">${esc(money(due, e.cur))}</b></span>
                   </div>`;
                 })
@@ -16712,7 +16712,7 @@ function renderClose() {
       const moved = after.length > 0 || inn.size > 0 || out.size > 0;
       return `<div class="card close-stale${moved ? ' on' : ''}">
         <div class="list-total">${esc(moved ? t('اليوم ده اتقفل وفيه حركة بعده') : t('اليوم ده اتقفل قبل كده'))}</div>
-        <p class="hint">${pair(t('آخر تقفيل محفوظ') + ' ' + fmtTime(last.at), '')} — ${pair(arDigits(last.tickets || 0) + ' ' + t('تكت'), '')} · ${pair(t('محصّل'), figsHtml(last.paid))} · ${pair(t('رجع'), figsHtml(last.refunded))}</p>
+        <p class="hint">${pair(t('آخر تقفيل محفوظ') + ' ' + fmtTime(last.at), '')} — ${pair(arDigits(last.tickets || 0) + ' ' + t('تكت'), '')} · ${pair(t('التحصيل'), figsHtml(last.paid))} · ${pair(t('رجع'), figsHtml(last.refunded))}</p>
         ${moved ? `<p class="hint">${pair(t('بعده') + ':', arDigits(after.length) + ' ' + t('تكت جديد'))} · ${pair(t('دخل'), figs(inn))} · ${pair(t('رجع'), figs(out))}</p>
         <p class="hint">${esc(t('الورقة اللي اتطبعت ساعتها مش فيها ده. اطبعها تاني من سجل التقفيل عشان تبقى مطابقة.'))}</p>` : ''}
       </div>`;
@@ -16764,7 +16764,7 @@ function renderClose() {
     <p class="hint">${
       getLang() === 'en'
         ? `These figures are on today's tickets${sellerId ? ` under ${esc(pickedName)}` : ' for every seller'}. Refunds come off what was collected; the rest is what is still unpaid.`
-        : `${sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`} الاسترجاع بيتشال من المحصّل، والباقي هو اللي لسه ما اتدفعش.`
+        : `${sellerId ? `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} اللي عليها اسم ${esc(pickedName)}.` : `الأرقام دي على تكتات ${esc(dayWords('النهاردة', date, 'ar'))} لكل البائعين.`} الاسترجاع بيتشال من التحصيل، والباقي هو اللي لسه ما اتدفعش.`
     }</p>
     <div class="close-paper">
       <div class="seg s2 print-lang" id="cl-plang">
@@ -17118,7 +17118,7 @@ function renderClose() {
     // up, so the backup screen said «مش فيها آخر تعديل» for up to three minutes
     // over a copy that did hold the close. Row first, then the reload, then the
     // copy, so the screen's own line is true the moment he looks at it.
-    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} محصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
+    await logEvent(`${allSellers ? 'قفل يوم كل البائعين' : 'قفل يومه'}: ${f.bookings} تكت · ${moneyLine(keptPaid)} اتحصّل · ${moneyLine(f.back)} رجع${f.wo && f.wo.length ? ` · ${moneyLine(f.wo)} مشطوب` : ''}`, { kind: 'dayclose', targetId: date });
     await reload();
     await autoBackup(true).catch(() => {});
     // The confirmation comes after the redraw: it is its own box, so it stays on
@@ -17149,7 +17149,7 @@ function figsHtml(list) {
 // A saved close is a record of what happened at the moment it was signed: the
 // collected figure, what went back, what was owed, the tickets and the guests.
 // This used to recompute those from the live rows every time the log opened and
-// write the answer back — so a ticket sold after the close turned «محصّل وقت
+// write the answer back — so a ticket sold after the close turned «التحصيل وقت
 // التقفيل €90» into €110 while the counted figure and the difference stayed at
 // 90 and «مطابق», and a record that no longer added up still claimed it did.
 // Nothing is recomputed now: a later sale belongs to the next close, and the
@@ -17335,7 +17335,7 @@ function renderMySales() {
     <div class="stat-grid">
       <div class="stat">${statCard(trips.length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      <div class="stat rev money"><b>${esc(moneyTotals(mine, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></div>
+      <div class="stat rev money"><b>${esc(moneyTotals(mine, 'amountPaid'))}</b><span>${esc(t('التحصيل'))}</span></div>
     </div>
     <h2 class="section">${esc(t('رحلاتي'))}</h2>
     <div class="card rank-card">
@@ -17345,7 +17345,7 @@ function renderMySales() {
               .map(
                 (tr) => `<div class="rank-row">
           <span class="rank-main"><b>${esc(tr.trip)}</b><span class="rank-sub">${esc(fmtDate(tr.date))} · ${esc(countPhrase(tr.guests, 'guest'))}</span></span>
-          <span class="rank-fig"><b>${esc(moneyTotals(tr.rows, 'amountPaid'))}</b><span>${esc(t('محصّل'))}</span></span>
+          <span class="rank-fig"><b>${esc(moneyTotals(tr.rows, 'amountPaid'))}</b><span>${esc(t('التحصيل'))}</span></span>
         </div>`,
               )
               .join('')
@@ -17508,7 +17508,7 @@ function renderManager() {
     <div class="stat-grid">
       <div class="stat">${statCard(tripsOnDay(todayISO()).length, 'trip')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t(isManager() ? 'المحصّل النهاردة — السنتر' : 'المحصّل النهاردة — بتاعك'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
+      ${showMoney() ? `<div class="stat rev money" id="m-rev" role="button" tabindex="0"><b class="rev-figs"><span class="rev-fig main${revRest.length ? ' stepped' : ''}">${esc(money(revMain.total, revMain.cur))}</span>${revRest.map((r) => `<span class="rev-fig sub">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t(isManager() ? 'التحصيل النهاردة — السنتر' : 'التحصيل النهاردة — بتاعك'))}</span><span class="hint tap-hint">اضغط للتفصيل</span></div>` : ''}
     </div>
     <div class="quick-row" style="margin:2px 0 6px">
       <button class="quick" data-go="#/today">${esc(t('تكتات النهاردة'))}</button>
@@ -17583,7 +17583,7 @@ function revenueSheet(today) {
         })
         .join('')
     : `<div class="empty">مفيش حجوزات النهاردة</div>`;
-  sheet(`<h2 class="section">المحصّل النهاردة — ${esc(fmtDate(todayISO()))}</h2>
+  sheet(`<h2 class="section">التحصيل النهاردة — ${esc(fmtDate(todayISO()))}</h2>
     <div class="card">${body}</div>
     <p class="hint">كل عملة لوحدها: مفيش جمع بين عملتين، ومفيش تحويل.</p>`);
 }
@@ -19480,14 +19480,14 @@ function accountsXlsx(kind, date) {
     return { name: 'الفلوس', rows: [PAY_COLS, ...rows, [], ...tot] };
   };
   const closeSheet = (from, to) => {
-    const cols = ['التاريخ', 'اللي قفل', 'الدور', 'الوقت', 'تكتات', 'محصّل', 'العملة', 'اللي عدّه', 'الفرق', 'السبب'];
+    const cols = ['التاريخ', 'اللي قفل', 'الدور', 'الوقت', 'تكتات', 'التحصيل', 'العملة', 'اللي عدّه', 'الفرق', 'السبب'];
     const rows = (state.daycloses || [])
       .filter((r) => r.date >= from && r.date <= to)
       .sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.at || '').localeCompare(String(b.at || '')))
       .map((r) => {
         const list = r.paid || [];
         // One currency is the ordinary case, and it belongs in two cells: the
-        // figure under «محصّل» and its code under «العملة». Writing «EUR 165» in
+        // figure under «التحصيل» and its code under «العملة». Writing «EUR 165» in
         // the amount cell left the currency column empty and pushed «اللي عدّه»
         // and the rest a column left of their heads.
         const paid = list.length === 1 ? r2(list[0].total) : list.map((x) => `${x.cur} ${r2(x.total)}`).join(' · ');
@@ -20461,15 +20461,15 @@ function renderSellerReport() {
     <div class="card form">
       <label>${esc(t('من'))}<input type="date" id="sr-from" value="${esc(from)}"></label>
       <label>${esc(t('إلى'))}<input type="date" id="sr-to" value="${esc(to)}"></label>
-      <div class="hint">${esc(t('الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي اللي فلوسه رجعت للضيف مش محسوب في المحصّل؛ اللي اتلغى وفلوسه فضلت مع السنتر محسوب.'))}</div>
+      <div class="hint">${esc(t('الحجوزات والضيوف بتاريخ الرحلة. الفلوس بتاريخ الاستلام — اللي اتدفع في الفترة دي، حتى لو التكت لرحلة يوم تاني. الحجز الملغي اللي فلوسه رجعت للضيف مش محسوب في التحصيل؛ اللي اتلغى وفلوسه فضلت مع السنتر محسوب.'))}</div>
     </div>
     <div class="stat-grid">
       <div class="stat">${statCard(booked, 'booking')}</div>
       <div class="stat">${statCard(guests, 'guest')}</div>
-      ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyLine(cashInRange(from, to, null)))}</b><span>${esc(t('محصّل'))}</span></div>` : ''}
+      ${showMoney() ? `<div class="stat rev money"><b>${esc(moneyLine(cashInRange(from, to, null)))}</b><span>${esc(t('التحصيل'))}</span></div>` : ''}
     </div>
     <h2 class="section">${esc(t('لكل بائع'))}</h2>
-    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>${esc(t('البائع'))}</th><th>${esc(t('حجوزات'))}</th><th>${esc(t('محصّل'))}</th><th>${esc(t('الباقي'))}</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="mini money-table"><thead><tr><th>${esc(t('البائع'))}</th><th>${esc(t('حجوزات'))}</th><th>${esc(t('التحصيل'))}</th><th>${esc(t('الباقي'))}</th></tr></thead><tbody>
       ${
         list
           .map(
@@ -20483,7 +20483,7 @@ function renderSellerReport() {
     </tbody>
     <tfoot><tr><th>${esc(t('المجموع'))}</th><th>${booked}</th><th class="money-cell">${esc(moneyLine(cashInRange(from, to, null)))}</th><th class="money-cell">${moneyCell(dueOf(live.filter((b) => !b.writtenOff)))}</th></tr></tfoot>
     </table></div>
-    <div class="hint">${esc(t('محصّل'))} ${esc(moneyLine(cashInRange(from, to, null)))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
+    <div class="hint">${esc(t('التحصيل'))} ${esc(moneyLine(cashInRange(from, to, null)))} · ${esc(t('إجمالي'))} ${esc(moneyTotals(live, 'price'))}</div>
     <p class="hint">${esc(t('قراءة بس — مفيش حجز بيتغير من هنا.'))}</p>`,
     { active: 'manager', back: '#/manager' },
   );
@@ -20979,7 +20979,7 @@ function collectSheet(bk) {
   const s = sheet(`<div class="pad form">
     <h3>${esc(t('تحصيل'))}</h3>
     <p class="hint">${esc(t('الباقي على التكت'))} ${esc(money(due, cur))} — ${esc(t('السعر'))} ${esc(money(bk.price, cur))} · ${esc(t('المدفوع'))} ${esc(money(bk.amountPaid, cur))}</p>
-    <label>${esc(t('المبلغ المحصّل'))} <span class="muted">(${esc(cur)})</span>
+    <label>${esc(t('المبلغ اللي اتحصّل'))} <span class="muted">(${esc(cur)})</span>
       <input id="col-amount" type="number" inputmode="decimal" step="0.01" min="0" max="${due}" dir="ltr" autocomplete="off">
     </label>
     <p class="hint" id="col-max-note">${esc(t('الباقي على التكت'))} ${esc(money(due, cur))} — ${esc(t('متقدرش تسجّل أكتر من كده'))}</p>
@@ -21454,7 +21454,7 @@ function renderRank() {
         trips,
         (tr, n) => `<div class="rank-row">
           <span class="rank-n">${n}</span>
-          <span class="rank-main"><b>${esc(tr.name)}</b><span class="rank-sub">${esc(t('محصّل'))} ${esc(moneyTotals(tr.rows, 'amountPaid'))}</span></span>
+          <span class="rank-main"><b>${esc(tr.name)}</b><span class="rank-sub">${esc(t('التحصيل'))} ${esc(moneyTotals(tr.rows, 'amountPaid'))}</span></span>
           <span class="rank-fig">${statCard(tr.rows.length, 'booking')}</span>
         </div>`,
       )}
@@ -22145,7 +22145,7 @@ const PAPERS = [
     code: 'DC-01',
     group: 'day',
     name: 'تقفيل اليوم',
-    line: 'المحصّل والاسترجاع والكاش اللي في الإيد، على تكتات اليوم — الورقة اللي بتتقفل بيها اليوم.',
+    line: 'التحصيل والاسترجاع والكاش اللي في الإيد، على تكتات اليوم — الورقة اللي بتتقفل بيها اليوم.',
     needs: 'محتاج اليوم والبائع.',
     build(body) {
       body.innerHTML = `${paperDateField('pw-dc-date')}${paperSellerSelectHtml('pw-dc-seller')}
@@ -22263,7 +22263,7 @@ const PAPERS = [
     code: 'SR-01',
     group: 'day',
     name: 'تقرير مبيعات',
-    line: 'من تاريخ لتاريخ: إيراد الرحلات، والمحصّل، والباقي، واللي اتشطب.',
+    line: 'من تاريخ لتاريخ: إيراد الرحلات، والتحصيل، والباقي، واللي اتشطب.',
     needs: 'محتاج من تاريخ، لتاريخ، والبائع.',
     build(body) {
       body.innerHTML = `<div class="field-grid">

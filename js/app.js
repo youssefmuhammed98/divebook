@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v869';
+export const APP_BUILD = 'divebook-v870';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -9404,12 +9404,24 @@ function renderTrip() {
     }
     party[i] = g;
     if (changes.length) {
-      const go = await askOk({
-        title: t('فيه بيانات مكتوبة بالفعل'),
-        body: `اللي في الصورة مختلف عن اللي كتبته — ${changes.join(' · ')}`,
-        ok: t('استبدلها'),
-        cancel: t('سيبها زي ما هي'),
-      });
+      // The sheet sits over a form that stays exactly as it was, so a tap on
+      // «امسح» looked like nothing happened at all. While the sheet is open the
+      // form says so at its top, and the line goes when the sheet does.
+      const cue = document.createElement('div');
+      cue.className = 'form-cue';
+      cue.textContent = t('فيه بيانات مكتوبة بالفعل — اختار فوق: استبدلها ولا سيبها');
+      form.prepend(cue);
+      let go = false;
+      try {
+        go = await askOk({
+          title: t('فيه بيانات مكتوبة بالفعل'),
+          body: `اللي في الصورة مختلف عن اللي كتبته — ${changes.join(' · ')}`,
+          ok: t('استبدلها'),
+          cancel: t('سيبها زي ما هي'),
+        });
+      } finally {
+        cue.remove();
+      }
       if (go) {
         for (const [k] of GUEST_FIELDS) {
           const val = String(fields[k] == null ? '' : fields[k]).trim();
@@ -9686,7 +9698,7 @@ function renderTrip() {
     // The strip is the ticket's own shape: who is on it, then the three figures
     // he reads back to the guest before he presses the button.
     payLine.innerHTML = `<div class="pay-strip">
-        <div class="pay-head"><b>${esc(t('ملخص التكت'))}</b><span class="pay-guests">${heads} ${heads === 1 ? esc(t('ضيف')) : esc(t('ضيوف'))}</span></div>
+        <div class="pay-head"><b>${esc(t('ملخص التكت'))}</b><span class="pay-cur${cur !== currency() ? ' other' : ''}" dir="ltr">${esc(cur)}</span><span class="pay-guests">${heads} ${heads === 1 ? esc(t('ضيف')) : esc(t('ضيوف'))}</span></div>
         <div class="pay-cells">
           <div class="pay-cell"><span>${words[0]}</span><b>${money(price, cur)}</b></div>
           <div class="pay-cell"><span>${words[1]}</span><b>${money(paid, cur)}</b></div>

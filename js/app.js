@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v890';
+export const APP_BUILD = 'divebook-v891';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -23350,10 +23350,11 @@ async function startReset() {
       // failed the sheet used to close and say nothing: the phone was empty, the
       // server still held every booking, and the next sync that got through put
       // them all back — a wipe that undid itself with no word to the manager.
-      let pushed = true;
-      await syncNow({ force: true }).catch(() => {
-        pushed = false;
-      });
+      // syncNow answers, it does not throw: a failed push comes back as
+      // { error } or { offline } and the promise still resolves, so a catch
+      // here would never run and the wipe would go on claiming success.
+      const push = await syncNow({ force: true }).catch(() => ({ error: 'threw' }));
+      const pushed = !(push && (push.error || push.offline));
       await reload();
       if (!pushed) {
         await askOk({

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v879';
+export const APP_BUILD = 'divebook-v880';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -216,18 +216,13 @@ const showMoney = () => true;
 // currency this phone last sold in, and the pound for a phone that has never
 // sold. A centre set up before this keeps the answer it was given, so its
 // prices do not change under it.
-// The centre's own money, and nothing else. This used to fall back to the
-// currency of the last ticket written, so one euro ticket sold on a pound
-// centre made the euro the app's own currency until the next ticket: the
-// ranking list then put the euro first in every figure, every box and every
-// totals line, and the pound was demoted on its own dashboard. A centre's
-// currency is a setting, not a guess from the last thing through the door; a
-// centre that never set one gets the app's own default.
-const currency = () => (state.centre && state.centre.currency) || 'EGP';
-// The four currencies the app sells in, with the pound first: a centre that has
-// not answered yet starts on the money in the drawer of the centres this app is
-// sold to.
-const CENTRE_CURRENCIES = [['EGP', 'EGP ج.م'], ['EUR', 'EUR €'], ['USD', 'USD $'], ['GBP', 'GBP £']];
+// A centre has no currency of its own. Money belongs to the ticket: the seller
+// picks the currency on each ticket, the ticket keeps it, and every total is one
+// figure per currency, never added together and never converted. Nothing is
+// guessed from the last thing through the door. With no currency named, money()
+// prints the amount on its own, so a day with no money is a bare 0 and a day
+// with one ticket carries that ticket's currency.
+const currency = () => '';
 const visibleBookings = () =>
   isSeller() ? state.bookings.filter((b) => b.sellerId === state.account.id) : state.bookings;
 // A stored instant is read in the phone's own day. `new Date().toISOString()
@@ -1235,7 +1230,7 @@ async function migrateCurrency() {
     const trip = (state.lists || []).find(
       (l) => l && l.type === 'trip' && l.active !== false && String(l.name || '').trim() === String(b.tripName || '').trim(),
     );
-    const resolved = String((trip && trip.currency) || '').trim() || String((state.centre && state.centre.currency) || '').trim();
+    const resolved = String((trip && trip.currency) || '').trim();
     if (!resolved) {
       unknown++;
       continue;
@@ -3493,7 +3488,6 @@ async function renderSetup() {
     <p class="muted">${esc(t('أول تشغيل على هذا الجهاز. اعمل حساب المدير الأول.'))}</p>
     <form id="setup-form" class="card form" novalidate style="width:100%;text-align:start">
       <label>${esc(t('اسم السنتر'))}<input name="centre" required value="${esc(invite ? invite.name : '')}" placeholder="اسم سنترك" autocomplete="organization"></label>
-      <label>${esc(t('عملة السنتر'))}<select name="currency">${CENTRE_CURRENCIES.map(([v, l]) => `<option value="${v}"${v === 'EGP' ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
       <label>${esc(t('رقم التليفون (يظهر على التكت)'))}<input name="phone" inputmode="tel" dir="ltr" style="text-align:left" value="${esc(invite ? invite.phone : '')}" placeholder="+20 12 1234 5678"></label>
       <label>${esc(t('لوجو السنتر (اختياري — بيظهر على التكت)'))}
         <span class="file-shell">
@@ -3621,15 +3615,11 @@ async function renderSetup() {
         await meta.set('dataKey', { codeId, dek, at: new Date().toISOString() }).catch(() => null);
       }
     } catch (e) {}
-    // The centre's own money is asked here, once, and stored on the centre. It
-    // is what every figure, every box and every totals line leads with; without
-    // it the app had to guess, and the guess was the currency of the last ticket
-    // through the door. The per-ticket picker is unchanged: a seller can still
-    // sell a euro ticket on a pound centre, and that ticket still prints in euros.
+    // The centre's name, phone and logo, and nothing about money: a centre has
+    // no currency. The first ticket's currency is the seller's pick.
     state.centre = {
       name: f.get('centre'),
       phone: f.get('phone'),
-      currency: String(f.get('currency') || 'EGP'),
       createdAt: new Date().toISOString(),
     };
     const logoFile = f.get('logo');
@@ -9185,7 +9175,7 @@ function renderTrip() {
     // nothing to add there, and the only door into this form was «مش معاه
     // باسبور». The form opens with an empty draft instead: the step tabs above
     // it are the way through, and nothing is written until he saves.
-    state.draft = { id: uid(), createdAt: new Date().toISOString(), tripDate: todayISO(), pax: 1, guests: [], currency: currency() };
+    state.draft = { id: uid(), createdAt: new Date().toISOString(), tripDate: todayISO(), pax: 1, guests: [], currency: lastTicketCurrency() || '' };
     draft = state.draft;
   }
 
@@ -9239,7 +9229,7 @@ function renderTrip() {
           </div>
           <input type="hidden" name="priceAskPrice" id="price-ask-price">
           <input type="hidden" name="priceAskReason" id="price-ask-reason">
-          ${selectField('currency', t('العملة'), currency(), CURRENCIES, { cls: 'field-cur' })}
+          ${selectField('currency', t('العملة'), draft.currency || lastTicketCurrency() || '', CURRENCIES, { cls: 'field-cur' })}
           ${textField('amountPaid', t('المدفوع'), '0', { type: 'number', step: '0.01', min: 0, max: MAX_TICKET_MONEY })}
           ${selectField('payMethod', t('طريقة الدفع'), 'cash', PAY_METHODS)}
           <div class="field-block"><span class="lbl-row">${esc(t('عدد الضيوف على التكت'))}</span>
@@ -9697,7 +9687,7 @@ function renderTrip() {
     // moment the trip is picked instead of a zero in a locked box.
     const adults = Math.max(1, heads - children);
     const total = Math.round((adults * adult + children * child + infants * infant) * 100) / 100;
-    const cur = (form.querySelector('[name="currency"]') || {}).value || 'EUR';
+    const cur = (form.querySelector('[name="currency"]') || {}).value || '';
     const typed = String(priceEl.value || '').trim();
     if (typed === '' || typed === autoLast) {
       priceEl.value = String(total);
@@ -9729,7 +9719,7 @@ function renderTrip() {
       return;
     }
     const paid = typed === '' ? 0 : Number(typed) || 0;
-    const cur = (curEl && curEl.value) || 'EUR';
+    const cur = (curEl && curEl.value) || '';
     // The box says what is wrong the moment it is wrong, instead of letting him
     // read a «-50» as a ticket total and only finding out at the day close.
     const problem = moneyProblem(price, paid);
@@ -10120,6 +10110,27 @@ function renderTrip() {
   };
   const tripNameEl = form.querySelector('[name="tripName"]');
   if (tripNameEl) tripNameEl.addEventListener('change', followTripMode);
+  // The ticket's money follows the trip. A trip that carries a currency of its
+  // own fills the ticket's, so the desk's usual trip needs no tap; a trip with
+  // none leaves the form on the last ticket's currency, and the seller picks.
+  // His own pick is never overwritten: once he has touched the field, the trip
+  // stops steering it.
+  const curEl = form.querySelector('[name="currency"]');
+  let curTouched = false;
+  const followTripCurrency = () => {
+    if (!curEl || curTouched) return;
+    const tn = String((form.querySelector('[name="tripName"]') || {}).value || '').trim();
+    if (!tn) return;
+    const trip = state.lists.find((l) => l.type === 'trip' && l.name === tn && l.active !== false);
+    const cur = String((trip && trip.currency) || '').trim();
+    if (cur) curEl.value = cur;
+  };
+  if (curEl) {
+    curEl.addEventListener('change', () => {
+      curTouched = true;
+      keep();
+    });
+  }
   // setMode is defined below, and followTripMode calls it whenever the form
   // opens with a trip already chosen — a resumed draft, which is a normal
   // Tuesday at a desk. Called here, it threw «Cannot access 'setMode' before
@@ -10143,6 +10154,7 @@ function renderTrip() {
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
   followTripMode();
+  followTripCurrency();
   prefillTime();
   lockPrice();
 
@@ -10273,6 +10285,12 @@ function renderTrip() {
     for (const field of ['firstName', 'lastName', 'tripDate', 'tripName', 'boatName', 'price']) {
       if (!String(merged[field] || '').trim()) problems.push({ field, msg: missing(fieldLabel(field)) });
     }
+    // Every ticket names its money. There is no centre currency to fall back on
+    // any more, so a ticket saved without one would print a figure with nothing
+    // saying what it is — and the day's totals would have a currency-less row.
+    // The seller picks it here; the form opens on the trip's currency, else on
+    // the last ticket's, and this is the one case where he must choose.
+    if (!String(merged.currency || '').trim()) problems.push({ field: 'currency', msg: missing('العملة') });
     // The guest's ticket says when the boat leaves. A trip with two departures
     // on the day's schedule was ticketed with no time at all, and the paper
     // printed «Time —» in the guest's hand.
@@ -10316,8 +10334,8 @@ function renderTrip() {
         field: 'amountPaid',
         msg:
           getLang() === 'en'
-            ? `Paid ${money(paidNum, merged.currency || 'EUR')} is more than the price ${money(priceNum, merged.currency || 'EUR')} — record the price and hand the change back to the guest.`
-            : `المدفوع ${money(paidNum, merged.currency || 'EUR')} أكبر من السعر ${money(priceNum, merged.currency || 'EUR')} — سجّل السعر، والباقي رجّعه للضيف.`,
+            ? `Paid ${money(paidNum, merged.currency)} is more than the price ${money(priceNum, merged.currency)} — record the price and hand the change back to the guest.`
+            : `المدفوع ${money(paidNum, merged.currency)} أكبر من السعر ${money(priceNum, merged.currency)} — سجّل السعر، والباقي رجّعه للضيف.`,
       });
     }
     if (v.isPrivate) {
@@ -12124,12 +12142,10 @@ function writesBlocked() {
 // centre with nothing set starts on the pound, because that is the money in the
 // drawer of the centres this app is sold to.
 function lastCurrency() {
-  // The centre's own currency, and nothing else. It used to fall back to the
-  // currency of the last ticket written, which is how one euro sale turned the
-  // app's own money into euros until the next ticket. A new ticket opens on the
-  // centre's currency; a seller who sells in another one changes it on the
-  // ticket, and that choice is stored on the ticket, not borrowed by the centre.
-  return (state.centre && state.centre.currency) || '';
+  // The currency the last ticket on this phone was written in. There is no
+  // centre currency to fall back on: a new ticket opens on what the desk sold
+  // last, and a desk that has never sold anything lets the seller pick.
+  return lastTicketCurrency();
 }
 
 // The currency the last ticket on this phone was written in. A seller who sells
@@ -19872,7 +19888,7 @@ function renderLists() {
             ${textField(`l-price-${type}`, t('سعر الكبير'), '', { type: 'number', step: '0.01' })}
             ${textField(`l-price-child-${type}`, t('سعر الطفل'), '', { type: 'number', step: '0.01', hint: t('فاضي = زي الكبير') })}
             ${textField(`l-price-infant-${type}`, t('سعر الرضيع'), '', { type: 'number', step: '0.01', hint: t('فاضي = ببلاش'), span2: true })}
-            ${selectField(`l-cur-${type}`, 'العملة', currency(), [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م'], ['GBP', 'GBP £']])}
+            ${selectField(`l-cur-${type}`, 'العملة', lastTicketCurrency() || '', [['EUR', 'EUR €'], ['USD', 'USD $'], ['EGP', 'EGP ج.م'], ['GBP', 'GBP £']])}
             ${textField(`l-s1-${type}`, 'موقع 1', '')}
             ${textField(`l-s2-${type}`, 'موقع 2', '')}
             ${textField(`l-s3-${type}`, 'موقع 3', '')}
@@ -21344,8 +21360,6 @@ async function renderCentreInfo() {
     `<h2 class="section">بيانات السنتر</h2>
     <div class="card form">
       <label>اسم السنتر<input id="ci-name" dir="auto" value="${esc(state.centre.name || '')}"></label>
-      <label>عملة السنتر<select id="ci-cur">${CENTRE_CURRENCIES.map(([v, l]) => `<option value="${v}"${v === (state.centre.currency || 'EGP') ? ' selected' : ''}>${l}</option>`).join('')}</select></label>
-      <div class="hint">عملة السنتر هي اللي كل الأرقام والورق بتبدأ بيها. التكت بيفضل بعملته هو، لو بعت حاجة بعملة تانية.</div>
       <div class="field-block">
         <span class="lbl-row">${esc(t('كود السنتر'))} — ${esc(t('بيفتح نفس البيانات على تليفون تاني'))}</span>
         <div class="recovery-code small-code" id="ci-code" dir="ltr">${codeHtml(centreCode)}</div>
@@ -21440,7 +21454,6 @@ async function renderCentreInfo() {
       state.centre = {
         ...state.centre,
         name: $('#ci-name').value.trim(),
-        currency: (($('#ci-cur') || {}).value || state.centre.currency || 'EGP'),
         phone: $('#ci-phone').value.trim(),
         // The website, exactly as he types it: no https:// added, no trailing
         // slash stripped. It prints the way he wrote it.
@@ -21995,11 +22008,11 @@ const PAPERS = [
         const doubtful = c && (c.docNumber === false || c.composite === false);
         if (doubtful && !bk.ppCheckedAt) return toast(t('راجع رقم جواز السفر الأول — التكت مش هيطلع برقم مش متأكد منه'), 'err');
         if (!bk.snorkelOnly) {
-          printDiveTicket({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
+          printDiveTicket({ centre: state.centre, b: bk, currency: bookingCurrency(bk), lang: 'en' });
           logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
           return;
         }
-        printTicketPlaceholder({ centre: state.centre, b: bk, currency: currency(), lang: 'en' });
+        printTicketPlaceholder({ centre: state.centre, b: bk, currency: bookingCurrency(bk), lang: 'en' });
         logFormPrint('DT-01', { date: bk.tripDate, boatName: bk.boatName, tripName: bk.tripName, count: 1 });
       };
     },

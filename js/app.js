@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v886';
+export const APP_BUILD = 'divebook-v887';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1438,8 +1438,14 @@ export async function boot() {
   // another tab, or a database the browser refuses — sat on «جارٍ التحميل…»
   // for ever, and a screen that never changes is a dead app. Ten seconds in,
   // the splash gives way to a screen that says so and offers the code field.
+  // A boot that is merely slow is not a boot that failed. A phone updating over a
+  // boat's connection spent more than ten seconds fetching the new shell, and the
+  // watchdog painted «بيانات التطبيق مش بتتفتح» over an app that was opening
+  // perfectly — the one sentence that makes a manager think his day is gone. The
+  // screen is now drawn only when the store itself refused to open, and a slow
+  // boot stays on the splash until it is done.
   setTimeout(() => {
-    if (!appBooted) renderStoreStuck();
+    if (!appBooted && storeFailed) renderStoreStuck();
   }, 10000);
   // A page can come up wearing the new number and running the previous build's
   // JavaScript: the update's reload can beat the new worker's takeover, and the
@@ -1500,7 +1506,14 @@ export async function boot() {
   try {
     sessionStorage.removeItem('mixed-build');
   } catch (e) {}
-  await openDb();
+  try {
+    await openDb();
+    storeFailed = false;
+  } catch (e) {
+    // The store really did refuse. That is the one case the stuck screen is for.
+    storeFailed = true;
+    throw e;
+  }
   await requestPersistent();
   // Arabic unless he chose English on this device. The phone's own language is
   // never consulted: a phone set to English, German or anything else opens the
@@ -6712,6 +6725,8 @@ function qmark(key) {
 // the ledger after the screen was built, and the home tile that says what to
 // hand over must be the number he is holding, not the one from before.
 let appBooted = false;
+// Set only when the store itself refused to open, never for a slow boot.
+let storeFailed = false;
 function repaintNow() {
   try {
     // Never while the app is still opening: the boot draws its own screens and a

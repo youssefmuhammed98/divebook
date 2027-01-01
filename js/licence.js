@@ -11,7 +11,7 @@ import { LICENCE_URL } from './config.js';
 // lives — the same value the foot of every screen shows. It travels with the
 // licence check so the panel can say which build each phone is on; reading it
 // from anywhere else is how the two could disagree.
-import { keyToCode } from './db.js';
+import { keyToCode, displayCode } from './db.js';
 import { decideLicence, EXPIRY_GRACE_DAYS, EXPIRY_BLIND_DAYS } from './licence-core.js';
 import { t, getLang } from './lang.js';
 import { BUILD } from './version.js';
@@ -20,7 +20,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v884';
+export const LICENCE_BUILD = 'divebook-v885';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -648,9 +648,11 @@ export async function reportCentreInfo(centre = {}) {
   // centre carried no code and a second phone had nothing to type. The report is
   // already proved with the centre's key, so only the phone that holds the key
   // can put a code here.
-  const centreCode = String(keyToCode(centreKey) || '')
-    .toUpperCase()
-    .replace(/[^A-Z2-9]/g, '');
+  // The code exactly as the app shows it to its manager: OCTODE- plus the
+  // dashed groups. The panel sends this same string to a new centre, so the two
+  // places read alike; the parser on the other side drops the name and the
+  // dashes, so either form opens the centre.
+  const centreCode = String(displayCode(centreKey) || '').toUpperCase();
   const logo = await shrinkLogo(centre.logo);
   // Which build this phone runs: the one thing that tells him a centre is on an
   // old version without asking them.

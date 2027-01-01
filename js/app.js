@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v900';
+export const APP_BUILD = 'divebook-v901';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3710,6 +3710,14 @@ async function renderSetup() {
         );
       }
     }
+    // A centre that joined with its own code already has a licence row, but the
+    // row does not know this phone's sync id until the centre is reported: the
+    // first pushes of a brand-new centre came back «السيرفر رفض البيانات» and
+    // stayed refused until the app was closed and opened again — a manager's
+    // first morning, on his first rows. The invite path reports the centre
+    // above, once its licence is claimed; this is the code path, and it reports
+    // here, after the centre is stored and before the first push goes out.
+    if (!inviteToken) reportCentreInfo(state.centre || {}).then(() => syncNow({ force: true }).catch(() => null)).catch(() => null);
     // The manager's own recovery code, separate from the centre code the
     // sellers use to join. It is the only way back if he forgets his PIN.
     if (!(await meta.get('recoverySecret'))) await meta.set('recoverySecret', randomB64(24));

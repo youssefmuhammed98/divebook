@@ -72,7 +72,15 @@ export async function codeIdFor(centreKeyB64) {
 export async function centreIdFor(centreKeyB64) {
   try {
     const held = await meta.get('centreId', '');
-    if (held && /^[0-9a-f]{64}$/.test(String(held))) return String(held);
+    // The remembered id belongs to the centre this phone is on. A key that is
+    // not that centre's — a code typed on the join screen, a second centre he
+    // was given — must be answered by its own hash. Answering it with the
+    // remembered id sent a seller who had held another centre before to «no
+    // such centre» and then to «make the first manager account» on a centre
+    // that already had one.
+    const heldKey = await meta.get('centreKey', '');
+    const sameCentre = !heldKey || heldKey === centreKeyB64;
+    if (sameCentre && held && /^[0-9a-f]{64}$/.test(String(held))) return String(held);
   } catch (e) {}
   return codeIdFor(centreKeyB64);
 }

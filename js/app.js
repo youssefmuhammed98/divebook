@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v902';
+export const APP_BUILD = 'divebook-v903';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7817,8 +7817,51 @@ async function runRead(reader) {
     },
   });
   try {
+    // A read that never answers leaves the seller on «جاري القراءة» for ever: the
+    // overlay only leaves when the reader does, and nothing else on the screen
+    // says the read is stuck. Thirty seconds is longer than the first read takes
+    // on a cheap phone — that first one loads the engine and the model — and
+    // short enough that a stuck read says something instead of freezing the
+    // screen. The read is NOT cancelled: if it lands after the sheet is up, the
+    // sheet closes and the form fills as usual, so a slow read is never thrown
+    // away because the seller was offered a way out.
+    let busyDone = false;
+    const endBusy = () => {
+      if (busyDone) return;
+      busyDone = true;
+      handle.done();
+    };
+    let slowSheet = null;
+    const slowTimer = setTimeout(() => {
+      if (skipped) return;
+      endBusy();
+      slowSheet = sheet(
+        `<div class="pad">
+        <h3>${esc(t('القراءة واخدة وقت'))}</h3>
+        <p class="muted">${esc(t('لسه بنقرا الصورة. لو طولت أكتر من كده: صوّر تاني وإيدك ثابتة والنور على السطرين، أو صوّر جواز السفر من الجهاز، أو اكتب رقم البطاقة القومي.'))}</p>
+        <button class="primary" data-close>${esc(t('تمام'))}</button>
+      </div>`,
+        {
+          // Closing the sheet is not giving up on the read: it keeps running and
+          // still fills the form if it lands. But a seller who wants another go
+          // gets one — the next read replaces this one instead of being ignored
+          // because this one is stuck.
+          onClose: () => {
+            slowSheet = null;
+            readInFlight = false;
+          },
+        },
+      );
+    }, 30000);
     const out = await reader((st) => handle.text(stepText(st)));
-    handle.done();
+    clearTimeout(slowTimer);
+    if (slowSheet) {
+      try {
+        slowSheet.close();
+      } catch (e) {}
+      slowSheet = null;
+    }
+    endBusy();
     if (skipped) return null;
     // Nothing fills unless the MRZ itself validated: two 44-character lines with
     // the document number, date of birth, expiry and composite check digits all

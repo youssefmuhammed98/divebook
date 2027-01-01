@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v898';
+export const APP_BUILD = 'divebook-v899';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -17719,9 +17719,9 @@ function renderReport() {
     $('#r-preview').innerHTML = `
       <div class="stat-grid">
         <div class="stat rev money">${qmark('revenue')}<b class="rev-figs">${figs(revT)}</b><span>${esc(t('إيراد الرحلات'))}</span></div>
-        <div class="stat rev money">${qmark('collected')}<b class="rev-figs">${figs(paidT)}</b><span>${esc(t('المحصل'))}</span></div>
+        <div class="stat rev money">${qmark('collected')}<b class="rev-figs">${figs(paidT)}</b><span>${esc(t('التحصيل'))}</span></div>
         <div class="stat rev money">${qmark('due')}<b class="rev-figs">${figs(owedT)}</b><span>${esc(t('الباقي'))}</span></div>
-        <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. المحصّل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
+        <p class="hint" style="grid-column:1/-1">${esc(t('العد والإيراد بتاريخ الرحلة. التحصيل بتاريخ الاستلام — اللي دخل في الفترة دي.'))}</p>
       </div>
       ${reportCashNote(rows)}
       ${(() => {

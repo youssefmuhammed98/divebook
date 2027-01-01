@@ -2286,6 +2286,10 @@ html[dir='rtl'] .account .chev::before { transform: rotate(-135deg); }
   padding: 0 8px; cursor: pointer; font-family: inherit;
 }
 .pin-dots { display: flex; justify-content: center; gap: 16px; margin: 10px 0 18px; height: auto; }
+/* Said before the PIN, not after it: one phone per account is how the centre
+   works, and the second phone moving the account must not be a surprise the
+   other desk discovers at the end of the day. */
+.pin-note { margin: 2px 18px 12px; font-size: 12.5px; line-height: 1.55; color: var(--muted); text-align: center; }
 .pin-dots i {
   width: 15px; height: 15px; border-radius: 50%;
   border: 2px solid var(--cyan); background: transparent; display: block;

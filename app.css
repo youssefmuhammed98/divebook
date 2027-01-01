@@ -2594,6 +2594,51 @@ p.money-line .ml-fig { white-space: nowrap; }
   .close-card .close-table th:nth-child(3), .close-card .close-table td:nth-child(3) { width: 25% !important; }
   .close-card .close-table th:nth-child(4), .close-card .close-table td:nth-child(4) { width: 23% !important; }
 }
+/* A 720 px phone is wider than 460 and narrower than the ten columns the desk
+   sheet carries, so the table neither fitted nor hid anything: the last columns
+   sat past the edge of the card. On every narrow screen the row becomes the
+   ticket itself — the guest on its own line, then each figure beside its own
+   name — so nothing is cut off and the money columns line up under each other. */
+@media (max-width: 820px) {
+  .close-scroll { overflow-x: visible; }
+  .close-card .close-table, .close-table { width: 100% !important; min-width: 0 !important; table-layout: auto; }
+  .close-card .close-table thead, .close-table thead { display: none; }
+  .close-card .close-table tbody tr, .close-table tbody tr {
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; row-gap: 4px;
+    padding: 10px 8px; border-bottom: 1px solid var(--line-soft);
+  }
+  .close-card .close-table tbody td, .close-table tbody td {
+    display: flex !important; justify-content: space-between; align-items: baseline; gap: 8px;
+    border: none; padding: 0; white-space: normal; overflow-wrap: anywhere; text-align: right;
+  }
+  .close-card .close-table tbody td::before, .close-table tbody td::before {
+    content: attr(data-label); color: var(--muted); font-size: 10.5px; font-weight: 400;
+  }
+  .close-card .close-table tbody td.ct-guest, .close-table tbody td.ct-guest {
+    grid-column: 1 / -1; font-weight: 700; font-size: 13.5px; min-width: 0; white-space: normal;
+  }
+  .close-card .close-table tbody td.ct-guest::before, .close-table tbody td.ct-guest::before { content: none; }
+  .close-card .close-table tbody td.ct-ser, .close-table tbody td.ct-ser {
+    grid-column: 1 / -1; color: var(--muted); font-size: 10px; letter-spacing: 0; white-space: nowrap;
+  }
+  .close-card .close-table tbody td.ct-ser::before, .close-table tbody td.ct-ser::before { content: none; }
+  .close-card .close-table tbody td.ct-money, .close-table tbody td.ct-money { direction: ltr; }
+  .close-card .close-table tbody td.ct-money::before, .close-table tbody td.ct-money::before {
+    direction: rtl; unicode-bidi: isolate;
+  }
+  .close-card .close-table tfoot tr, .close-table tfoot tr {
+    display: grid; grid-template-columns: 1fr 1fr; column-gap: 14px; row-gap: 4px; padding: 10px 8px;
+  }
+  .close-card .close-table tfoot td, .close-table tfoot td {
+    display: flex; justify-content: space-between; gap: 8px; border: none; padding: 0; text-align: right;
+  }
+  .close-card .close-table tfoot td[colspan], .close-table tfoot td[colspan] { grid-column: 1 / -1; }
+  .close-card .close-table tfoot td::before, .close-table tfoot td::before {
+    content: attr(data-label); color: var(--muted); font-size: 10.5px; font-weight: 400;
+  }
+  .close-card .close-table tfoot td[colspan]::before, .close-table tfoot td[colspan]::before { content: none; }
+  .close-card .close-table tbody td.ct-empty, .close-table tbody td.ct-empty { grid-column: 1 / -1; justify-content: center; }
+}
 .close-mini { padding: 10px 0 4px; }
 .close-mini-head { font-size: 12.5px; color: var(--muted); margin: 0 12px 8px; font-weight: 600; }
 /* The two tables under the day close are a glance, not the record: one line per

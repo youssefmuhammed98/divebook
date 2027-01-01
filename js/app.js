@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v871';
+export const APP_BUILD = 'divebook-v872';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -12219,7 +12219,20 @@ async function licenceLock(what) {
   // on a phone that woke up before the centre crossed into the middle state,
   // which is the phone at the desk. Reading the role off the cached answer left
   // exactly that phone refused.
-  if (!(await licenceReadonly({ fresh: true, manager: isManager() }))) return false;
+  // The save does not wait on the signal. The question is still asked fresh,
+  // but a slow answer counts as a failed one and the last answer stands,
+  // because a write that waits on the network is a write that is lost when the
+  // app is closed in the same second as the tap. Measured on the live app with
+  // the licence question held up four seconds: the phone's own copy of the
+  // booking did not move until the answer came back.
+  const freshAnswer = await Promise.race([
+    licenceReadonly({ fresh: true, manager: isManager() }).catch(() => null),
+    new Promise((resolve) => setTimeout(() => resolve('slow'), LICENCE_ASK_MS)),
+  ]);
+  if (freshAnswer === 'slow') {
+    const held = await licenceReadonly({ fresh: false, manager: isManager() }).catch(() => false);
+    if (!held) return false;
+  } else if (!freshAnswer) return false;
   try {
     state.licence = await licenceState();
   } catch (e) {}
@@ -12231,6 +12244,9 @@ async function licenceLock(what) {
   toast(state.saveRefusal, 'err');
   return true;
 }
+
+// How long a save waits for the licence server before the last answer stands.
+const LICENCE_ASK_MS = 1200;
 
 const isPastBooking = (b) => !!b && String(b.tripDate || '') < todayISO();
 const mayCancelBooking = (b) => !!b && !b.cancelled && !isPastBooking(b);

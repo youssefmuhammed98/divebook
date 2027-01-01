@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v901';
+export const APP_BUILD = 'divebook-v902';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1760,6 +1760,13 @@ export async function boot() {
       // them. One question per sync keeps the list current on every phone.
       refreshAccountsFromServer().catch(() => null);
       checkForNewBuild();
+      // The ratings screen may have asked before the session came back and been
+      // told there is nothing. Now the phone knows who it is, so that answer is
+      // thrown away and the screen asks again.
+      if (state.ratings && state.ratings.notYet) {
+        state.ratings = null;
+        ratingsRefresh();
+      }
     }
   }
   // The line a restore left for this boot: it is the only place the manager
@@ -12996,6 +13003,9 @@ async function pullRatings(force) {
         // server does not know yet, has no ratings — it has not failed. Saying
         // «مش عارف أقرا التقييمات» on a centre that was made five minutes ago
         // reads as a broken app.
+        // A 403 at boot usually means the phone has not restored its session yet,
+        // not that the centre has no ratings. The boot code clears this the moment
+        // the session lands, so the screen asks again instead of staying empty.
         state.ratings = { list: (held && held.list) || [], at: Date.now(), scope: '', notYet: true };
       else state.ratings = { list: (held && held.list) || [], at: (held && held.at) || 0, error: (out && out.error) || 'network' };
     } catch (e) {
@@ -13019,9 +13029,14 @@ function ratingOfSerial(serial) {
 function renderRatings() {
   if (!isManager() && !isSeller()) return goHome();
   const held = state.ratings || null;
-  if (!held || !held.at) {
-    pullRatings().then(ratingsRefresh);
-  }
+  // Always ask, and let pullRatings decide whether what is held is fresh enough.
+  // Asking only when nothing was held meant one empty answer at boot kept the
+  // screen empty for as long as the app stayed open, even though the guest had
+  // rated and the server had it.
+  const heldAt = held && held.at;
+  pullRatings().then((got) => {
+    if (got && got.at !== heldAt) ratingsRefresh();
+  });
   const all = (held && held.list) || [];
   const boat = state.ratingsBoat || '';
   const list = boat ? all.filter((r) => String(r.boat || '') === boat) : all;

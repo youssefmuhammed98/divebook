@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v873';
+export const APP_BUILD = 'divebook-v874';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6184,6 +6184,29 @@ async function paintStripSync() {
       ? 'Repairing this account\'s role on the server — it clears itself when the sync finishes'
       : 'بيصلّح دور الحساب على السيرفر — بيروح لوحده لما المزامنة تخلص';
     el.onclick = null;
+    return;
+  }
+  // Signed in, and the server will not take this phone's sign-in any more: the
+  // same account was signed in somewhere else, and the sign-in moved with it.
+  // The strip said «السيرفر رفض البيانات» — true, and no help: the man reads it
+  // as the app being broken and keeps selling into a phone that is not sending.
+  // It says what happened and puts the door to the PIN beside it.
+  const signInMoved = !!getSession() && /^401/.test(linkWhy);
+  if (signInMoved && waiting) {
+    delete el.dataset.dot;
+    el.style.display = '';
+    el.dataset.state = 'signin';
+    el.textContent = tight
+      ? en ? `Sign in again · ${nWait}` : `سجّل دخول تاني · ${nWait}`
+      : en
+        ? `This account was signed in on another phone — sign in again · ${nWait}`
+        : `الحساب ده اتسجل من تليفون تاني — اكتب الرقم السري تاني · ${nWait}`;
+    el.title = en
+      ? 'The server no longer accepts this phone\'s sign-in: the same account signed in somewhere else. Type the PIN again and it sends.'
+      : 'السيرفر مش قابض تسجيل الدخول بتاع التليفون ده — نفس الحساب اتسجل من تليفون تاني. اكتب الرقم السري تاني وهيرجع يبعت.';
+    el.onclick = () => {
+      location.hash = '#/login';
+    };
     return;
   }
   if (offline || slowLink || linkFailed || waiting) {

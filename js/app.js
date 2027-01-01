@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v881';
+export const APP_BUILD = 'divebook-v882';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2443,6 +2443,14 @@ function route(hash) {
   // Checked on every navigation, not only at boot, because a centre suspended
   // at nine in the morning has to stop at nine, not tomorrow.
   if (state.licence && state.licence.mode === 'locked') {
+    // One door stays open: joining a different centre — and it is asked for
+    // before anything else, because the phone that needs it most has nobody
+    // signed in. This line used to sit under the login gate below, so on a
+    // phone with no session «سنتر تاني؟ اكتب كوده» was answered with the old
+    // centre's login screen: the code field never appeared, the same screen
+    // came back every time, and the only way out was clearing the phone. The
+    // address said #/join and the glass said the dead centre.
+    if (path === 'join') return renderJoin();
     // The lock screen carries the manager's Excel download, so the way in has to
     // stay open to the people on this phone: signing in lands on the lock, not
     // on the app. Without this the gate closed before the login screen and no
@@ -2455,7 +2463,6 @@ function route(hash) {
     // start, not a resurrection: switchCentreTo keeps the old centre's rows
     // under its own key, derives a new key, ends the session and starts the new
     // centre empty, so a deleted centre cannot come back through it.
-    if (path === 'join') return renderJoin();
     // Twenty days past the paid date, or a centre the owner deleted: nothing is
     // let through but the lock screen itself. It used to list twelve screens a
     // stopped centre could still open, which read as an app that worked until

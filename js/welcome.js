@@ -128,7 +128,12 @@ export function closingLine(centre = {}, lang = 'en') {
   const T = WELCOME_TEXTS[lang] || WELCOME_TEXTS.en;
   if (!phone) return '';
   const solid = phone.replace(/ /g, '\u00a0');
-  return T.closingLine(`\u2066${solid}\u2069`);
+  // The isolate is for an Arabic line, where the plus otherwise jumps to the
+  // wrong side of the digits. In English, German and Russian the number is
+  // already left-to-right, and the marks only open a gap: a guest read
+  // «at  +201002746193 .» — two spaces that are not spaces, around a full stop
+  // that belongs to the sentence.
+  return T.closingLine(lang === 'ar' ? `\u2066${solid}\u2069` : solid);
 }
 
 // The WhatsApp message: six lines, and the same six in every language. One
@@ -186,7 +191,7 @@ export function whatsappMessage(b, centre = {}, url = '') {
     url ? L.ticket(url) : '',
     L.keep,
     L.rate,
-    phone ? L.contact(`\u2066${phone}\u2069`) : L.close,
+    phone ? L.contact(lang === 'ar' ? `\u2066${phone}\u2069` : phone) : L.close,
   ];
   return lines.filter(Boolean).join('\n');
 }

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v894';
+export const APP_BUILD = 'divebook-v895';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2464,6 +2464,15 @@ function route(hash) {
     // came back every time, and the only way out was clearing the phone. The
     // address said #/join and the glass said the dead centre.
     if (path === 'join') return renderJoin();
+    // …and the step after it. The code the manager types on «سنتر تاني؟ اكتب كوده»
+    // leads to setup, and setup is where the phone actually changes centre. This
+    // screen used to be swallowed by the lock, so the one door left open opened
+    // onto a wall: a phone whose last centre was deleted typed a live centre's
+    // code, landed on the dead centre's closed screen again, and stayed there
+    // until somebody cleared the phone's data. Setup cannot resurrect the dead
+    // centre: it ends in switchCentreTo, which keeps that centre's rows under its
+    // own key and clears its licence answer.
+    if (path === 'setup') return renderSetup();
     // The lock screen carries the manager's Excel download, so the way in has to
     // stay open to the people on this phone: signing in lands on the lock, not
     // on the app. Without this the gate closed before the login screen and no

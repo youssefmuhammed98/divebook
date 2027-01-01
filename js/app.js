@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v882';
+export const APP_BUILD = 'divebook-v883';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6235,6 +6235,17 @@ async function paintStripSync() {
       ? 'The server no longer accepts this phone\'s sign-in: the same account signed in somewhere else. Type the PIN again and it sends.'
       : 'السيرفر مش قابض تسجيل الدخول بتاع التليفون ده — نفس الحساب اتسجل من تليفون تاني. اكتب الرقم السري تاني وهيرجع يبعت.';
     el.onclick = () => {
+      // The sentence asks for the PIN, so the tap has to give him the pad. It
+      // went to #/login — and a phone that is already signed in is turned away
+      // from #/login, so the strip promised a door that opened onto the same
+      // screen. The pad for the account that is already on this phone is one
+      // tap away, and it is the one that fixes this: a good PIN re-registers
+      // the sign-in and the queue goes.
+      const mine = state.account || null;
+      if (mine) {
+        pinSheet(mine);
+        return;
+      }
       location.hash = '#/login';
     };
     return;

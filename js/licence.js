@@ -20,7 +20,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v893';
+export const LICENCE_BUILD = 'divebook-v894';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -66,6 +66,26 @@ export const licenceConfigured = () => !!LICENCE_URL;
 
 async function cached() {
   return (await meta.get(KEY, null)) || null;
+}
+
+// The centre this phone is bound to right now, hashed the same way the licence
+// question hashes it. The answer on file is an answer about one centre, and the
+// phone may be on another: this is what that answer is checked against.
+let boundMemo = { key: null, hash: '' };
+async function boundCentre() {
+  try {
+    const key = await meta.get('centreKey');
+    if (!key) return '';
+    // Read on every licence question, and a screen asks more than once: the
+    // hash is kept for the key it was made from and made again only when the
+    // phone's centre changes.
+    if (boundMemo.key === key) return boundMemo.hash;
+    const hash = await centreHash(key);
+    boundMemo = { key, hash };
+    return hash;
+  } catch (e) {
+    return '';
+  }
 }
 
 // What this phone believes right now, without touching the network.
@@ -177,6 +197,26 @@ export async function sendCentreMessage(text) {
 
 async function licenceStateInner() {
   const c = await cached();
+  // The licence is read for the centre this phone is actually bound to, not the
+  // one it remembers. A phone whose last centre was deleted kept that centre's
+  // row — «السنتر ده مقفول» — and went on reading it as the verdict for the live
+  // centre it had since been pointed at, until somebody typed the centre code
+  // again. The row was not wrong; it was about another centre. An answer issued
+  // for a different centre is thrown away here and asked again, and until the
+  // answer comes back the phone is at its first check, which works, rather than
+  // closed for something it is not on.
+  const bound = await boundCentre();
+  if (c && bound && String(c.centre || '') !== bound) {
+    await forgetLicence();
+    ownerNow = null;
+    return {
+      mode: 'warn',
+      reason: 'first-check',
+      paidUntil: '',
+      daysLeft: null,
+      detail: 'لسه ما اتأكدش من الاشتراك — شغال عادي',
+    };
+  }
   ownerNow = (c && c.row && c.row.owner) || null;
   // A phone the owner took off the centre's device list, and that answered
   // back anyway. Removal used to be one row deleted from a list, and the phone
@@ -366,7 +406,22 @@ export async function refreshLicence() {
     return licenceState();
   }
   const prev = (await cached()) || {};
-  const keep = () => ({ ...prev, centre, lastTryAt: new Date().toISOString() });
+  // An answer is carried forward only when it is an answer about the centre the
+  // phone is bound to now. This used to re-stamp the centre that had left onto
+  // the row that had left with it — the deleted centre's row, written under the
+  // live centre's hash on every failed question — so the closed screen looked
+  // like the live centre's own verdict and stayed until the code was retyped.
+  const sameCentre = String(prev.centre || '') === centre;
+  const keep = () => ({
+    row: sameCentre ? prev.row || null : null,
+    centre,
+    lastCheckAt: sameCentre ? prev.lastCheckAt || '' : '',
+    lastTryAt: new Date().toISOString(),
+    ...(sameCentre && prev.unknown ? { unknown: true } : {}),
+    ...(sameCentre && Number(prev.misses) ? { misses: Number(prev.misses) } : {}),
+    ...(sameCentre && prev.missing ? { missing: true, firstMissingAt: prev.firstMissingAt || '' } : {}),
+    ...(sameCentre && prev.limit ? { limit: prev.limit } : {}),
+  });
   try {
     const device = await deviceId();
     // A question that hangs must not hold up a ticket: the server answers in
@@ -402,8 +457,9 @@ export async function refreshLicence() {
       // The server does not know this centre. A phone holding a licence keeps
       // it and shows a warning; a phone with none starts its one window now and
       // keeps the first date, so a restart cannot start the fortnight again.
-      if (prev.row) await meta.set(KEY, { ...keep(), unknown: true, misses: (Number(prev.misses) || 0) + 1 });
-      else await meta.set(KEY, { row: null, centre, firstMissingAt: prev.firstMissingAt || now, lastCheckAt: now, lastTryAt: now, missing: true });
+      const held = sameCentre ? prev.row : null;
+      if (held) await meta.set(KEY, { ...keep(), unknown: true, misses: (Number(prev.misses) || 0) + 1 });
+      else await meta.set(KEY, { row: null, centre, firstMissingAt: (sameCentre && prev.firstMissingAt) || now, lastCheckAt: now, lastTryAt: now, missing: true });
     } else {
       await meta.set(KEY, keep());
     }

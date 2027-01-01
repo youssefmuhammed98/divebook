@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v868';
+export const APP_BUILD = 'divebook-v869';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -23094,6 +23094,10 @@ async function eraseCentreFromServer() {
   const centreKey = await meta.get('centreKey');
   const session = getSession();
   if (!url || !centreKey) return toast('مفيش اتصال بالسيرفر', 'err');
+  // The phone must stop pushing before the centre is taken apart: a sync that
+  // lands between the deletes puts the account row back, and then the centre is
+  // half gone — no records, one account, and nothing that can reach it.
+  await setSyncUrl('').catch(() => {});
   const s = sheet(`<div class="pad form"><h3>بيمسح بيانات السنتر…</h3><p class="hint">متفصلش النت.</p></div>`);
   let out = null;
   try {

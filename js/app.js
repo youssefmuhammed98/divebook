@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v896';
+export const APP_BUILD = 'divebook-v897';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -13093,7 +13093,7 @@ function renderRatings() {
           : ''
       }</div></div>`;
   page(
-    `<h2 class="section">${esc(t('التقييمات'))}<span class="rt-sub">${esc(t('آخر ٣٠ يوم'))}</span></h2>
+    `<h2 class="section rt-h"><span class="rt-h-t">${esc(t('التقييمات'))}</span><span class="rt-sub">${esc(t('آخر ٣٠ يوم'))}</span></h2>
     ${chips}
     <div class="card rt-sum">${head}${distBlock}</div>
     ${rows}`,

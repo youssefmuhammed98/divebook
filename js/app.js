@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v887';
+export const APP_BUILD = 'divebook-v889';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -22707,14 +22707,14 @@ async function renderSettings() {
     <button class="card set-row" id="erase-centre" type="button">
       <span class="set-main">
         <b>امسح بيانات السنتر من السيرفر</b>
-        <span class="set-sub">${esc(t2('يمسح كل حجوزات السنتر وحساباته وكوده من السيرفر نفسه — مش من التليفون بس. بعده صاحب التطبيق يقدر يمسح السنتر من اللوحة. مفيش رجوع.', 'Erases the centre\'s bookings, accounts and code from the server itself, not just this phone. After it the owner can delete the centre from the panel. There is no undo.'))}</span>
+        <span class="set-sub">${esc(t2('بيمسح كل حاجة خلاص: الحجوزات والتكتات والضيوف والحسابات وكود السنتر — من السيرفر ومن التليفون. السنتر بيقفل ومش هيفتح تاني، وصاحب التطبيق بيمسحه من اللوحة بعده. مفيش رجوع، ومفيش نسخة احتياطية.', 'Erases everything for good: bookings, tickets, guests, staff accounts and the centre code, from the server and from this phone. The centre closes and never opens again, and the owner deletes it from the panel afterwards. No undo and no backup.'))}</span>
       </span>
       <span class="set-chev">›</span>
     </button>
     <button class="card set-row" id="reset-start" type="button">
       <span class="set-main">
         <b>بدء من جديد</b>
-        <span class="set-sub">${esc(t2('يمسح حجوزات السنتر وضيوفه وتكتاته وتحصيلاته وتقاريره، من التليفون ومن السيرفر. الحسابات والفنادق والرحلات والمراكب وكود السنتر بيفضلوا. بياخد نسخة احتياطية الأول.', 'Erases the centre\'s bookings, guests, tickets, takings and reports, from the phone and from the server. Accounts, hotels, trips, boats and the centre code stay. It takes a backup first.'))}</span>
+        <span class="set-sub">${esc(t2('بيمسح شغل السنتر بس: الحجوزات والضيوف والتكتات والتحصيل والتقارير — من التليفون ومن السيرفر. الحسابات والرحلات والمراكب والفنادق وكود السنتر بيفضلوا زي ما هما، والسنتر بيكمل شغل عادي. بياخد نسخة احتياطية الأول، وبيطلب كود السنتر قبل ما يمسح.', 'Erases the centre\'s work only: bookings, guests, tickets, takings and reports, from the phone and from the server. Staff accounts, trips, boats, hotels and the centre code stay exactly as they are, and the centre keeps working. It takes a backup first and asks for the centre code before it erases.'))}</span>
       </span>
       <span class="set-chev">›</span>
     </button>`
@@ -23210,6 +23210,23 @@ async function eraseCentreFromServer() {
   // half gone — no records, one account, and nothing that can reach it.
   await setSyncUrl('').catch(() => {});
   const s = sheet(`<div class="pad form"><h3>بيمسح بيانات السنتر…</h3><p class="hint">متفصلش النت.</p></div>`);
+  // A wipe that failed has to say so where it cannot be missed, and it has to put
+  // the phone back the way it found it. The sync was switched off so nothing
+  // could land mid-erase; a failure that left it off turned a refused wipe into a
+  // phone that had silently stopped sending — the manager saw the dialog close,
+  // the data still there, and no reason for either.
+  const wipeFailed = async (line) => {
+    s.close();
+    await setSyncUrl(url).catch(() => {});
+    startAutoSync(onSyncStatus);
+    await askOk({
+      title: 'البيانات ما اتمسحتش',
+      body: line + ' — كل حاجة زي ما هي، والتطبيق رجع بيزامن زي الأول.',
+      ok: 'تمام',
+      cancel: '',
+      danger: true,
+    }).catch(() => null);
+  };
   let out = null;
   try {
     const r = await fetch(String(url).replace(/\/$/, '') + '/v1/centre-erase', {
@@ -23223,13 +23240,19 @@ async function eraseCentreFromServer() {
     });
     out = await r.json().catch(() => null);
     if (!r.ok) {
-      s.close();
-      const why = (out && out.error) === 'only the manager may erase a centre' ? 'الحساب ده مش مدير' : 'السيرفر رفض المسح';
-      return toast(why + ' — مفيش حاجة اتمسحت', 'err');
+      const why = (out && out.error) === 'only the manager may erase a centre' ? 'الحساب اللي مسجل دخوله مش مدير' : 'السيرفر رفض المسح';
+      return await wipeFailed(why);
     }
   } catch (e) {
-    s.close();
-    return toast('مش واصل للسيرفر — مفيش حاجة اتمسحت', 'err');
+    return await wipeFailed('مش واصل للسيرفر');
+  }
+  // The server answered, but did it erase anything? A centre with rows that comes
+  // back with nothing erased is a wipe that did not happen, and saying «اتمسح 0
+  // سجل» over rows that are still there is the one thing this screen must never do.
+  const erasedRecords = (out && out.erased && Number(out.erased.records || 0)) || 0;
+  const held = (await store.list('booking').catch(() => [])).length + (await store.list('ticket').catch(() => [])).length;
+  if (held > 0 && erasedRecords === 0) {
+    return await wipeFailed('السيرفر مردّش إنه مسح حاجة');
   }
   const n = (out && out.erased && out.erased.records) || 0;
   try { await clearRecords(); } catch (e) {}

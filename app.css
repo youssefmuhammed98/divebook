@@ -4886,3 +4886,11 @@ body.dup-pending #app { filter: brightness(.6) saturate(.85); transition: filter
 /* The new-ticket button on a stopped centre: dimmed to the same weight as a
    disabled control, but still a button. It is the tap that says why. */
 .quick.job.quick-dim{opacity:.5;filter:grayscale(.3)}
+
+/* The money's currency, at the point the seller reads the figures back: the
+   ticket summary says which currency the three numbers are in, and says so
+   differently when it is not the centre's own. */
+.pay-cur{display:inline-block;margin:0 6px;padding:1px 7px;border-radius:6px;border:1px solid var(--line2);font-size:12px;letter-spacing:.5px;color:var(--muted)}
+.pay-cur.other{border-color:#e9b94a;color:#e9b94a;background:rgba(233,185,74,.12);font-weight:700}
+/* A sheet over a form that has not changed: the form says the sheet is up. */
+.form-cue{margin:0 0 10px;padding:9px 12px;border-radius:10px;border:1px solid #e9b94a;background:rgba(233,185,74,.12);color:#e9b94a;font-size:13px;font-weight:600}

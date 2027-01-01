@@ -3642,6 +3642,11 @@ async function renderSetup() {
         await meta.set('inviteToken', '');
         await meta.set('invite', null);
         toast(`الاشتراك اتسجل — لحد ${fmtDate(claimed.paidUntil)}`);
+        // The licence row exists now and knows nothing about this phone: the
+        // report below is what gives it the sync id the sync worker looks the
+        // subscription up by. Without it a centre opened from a link was
+        // refused («السيرفر رفض البيانات») until the app was opened again.
+        reportCentreInfo(state.centre || {}).then(() => syncNow({ force: true }).catch(() => null)).catch(() => null);
       } else if (claimed && claimed.error === 'used') {
         toast('اللينك ده كان اتفتح خلاص — كلم صاحب التطبيق', 'err');
       } else if (claimed && claimed.error === 'expired') {
@@ -5462,6 +5467,14 @@ async function repairCentreOnServer() {
     .map((a) => ({ accountId: a.id, name: a.name, role: a.role, verifier: a.verifier, pinv: a.pinv || '', active: a.active !== false }));
   centreRepairBusy = true;
   try {
+    // The licence has to point at this phone before the centre can be made: the
+    // sync worker asks the licence service whether this centre has a
+    // subscription, and a licence that has never heard of this phone's id
+    // answers «no licence». A centre opened from the owner's invite link looked
+    // exactly like that: setup claims the link while the licence row does not
+    // exist yet, so the report that carries the sync id is sent here, on the
+    // repair path, and not only at boot.
+    await reportCentreInfo(state.centre || {}).catch(() => null);
     const r = await bootstrapCentre(payload).catch(() => null);
     if (r && r.ok) {
       // The server knows the centre now. Everything that was waiting goes up on

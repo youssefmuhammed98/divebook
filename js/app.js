@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v905';
+export const APP_BUILD = 'divebook-v906';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7889,49 +7889,64 @@ async function runRead(reader) {
       // seller and lets him look at the passport in his hand.
       const readings = Array.isArray(out.numberReadings) ? out.numberReadings.filter((r) => r && r !== out.fields.passportNumber) : [];
       if (readings.length) {
-        const picked = await new Promise((resolve) => {
-          const all = [out.fields.passportNumber, ...readings];
-          const sh = sheet(
-            `<div class="pad">
+        // The question is asked again if a redraw takes the sheet away with it:
+        // a seller who is left with a question that vanished, and a read that
+        // never finishes, cannot scan another passport at all.
+        const askNumber = () =>
+          new Promise((resolve) => {
+            const all = [out.fields.passportNumber, ...readings];
+            let settled = false;
+            const done = (v) => {
+              if (settled) return;
+              settled = true;
+              resolve(v);
+            };
+            const sh = sheet(
+              `<div class="pad">
             <h3>${esc(t('رقم الجواز مش واضح'))}</h3>
             <p class="muted">${esc(t('الصورة بتدي أكتر من قراءة للرقم، ومفيش حاجة في الجواز بتفرّق بينهم. بص على الرقم في جواز السفر واختار الصح، أو اكتبه بإيدك.'))}</p>
             <div class="btn-row">${all.map((r, i) => `<button class="ghost" data-ppn="${i}" dir="ltr">${esc(r)}</button>`).join('')}</div>
             <label>${esc(t('أو اكتب الرقم'))}<input id="ppn-fix" dir="ltr" autocomplete="off" spellcheck="false" value="${esc(out.fields.passportNumber)}"></label>
             <button class="primary" id="ppn-ok">${esc(t('الرقم صح كده'))}</button>
           </div>`,
-            { onClose: () => resolve(null) },
-          );
-          sh.el.querySelectorAll('[data-ppn]').forEach((b) => {
-            b.onclick = () => {
-              const v = all[Number(b.dataset.ppn)];
-              try {
-                sh.close();
-              } catch (e) {}
-              resolve(v);
-            };
+              { onClose: () => done(null) },
+            );
+            sh.el.querySelectorAll('[data-ppn]').forEach((b) => {
+              b.onclick = () => {
+                const v = all[Number(b.dataset.ppn)];
+                done(v);
+                try {
+                  sh.close();
+                } catch (e) {}
+              };
+            });
+            const ok = sh.el.querySelector('#ppn-ok');
+            if (ok)
+              ok.onclick = () => {
+                const v = String((sh.el.querySelector('#ppn-fix') || {}).value || '').trim().toUpperCase();
+                done(v);
+                try {
+                  sh.close();
+                } catch (e) {}
+              };
+            const watch = setInterval(() => {
+              if (!document.body.contains(sh.el)) {
+                clearInterval(watch);
+                if (!settled) {
+                  settled = true;
+                  resolve(undefined);
+                }
+              }
+            }, 400);
           });
-          const ok = sh.el.querySelector('#ppn-ok');
-          if (ok)
-            ok.onclick = () => {
-              const v = String((sh.el.querySelector('#ppn-fix') || {}).value || '').trim().toUpperCase();
-              try {
-                sh.close();
-              } catch (e) {}
-              resolve(v);
-            };
-          // A redraw of the screen can take the sheet away with it. If that
-          // happens the question is gone, so the read must end too — otherwise
-          // the seller is left with a read that never finishes and a screen that
-          // ignores every later passport.
-          const watch = setInterval(() => {
-            if (!document.body.contains(sh.el)) {
-              clearInterval(watch);
-              resolve(null);
-            }
-          }, 400);
-        });
-        // He closed it without answering: nothing is invented and nothing fills.
-        if (picked === null) return null;
+        let picked;
+        for (let attempt = 0; attempt < 20 && picked === undefined; attempt++) {
+          if (attempt) await new Promise((r) => setTimeout(r, 800));
+          picked = await askNumber();
+        }
+        // He closed it without answering, or it never came back: nothing is
+        // invented and nothing fills.
+        if (picked === undefined || picked === null) return null;
         out.fields.passportNumber = picked;
       }
       // The passport image never leaves the reader: the canvas is dropped here,

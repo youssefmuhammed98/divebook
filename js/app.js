@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v903';
+export const APP_BUILD = 'divebook-v904';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7873,8 +7873,57 @@ async function runRead(reader) {
     // fails it even when every field is right and its own check digit passes;
     // requiring it would have refused a correct read. The three field checks and
     // a surname are what a passport has to prove.
-    const mrzOk = !!(out && out.fields && !out.loose && out.check && out.check.docNumber && out.check.dob && out.check.expiry && String(out.fields.lastName || '').trim());
+    // The number is checked on its own, from the exact characters that are about
+    // to be filled, against the digit printed on the passport. The three flags
+    // below come from the reading the interpreter picked; this one is the field
+    // itself, so a number that never satisfied its own digit cannot reach the
+    // form even if some other reading passed.
+    const numCheck = out && out.fields ? checkField('passportNumber', out.fields.passportNumber, out.digits || (out.check && out.check.digits)) : { checked: false };
+    const numberOk = !!(numCheck && (!numCheck.checked || numCheck.ok));
+    const mrzOk = !!(out && out.fields && !out.loose && out.check && out.check.docNumber && out.check.dob && out.check.expiry && numberOk && String(out.fields.lastName || '').trim());
     if (mrzOk) {
+      // Some characters cannot be told apart by any check digit: «6» and «G»
+      // differ by ten in the MRZ value table, and at a weight of seven that
+      // moves nothing, so both readings pass every digit on the passport. The
+      // app does not choose between them — it puts the readings in front of the
+      // seller and lets him look at the passport in his hand.
+      const readings = Array.isArray(out.numberReadings) ? out.numberReadings.filter((r) => r && r !== out.fields.passportNumber) : [];
+      if (readings.length) {
+        const picked = await new Promise((resolve) => {
+          const all = [out.fields.passportNumber, ...readings];
+          const sh = sheet(
+            `<div class="pad">
+            <h3>${esc(t('رقم الجواز مش واضح'))}</h3>
+            <p class="muted">${esc(t('الصورة بتدي أكتر من قراءة للرقم، ومفيش حاجة في الجواز بتفرّق بينهم. بص على الرقم في جواز السفر واختار الصح، أو اكتبه بإيدك.'))}</p>
+            <div class="btn-row">${all.map((r, i) => `<button class="ghost" data-ppn="${i}" dir="ltr">${esc(r)}</button>`).join('')}</div>
+            <label>${esc(t('أو اكتب الرقم'))}<input id="ppn-fix" dir="ltr" autocomplete="off" spellcheck="false" value="${esc(out.fields.passportNumber)}"></label>
+            <button class="primary" id="ppn-ok">${esc(t('الرقم صح كده'))}</button>
+          </div>`,
+            { onClose: () => resolve(null) },
+          );
+          sh.el.querySelectorAll('[data-ppn]').forEach((b) => {
+            b.onclick = () => {
+              const v = all[Number(b.dataset.ppn)];
+              try {
+                sh.close();
+              } catch (e) {}
+              resolve(v);
+            };
+          });
+          const ok = sh.el.querySelector('#ppn-ok');
+          if (ok)
+            ok.onclick = () => {
+              const v = String((sh.el.querySelector('#ppn-fix') || {}).value || '').trim().toUpperCase();
+              try {
+                sh.close();
+              } catch (e) {}
+              resolve(v);
+            };
+        });
+        // He closed it without answering: nothing is invented and nothing fills.
+        if (picked === null) return null;
+        out.fields.passportNumber = picked;
+      }
       // The passport image never leaves the reader: the canvas is dropped here,
       // before anything is kept, and only the parsed fields go on.
       const { image, ...fields } = out;

@@ -75,6 +75,50 @@ export function verifyRaw(raw) {
   };
 }
 
+// The MRZ check digit cannot tell some characters apart. «6» and «G» are six
+// and sixteen in the value table, and ten times a weight is always a multiple of
+// ten, so swapping them at a position whose weight is 7 leaves every check digit
+// on the passport unchanged — the composite included. When a second reading of
+// the number also satisfies the printed digit, the reading is genuinely
+// ambiguous: no check can settle it and the seller has to say which one his
+// passport shows. This is the case that filled «A12345G7» for «A1234567».
+const CONFUSABLE = {
+  '0': ['O', 'D', 'Q'],
+  O: ['0', 'D', 'Q'],
+  D: ['0', 'O'],
+  Q: ['0', 'O'],
+  '1': ['I', 'L'],
+  I: ['1', 'L'],
+  L: ['1', 'I'],
+  '2': ['Z'],
+  Z: ['2'],
+  '5': ['S'],
+  S: ['5'],
+  '6': ['G'],
+  G: ['6'],
+  '8': ['B'],
+  B: ['8'],
+  '4': ['A'],
+  A: ['4'],
+};
+
+export function numberAlternatives(number, digits) {
+  const base = String(number || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  const printed = digits && digits.docNumber != null ? String(digits.docNumber).trim() : '';
+  if (!base || !/^[0-9]$/.test(printed)) return [];
+  const out = [];
+  for (let i = 0; i < base.length; i++) {
+    for (const alt of CONFUSABLE[base[i]] || []) {
+      const cand = base.slice(0, i) + alt + base.slice(i + 1);
+      if (cand === base) continue;
+      if (calcCheckDigit(cand.padEnd(9, '<')) === Number(printed) && !out.includes(cand)) out.push(cand);
+    }
+  }
+  return out.slice(0, 4);
+}
+
 // Build the line-2 body a corrected field must satisfy, so a hand-edited value
 // can be checked against the digit that was printed on the passport.
 export function checkField(field, value, digits) {
@@ -727,6 +771,7 @@ export function interpret(text) {
         docFiller,
         parsed,
       };
+      result.numberReadings = numberAlternatives(result.fields.passportNumber, check.digits);
       const allGood = check.docNumber && check.dob && check.expiry && check.composite && !docFiller;
       if (allGood) return result;
       if (!best) best = result;

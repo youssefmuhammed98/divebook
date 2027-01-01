@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v891';
+export const APP_BUILD = 'divebook-v892';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -23355,7 +23355,8 @@ async function startReset() {
       // here would never run and the wipe would go on claiming success.
       const push = await syncNow({ force: true }).catch(() => ({ error: 'threw' }));
       const pushed = !(push && (push.error || push.offline));
-      await reload();
+      // The sheet has to be on the screen before the reload: the reload draws the
+      // app again and anything raised after it is gone before it is read.
       if (!pushed) {
         await askOk({
           title: 'البيانات ما اتمسحتش من السيرفر',
@@ -23364,9 +23365,9 @@ async function startReset() {
           cancel: '',
           danger: true,
         }).catch(() => null);
-      } else {
-        toast(`اتمسح ${n} سجل — السنتر بدأ من جديد`);
       }
+      await reload();
+      if (pushed) toast(`اتمسح ${n} سجل — السنتر بدأ من جديد`);
       location.hash = '#/home';
       route('#/home');
     };

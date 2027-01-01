@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v883';
+export const APP_BUILD = 'divebook-v884';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3689,7 +3689,21 @@ async function renderSetup() {
     // answered 200, and the centre stayed managerless on the server for ever:
     // every second phone that entered the code was told «مفيش مدير على السنتر ده».
     await store.put('account', { name: f.get('mname'), role: 'manager', active: true, createdAt: new Date().toISOString(), pinv: await pinVerifier(mgrId, String(f.get('mpin'))), keySalt: mgrSalt, ...pin, ...(mgrKey ? { verifier: await verifierFor(mgrKey) } : {}) }, mgrId);
-    await seedLists();
+
+    // The manager's session exists from the moment his row does, not from the
+    // moment he taps through the codes screen. Without it the pushes that start
+    // as soon as the centre is stored carried the centre key alone — and the
+    // server refuses a centre key once the centre has an account, so a manager
+    // reading the codes screen saw «السيرفر رفض البيانات» about a centre that
+    // was in fact healthy. He taps through and it clears; the sentence was
+    // never true.
+    if (mgrKey) {
+      try {
+        setSession({ accountId: mgrId, accountKey: mgrKey });
+      } catch (e) {
+        /* the codes screen sets it again */
+      }
+    }    await seedLists();
     // The two lists the first ticket needs. Written after the centre is stored,
     // so they belong to it, and keyed like every other list row so a second
     // setup that names the same boat renames nothing and duplicates nothing.

@@ -20,7 +20,7 @@ import { BUILD } from './version.js';
 // page can come up with a new app.js and an old licence.js out of the worker's
 // cache, and the app then throws at import time and never draws a screen: the
 // boot guard compares this with its own stamp and reloads once, whole.
-export const LICENCE_BUILD = 'divebook-v883';
+export const LICENCE_BUILD = 'divebook-v884';
 
 const KEY = 'licence';
 // A centre the licence server has never heard of still gets to work for this
@@ -642,6 +642,15 @@ export async function reportCentreInfo(centre = {}) {
   if (!centreId) return { skipped: 'no centre key' };
   const name = String(centre.name || '').slice(0, 80);
   const phone = String(centre.phone || '').slice(0, 40);
+  // The code itself, not only its hash. A centre made from the owner's link is
+  // born with a code this phone generated, and the panel had no way to learn it:
+  // the row said «الكود مش متسجل على السيرفر», so the message he sends a new
+  // centre carried no code and a second phone had nothing to type. The report is
+  // already proved with the centre's key, so only the phone that holds the key
+  // can put a code here.
+  const centreCode = String(keyToCode(centreKey) || '')
+    .toUpperCase()
+    .replace(/[^A-Z2-9]/g, '');
   const logo = await shrinkLogo(centre.logo);
   // Which build this phone runs: the one thing that tells him a centre is on an
   // old version without asking them.
@@ -682,6 +691,7 @@ export async function reportCentreInfo(centre = {}) {
     email: String(centre.email || '').slice(0, 80),
     paperCode: String(centre.code || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4),
     ...(syncId ? { syncId } : {}),
+    ...(centreCode ? { centreCode } : {}),
   };
   const stamp = await sha256Hex(JSON.stringify(body));
   const prev = (await meta.get(INFO_KEY, null)) || null;

@@ -4687,7 +4687,13 @@ label.check input { flex: 0 0 auto; }
 /* ── Guest ratings (التقييمات) ─────────────────────────────────────────────
    The guest's own card is drawn on his ticket page; these two screens are the
    centre reading it back. Same faces, same amber for the chosen one. */
-.rt-sub { float: left; font-size: var(--type-label); color: var(--muted-2); font-weight: 500; }
+/* The heading and its «last 30 days» label are one row, and neither can land on
+   the other. The label used to be floated left inside the heading, which put it
+   in the same line box as the title: on a narrow screen the two printed on top
+   of each other at the top of the screen. */
+.rt-h { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.rt-h-t { flex: 0 1 auto; min-width: 0; }
+.rt-sub { float: none; flex: 0 0 auto; font-size: var(--type-label); color: var(--muted-2); font-weight: 500; white-space: nowrap; }
 .rt-filters { display: flex; gap: 8px; overflow-x: auto; padding: 0 var(--gutter) 4px; margin: 0 calc(var(--gutter) * -1) 10px; scrollbar-width: none; }
 .rt-filters::-webkit-scrollbar { display: none; }
 .rt-chip { flex: 0 0 auto; border: 1px solid var(--line); background: var(--card); color: var(--text); border-radius: 999px; padding: 9px 15px; font-size: 13px; font-family: inherit; }

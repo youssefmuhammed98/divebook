@@ -11,7 +11,7 @@
 //   manager    — sees every seller's sales, prints them, manages staff.
 
 import { openDb, meta, store, local, setWriteGuard, replaceAll, setCentreKey, setDataKeyB64, codeKeyBytes, codeKek, sealWithKek, openWithKek, newKeySalt, randomB64, keyToCode, displayCode, codeToKey, newPinRecord, verifyPin, deriveAccountKey, requestPersistent, storageEstimate, nextSeq, pinVerifier, snapshotRecords, clearRecords, putRecords, centreArchive, forgetDeletedMany, unreadableCount } from './db.js';
-import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession, codeIdFor, centreLookup, centreAdopt, pushOwnKey } from './sync.js';
+import { syncNow, syncNowFresh, reuploadEverything, setSyncUrl, startAutoSync, setSession, pushAccount, bootstrapCentre, syncFloorLeft, syncReapplyRecent, pushAllAccounts, fetchAccounts, verifierFor, pinCheck, reserveSerials, mailGuest, publishGuestTicket, serverDeletedIds, fetchRatings, getSession, codeIdFor, centreLookup, centreAdopt, pushOwnKey, centreIdFor, authFor, syncConfig } from './sync.js';
 import { nowStamp } from './clock.js';
 import { BUILD } from './version.js';
 import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v867';
+export const APP_BUILD = 'divebook-v868';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -22593,6 +22593,13 @@ async function renderSettings() {
       <span class="set-chev">›</span>
     </button>
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
+    <button class="card set-row" id="erase-centre" type="button">
+      <span class="set-main">
+        <b>امسح بيانات السنتر من السيرفر</b>
+        <span class="set-sub">${esc(t2('يمسح كل حجوزات السنتر وحساباته وكوده من السيرفر نفسه — مش من التليفون بس. بعده صاحب التطبيق يقدر يمسح السنتر من اللوحة. مفيش رجوع.', 'Erases the centre\'s bookings, accounts and code from the server itself, not just this phone. After it the owner can delete the centre from the panel. There is no undo.'))}</span>
+      </span>
+      <span class="set-chev">›</span>
+    </button>
     <button class="card set-row" id="reset-start" type="button">
       <span class="set-main">
         <b>بدء من جديد</b>
@@ -22683,6 +22690,8 @@ async function renderSettings() {
   };
   const resetBtn = $('#reset-start');
   if (resetBtn) resetBtn.onclick = startReset;
+  const eraseBtn = $('#erase-centre');
+  if (eraseBtn) eraseBtn.onclick = eraseCentreFromServer;
   // The restore reads the file the picker hands it; the picker itself sits
   // behind the البيانات sheet, so the input stays on the page and only the
   // reading lives here.
@@ -23062,6 +23071,61 @@ async function wipeCentreData() {
     }
   }
   return n;
+}
+
+// The manager's own erase of the whole centre, and the only one that takes the
+// centre itself. Deleting a subscription in the panel used to leave every row on
+// this server with nothing that could reach it: the licence was gone, so every
+// write was refused, and the data was stranded rather than erased. This runs
+// while the subscription is still live — the code he already holds is the proof —
+// and it takes the centre, its codes, its accounts and its records in one go.
+async function eraseCentreFromServer() {
+  if (!isManager()) return toast('ده للمدير بس', 'err');
+  const name = (state.centre && state.centre.name) || '';
+  const yes = await askOk({
+    title: 'امسح بيانات السنتر من السيرفر؟',
+    body: 'هيتشال من السيرفر نهائيًا: كل حجوزات «' + name + '» وتكتاته وضيوفه، وكل حسابات الموظفين، وكود السنتر نفسه. الاشتراك في اللوحة بيفضل زي ما هو لحد ما صاحب التطبيق يمسحه. مفيش رجوع من هنا، ومفيش موبايل هيفتح السنتر بعد كده.',
+    ok: 'امسح البيانات',
+    cancel: 'رجوع',
+    danger: true,
+  });
+  if (!yes) return;
+  const url = await syncConfig();
+  const centreKey = await meta.get('centreKey');
+  const session = getSession();
+  if (!url || !centreKey) return toast('مفيش اتصال بالسيرفر', 'err');
+  const s = sheet(`<div class="pad form"><h3>بيمسح بيانات السنتر…</h3><p class="hint">متفصلش النت.</p></div>`);
+  let out = null;
+  try {
+    const r = await fetch(String(url).replace(/\/$/, '') + '/v1/centre-erase', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        centre: await centreIdFor(centreKey),
+        auth: await authFor(centreKey),
+        ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
+      }),
+    });
+    out = await r.json().catch(() => null);
+    if (!r.ok) {
+      s.close();
+      const why = (out && out.error) === 'only the manager may erase a centre' ? 'الحساب ده مش مدير' : 'السيرفر رفض المسح';
+      return toast(why + ' — مفيش حاجة اتمسحت', 'err');
+    }
+  } catch (e) {
+    s.close();
+    return toast('مش واصل للسيرفر — مفيش حاجة اتمسحت', 'err');
+  }
+  const n = (out && out.erased && out.erased.records) || 0;
+  try { await clearRecords(); } catch (e) {}
+  await meta.set('centreKey', null).catch(() => {});
+  await meta.set('centre', null).catch(() => {});
+  await meta.set('session', null).catch(() => {});
+  setSession(null);
+  s.close();
+  toast(`اتمسح ${n} سجل — السنتر مش موجود على السيرفر خلاص`);
+  location.hash = '#/';
+  setTimeout(() => location.reload(), 600);
 }
 
 async function startReset() {

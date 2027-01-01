@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v892';
+export const APP_BUILD = 'divebook-v893';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -6348,15 +6348,56 @@ async function paintStripSync() {
     return;
   }
   el.style.display = '';
+  // A held row is a row the server would not take and will not be offered again
+  // until it changes — so it is a real thing waiting, and the manager must be
+  // able to see which one and to clear it. The old line said «work not out yet»
+  // with nothing to press: on a phone with nothing pending and nothing refused
+  // it read as a fault that never goes away, which is worse than silence.
+  const heldOnly = refused === 0 && pending === 0 && heldN > 0;
+  const heldKinds = heldOnly
+    ? Array.from(new Set((state.heldRows || []).map((r) => String(r.kind || 'booking'))))
+    : [];
+  const kindWord = (k) =>
+    getLang() === 'en'
+      ? ({ booking: 'ticket', payment: 'payment', capture: 'passport photo', formprint: 'form', dayclose: 'day close', log: 'log line' }[k] || 'record')
+      : ({ booking: 'تكت', payment: 'تحصيل', capture: 'صورة جواز', formprint: 'ورقة', dayclose: 'تقفيل', log: 'حركة' }[k] || 'سجل');
   el.textContent = offlineNow
     ? getLang() === 'en' ? 'No connection' : 'مفيش نت'
     : unknownAccount
       ? getLang() === 'en' ? 'Sign in again ↻' : 'لازم تدخل تاني ↻'
     : serverDown
       ? getLang() === 'en' ? 'Server not answering ↻' : 'السيرفر مش بيرد ↻'
-      : refused > 0 || (pending === 0 && heldN > 0)
-        ? getLang() === 'en' ? 'Work not out yet ↻' : 'شغل لسه مش طالع ↻'
+      : heldOnly
+        ? getLang() === 'en'
+          ? `${nOf(heldN)} ${kindWord(heldKinds[0])} not out — tap to retry ↻`
+          : `${nOf(heldN)} ${kindWord(heldKinds[0])} ما خرجوش — دوس تجرب تاني ↻`
+        : refused > 0
+          ? getLang() === 'en' ? 'Work not out yet ↻' : 'شغل لسه مش طالع ↻'
           : getLang() === 'en' ? `${nOf(pending)} waiting ↻` : `${nOf(pending)} مستنية ↻`;
+  // One press clears it: the held rows go back into the queue and one forced
+  // sync offers them again. Nothing is deleted by this — the worst case is that
+  // the server refuses them again and the same line comes back.
+  if (heldOnly) {
+    el.onclick = async () => {
+      el.onclick = null;
+      el.textContent = getLang() === 'en' ? 'Retrying…' : 'بيجرّب تاني…';
+      try {
+        const memo = (await meta.get('lostMemo').catch(() => null)) || {};
+        const whys = (await meta.get('lostWhy').catch(() => null)) || {};
+        (state.heldRows || []).forEach((r) => {
+          delete memo[String(r.id)];
+          delete whys[String(r.id)];
+        });
+        await meta.set('lostMemo', memo).catch(() => null);
+        await meta.set('lostWhy', whys).catch(() => null);
+      } catch (e) {
+        /* the retry below is the part that matters */
+      }
+      await syncNow({ force: true }).catch(() => null);
+      await reload();
+    };
+  }
+
   // Which centre these rows belong to. A phone that has opened more than one
   // centre was told «something is waiting» with no way to know which centre's
   // work was waiting, and the natural reading was the one on screen.

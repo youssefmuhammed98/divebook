@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v874';
+export const APP_BUILD = 'divebook-v875';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5076,6 +5076,10 @@ function pinSheet(account) {
       <span>${esc(t('اكتب الرمز (4 أرقام)'))}</span>
     </div>
     <div class="pin-dots" id="pin-dots">${'<i></i>'.repeat(4)}</div>
+    <p class="pin-note" id="pin-note">${esc(t2(
+      'لو الحساب ده مفتوح على تليفون تاني، الدخول هنا هينقله على التليفون ده — والتليفون التاني هيطلب الرمز تاني.',
+      'If this account is open on another phone, signing in here moves it to this phone, and the other phone asks for the PIN again.',
+    ))}</p>
     <div class="keypad" id="keypad">
       ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-k="${n}">${n}</button>`).join('')}
       <button class="pin-go" id="pin-go" type="button">${esc(t('دخول'))}</button><button data-k="0">0</button><button data-k="del" aria-label="مسح">⌫</button>

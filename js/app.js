@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v880';
+export const APP_BUILD = 'divebook-v881';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4028,6 +4028,14 @@ async function switchCentreTo(newKey) {
   await applyCentreSeal(newKey).catch(() => null);
   // The licence answer on the phone belongs to the centre that has just left.
   await forgetLicence();
+  // …and so does the copy of it in memory. A phone that typed a new centre's
+  // code from the stopped screen switched the centre correctly and then landed
+  // on the old centre's stopped screen again: the screen after the switch read
+  // `state.licence` — the answer for the centre that had just left, still
+  // saying «locked» — and drew the lock over the new centre. Nothing on the
+  // phone was wrong; the answer was simply about another centre. It is read
+  // again here, for the centre that is arriving, before any screen can use it.
+  state.licence = await licenceState().catch(() => null);
   await meta.set('session', null).catch(() => null);
   // The session ends here, in memory as well as on disk. It used to end on
   // disk only, so the person who was signed in at the centre he left was still

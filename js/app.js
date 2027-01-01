@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v889';
+export const APP_BUILD = 'divebook-v890';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -23346,9 +23346,26 @@ async function startReset() {
         return;
       }
       s.close();
-      await syncNow({ force: true }).catch(() => null);
+      // The empty state reaches the server through one push. When that push
+      // failed the sheet used to close and say nothing: the phone was empty, the
+      // server still held every booking, and the next sync that got through put
+      // them all back — a wipe that undid itself with no word to the manager.
+      let pushed = true;
+      await syncNow({ force: true }).catch(() => {
+        pushed = false;
+      });
       await reload();
-      toast(`اتمسح ${n} سجل — السنتر بدأ من جديد`);
+      if (!pushed) {
+        await askOk({
+          title: 'البيانات ما اتمسحتش من السيرفر',
+          body: 'التليفون اتمسح، بس السيرفر لسه فيه نسخة من الحجوزات والتحصيل — يعني الشغل لسه ما اتمسحش خلاص، وممكن يرجع تاني على التليفون أول ما النت يرجع. النسخة الاحتياطية اللي نزلت معاك. اتصل بالنت واعمل «بدء من جديد» تاني عشان يتمسح من السيرفر.',
+          ok: 'تمام',
+          cancel: '',
+          danger: true,
+        }).catch(() => null);
+      } else {
+        toast(`اتمسح ${n} سجل — السنتر بدأ من جديد`);
+      }
       location.hash = '#/home';
       route('#/home');
     };

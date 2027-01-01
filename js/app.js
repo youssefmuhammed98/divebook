@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v904';
+export const APP_BUILD = 'divebook-v905';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7919,6 +7919,16 @@ async function runRead(reader) {
               } catch (e) {}
               resolve(v);
             };
+          // A redraw of the screen can take the sheet away with it. If that
+          // happens the question is gone, so the read must end too — otherwise
+          // the seller is left with a read that never finishes and a screen that
+          // ignores every later passport.
+          const watch = setInterval(() => {
+            if (!document.body.contains(sh.el)) {
+              clearInterval(watch);
+              resolve(null);
+            }
+          }, 400);
         });
         // He closed it without answering: nothing is invented and nothing fills.
         if (picked === null) return null;

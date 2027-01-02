@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v919';
+export const APP_BUILD = 'divebook-v921';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3180,6 +3180,26 @@ function notifItems() {
       });
     }
   }
+  // A guest's rating lands on the server from his own ticket page, and the centre
+  // used to see it only if somebody opened the ratings screen. It is an arrival
+  // like a booking: it shows in the bell with the score, the boat and the guest's
+  // name, and it opens the ratings screen rather than a ticket.
+  for (const r of (state.ratings && state.ratings.list) || []) {
+    const at = String(r.at || r.when || '');
+    if (!at) continue;
+    const score = Math.round(Number(r.overall || 0));
+    if (!score) continue;
+    const guest = String(r.guest || '').trim() || t('ضيف');
+    out.push({
+      at,
+      when: at,
+      kind: 'rating',
+      id: String(r.serial || r.token || ''),
+      href: '#/ratings',
+      title: 'تقييم جديد',
+      sub: `${guest}${r.boat ? ' · ' + r.boat : ''} · ★ ${score}`,
+    });
+  }
   return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
@@ -3211,7 +3231,7 @@ function renderNotifications() {
         items.length
           ? items
               .map(
-                (n) => `<a class="notif-row" href="#/booking/${esc(n.id)}">
+                (n) => `<a class="notif-row" href="${esc(n.href || `#/booking/${n.id}`)}">
                   <span class="notif-dot ${esc(n.kind)}"></span>
                   <span class="notif-main">
                     <span class="notif-title">${esc(t(n.title))}</span>
@@ -13257,7 +13277,17 @@ async function pullRatings(force) {
       const centreKey = await meta.get('centreKey');
       const s = getSession();
       const out = await fetchRatings(centreKey, s && s.accountId, s && s.accountKey);
-      if (out && Array.isArray(out.ratings)) state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
+      if (out && Array.isArray(out.ratings)) {
+        const before = new Set(((held && held.list) || []).map((r) => String((r && r.serial) || '')));
+        const fresh = out.ratings.filter((r) => r && r.serial && Math.round(Number(r.overall || 0)) > 0 && !before.has(String(r.serial)));
+        state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
+        if (before.size && fresh.length) {
+          const score = Math.round(Number(fresh[0].overall || 0));
+          toast(t2(`تقييم جديد — ★${score}`, `New rating — ★${score}`));
+          const bell = document.querySelector('.top-actions .bell');
+          if (bell) bell.outerHTML = notifBell();
+        }
+      }
       else if (out && (out.error === 401 || out.error === 403 || out.error === 429))
         // A centre that has not reached the server yet, or an account the
         // server does not know yet, has no ratings — it has not failed. Saying
@@ -22904,19 +22934,43 @@ function isMixedBuild() {
   return APP_BUILD !== BUILD || LICENCE_BUILD !== BUILD;
 }
 
-function renderMixedBuild(app, lic, page) {
+async function renderMixedBuild(app, lic, page) {
+  // The phone's own language, read before a word is drawn. This screen used to
+  // come up in Arabic on a phone set to English, because it draws before the
+  // stored language is loaded — and the one moment a centre is already worried
+  // about its app is the worst moment to answer it in a language it did not
+  // choose. Nothing is drawn until the language is known; if the store will not
+  // open, Arabic is the app's own first language and it says so in Arabic.
+  let lang = 'ar';
+  try {
+    await openDb();
+    lang = (await meta.get('lang')) || 'ar';
+  } catch (e) {}
+  try {
+    setLang(lang === 'en' ? 'en' : 'ar', { apply: false });
+  } catch (e) {}
   const app_ = document.getElementById('app') || document.body;
   app_.innerHTML = `<div class="screen center">
-    <h1 class="brand">نسخة مخلوطة</h1>
-    <p class="muted">التطبيق فتح بنسختين: الصفحة ${esc(page)} والملفات ${esc(app)} · ${esc(lic)}.</p>
-    <p class="muted">عشان الأرقام والشاشات تبقى واحدة، دوس الزرار ده — التطبيق هيمسح الكاش ويفتح من جديد.</p>
-    <button class="primary" id="mixed-fix">صلّح وافتح من جديد</button>
+    <h1 class="brand">${esc(t2('نسخة مخلوطة', 'Mixed build'))}</h1>
+    <p class="muted">${esc(
+      t2(
+        `التطبيق فتح بنسختين: الصفحة ${page} والملفات ${app} · ${lic}.`,
+        `The app opened with two builds: the page ${page} and the files ${app} · ${lic}.`,
+      ),
+    )}</p>
+    <p class="muted">${esc(
+      t2(
+        'عشان الأرقام والشاشات تبقى واحدة، دوس الزرار ده — التطبيق هيمسح الكاش ويفتح من جديد.',
+        'So the figures and the screens are one build, tap this button — the app clears the cache and opens again.',
+      ),
+    )}</p>
+    <button class="primary" id="mixed-fix">${esc(t2('صلّح وافتح من جديد', 'Fix it and open again'))}</button>
   </div>`;
   const btn = document.getElementById('mixed-fix');
   if (!btn) return;
   btn.onclick = async () => {
     btn.disabled = true;
-    btn.textContent = 'بيصلّح…';
+    btn.textContent = t2('بيصلّح…', 'Repairing…');
     try {
       const regs = (await navigator.serviceWorker.getRegistrations()).slice();
       for (const r of regs) await r.unregister().catch(() => null);

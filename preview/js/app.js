@@ -22795,9 +22795,11 @@ function paperCardHtml(p) {
 // day he ran. What stays away from him is the collection sheet's own actions,
 // not the paper that lists the day. A seller has no papers hub here at all.
 function papersForRole() {
-  // The accountant is the drawer: he checks the day close against the cash and
-  // hands the numbers to the centre's accountant, so the papers are his to print.
-  if (!isManager() && !isAssistant() && !isAccountant()) return [];
+  // The centre's papers are the manager's and his assistant's. The accountant is
+  // money only - day close, sales reports, the revenue file and what is owed -
+  // and the boat list, the reception sheet, the dive and medical papers and the
+  // trip notice are not his to print. He had the whole hub in his Settings.
+  if (!isManager() && !isAssistant()) return [];
   return PAPERS.slice();
 }
 
@@ -23214,7 +23216,7 @@ async function renderSettings() {
       </span>
       <span class="set-chev">›</span>
     </button>
-    ${isManager() || isAssistant() || isAccountant() ? papersEntryHtml() : ''}
+    ${isManager() || isAssistant() ? papersEntryHtml() : ''}
     ${
       isManager()
         ? `    <button class="card set-row" data-go="#/sellers">

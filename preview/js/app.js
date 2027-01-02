@@ -1592,6 +1592,17 @@ export async function boot() {
     },
     true,
   );
+  // Every date field in the app opens the app's own sheet: the browser's
+  // picker spoke English with a US order on an Arabic phone.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-date-open]') : null;
+    if (!b) return;
+    const shell = b.closest('.date-shell');
+    const input = shell && shell.querySelector('input[type="date"]');
+    if (!input) return;
+    e.preventDefault();
+    openDateSheet(input, b);
+  });
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
   const centreKey = await meta.get('centreKey');
@@ -2851,6 +2862,7 @@ function app(html) {
   document.body.classList.add('no-nav');
   $('#app').innerHTML = html;
   bindDates($('#app'));
+  cleanDrawnFields($('#app'));
   window.scrollTo(0, 0);
 }
 
@@ -8560,14 +8572,81 @@ function readMoneyField(id, label, text) {
 }
 
 function dateField(name, label, value, opts = {}) {
+  const v = String(value || '').slice(0, 10);
+  const shown = v ? fmtDate(v) : getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة';
   return `<label class="${opts.span2 ? 'span2' : ''}">
     <span class="lbl-row">${esc(label)}</span>
     <span class="date-shell">
-      <input name="${name}" type="date" value="${esc(value || '')}" ${opts.required ? 'required' : ''}>
-      <span class="date-echo" dir="${getLang() === 'en' ? 'ltr' : 'rtl'}">${esc(value ? fmtDate(value) : getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة')}</span>
+      <input class="date-native" name="${name}" type="date" value="${esc(v)}" ${opts.required ? 'required' : ''} tabindex="-1" aria-hidden="true">
+      <button type="button" class="date-open${v ? '' : ' empty'}" data-date-open="${esc(name)}">${esc(shown)}</button>
     </span>
     ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
   </label>`;
+}
+
+// The date the desk actually reads: day, month and year, in the app's own
+// language, in the order the field shows. The browser's own picker spoke
+// English with a US order on an Arabic phone, and on one Android build the date
+// it returned never reached the field at all. The native input stays in the form
+// as the value; it just no longer draws the picker.
+const DATE_MONTHS = {
+  ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+
+function openDateSheet(input, btn) {
+  const en = getLang() === 'en';
+  const months = en ? DATE_MONTHS.en : DATE_MONTHS.ar;
+  const now = new Date();
+  const cur = String(input.value || '').slice(0, 10);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cur);
+  const y0 = parts ? Number(parts[1]) : now.getFullYear();
+  const m0 = parts ? Number(parts[2]) : now.getMonth() + 1;
+  const d0 = parts ? Number(parts[3]) : now.getDate();
+  const years = [];
+  for (let y = now.getFullYear() + 5; y >= 1920; y -= 1) years.push(y);
+  const daysIn = (y, m) => new Date(y, m, 0).getDate();
+  const opts = (n, sel, fmt) => Array.from({ length: n }, (_, i) => i + 1)
+    .map((i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(fmt ? fmt(i) : String(i))}</option>`)
+    .join('');
+  const sh = sheet(`<div class="pad form">
+    <h3>${esc(en ? 'Pick a date' : 'اختار التاريخ')}</h3>
+    <div class="date-pick-grid">
+      <label>${esc(en ? 'Day' : 'يوم')}<select id="dp-d">${opts(31, d0, (i) => (en ? String(i) : arDigits(i)))}</select></label>
+      <label>${esc(en ? 'Month' : 'شهر')}<select id="dp-m">${opts(12, m0, (i) => months[i - 1])}</select></label>
+      <label>${esc(en ? 'Year' : 'سنة')}<select id="dp-y">${years.map((y) => `<option value="${y}"${y === y0 ? ' selected' : ''}>${en ? y : arDigits(y)}</option>`).join('')}</select></label>
+    </div>
+    <div class="err" id="dp-err" role="alert"></div>
+    <button class="primary" id="dp-ok">${esc(en ? 'Save the date' : 'حط التاريخ')}</button>
+    <button class="ghost" data-close>${esc(en ? 'Cancel' : 'إلغاء')}</button>
+  </div>`);
+  const dEl = sh.el.querySelector('#dp-d');
+  const mEl = sh.el.querySelector('#dp-m');
+  const yEl = sh.el.querySelector('#dp-y');
+  const errEl = sh.el.querySelector('#dp-err');
+  const fixDays = () => {
+    const max = daysIn(Number(yEl.value), Number(mEl.value));
+    const keep = Math.min(Number(dEl.value) || 1, max);
+    dEl.innerHTML = opts(max, keep, (i) => (en ? String(i) : arDigits(i)));
+  };
+  mEl.addEventListener('change', fixDays);
+  yEl.addEventListener('change', fixDays);
+  sh.el.querySelector('#dp-ok').onclick = () => {
+    const y = Number(yEl.value);
+    const m = Number(mEl.value);
+    const d = Math.min(Number(dEl.value) || 1, daysIn(y, m));
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    input.value = iso;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const echo = btn || (input.parentElement && input.parentElement.querySelector('.date-open'));
+    if (echo) {
+      echo.textContent = fmtDate(iso);
+      echo.classList.remove('empty');
+    }
+    if (errEl) errEl.textContent = '';
+    sh.close();
+  };
 }
 
 // A bare date field becomes the app's own: the shell carries the look and the
@@ -8577,18 +8656,37 @@ function upgradeDates(root = document) {
     if (el.closest('.date-shell')) continue;
     const shell = document.createElement('span');
     shell.className = 'date-shell';
-    const echo = document.createElement('span');
-    echo.className = 'date-echo';
-    echo.setAttribute('dir', 'ltr');
+    el.classList.add('date-native');
+    el.setAttribute('tabindex', '-1');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'date-open empty';
+    btn.setAttribute('data-date-open', el.name || '');
+    btn.textContent = getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة';
     el.parentNode.insertBefore(shell, el);
     shell.appendChild(el);
-    shell.appendChild(echo);
+    shell.appendChild(btn);
+  }
+}
+
+// A draft saved before the cleanup existed still carries «Müùzhthhj»: every
+// text box is cleaned as it is drawn, so a name already on the device reads
+// right without him retyping it.
+function cleanDrawnFields(root = document) {
+  for (const el of root.querySelectorAll('input')) {
+    const type = String(el.getAttribute('type') || 'text').toLowerCase();
+    if (type !== 'text') continue;
+    const mode = String(el.getAttribute('inputmode') || '').toLowerCase();
+    if (mode && mode !== 'text') continue;
+    if (el.readOnly || el.disabled) continue;
+    const plain = plainName(el.value);
+    if (plain !== el.value) el.value = plain;
   }
 }
 
 function bindDates(root = document) {
   for (const el of root.querySelectorAll('.date-shell input[type="date"]')) {
-    const echo = el.parentElement.querySelector('.date-echo');
+    const echo = el.parentElement.querySelector('.date-echo, .date-open');
     const paint = () => {
       if (!echo) return;
       const v = el.value;

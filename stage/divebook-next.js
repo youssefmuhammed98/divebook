@@ -69,7 +69,7 @@ var cloudflare_worker_default = {
         return await ratingsListRoute(request, env);
       if (url.pathname.startsWith("/t/") && request.method === "GET")
         return await guestPageRoute(request, env);
-      return cors(new Response("not found", { status: 404 }));
+      return expiredGuestPage();
     } catch (e) {
       console.error("worker error", e && e.stack || e);
       return cors(new Response(JSON.stringify({ error: "server error" }), { status: 500, headers: { "content-type": "application/json" } }));
@@ -1851,19 +1851,47 @@ function guestPageHtml(snap, rating = null) {
     const ey = big ? 11.6 : 8.8;
     return `<svg viewBox="0 0 ${cx * 2} ${cy * 2}" aria-hidden="true"><circle cx="${cx}" cy="${cy}" r="${r}" /><circle class="eye" cx="${cx - ex}" cy="${ey}" r="${eye}" /><circle class="eye" cx="${cx + ex}" cy="${ey}" r="${eye}" /><path d="${mouth}" /></svg>`;
   }, "face");
+  // The ticket card stays English, always: that is his rule for the ticket on
+  // screen, on paper and on WhatsApp. What follows the guest's language is the
+  // page around it — the line under the centre's name, the rating card, and the
+  // way to reach the centre — so an Egyptian guest is greeted in Arabic and a
+  // German one in German, and the ticket itself still reads the same to
+  // everyone who checks it at the boat.
+  const L = {
+    en: { sub: "Sea trip ticket", q: "How was your day?", thanks: "Thank you", withCentre: "Your rating is with the centre.", nice: "Nice! What made it good?", stood: "What stood out", comment: "Anything you want to tell us? (optional)", send: "Send", call: "Call the centre", wa: "WhatsApp the centre" },
+    ar: { sub: "تذكرة رحلة بحرية", q: "يومك كان عامل إيه؟", thanks: "شكرًا", withCentre: "تقييمك وصل للسنتر.", nice: "حلو! إيه اللي عجبك؟", stood: "إيه اللي ميّزه", comment: "حاجة تحب تقولها؟ (اختياري)", send: "ابعت", call: "اتصل بالسنتر", wa: "واتساب السنتر" },
+    de: { sub: "Ausflugsticket", q: "Wie war dein Tag?", thanks: "Danke", withCentre: "Deine Bewertung ist beim Zentrum.", nice: "Schön! Was war gut?", stood: "Was ist dir aufgefallen", comment: "Möchtest du uns etwas sagen? (optional)", send: "Senden", call: "Zentrum anrufen", wa: "WhatsApp ans Zentrum" },
+    ru: { sub: "Билет на морскую прогулку", q: "Как прошёл день?", thanks: "Спасибо", withCentre: "Ваша оценка отправлена центру.", nice: "Отлично! Что понравилось?", stood: "Что запомнилось", comment: "Хотите что-то сказать? (необязательно)", send: "Отправить", call: "Позвонить в центр", wa: "WhatsApp центра" },
+  };
+  const LANG = Object.prototype.hasOwnProperty.call(L, String(snap.lang || "en")) ? String(snap.lang) : "en";
+  const G = L[LANG];
+  const RTL = LANG === "ar";
+  const dir = RTL ? ' dir="rtl"' : "";
+  // A guest holding a ticket with no way to ask a question calls the seller's
+  // own mobile. The centre's own line is one tap away instead, and it is shown
+  // only when the centre actually has one.
+  const phoneDigits = String(snap.centrePhone || "").replace(/[^0-9+]/g, "");
+  const waDigits = String(snap.centreWhatsApp || "").replace(/[^0-9]/g, "");
+  const contactRow =
+    phoneDigits || waDigits
+      ? `<div class="card tk-contact"><b class="fb-q">${escHtml(snap.centreName || "")}</b>
+      ${phoneDigits ? `<a class="tk-touch" href="tel:${escHtml(phoneDigits)}"${dir}>${escHtml(G.call)}</a>` : ""}
+      ${waDigits ? `<a class="tk-touch" href="https://wa.me/${escHtml(waDigits)}" target="_blank" rel="noopener"${dir}>${escHtml(G.wa)}</a>` : ""}
+    </div>`
+      : "";
   const CATS = [["boat", "The boat"], ["guide", "The guide"], ["service", "The service"], ["food", "Food & drink"], ["clean", "Cleanliness"]];
   const CHIPS = ["Friendly crew", "Great food", "Clean boat", "Good value", "The reef", "On time"];
-  const fbCard = !rating || !rating.open ? "" : rating.rated ? `<div class="card fb-card"><b class="fb-q">Thank you</b><span class="fb-sub">Your rating is with the centre.</span></div>` : `<div class="card fb-card" id="fb">
-    <b class="fb-q">How was your day?</b>
+  const fbCard = !rating || !rating.open ? "" : rating.rated ? `<div class="card fb-card"><b class="fb-q"${dir}>${escHtml(G.thanks)}</b><span class="fb-sub"${dir}>${escHtml(G.withCentre)}</span></div>` : `<div class="card fb-card" id="fb">
+    <b class="fb-q"${dir}>${escHtml(G.q)}</b>
     <span class="fb-sub">${escHtml(snap.boat || "")} \xB7 ${escHtml(snap.date || "")}</span>
     <div class="fb-faces" id="fb-faces">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="fb-face" data-score="${n}" aria-label="${n} of 5">${face(n, "big")}</button>`).join("")}</div>
     <div id="fb-more" hidden>
-      <div class="fb-h">Nice! What made it good?</div>
+      <div class="fb-h"${dir}>${escHtml(G.nice)}</div>
       ${CATS.map(([k, label]) => `<div class="fb-row"><span>${label}</span><div class="fb-mini" data-cat="${k}">${[1, 2, 3, 4, 5].map((n) => `<button type="button" class="fb-face sm" data-score="${n}" aria-label="${n} of 5">${face(n, "small")}</button>`).join("")}</div></div>`).join("")}
-      <div class="fb-h">What stood out</div>
+      <div class="fb-h"${dir}>${escHtml(G.stood)}</div>
       <div class="fb-chips" id="fb-chips">${CHIPS.map((c) => `<button type="button" class="fb-chip" data-chip="${escHtml(c)}">${escHtml(c)}</button>`).join("")}</div>
-      <textarea id="fb-comment" class="fb-comment" rows="3" placeholder="Anything you want to tell us? (optional)"></textarea>
-      <button type="button" class="fb-send" id="fb-send">Send</button>
+      <textarea id="fb-comment" class="fb-comment" rows="3" placeholder="${escHtml(G.comment)}"${dir}></textarea>
+      <button type="button" class="fb-send" id="fb-send"${dir}>${escHtml(G.send)}</button>
       <div class="fb-err" id="fb-err"></div>
     </div>
   </div>`;
@@ -2073,7 +2101,7 @@ function guestPageHtml(snap, rating = null) {
   <div class="tk">
     <div class="tk-head">
       ${mark}
-      <div class="tk-who"><b>${escHtml(snap.centreName || "Your ticket")}</b><span class="sub">Sea trip ticket</span></div>
+      <div class="tk-who"><b>${escHtml(snap.centreName || "Your ticket")}</b><span class="sub"${dir}>${escHtml(G.sub)}</span></div>
     </div>
     <div class="sep"></div>
     <div class="tk-sec">
@@ -2104,6 +2132,7 @@ function guestPageHtml(snap, rating = null) {
       <div class="tk-show">Show at boarding</div>
     </div>
   </div>
+  ${contactRow}
   ${fbCard}
   <div class="foot">Octode</div>
 </div>
@@ -2291,11 +2320,34 @@ async function ratingsListRoute(request, env) {
   return cors(json({ count: (results || []).length, scope: scoped ? "seller" : "centre", ratings: results || [] }));
 }
 __name(ratingsListRoute, "ratingsListRoute");
+// A guest who opens an old link used to get a bare «not found» in plain text:
+// no centre, no explanation, nothing to do next. The ticket page lives thirty
+// days past the trip and a cancelled one thirty days past the cancellation, so
+// an expired link is a normal thing, not an error — and it says so, in both
+// languages the centre's guests speak, with what to do about it.
+function expiredGuestPage() {
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ticket link expired</title>
+<style>
+  html,body{margin:0;background:#06182c;color:#eaf4fb;font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  .wrap{max-width:520px;margin:0 auto;padding:28px 20px 40px}
+  .card{background:#0c2438;border:1px solid #1c3a52;border-radius:16px;padding:20px;margin-bottom:14px}
+  b{display:block;font-size:18px;margin-bottom:6px}
+  span{color:#a9c2d4}
+  .ar{direction:rtl;text-align:right}
+</style></head><body><div class="wrap">
+  <div class="card"><b>This ticket link has expired</b><span>The ticket itself is still with the centre that sent it. Ask them for a fresh link, or call them if you are travelling with them today.</span></div>
+  <div class="card ar"><b>لينك التذكرة ده انتهت مدته</b><span>التذكرة نفسها لسه عند السنتر اللي بعتهالك. اطلب منه لينك جديد، أو كلّمه لو رايح معاه النهاردة.</span></div>
+</div></body></html>`;
+  return new Response(html, { status: 410, headers: { "content-type": "text/html; charset=utf-8" } });
+}
+__name(expiredGuestPage, "expiredGuestPage");
 async function guestPageRoute(request, env) {
   const url = new URL(request.url);
   const token = url.pathname.slice(3);
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token))
-    return new Response("not found", { status: 404, headers: { "content-type": "text/plain; charset=utf-8" } });
+    return expiredGuestPage();
   let row = null;
   try {
     await guestTable(env);

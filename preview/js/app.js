@@ -1542,6 +1542,7 @@ export async function boot() {
   // bell with no ratings in it — a bell that lies until you visit another screen.
   // One quiet pull at boot, and the strip and the bell agree from the start.
   pullRatings().catch(() => {});
+  plainNamesOnce().catch(() => {});
   try{window.__bootLog=(window.__bootLog||[]).concat('strip');}catch(e){}
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
@@ -3137,6 +3138,30 @@ const arPlural = (n, [one, two, few, many]) => {
 
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
+
+// Names that were typed before the cleanup existed are still in the records on
+// this phone: «Müùzhthhj» on a ticket, a boat list and a bell row. One pass over
+// the bookings at boot puts them right, once, and says nothing on the screen.
+async function plainNamesOnce() {
+  try {
+    if ((await meta.get('plainNamesDone')) === '2') return;
+    let fixed = 0;
+    for (const b of await store.list('booking').catch(() => [])) {
+      if (!b || !b.id) continue;
+      const first = plainName(b.firstName);
+      const last = plainName(b.lastName);
+      if (first === (b.firstName || '') && last === (b.lastName || '')) continue;
+      await store.patch('booking', b.id, { firstName: first, lastName: last }).catch(() => null);
+      fixed += 1;
+    }
+    await meta.set('plainNamesDone', '2').catch(() => null);
+    if (fixed) {
+      await reload().catch(() => null);
+      syncNow().catch(() => null);
+    }
+  } catch (e) {}
+}
+
 // --- الإشعارات -----------------------------------------------------------
 //
 // What happened while he was not looking: a ticket written, a ticket cancelled,
@@ -3167,7 +3192,7 @@ function salePriceOf(b) {
 
 function notifItems() {
   const out = [];
-  const who = (b) => `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+  const who = (b) => plainName(`${b.firstName || ''} ${b.lastName || ''}`).trim() || '—';
   // A seller sees what happened to his own tickets and nothing of anybody
   // else's: the rows carry money, and another seller's takings are not his to
   // read. The manager and his assistant see the whole centre.
@@ -3197,7 +3222,7 @@ function notifItems() {
     // A seller's cancel request is a decision waiting on the manager, and it was
     // invisible: the bell showed a new booking and an approved cancellation, so a
     // guest stood at the desk while the request sat in a list nobody opened.
-    if (b.cancelAsk && b.cancelAsk.at && !b.cancelled) {
+    if (b.cancelAsk && b.cancelAsk.at && !b.cancelled && isManager()) {
       out.push({
         at: b.cancelAsk.at,
         when: b.cancelAsk.at,
@@ -3209,7 +3234,7 @@ function notifItems() {
         }`,
       });
     }
-    if (b.priceAsk && b.priceAsk.at && !b.cancelled) {
+    if (b.priceAsk && b.priceAsk.at && !b.cancelled && isManager()) {
       out.push({
         at: b.priceAsk.at,
         when: b.priceAsk.at,
@@ -3234,6 +3259,10 @@ function notifItems() {
     // ticket the rating is on; if that ticket has no name, the serial and the day
     // are what he can find it by. The word «guest» is never shown.
     const bk = (state.bookings || []).find((x) => x && String(x.serial || '') === String(r.serial || ''));
+    // Who is told: the manager, and the seller whose ticket carries the rating.
+    // Nobody else - the accountant has no ratings screen, and a rating is not a
+    // money event. The rule is the same one the bookings rows keep.
+    if (!isManager() && !(bk && state.account && bk.sellerId === state.account.id)) continue;
     const name =
       (bk ? `${bk.firstName || ''} ${bk.lastName || ''}`.trim() : '') ||
       String(r.guest || '').trim() ||

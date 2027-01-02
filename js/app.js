@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v922';
+export const APP_BUILD = 'divebook-v928';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -59,6 +59,7 @@ import {
   paperDay,
   formNo,
   barcodeSvg,
+  centreEmailOf,
 } from './print.js';
 import { qrSvg, ticketPayload, QR_LINKS, newQrToken, ticketLink } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
@@ -1456,6 +1457,22 @@ export async function boot() {
   setTimeout(() => {
     if (!appBooted && storeFailed) renderStoreStuck();
   }, 10000);
+  // A swap of builds can leave the page waiting on a file for half a minute,
+  // and it used to sit on «جارٍ التحميل…» with nothing said: twenty seconds of a
+  // screen that does not change reads as a dead app. Six seconds in, the splash
+  // says what is happening; twelve in, it offers the way out.
+  setTimeout(() => {
+    if (appBooted) return;
+    const line = document.getElementById('boot-wait');
+    if (!line) return;
+    line.textContent = t2('بنحدّث النسخة — استنى لحظة…', 'Updating the app — one moment…');
+  }, 6000);
+  setTimeout(() => {
+    if (appBooted) return;
+    const line = document.getElementById('boot-wait');
+    if (!line) return;
+    line.innerHTML = `${esc(t2('النسخة بتاخد وقت أطول من المعتاد.', 'The update is taking longer than usual.'))} <a class="link" href="${location.pathname}${location.search ? location.search + '&' : '?'}fresh=${Date.now()}${location.hash}">${esc(t2('افتح من جديد', 'Open again'))}</a>`;
+  }, 12000);
   // A page can come up wearing the new number and running the previous build's
   // JavaScript: the update's reload can beat the new worker's takeover, and the
   // shell and the number are fetched fresh while this script still comes from
@@ -1569,6 +1586,42 @@ export async function boot() {
     },
     true,
   );
+  // While a phone is composing a word (Arabic, Japanese) its own characters are
+  // half-built: rewriting the box mid-composition would eat what he is typing,
+  // so the cleanup waits for the composition to end.
+  document.addEventListener(
+    'input',
+    (e) => {
+      const el = e.target;
+      if (!el || !el.matches || !el.matches('input')) return;
+      // Text and search boxes both: a search box is typed into like any other,
+      // and it was the one field the first version of this left alone.
+      const type = String(el.getAttribute('type') || 'text').toLowerCase();
+      if (type !== 'text' && type !== 'search') return;
+      const mode = String(el.getAttribute('inputmode') || '').toLowerCase();
+      if (mode && mode !== 'text') return;
+      if (e.isComposing) return;
+      const plain = plainName(el.value);
+      if (plain === el.value) return;
+      const at = el.selectionStart;
+      el.value = plain;
+      try {
+        el.setSelectionRange(at, at);
+      } catch (err) {}
+    },
+    true,
+  );
+  // Every date field in the app opens the app's own sheet: the browser's
+  // picker spoke English with a US order on an Arabic phone.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-date-open]') : null;
+    if (!b) return;
+    const shell = b.closest('.date-shell');
+    const input = shell && shell.querySelector('input[type="date"]');
+    if (!input) return;
+    e.preventDefault();
+    openDateSheet(input, b);
+  });
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
   const centreKey = await meta.get('centreKey');
@@ -1734,6 +1787,7 @@ export async function boot() {
   applyAppName().catch(() => {});
   await ensureRates().catch(() => null);
   await reload();
+  plainNamesOnce().catch(() => {});
   await latiniseHotels().catch(() => null);
   await ensureCentreLogo().catch(() => 0);
   // The copy follows the work, not the clock: it is taken when the app opens if
@@ -2620,6 +2674,19 @@ window.addEventListener('hashchange', () => {
 
 const goHome = () => (location.hash = '#/home');
 
+// A screen a role may not open says so in one sentence before it goes home.
+// Silent Home is the worst answer: the tap looks broken and the person tries
+// again and again. The app already refuses these screens; this only lets the
+// refusal speak.
+function deniedHome() {
+  toast(
+    isSeller()
+      ? t2('الشاشة دي للمدير', 'That screen belongs to the manager')
+      : t2('الشاشة دي مش متاحة لحسابك', 'That screen is not open to this account'),
+  );
+  return goHome();
+}
+
 // --- a stopped account ---------------------------------------------------
 //
 // When the centre switches an account off, the server refuses that phone's
@@ -2828,6 +2895,7 @@ function app(html) {
   document.body.classList.add('no-nav');
   $('#app').innerHTML = html;
   bindDates($('#app'));
+  cleanDrawnFields($('#app'));
   window.scrollTo(0, 0);
 }
 
@@ -2888,7 +2956,6 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // carries print rules of its own (app.css, body.print-close); every other
   // screen drops the class so nothing else changes.
   if (document.body && !(location.hash || '').startsWith('#/close')) document.body.classList.remove('print-close');
-  wipeSheets();
   // A fresh screen starts untouched; whatever was half-typed on the old one is
   // gone with it, which is why a sync never redraws over a form in use.
   state.formTouched = false;
@@ -2897,6 +2964,12 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // current screen when rows land, every fifteen seconds, and jumping to the
   // top mid-scroll made the list look like it scrolled itself.
   const here = location.hash || '#/home';
+  // A sheet open under his thumb is not wiped by a redraw of the screen he is
+  // already on. Sync, the clock and the licence each redraw every few seconds,
+  // and every one of them used to shut the sheet he was in the middle of: the
+  // cancel sheet, the price sheet, the language sheet. A real move to another
+  // screen still clears it, which is what wipeSheets was for.
+  if (here !== page.hash) wipeSheets();
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
   // The subscription strip is a fact about the centre, not about the screen he
@@ -3102,6 +3175,30 @@ const arPlural = (n, [one, two, few, many]) => {
 
 // The comma between two Arabic words is Arabic; between two English words it is
 // not. Every list built in the interface asks this instead of hard-coding one.
+
+// Names that were typed before the cleanup existed are still in the records on
+// this phone: «Müùzhthhj» on a ticket, a boat list and a bell row. One pass over
+// the bookings at boot puts them right, once, and says nothing on the screen.
+async function plainNamesOnce() {
+  try {
+    if ((await meta.get('plainNamesDone')) === '2') return;
+    let fixed = 0;
+    for (const b of await store.list('booking').catch(() => [])) {
+      if (!b || !b.id) continue;
+      const first = plainName(b.firstName);
+      const last = plainName(b.lastName);
+      if (first === (b.firstName || '') && last === (b.lastName || '')) continue;
+      await store.patch('booking', b.id, { firstName: first, lastName: last }).catch(() => null);
+      fixed += 1;
+    }
+    await meta.set('plainNamesDone', '2').catch(() => null);
+    if (fixed) {
+      await reload().catch(() => null);
+      syncNow().catch(() => null);
+    }
+  } catch (e) {}
+}
+
 // --- الإشعارات -----------------------------------------------------------
 //
 // What happened while he was not looking: a ticket written, a ticket cancelled,
@@ -3132,7 +3229,7 @@ function salePriceOf(b) {
 
 function notifItems() {
   const out = [];
-  const who = (b) => `${b.firstName || ''} ${b.lastName || ''}`.trim() || '—';
+  const who = (b) => plainName(`${b.firstName || ''} ${b.lastName || ''}`).trim() || '—';
   // A seller sees what happened to his own tickets and nothing of anybody
   // else's: the rows carry money, and another seller's takings are not his to
   // read. The manager and his assistant see the whole centre.
@@ -3162,7 +3259,7 @@ function notifItems() {
     // A seller's cancel request is a decision waiting on the manager, and it was
     // invisible: the bell showed a new booking and an approved cancellation, so a
     // guest stood at the desk while the request sat in a list nobody opened.
-    if (b.cancelAsk && b.cancelAsk.at && !b.cancelled) {
+    if (b.cancelAsk && b.cancelAsk.at && !b.cancelled && isManager()) {
       out.push({
         at: b.cancelAsk.at,
         when: b.cancelAsk.at,
@@ -3174,7 +3271,7 @@ function notifItems() {
         }`,
       });
     }
-    if (b.priceAsk && b.priceAsk.at && !b.cancelled) {
+    if (b.priceAsk && b.priceAsk.at && !b.cancelled && isManager()) {
       out.push({
         at: b.priceAsk.at,
         when: b.priceAsk.at,
@@ -3199,6 +3296,10 @@ function notifItems() {
     // ticket the rating is on; if that ticket has no name, the serial and the day
     // are what he can find it by. The word «guest» is never shown.
     const bk = (state.bookings || []).find((x) => x && String(x.serial || '') === String(r.serial || ''));
+    // Who is told: the manager, and the seller whose ticket carries the rating.
+    // Nobody else - the accountant has no ratings screen, and a rating is not a
+    // money event. The rule is the same one the bookings rows keep.
+    if (!isManager() && !(bk && state.account && bk.sellerId === state.account.id)) continue;
     const name =
       (bk ? `${bk.firstName || ''} ${bk.lastName || ''}`.trim() : '') ||
       String(r.guest || '').trim() ||
@@ -5270,7 +5371,9 @@ function managerRecoverySheet() {
 // only other secret: five free tries and no pause is a door anyone can lean on.
 // Three tries, a pause that doubles while the tries last, then a lock that
 // grows — five minutes, then a quarter of an hour, then an hour.
-const PIN_FREE_TRIES = 3;
+// Ten tries, his instruction: a seller who fumbles a digit twice must not be
+// locked out of selling. The pause and the lock still stop a script.
+const PIN_FREE_TRIES = 10;
 const PIN_LOCKS = [5, 15, 60];
 const PIN_PAUSE_MS = 900;
 
@@ -5451,6 +5554,11 @@ function pinSheet(account) {
       const localMatched = await verifyPin(fresh, pin);
       let ok = localMatched;
       let serverSays = 'skip';
+      // The account exists on this phone and nowhere that can answer for its
+      // PIN: the server holds no verifier and this device has never held one.
+      // That is not a wrong PIN, and counting it as one locked a seller out of
+      // selling with the right digits in his hand.
+      let unverifiable = false;
       try {
         const centreKey = await meta.get('centreKey');
         if (centreKey && navigator.onLine) {
@@ -5470,19 +5578,76 @@ function pinSheet(account) {
               // server — a server that cannot answer is not a refusal.
               serverSays = 'unknown';
               ok = localMatched;
+              if (!localMatched) unverifiable = true;
+            } else if (localMatched) {
+              // The phone's own copy is the one that must open this phone, and
+              // it has just proved the digits. A server row that disagrees is a
+              // stale one - a PIN reset on another phone whose push never
+              // landed, or an account row written twice - and letting it refuse
+              // a correct PIN locked a seller out of selling. The phone wins,
+              // and the server is told the answer the phone has just proved, so
+              // the two agree from here on.
+              serverSays = 'reconciled';
+              ok = true;
+              const rec = await newPinRecord(String(pin));
+              await saveAccount(fresh.id, { ...rec, pinv: mine }).catch(() => null);
+              // Pushed even when this row has no account verifier: a centre whose
+              // accounts reached the server without one is exactly the centre that
+              // needs this push. A missing copy is the case to fill, not a reason
+              // to stay silent and keep the PIN on this one phone.
+              // The server answers 403 to anyone but the manager's own session,
+              // so this can succeed only when the man correcting is the manager.
+              // The log says it corrected only when the server actually took it:
+              // a refused push that still wrote «صحّح» was a lie in his record.
+              const fixed = await pushAccountSafe({
+                accountId: fresh.id,
+                name: fresh.name,
+                role: fresh.role,
+                verifier: fresh.verifier || '',
+                pinv: mine,
+                active: fresh.active !== false,
+              }).catch(() => null);
+              if (fixed && !fixed.error) {
+                await logEvent(`دخول صحّح نسخة السيرفر من الرقم السري — ${String(fresh.name || '')}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
+              }
             } else {
               serverSays = 'mismatch';
               ok = false;
-              // The server holds a different verifier: this attempt is refused.
-              // The phone's copy is NOT deleted — a stale row on the server must
-              // never destroy the only PIN that opens this phone. The v540 hole
-              // stays shut without it: a phone holding a guessed PIN still meets
-              // the server's real verifier and is still refused.
+              // Neither copy accepts these digits. The phone's copy is NOT
+              // deleted: a stale row on the server must never destroy the only
+              // PIN that opens this phone.
               await logEvent(`رفض دخول برقم سري مختلف عن السيرفر — ${String(fresh.name || "")}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
             }
           }
         }
       } catch (e) {}
+      if (unverifiable) {
+        pin = '';
+        paint();
+        setSession(null);
+        pinMsg(
+          getLang() === 'en'
+            ? 'This account has no PIN on the server yet — the manager sets a new one from his phone, then sign in.'
+            : 'الحساب ده لسه مفيش عليه رقم سري على السيرفر — المدير يعمل له رقم سري جديد من تليفونه وتدخل بيه.',
+        );
+        return;
+      }
+      // Tries count wrong digits, not a disagreement. A phone that never held
+      // this account's PIN cannot judge the digits at all: the only thing that
+      // refused them is a server row that may itself be stale, and burning a
+      // try there punished the man for the app's missing copy.
+      const canJudge = !!(fresh.pinHash && fresh.pinSalt);
+      if (!ok && !canJudge && serverSays === 'mismatch') {
+        pin = '';
+        paint();
+        setSession(null);
+        pinMsg(
+          getLang() === 'en'
+            ? 'This phone has no copy of this PIN and the server does not accept it — the manager sets a new one from his phone.'
+            : 'التليفون ده معندهوش نسخة من الرقم السري والسيرفر مش قابله — المدير يعمل رقم جديد من تليفونه.',
+        );
+        return;
+      }
       if (!ok) {
         pin = '';
         paint();
@@ -5776,6 +5941,48 @@ async function pushAccountSafe(a) {
   return r;
 }
 
+// A PIN that never reached the server opens on this phone and nowhere else.
+// That is the bug that cost a day: the manager was told «اتضاف» and the seller
+// could not sign in on any other phone. The account is still written here — he
+// must be able to hand it over — but the screen says plainly that the server
+// has not taken the PIN, and keeps a way back to send it again.
+function pinNotOnServer(acc) {
+  state.pinPushFailed = { id: acc.id, name: String(acc.name || ''), at: Date.now() };
+  // The flag lives on the account row too, so the sentence is still there after
+  // a reload: a manager who closed the app must not come back to a screen that
+  // says everything is fine when the server never took the PIN.
+  store.patch('account', acc.id, { pinOnServer: false }).catch(() => null);
+}
+async function retryPinPush() {
+  // The row is the truth: after a reload the in-memory note is gone, and the
+  // card on the screen came from the row, so the button must find it the same
+  // way or it presses into nothing.
+  const row = (state.accounts || []).find((a) => a && a.pinOnServer === false) || null;
+  const f = state.pinPushFailed || (row ? { id: row.id } : null);
+  if (!f) return;
+  const acc = (state.accounts || []).find((a) => a && a.id === f.id);
+  if (!acc) {
+    state.pinPushFailed = null;
+    return renderSellers();
+  }
+  const r = await pushAccountSafe({
+    accountId: acc.id,
+    name: acc.name,
+    role: acc.role,
+    verifier: acc.verifier || '',
+    pinv: acc.pinv || '',
+    active: acc.active !== false,
+  }).catch(() => null);
+  if (r && !r.error) {
+    state.pinPushFailed = null;
+    await store.patch('account', acc.id, { pinOnServer: true }).catch(() => null);
+    toast(t2('الرقم وصل للسيرفر — هيفتح بيه من أي تليفون', 'The PIN reached the server — it opens from any phone'));
+  } else {
+    toast(t2('السيرفر لسه مارضيش يستقبله — جرّب تاني بعد شوية', 'The server still refused it — try again in a moment'), 'err');
+  }
+  renderSellers();
+}
+
 // Accounts created before a sync URL was set never reached the server. The
 // manager's device retries them on the next successful sync.
 let verifierServerChecked = false;
@@ -6039,26 +6246,20 @@ function syncWhyText(why) {
 }
 
 // A phone that has never synced has not failed: there is simply nothing there
-// yet. That reads as one calm line. Red is kept for a sync that used to work
-// and has stopped, which is the one he can act on.
+// yet, and it says nothing on the screen. His rule (30-31 Dec): the network and
+// the sync live in the dot at the top of the home, and nowhere else.
 function syncLine() {
-  if (!syncBroken()) return '';
-  // The account the server does not know is said as itself: «مش بتتزامن» sent
-  // him looking at his connection while the fault was a missing account row.
-  if (state.syncStatus === 'الحساب مش معروف على السيرفر') {
-    // A brand-new account is not on the server for the first few seconds, and
-    // the sentence sent the manager to the Octode panel, which is where
-    // subscriptions live, not staff. Accounts are made in the app's own
-    // «الحسابات» screen, so that is where it points — and while the first pull
-    // is still running it says nothing at all, because nothing is wrong yet.
-    if (!state.syncEverOk && state.awaitingFirstPull) return '';
-    return `<div class="sync-row bad"><span id="sync-chip">الحساب لسه موصلش للسيرفر — المدير يضيفه من «الحسابات» في التطبيق</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
-  }
-  const worked = !!state.syncEverOk;
-  if (!worked)
-    return `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
-  // The sentence says what failed. The button says what it does.
-  return `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن. ${esc(t(syncWhyText(state.syncWhy)))}</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
+  // The one thing here that is not a sync state: an account the server does not
+  // know. The dot cannot show it and the manager has to act on it, so it keeps a
+  // row of its own with the door to the accounts screen in it.
+  if (state.syncStatus !== 'الحساب مش معروف على السيرفر') return '';
+  // A brand-new account is not on the server for the first few seconds, and the
+  // sentence sent the manager to the Octode panel, which is where subscriptions
+  // live, not staff. Accounts are made in the app's own «الحسابات» screen, so
+  // that is where it points - and while the first pull is still running it says
+  // nothing at all, because nothing is wrong yet.
+  if (!state.syncEverOk && state.awaitingFirstPull) return '';
+  return `<div class="sync-row bad"><span id="sync-chip">الحساب لسه موصلش للسيرفر — المدير يضيفه من «الحسابات» في التطبيق</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
 }
 
 // The first pull of a phone that just joined, and the time of the last one. A
@@ -6163,83 +6364,18 @@ function syncStopped() {
 
 function syncNote() {
   const scope = scopeNote();
-  // A phone that already has tickets on it is not still fetching them: the
-  // waiting line outlived its own data and read as a broken app on the screen
-  // he opens first.
-  const hasData = !!(state.bookings && state.bookings.length) || !!(state.trips && state.trips.length);
-  if (state.awaitingFirstPull && !hasData) {
-    const waited = Date.now() - (state.firstPullSince || Date.now());
-    if (waited < FIRST_PULL_PATIENCE_MS)
-      return `${scope}<div class="sync-note-row waiting"><span class="spinner" aria-hidden="true"></span><span>بيجيب بيانات السنتر…</span></div>`;
-    // A brand-new centre on a brand-new phone has nothing to fetch and nothing
-    // to lose, so it is not late for anything: the waiting line simply goes.
-    // The warning is for a device that has something of its own to protect, or
-    // one whose sync has actually failed — not for the first screen a customer
-    // ever sees.
-    const failed = Number(state.syncFails) >= 2 || state.blockedByServer === true;
-    if (!failed) return '';
-    return `${scope}<div class="sync-note-row quiet" id="first-pull-late"><span>لسه محصلش مزامنة على الجهاز ده — اللي على التليفون شغال</span><button class="link" id="sync-now">جرّب تاني</button></div>`;
-  }
-  const at = state.lastSyncAt ? new Date(state.lastSyncAt) : null;
-  const hh = at && !isNaN(at.getTime()) ? String(at.getHours()).padStart(2, '0') : '';
-  const mm = at && !isNaN(at.getTime()) ? String(at.getMinutes()).padStart(2, '0') : '';
-  // A centre whose subscription has lapsed keeps selling on the phone, and the
-  // screen has to say plainly that none of it is leaving the phone: a manager
-  // who reads «آخر مزامنة 14:13» believes the data is safe somewhere else, and
-  // the day he loses a phone he finds out it never was.
+  // His rule, 30-31 Dec: network and sync state live in the dot at the top of the
+  // home and nowhere else - no hour, no «you have not synced», and no red line in
+  // the middle of the screen with buttons on it. «آخر مزامنة 16:51 — فاضل 19 ساعة
+  // من غير مزامنة» drew on any phone whose last sync was an hour old, which is
+  // every desk on the morning it opens the app, and a manager read it as the app
+  // being broken. What is left here is not sync state: it is a fault that costs
+  // the centre its data or its staff their access, said plainly and once.
   if (syncStopped()) {
-    return `${scope}<div class="sync-note-row bad" id="sync-off"><span>${esc(
-      syncStoppedWhy(),
-    )}</span></div>${
-      hh ? `<div class="sync-note-row quiet" id="last-sync">${esc(t('آخر مزامنة حقيقية'))} ${hh}:${mm}</div>` : ''
-    }`;
+    return `${scope}<div class="sync-note-row bad" id="sync-off"><span>${esc(syncStoppedWhy())}</span></div>`;
   }
-  if (false) {
-    // The server answered, and it said no to some of what this phone wrote. That
-    // is a different fault from a server that is down, and it used to read as
-    // one: «السيرفر وقع» sent him to try again, which is the one thing that
-    // cannot work. The rows are still on the phone and still queued.
-    const n = Number(state.refusedRows);
-    return `${scope}<div class="sync-note-row bad" id="sync-refused"><span aria-hidden="true">⚠</span><span>${esc(
-      `${n} ${n === 1 ? t('صف ما قبلوش السيرفر') : t('صفوف ما قبلوهاش السيرفر')} — لسه على التليفون`,
-    )}</span><button class="link" id="sync-now">${esc(t('جرّب تاني'))}</button></div>`;
-  }
-  // One line, and only when the oldest stuck row is old enough to matter. No
-  // kinds, no counts, no hour to work out, and nothing to tap: the list is gone
-  // by his decision, and a manager reading a queue of codes learns nothing he
-  // can act on.
-  const stuckSince = Number(state.heldOldestAt) || 0;
-  if (isManager() && stuckSince && Date.now() - stuckSince > 6 * 60 * 60 * 1000) {
-    return `${scope}<div class="sync-note-row bad" id="held-old"><span aria-hidden="true">⚠</span><span>${esc(
-      getLang() === 'en'
-        ? 'Work on this phone has not gone out for hours'
-        : 'فيه شغل على التليفون بقاله ساعات مش طالع',
-    )}</span></div>`;
-  }
-  // A seat the server never wrote. The push answered ok, the row was not in the
-  // answer, and the only symptom was a second phone that could not find the
-  // manager — so the phone says which name did not land, and offers the retry.
-  const refusedNames = (state.accountsRefused || []).filter(Boolean);
-  if (isManager() && refusedNames.length) {
-    return `${scope}<div class="sync-note-row bad" id="accounts-refused"><span aria-hidden="true">⚠</span><span>${esc(
-      getLang() === 'en'
-        ? `The server did not take ${refusedNames.join(', ')} — the account is not on the server yet`
-        : `السيرفر ماخدش ${refusedNames.join('، ')} — الحساب لسه مش على السيرفر`,
-    )}</span><button class="link" id="accounts-push">${esc(t('جرّب تاني'))}</button></div>`;
-  }
-  // The account is on the server and this phone cannot prove it. Said plainly,
-  // with the one thing that rebuilds the proof: the PIN. This used to read as
-  // «the server did not take Builder», with a retry that could never work.
-  const unproven = (state.accountsUnproven || []).filter(Boolean);
-  if (isManager() && unproven.length) {
-    return `${scope}<div class="sync-note-row bad" id="accounts-unproven"><span aria-hidden="true">⚠</span><span>${esc(
-      getLang() === 'en'
-        ? `${unproven.join(', ')} is on the server — this phone cannot prove it. Sign in with the PIN once`
-        : `${unproven.join('، ')} على السيرفر — التليفون ده مش قادر يثبته. ادخل بالرقم السري مرة`,
-    )}</span><button class="link" id="accounts-relogin">${esc(t('ادخل بالرقم السري'))}</button></div>`;
-  }
-  // Rows on this phone that cannot be read are said out loud, above the sync
-  // line: a seller whose ticket vanished must not be left to notice it himself.
+  // Rows on this phone that cannot be read are said out loud: a seller whose
+  // ticket vanished must not be left to notice it himself.
   const lost = (() => {
     try {
       return unreadableCount();
@@ -6254,27 +6390,28 @@ function syncNote() {
           : `${arDigits(lost)} صف على التليفون ده مش بيتقرأ — مفيش حاجة اتمسحت`,
       )}</span></div>`
     : '';
-  if (!at || isNaN(at.getTime())) {
-    // A centre this phone has never synced says it in as many words: an empty
-    // place where the line goes read as "fine" on a phone that had never sent
-    // anything at all.
-    return `${scope}${lostRow}<div class="sync-note-row quiet" id="last-sync">${esc(
-      getLang() === 'en' ? 'Not synced yet' : 'لسه ما زامنش',
-    )}</div>`;
+  // A seat the server never wrote. The push answered ok, the row was not in the
+  // answer, and the only symptom was a second phone that could not find the
+  // manager - so the phone says which name did not land, and offers the retry.
+  const refusedNames = (state.accountsRefused || []).filter(Boolean);
+  if (isManager() && refusedNames.length) {
+    return `${scope}${lostRow}<div class="sync-note-row bad" id="accounts-refused"><span aria-hidden="true">⚠</span><span>${esc(
+      getLang() === 'en'
+        ? `The server did not take ${refusedNames.join(', ')} — the account is not on the server yet`
+        : `السيرفر ماخدش ${refusedNames.join('، ')} — الحساب لسه مش على السيرفر`,
+    )}</span><button class="link" id="accounts-push">${esc(t('جرّب تاني'))}</button></div>`;
   }
-  // An old timestamp is a fault, and it used to be printed in the same grey as a
-  // good one — the manager read «آخر مزامنة 09:12» as a fact about his data while
-  // the red line above it was about the account's role, not about syncing. An
-  // hour without a sync says so, in the colour a fault wears.
-  const staleMin = Math.round((Date.now() - at.getTime()) / 60000);
-  if (staleMin >= 60) {
-    const hours = Math.floor(staleMin / 60);
-    const age = hours >= 24 ? `${Math.floor(hours / 24)} ${t('يوم')}` : `${hours} ${t('ساعة')}`;
-    return `${scope}${lostRow}<div class="sync-note-row bad" id="last-sync"><span aria-hidden="true">⚠</span><span>${esc(
-      `${t('آخر مزامنة')} ${hh}:${mm} — ${t('فاضل')} ${age} ${t('من غير مزامنة')}`,
-    )}</span><button class="link" id="sync-now">${esc(t('زامن دلوقتي'))}</button><button class="link" id="sign-again">${esc(t('ادخل تاني'))}</button></div>`;
+  // The account is on the server and this phone cannot prove it. Said plainly,
+  // with the one thing that rebuilds the proof: the PIN.
+  const unproven = (state.accountsUnproven || []).filter(Boolean);
+  if (isManager() && unproven.length) {
+    return `${scope}${lostRow}<div class="sync-note-row bad" id="accounts-unproven"><span aria-hidden="true">⚠</span><span>${esc(
+      getLang() === 'en'
+        ? `${unproven.join(', ')} is on the server — this phone cannot prove it. Sign in with the PIN once`
+        : `${unproven.join('، ')} على السيرفر — التليفون ده مش قادر يثبته. ادخل بالرقم السري مرة`,
+    )}</span><button class="link" id="accounts-relogin">${esc(t('ادخل بالرقم السري'))}</button></div>`;
   }
-  return `${scope}${lostRow}<div class="sync-note-row done" id="last-sync">آخر مزامنة ${hh}:${mm}</div>`;
+  return `${scope}${lostRow}`;
 }
 
 // One sync state, one line. The home draws it in one place and a sync that
@@ -7699,6 +7836,11 @@ function bindStepTabs() {
   stepTabsBound = true;
   on($('#app'), 'click', '#step-tabs [data-step]', (e, el) => {
     const step = el.dataset.step;
+    // Whatever is typed is written before the screen changes: the step tabs are
+    // a redraw of the same form, and the draft is what carries it across.
+    try {
+      if (window.__tripDraftNow) window.__tripDraftNow();
+    } catch (err) {}
     if (step === 'scan') {
       state.scan = null;
       location.hash = '#/new';
@@ -7869,7 +8011,7 @@ document.addEventListener('click', (e) => {
 });
 
 function renderNew() {
-  if (!canSell()) return goHome();
+  if (!canSell()) return deniedHome();
   // The ticket in his hand is not thrown away by walking back to the scanner:
   // the step tabs sit on every screen, and tapping «مسح» used to leave him with
   // no ticket to return to. The draft is cleared where a ticket ends, not where
@@ -8444,8 +8586,8 @@ function renderReview() {
   // digits, no red, nothing to tick: the seller's eyes on the photo are the
   // check, and the ticket simply cannot be made without a name and a number.
   const unread = [
-    ['firstName', 'الاسم الأول', f.firstName],
-    ['lastName', 'اسم العائلة', f.lastName],
+    ['firstName', 'الاسم الأول', plainName(f.firstName)],
+    ['lastName', 'اسم العائلة', plainName(f.lastName)],
     ['passportNumber', 'رقم جواز السفر', f.passportNumber],
     ['dob', 'تاريخ الميلاد', f.dob],
   ].filter(([, , v]) => !String(v || '').trim()).map(([, label]) => label);
@@ -8493,8 +8635,8 @@ function renderReview() {
     <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
-          ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
-          ${textField('lastName', 'اسم العائلة', f.lastName, { ltr: true, required: true })}
+          ${textField('firstName', 'الاسم الأول', plainName(f.firstName), { ltr: true, required: true })}
+          ${textField('lastName', 'اسم العائلة', plainName(f.lastName), { ltr: true, required: true })}
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر'], ['F', 'أنثى'], ['X', 'غير محدد']])}
           ${textField('nationality', 'الدولة (3 حروف)', f.nationality, { ltr: true, maxlength: 3 })}
@@ -8607,14 +8749,81 @@ function readMoneyField(id, label, text) {
 }
 
 function dateField(name, label, value, opts = {}) {
+  const v = String(value || '').slice(0, 10);
+  const shown = v ? fmtDate(v) : getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة';
   return `<label class="${opts.span2 ? 'span2' : ''}">
     <span class="lbl-row">${esc(label)}</span>
     <span class="date-shell">
-      <input name="${name}" type="date" value="${esc(value || '')}" ${opts.required ? 'required' : ''}>
-      <span class="date-echo" dir="${getLang() === 'en' ? 'ltr' : 'rtl'}">${esc(value ? fmtDate(value) : getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة')}</span>
+      <input class="date-native" name="${name}" type="date" value="${esc(v)}" ${opts.required ? 'required' : ''} tabindex="-1" aria-hidden="true">
+      <button type="button" class="date-open${v ? '' : ' empty'}" data-date-open="${esc(name)}">${esc(shown)}</button>
     </span>
     ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
   </label>`;
+}
+
+// The date the desk actually reads: day, month and year, in the app's own
+// language, in the order the field shows. The browser's own picker spoke
+// English with a US order on an Arabic phone, and on one Android build the date
+// it returned never reached the field at all. The native input stays in the form
+// as the value; it just no longer draws the picker.
+const DATE_MONTHS = {
+  ar: ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'],
+  en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+};
+
+function openDateSheet(input, btn) {
+  const en = getLang() === 'en';
+  const months = en ? DATE_MONTHS.en : DATE_MONTHS.ar;
+  const now = new Date();
+  const cur = String(input.value || '').slice(0, 10);
+  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(cur);
+  const y0 = parts ? Number(parts[1]) : now.getFullYear();
+  const m0 = parts ? Number(parts[2]) : now.getMonth() + 1;
+  const d0 = parts ? Number(parts[3]) : now.getDate();
+  const years = [];
+  for (let y = now.getFullYear() + 5; y >= 1920; y -= 1) years.push(y);
+  const daysIn = (y, m) => new Date(y, m, 0).getDate();
+  const opts = (n, sel, fmt) => Array.from({ length: n }, (_, i) => i + 1)
+    .map((i) => `<option value="${i}"${i === sel ? ' selected' : ''}>${esc(fmt ? fmt(i) : String(i))}</option>`)
+    .join('');
+  const sh = sheet(`<div class="pad form">
+    <h3>${esc(en ? 'Pick a date' : 'اختار التاريخ')}</h3>
+    <div class="date-pick-grid">
+      <label>${esc(en ? 'Day' : 'يوم')}<select id="dp-d">${opts(31, d0, (i) => (en ? String(i) : arDigits(i)))}</select></label>
+      <label>${esc(en ? 'Month' : 'شهر')}<select id="dp-m">${opts(12, m0, (i) => months[i - 1])}</select></label>
+      <label>${esc(en ? 'Year' : 'سنة')}<select id="dp-y">${years.map((y) => `<option value="${y}"${y === y0 ? ' selected' : ''}>${en ? y : arDigits(y)}</option>`).join('')}</select></label>
+    </div>
+    <div class="err" id="dp-err" role="alert"></div>
+    <button class="primary" id="dp-ok">${esc(en ? 'Save the date' : 'حط التاريخ')}</button>
+    <button class="ghost" data-close>${esc(en ? 'Cancel' : 'إلغاء')}</button>
+  </div>`);
+  const dEl = sh.el.querySelector('#dp-d');
+  const mEl = sh.el.querySelector('#dp-m');
+  const yEl = sh.el.querySelector('#dp-y');
+  const errEl = sh.el.querySelector('#dp-err');
+  const fixDays = () => {
+    const max = daysIn(Number(yEl.value), Number(mEl.value));
+    const keep = Math.min(Number(dEl.value) || 1, max);
+    dEl.innerHTML = opts(max, keep, (i) => (en ? String(i) : arDigits(i)));
+  };
+  mEl.addEventListener('change', fixDays);
+  yEl.addEventListener('change', fixDays);
+  sh.el.querySelector('#dp-ok').onclick = () => {
+    const y = Number(yEl.value);
+    const m = Number(mEl.value);
+    const d = Math.min(Number(dEl.value) || 1, daysIn(y, m));
+    const iso = `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    input.value = iso;
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    const echo = btn || (input.parentElement && input.parentElement.querySelector('.date-open'));
+    if (echo) {
+      echo.textContent = fmtDate(iso);
+      echo.classList.remove('empty');
+    }
+    if (errEl) errEl.textContent = '';
+    sh.close();
+  };
 }
 
 // A bare date field becomes the app's own: the shell carries the look and the
@@ -8624,18 +8833,37 @@ function upgradeDates(root = document) {
     if (el.closest('.date-shell')) continue;
     const shell = document.createElement('span');
     shell.className = 'date-shell';
-    const echo = document.createElement('span');
-    echo.className = 'date-echo';
-    echo.setAttribute('dir', 'ltr');
+    el.classList.add('date-native');
+    el.setAttribute('tabindex', '-1');
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'date-open empty';
+    btn.setAttribute('data-date-open', el.name || '');
+    btn.textContent = getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة';
     el.parentNode.insertBefore(shell, el);
     shell.appendChild(el);
-    shell.appendChild(echo);
+    shell.appendChild(btn);
+  }
+}
+
+// A draft saved before the cleanup existed still carries «Müùzhthhj»: every
+// text box is cleaned as it is drawn, so a name already on the device reads
+// right without him retyping it.
+function cleanDrawnFields(root = document) {
+  for (const el of root.querySelectorAll('input')) {
+    const type = String(el.getAttribute('type') || 'text').toLowerCase();
+    if (type !== 'text' && type !== 'search') continue;
+    const mode = String(el.getAttribute('inputmode') || '').toLowerCase();
+    if (mode && mode !== 'text') continue;
+    if (el.readOnly || el.disabled) continue;
+    const plain = plainName(el.value);
+    if (plain !== el.value) el.value = plain;
   }
 }
 
 function bindDates(root = document) {
   for (const el of root.querySelectorAll('.date-shell input[type="date"]')) {
-    const echo = el.parentElement.querySelector('.date-echo');
+    const echo = el.parentElement.querySelector('.date-echo, .date-open');
     const paint = () => {
       if (!echo) return;
       const v = el.value;
@@ -8682,8 +8910,31 @@ function parseSearchDate(text) {
   return '';
 }
 
+// A name that arrives from a phone keyboard wearing accents nobody typed on
+// purpose: a layout left on Turkish or German, or a keyboard that keeps its
+// last language, turns «Muz» into «Müz» and «Muzhthhj» into «Müùzhthhj», and
+// that string then prints on a ticket, a boat list and a receipt. Every
+// single-line text box takes the plain letters; Arabic, Cyrillic and anything
+// else that is not a Latin accent is left exactly as it was typed.
+function plainName(v) {
+  return String(v == null ? '' : v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff]/g, '')
+    .replace(/\u00df/g, 'ss')
+    .replace(/[\u00f8\u00d8]/g, 'o')
+    .replace(/[\u00e6\u00c6]/g, 'ae')
+    .replace(/[\u0153\u0152]/g, 'oe')
+    .replace(/[\u0142\u0141]/g, 'l')
+    .replace(/[\u0111\u0110\u00f0\u00d0]/g, 'd')
+    .replace(/[\u0131\u0130]/g, 'i')
+    .replace(/[\u00fe\u00de]/g, 'th')
+    .normalize('NFC');
+}
+
 function normSearch(s) {
   return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
     .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
@@ -8701,7 +8952,7 @@ function normSearch(s) {
 function countryControl({ name = '', dataF = '', value = '' } = {}) {
   const code = String(value || '').trim().toUpperCase();
   return `<div class="country-ctl">
-    <button type="button" class="pick-field country-btn${code ? '' : ' pick-unset'}" data-cpick aria-haspopup="dialog">${code ? esc(countryLabel(code)) : 'اختار الدولة'}<span class="pick-caret">▾</span></button>
+    <button type="button" dir="auto" class="pick-field country-btn${code ? '' : ' pick-unset'}" data-cpick aria-haspopup="dialog">${code ? esc(countryLabel(code)) : 'اختار الدولة'}<span class="pick-caret">▾</span></button>
     <input type="hidden"${name ? ` name="${name}"` : ''}${dataF ? ` data-f="${dataF}"` : ''} value="${esc(code)}">
   </div>`;
 }
@@ -8715,7 +8966,7 @@ function openCountryPicker(current, onPick) {
     `<div class="pick-full">
       <div class="pick-head"><b>${esc(t('الجنسية'))}</b><button class="link" type="button" data-close>${esc(t('إلغاء'))}</button></div>
       <div class="pick-search-wrap">
-        <input id="c-search" class="pick-search" dir="auto" autocomplete="off" autocapitalize="words" placeholder="Germany / ألمانيا / DE / DEU">
+        <input id="c-search" class="pick-search" dir="auto" autocomplete="off" autocapitalize="words" placeholder="\u200EGermany / ألمانيا / DE / DEU">
       </div>
       <div class="hotel-list" id="c-list"></div>
       <div class="pick-foot"><button class="link" id="c-clear" type="button">${esc(t('مسح الدولة — بدون'))}</button></div>
@@ -9598,8 +9849,21 @@ function selectField(name, label, value, options, opts = {}) {
 
 // --- new booking, step 2: the trip and the ticket ----------------------
 
+// What a snorkel ticket has no business showing: the diver's level, his
+// authority, his licence number, his dives, his last dive, and the kit and the
+// box. The rule is one function so every draw of the form asks the same
+// question: the mode is the trip's, the seller's pick wins over it, and a form
+// drawn again after either of those keeps the answer.
+const DIVE_ONLY_BLOCKS = ['#more-sec', '#dive-sec', '#dive-card', '#kit-sec', '#kit-card'];
+function paintModeBlocks(snorkel) {
+  for (const id of DIVE_ONLY_BLOCKS) {
+    const el = document.getElementById(id.slice(1));
+    if (el) el.style.display = snorkel ? 'none' : '';
+  }
+}
+
 function renderTrip() {
-  if (!canSell()) return goHome();
+  if (!canSell()) return deniedHome();
   let draft = state.draft;
   if (!draft) {
     // A seller pressing «تكت» to start one was sent to the bookings list with
@@ -10266,6 +10530,19 @@ function renderTrip() {
     const live = !!state.tripDraft || !!(stored && stored.open);
     const v = stored && (stored.v || stored);
     if (!v) return;
+    // What is on the glass right now beats what was written a moment ago. The
+    // draft is written on a short delay, so a trip or a boat picked a second
+    // after the guest's email was typed redrew the form from a draft that did
+    // not have it yet, and the email was gone: a ticket that could never be
+    // sent. Anything typed and not yet stored wins here, and the empty boxes of
+    // a fresh form never overwrite a draft.
+    try {
+      const now = draftNow();
+      for (const [k, val] of Object.entries(now)) {
+        if (k.startsWith('__')) continue;
+        if (String(val == null ? '' : val).trim()) v[k] = val;
+      }
+    } catch (e) {}
     // The passport block comes back with the rest: without it the ticket was
     // written as if a passport had been checked when nobody had seen one.
     if (continuing && stored && stored.passport) state.draft = stored.passport;
@@ -10295,6 +10572,9 @@ function renderTrip() {
     modeTouched = snorkelOnly !== null;
     $('#mode-dive').classList.toggle('on', snorkelOnly === false);
     $('#mode-snorkel').classList.toggle('on', snorkelOnly === true);
+    // A restored draft is the same form drawn again: the blocks follow the mode
+    // that came back with it.
+    paintModeBlocks(snorkelOnly === true);
     party = v.__party ? parseParty(v.__party) : [];
     paidTouched = String((form.querySelector('[name="amountPaid"]') || {}).value || '').trim() !== '';
     paintParty();
@@ -10332,6 +10612,14 @@ function renderTrip() {
     if (n) touched.add(n);
   };
   form.addEventListener('input', (e) => { noteTouch(e); keep(false); });
+  // A field that loses focus is a field he has finished with, and the draft is
+  // written at once rather than on the next tick: the step tabs and the pickers
+  // redraw this form on a tap, and a value typed a moment before the tap was
+  // still sitting in the debounce when the redraw asked the draft for it. The
+  // guest's email went missing that way and the ticket could never be sent.
+  form.addEventListener('change', () => keep(true));
+  form.addEventListener('focusout', () => keep(true));
+  window.__tripDraftNow = () => keep(true);
   form.addEventListener('change', (e) => { noteTouch(e); keep(true); });
   fillDraft();
   const drop = $('#draft-drop');
@@ -10573,18 +10861,21 @@ function renderTrip() {
     modeTouched = true;
     $('#mode-dive').classList.toggle('on', snorkel === false);
     $('#mode-snorkel').classList.toggle('on', snorkel === true);
-    // A snorkel booking has no level, no gas, no kit and no box: the three
-    // sections belong to the diving ticket and they leave the screen with it.
-    for (const id of ['#more-sec', '#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
-      const el = $(id);
-      if (el) el.style.display = snorkel ? 'none' : '';
-    }
-    // The mode is part of the draft like anything else he chose.
-    keep();
+    // A snorkel booking has no level, no gas, no kit and no box: the sections
+    // belong to the diving ticket and they leave the screen with it.
+    paintModeBlocks(snorkel);
+    // The mode is part of the draft like anything else he chose, and it is
+    // written now rather than on the next tick: a seller who picks snorkel and
+    // moves to another screen a second later had his choice dropped, and the
+    // form came back with the diving block on a snorkel ticket.
+    keep(true);
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
   followTripMode();
+  // Whatever the mode is now — the trip's, or the seller's own pick restored
+  // with the draft — the blocks follow it, even if this form was drawn again.
+  paintModeBlocks(snorkelOnly === true);
   followTripCurrency();
   prefillTime();
   lockPrice();
@@ -12246,7 +12537,7 @@ function ticketPanel(bk) {
       // must never get a ticket that appears to come from another company, so
       // there is no address to fall back to — not another centre's, not a
       // personal one.
-      const centreMail = String((state.centre && state.centre.email) || '').trim();
+      const centreMail = centreEmailOf(state.centre);
       const busy = sendingNow.has(bk.id);
       // Two different reasons the letter cannot go, and the line says which:
       // the centre never wrote its address, or the app's own sending address is
@@ -12257,7 +12548,7 @@ function ticketPanel(bk) {
       // half will do. He pressed a dead button at the counter and had no way to
       // send the guest anything at all.
       const whyOff = !centreMail
-        ? t('مفيش إيميل للسنتر — التكت هيروح واتساب بس. ضيف الإيميل في «بيانات السنتر» لو عايزه يتبعت كمان.')
+        ? t2('مفيش إيميل للسنتر — التكت بيروح واتساب بس.', 'The centre has no email — the ticket goes by WhatsApp only.')
         : mailBroken()
           ? t('آخر إرسال إيميل فشل — جرّب تاني، الإيميل لسه شغال. التكت بيروح واتساب في نفس الوقت.')
           : '';
@@ -13333,7 +13624,7 @@ function ratingOfSerial(serial) {
 }
 
 function renderRatings() {
-  if (!isManager() && !isSeller()) return goHome();
+  if (!isManager() && !isSeller()) return deniedHome();
   const held = state.ratings || null;
   // Always ask, and let pullRatings decide whether what is held is fresh enough.
   // Asking only when nothing was held meant one empty answer at boot kept the
@@ -13438,7 +13729,7 @@ function renderRatings() {
 }
 
 function renderRating(token) {
-  if (!isManager() && !isSeller()) return goHome();
+  if (!isManager() && !isSeller()) return deniedHome();
   const list = (state.ratings && state.ratings.list) || [];
   const r = list.find((x) => String(x.token || '') === String(token || ''));
   if (!r) {
@@ -13992,7 +14283,7 @@ function renderBooking(id) {
         // mail server would spend it. Its answer arrives on the line under the
         // button when it comes.
         const to = String(bk.guestEmail || '').trim();
-        const from = String((state.centre && state.centre.email) || '').trim();
+        const from = centreEmailOf(state.centre);
         // Said before the share sheet opens, not after: the press leaves for
         // WhatsApp, and a sentence drawn while the page is on its way out is a
         // sentence nobody reads. The email half cannot go without a centre
@@ -14717,7 +15008,7 @@ function askConflict(lines) {
 
 function renderEditBooking(id) {
   // The screen refuses a seller even if he reaches the address himself.
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const bk = state.bookings.find((x) => x.id === id);
   if (!bk) {
     return page(`<div class="empty">${esc(t('الحجز مش موجود'))}</div>`, { active: 'list', back: '#/list' });
@@ -14811,7 +15102,7 @@ function renderEditBooking(id) {
   const form = $('#edit-form');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!isManager()) return goHome();
+    if (!isManager()) return deniedHome();
     if (await licenceLock('التعديل مقفول')) return;
     const v = Object.fromEntries(new FormData(form).entries());
     const next = {
@@ -15364,7 +15655,7 @@ function flipMoney(text) {
 }
 
 function renderReception() {
-  if (!(isAssistant() || isManager())) return goHome();
+  if (!(isAssistant() || isManager())) return deniedHome();
   const date = state.receptionDate || todayISO();
   const isToday = date === todayISO();
   const live = visibleBookings().filter((b) => !b.cancelled && b.tripDate === date);
@@ -16742,7 +17033,7 @@ function renderClose() {
     }, 800);
   }
   state.moneySettling = settling;
-  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return deniedHome();
   const date = closeDate || todayISO();
   const me = state.account;
   // A seller closes his own day and only his own. The manager closes whoever he
@@ -17492,7 +17783,7 @@ function renderCloses() {
   // closes is part of that job: his button dropped him on home with no word.
   // The accountant reads the close log: it is where his amendments show, and his
   // home links here. Without him on this gate the button led back to home.
-  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return deniedHome();
   const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || isAssistant() || r.sellerId === state.account.id).map(repairClose);
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
@@ -17636,7 +17927,7 @@ function renderCloses() {
 // the guests on each and the money. The old monthly screen mixed bookings,
 // rooms and hotels; this one answers the only question he asks himself.
 function renderMySales() {
-  if (!(isSeller() || isManager())) return goHome();
+  if (!(isSeller() || isManager())) return deniedHome();
   const month = state.salesMonth || thisMonth();
   // A seller's own month is what he sold; a manager's own month is what HE sold,
   // not the centre's month — the report is where the centre's month lives.
@@ -17708,7 +17999,7 @@ function renderMySales() {
 // today (what it paid, less the collections already recorded against it).
 function renderToday() {
   // The day's tickets are the desk's own list; the assistant runs the desk.
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const day = todayISO();
   const made = state.bookings
     .filter((b) => b.tripDate === day)
@@ -17788,7 +18079,7 @@ function renderManager() {
   // The manager's own board: the centre's day, its money, the ranking and the
   // papers he signs. The accountant has his own money screens — الحسابات, the
   // close, what is still owed — and does not read this one.
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const all = state.bookings;
   // A cancelled ticket is not a departure and not a guest on the boat. The
   // revenue card already left its money out, so counting it here made the
@@ -17924,7 +18215,7 @@ function renderReport() {
   // the day's numbers, and a desk that cannot read them is not running anything.
   // The accountant reads this report: it is the only place that answers «what
   // did each seller sell, and what did he collect» for a range of days.
-  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
+  if (!(isManager() || isAssistant() || isAccountant())) return deniedHome();
   // The picker is the staff list, not the bookings: a seller he added this
   // morning shows up before he has sold anything, and a seller with no sales
   // still gets his own (empty) report.
@@ -18115,7 +18406,7 @@ function renderReport() {
 // One line per missed trip, newest first: name, phone, and the date, trip and
 // boat that was missed. The manager can undo a mark from the booking itself.
 function renderNoShow() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const rows = visibleBookings()
     .filter((b) => b.noShow)
     .sort((a, b) => String(b.tripDate).localeCompare(String(a.tripDate)) || String(b.noShow.at || '').localeCompare(String(a.noShow.at || '')));
@@ -18144,7 +18435,7 @@ function renderNoShow() {
 // --- staff: sellers and assistant managers (manager only) -------------
 
 async function renderSellers() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   // Only an account that is actually locked gets the unlock button: a row of
   // «فك القفل» beside accounts that never locked reads as a fault in the app.
   // The lock lives behind an async read, and waiting for it before the screen
@@ -18154,9 +18445,21 @@ async function renderSellers() {
   const lockedIds = new Set();
   const active = state.accounts.filter((a) => a.active !== false);
   const inactive = state.accounts.filter((a) => a.active === false);
+  // The account whose PIN the server never took, if there is one. It is read
+  // from the row, not only from this session, so a reload cannot hide it.
+  let unsentPin = (state.accounts || []).find((a) => a && a.pinOnServer === false) || null;
 
   page(
     `<h2 class="section">${esc(t('الموظفين'))}</h2>
+    ${
+      unsentPin
+        ? `<div class="card warn" id="pin-not-on-server">
+        <div class="row-title">${esc(t2('الرقم السري لـ «' + unsentPin.name + '» على التليفون ده بس', 'The PIN for «' + unsentPin.name + '» is on this phone only'))}</div>
+        <div class="row-sub">${esc(t2('السيرفر مارضيش يستقبله، فمش هيفتح بيه من تليفون تاني. جرّب تاني — ولو فضل رافض، كلّم الدعم.', 'The server did not take it, so it will not open on another phone. Try again — if it keeps refusing, contact support.'))}</div>
+        <button class="primary" id="pin-retry">${esc(t2('جرّب تاني', 'Try again'))}</button>
+      </div>`
+        : ''
+    }
     <div class="card">
       ${active
         .map(
@@ -18224,6 +18527,10 @@ async function renderSellers() {
   if (!staffBound) {
     staffBound = true;
   on($('#app'), 'click', '[data-join-qr]', (e, t) => joinQrSheet(state.accounts.find((a) => a.id === t.dataset.joinQr)));
+  // The way back from a PIN the server never took: one press sends the same row
+  // again, and the card only leaves the screen when the server has it.
+  const retry = $('#pin-retry');
+  if (retry) retry.onclick = () => retryPinPush();
   on($('#app'), 'click', '[data-pin]', (e, t) => {
     const acc = state.accounts.find((a) => a.id === t.dataset.pin);
     // Resetting another manager's PIN signs him out of his own phone with no
@@ -18358,7 +18665,12 @@ async function renderSellers() {
     // makes the new account reachable from another phone.
     const onServer = !!(pushed && !pushed.error);
     state.staffAdded = { name, role, at: Date.now() };
-    if (!onServer) flushVerifiers().catch(() => {});
+    if (!onServer) {
+      flushVerifiers().catch(() => {});
+      // The row is written here either way; what the server did not take is the
+      // PIN, and the screen says so until it does.
+      pinNotOnServer({ id, name });
+    }
     syncNow();
     toast(onServer ? `اتضاف ${name} — ${staffLabel(role)}` : `اتضاف ${name} على الجهاز — السيرفر مش متاح دلوقتي، والشاشة زي ما هي`, onServer ? 'ok' : 'warn');
     renderSellers();
@@ -18594,11 +18906,23 @@ function resetPinSheet(account) {
     const pinv = await pinVerifier(account.id, String(pin));
     await saveAccount(account.id, { ...rec, verifier, pinv });
     const pushed = await pushAccountSafe({ accountId: account.id, name: account.name, role: account.role, verifier, pinv, active: account.active !== false });
-    if (!pushed || pushed.error) flushVerifiers().catch(() => {});
+    const onServer = !!(pushed && !pushed.error);
+    if (!onServer) {
+      flushVerifiers().catch(() => {});
+      pinNotOnServer({ id: account.id, name: account.name });
+    }
     await reload();
     syncNow();
     s.close();
-    toast('اتغير');
+    // The PIN is on this phone whether or not the server took it, and the
+    // difference matters: a PIN the server never received opens here and
+    // nowhere else. He is told which of the two he has.
+    toast(
+      onServer
+        ? 'اتغير — ويفتح بيه من أي تليفون'
+        : 'اتغير على التليفون ده بس — السيرفر مش مستجيب، فمش هيفتح بيه من تليفون تاني غير لما يتبعت',
+      onServer ? 'ok' : 'warn',
+    );
     renderSellers();
   };
 }
@@ -18901,7 +19225,7 @@ function cdwsRemember() {
 }
 
 async function renderNotify() {
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const sel0 = await cdwsSelection();
   page(
     `<h2 class="section">إشعار الرحلة اليومي (CDWS)</h2>
@@ -19132,7 +19456,7 @@ function renderScan() {
   // him, and the seller who wrote the ticket and has to put his guest on the
   // boat. The screen had no role check at all once, then a check that locked the
   // seller out of his own guest's boarding.
-  if (!(isAssistant() || isManager() || isSeller())) return goHome();
+  if (!(isAssistant() || isManager() || isSeller())) return deniedHome();
   page(
     `<h2 class="section">${esc(t2('مسح البار كود عند الصعود', 'Scan the boarding barcode'))}</h2>
     <div class="card">
@@ -19638,7 +19962,7 @@ function collectedDayLabel(iso, lang) {
 }
 
 function renderAccounts() {
-  if (!(isAccountant() || isManager())) return goHome();
+  if (!(isAccountant() || isManager())) return deniedHome();
   const date = accountsDate || todayISO();
   const all = closeData(date, null).sums;
   const dayFig = (key) => (all && all[key] && all[key].length ? all[key] : []);
@@ -19998,7 +20322,7 @@ function accountsXlsx(kind, date) {
 // The three come from the same closeData() the day close, its paper and the
 // accounts file read, so this screen cannot hold a number the paper does not.
 function renderAccountSeller(arg, query) {
-  if (!(isAccountant() || isManager())) return goHome();
+  if (!(isAccountant() || isManager())) return deniedHome();
   const qp = new URLSearchParams(String(query || '').replace(/^\?/, ''));
   const sellerId = qp.get('s') || '';
   const date = qp.get('d') || accountsDate || todayISO();
@@ -20063,7 +20387,7 @@ function renderExcel() {
   // cannot export its own day is not running anything.
   // The accountant is the seat that hands the centre's numbers to an
   // accountant: the file is his job, and the screen sent him home.
-  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
+  if (!(isManager() || isAssistant() || isAccountant())) return deniedHome();
   const canAll = isManager() || isAccountant();
   page(
     `<h2 class="section">تصدير Excel</h2>
@@ -20225,7 +20549,7 @@ function dayLabel(iso) {
 }
 
 function renderSchedule() {
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const date = state.scheduleDate || todayISO();
   const entries = scheduleOn(date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const boats = itemsOf('boat');
@@ -20330,7 +20654,7 @@ let listsBound = false;
 let staffBound = false;
 
 function renderLists() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
 
   const section = ([type, label]) => {
     const items = allItemsOf(type).filter((i) => !i.deleted);
@@ -20709,7 +21033,7 @@ function logText(raw) {
 }
 
 function renderLog() {
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const rows = state.logs.slice(0, 300);
   const groups = [];
   for (const r of rows) {
@@ -20758,7 +21082,7 @@ function srRange() {
 }
 
 function renderSellerReport() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const { from, to } = srRange();
   // Counts are the trips that happen in the range (trip date), the money is
   // what came in during the range (received date). The same two bases as the
@@ -21439,7 +21763,7 @@ function renderOwed() {
   // and can pick one — the accountant's own question is «هيحصل كام، والفلوس اللي
   // مجتش من مين» — the assistant reads it because it is the screen his التحصيل
   // card opens, and a seller sees his own tickets only (visibleBookings).
-  if (!(isSeller() || isManager() || isAssistant() || isAccountant())) return goHome();
+  if (!(isSeller() || isManager() || isAssistant() || isAccountant())) return deniedHome();
   const allOwedRows = owedBookings();
   const picks = isSeller() ? [] : sellerChoices();
   const picked = isSeller() ? state.account.id : state.owedSeller || '';
@@ -21719,7 +22043,7 @@ function renderSearch() {
 // trips that sold. A list, not a chart: on a phone a row of numbers under a
 // name is read in a second, and it can be compared line by line.
 function renderRank() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const month = state.rankMonth || thisMonth();
   const rows = state.bookings.filter((b) => !b.cancelled && String(b.tripDate || '').slice(0, 7) === month);
   const guestsOf = (b) => Number(b.pax || 1) + Number(b.infants || 0);
@@ -21807,7 +22131,7 @@ function renderRank() {
 // settings list, where a seller scrolling for the language switch could change
 // the name on every ticket by accident.
 async function renderCentreInfo() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const centreCode = displayCode(await meta.get('centreKey'));
   page(
     `<h2 class="section">بيانات السنتر</h2>
@@ -21824,6 +22148,15 @@ async function renderCentreInfo() {
         <input id="ci-addr" dir="auto" placeholder="الشارع والمنطقة، مثال: شارع النصر، الغردقة" value="${esc(state.centre.address || '')}">
       </label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
+        ${
+          // A centre that typed a broken or placeholder address printed it on
+          // every sheet. The paper and the letter now use the company's own
+          // address instead, and he is told here rather than finding out from a
+          // guest's bounce.
+          state.centre.email && centreEmailOf(state.centre) !== String(state.centre.email || '').trim()
+            ? `<div class="hint">الإيميل ده مش صحيح — الورق والرسايل بيستخدموا ${esc(centreEmailOf(state.centre))} لحد ما تصحّحه</div>`
+            : ''
+        }
       <div class="hint" id="ci-mail-state">${esc(
         mailBroken()
           ? t('إرسال الإيميل من التطبيق مش شغال دلوقتي — السبب عند خدمة الإيميل، وبيتظبط من عند صاحب التطبيق. التكت بيروح واتساب لحد ما يتظبط.')
@@ -21975,7 +22308,7 @@ function langPickerSheet() {
 // The automatic copy keeps running on its own exactly as before — this screen
 // only says what exists and lets him take one now, download one, or restore one.
 async function renderBackup() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const list = await autoBackupIndex();
   // Each row says the size of the file that copy makes, so the number on the
   // card and the number in his file manager are the same number.
@@ -22692,9 +23025,11 @@ function paperCardHtml(p) {
 // day he ran. What stays away from him is the collection sheet's own actions,
 // not the paper that lists the day. A seller has no papers hub here at all.
 function papersForRole() {
-  // The accountant is the drawer: he checks the day close against the cash and
-  // hands the numbers to the centre's accountant, so the papers are his to print.
-  if (!isManager() && !isAssistant() && !isAccountant()) return [];
+  // The centre's papers are the manager's and his assistant's. The accountant is
+  // money only - day close, sales reports, the revenue file and what is owed -
+  // and the boat list, the reception sheet, the dive and medical papers and the
+  // trip notice are not his to print. He had the whole hub in his Settings.
+  if (!isManager() && !isAssistant()) return [];
   return PAPERS.slice();
 }
 
@@ -23111,7 +23446,7 @@ async function renderSettings() {
       </span>
       <span class="set-chev">›</span>
     </button>
-    ${isManager() || isAssistant() || isAccountant() ? papersEntryHtml() : ''}
+    ${isManager() || isAssistant() ? papersEntryHtml() : ''}
     ${
       isManager()
         ? `    <button class="card set-row" data-go="#/sellers">
@@ -23137,13 +23472,6 @@ async function renderSettings() {
       <span class="set-chev">›</span>
     </button>
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
-    <button class="card set-row" id="erase-centre" type="button">
-      <span class="set-main">
-        <b>${esc(t2('امسح بيانات السنتر من السيرفر', 'Erase the centre from the server'))}</b>
-        <span class="set-sub">${esc(t2('بيمسح كل حاجة خلاص: الحجوزات والتكتات والضيوف والحسابات وكود السنتر — من السيرفر ومن التليفون. السنتر بيقفل ومش هيفتح تاني، وصاحب التطبيق بيمسحه من اللوحة بعده. مفيش رجوع، ومفيش نسخة احتياطية.', 'Erases everything for good: bookings, tickets, guests, staff accounts and the centre code, from the server and from this phone. The centre closes and never opens again, and the owner deletes it from the panel afterwards. No undo and no backup.'))}</span>
-      </span>
-      <span class="set-chev">›</span>
-    </button>
     <button class="card set-row" id="reset-start" type="button">
       <span class="set-main">
         <b>بدء من جديد</b>
@@ -23234,8 +23562,6 @@ async function renderSettings() {
   };
   const resetBtn = $('#reset-start');
   if (resetBtn) resetBtn.onclick = startReset;
-  const eraseBtn = $('#erase-centre');
-  if (eraseBtn) eraseBtn.onclick = eraseCentreFromServer;
   // The restore reads the file the picker hands it; the picker itself sits
   // behind the البيانات sheet, so the input stays on the page and only the
   // reading lives here.
@@ -23615,91 +23941,6 @@ async function wipeCentreData() {
     }
   }
   return n;
-}
-
-// The manager's own erase of the whole centre, and the only one that takes the
-// centre itself. Deleting a subscription in the panel used to leave every row on
-// this server with nothing that could reach it: the licence was gone, so every
-// write was refused, and the data was stranded rather than erased. This runs
-// while the subscription is still live — the code he already holds is the proof —
-// and it takes the centre, its codes, its accounts and its records in one go.
-async function eraseCentreFromServer() {
-  if (!isManager()) return toast(t2('ده للمدير بس', 'The manager only'), 'err');
-  const name = (state.centre && state.centre.name) || '';
-  const yes = await askOk({
-    title: t2('امسح بيانات السنتر من السيرفر؟', 'Erase the centre from the server?'),
-    body: t2(
-      'هيتشال من السيرفر نهائيًا: كل حجوزات «' + name + '» وتكتاته وضيوفه، وكل حسابات الموظفين، وكود السنتر نفسه. الاشتراك في اللوحة بيفضل زي ما هو لحد ما صاحب التطبيق يمسحه. مفيش رجوع من هنا، ومفيش موبايل هيفتح السنتر بعد كده.',
-      'Removed from the server for good: every booking for «' + name + '», its tickets and guests, every staff account, and the centre code itself. The subscription on the panel stays until the owner deletes it. No undo from here, and no phone will open this centre afterwards.',
-    ),
-    ok: t2('امسح البيانات', 'Erase the data'),
-    cancel: t2('رجوع', 'Back'),
-    danger: true,
-  });
-  if (!yes) return;
-  const url = await syncConfig();
-  const centreKey = await meta.get('centreKey');
-  const session = getSession();
-  if (!url || !centreKey) return toast(t2('مفيش اتصال بالسيرفر', 'No connection to the server'), 'err');
-  // The phone must stop pushing before the centre is taken apart: a sync that
-  // lands between the deletes puts the account row back, and then the centre is
-  // half gone — no records, one account, and nothing that can reach it.
-  await setSyncUrl('').catch(() => {});
-  const s = sheet(`<div class="pad form"><h3>بيمسح بيانات السنتر…</h3><p class="hint">متفصلش النت.</p></div>`);
-  // A wipe that failed has to say so where it cannot be missed, and it has to put
-  // the phone back the way it found it. The sync was switched off so nothing
-  // could land mid-erase; a failure that left it off turned a refused wipe into a
-  // phone that had silently stopped sending — the manager saw the dialog close,
-  // the data still there, and no reason for either.
-  const wipeFailed = async (line) => {
-    s.close();
-    await setSyncUrl(url).catch(() => {});
-    startAutoSync(onSyncStatus);
-    await askOk({
-      title: 'البيانات ما اتمسحتش',
-      body: line + ' — كل حاجة زي ما هي، والتطبيق رجع بيزامن زي الأول.',
-      ok: 'تمام',
-      cancel: '',
-      danger: true,
-    }).catch(() => null);
-  };
-  let out = null;
-  try {
-    const r = await fetch(String(url).replace(/\/$/, '') + '/v1/centre-erase', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        centre: await centreIdFor(centreKey),
-        auth: await authFor(centreKey),
-        ...(session ? { token: session.accountKey, accountId: session.accountId } : {}),
-      }),
-    });
-    out = await r.json().catch(() => null);
-    if (!r.ok) {
-      const why = (out && out.error) === 'only the manager may erase a centre' ? 'الحساب اللي مسجل دخوله مش مدير' : 'السيرفر رفض المسح';
-      return await wipeFailed(why);
-    }
-  } catch (e) {
-    return await wipeFailed('مش واصل للسيرفر');
-  }
-  // The server answered, but did it erase anything? A centre with rows that comes
-  // back with nothing erased is a wipe that did not happen, and saying «اتمسح 0
-  // سجل» over rows that are still there is the one thing this screen must never do.
-  const erasedRecords = (out && out.erased && Number(out.erased.records || 0)) || 0;
-  const held = (await store.list('booking').catch(() => [])).length + (await store.list('ticket').catch(() => [])).length;
-  if (held > 0 && erasedRecords === 0) {
-    return await wipeFailed('السيرفر مردّش إنه مسح حاجة');
-  }
-  const n = (out && out.erased && out.erased.records) || 0;
-  try { await clearRecords(); } catch (e) {}
-  await meta.set('centreKey', null).catch(() => {});
-  await meta.set('centre', null).catch(() => {});
-  await meta.set('session', null).catch(() => {});
-  setSession(null);
-  s.close();
-  toast(`اتمسح ${n} سجل — السنتر مش موجود على السيرفر خلاص`);
-  location.hash = '#/';
-  setTimeout(() => location.reload(), 600);
 }
 
 async function startReset() {

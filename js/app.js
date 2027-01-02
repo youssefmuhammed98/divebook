@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v917';
+export const APP_BUILD = 'divebook-v918';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3570,6 +3570,12 @@ async function renderInvite(token) {
 }
 
 async function renderSetup() {
+  // A centre made while the page and its files disagree is a centre whose code
+  // the panel never issued: setup reads a code the app could not verify and makes
+  // its own key, and the man is told his subscription is not registered. Setup
+  // does not run on a mixed build at all — it says so in one line and offers the
+  // repair, and nothing is written until the files match the page.
+  if (isMixedBuild()) return renderMixedBuild(APP_BUILD, LICENCE_BUILD, BUILD);
   // A centre that is already made is not made a second time. Setup ends on the
   // codes screen and leaves the address at #/setup, and a phone that went to the
   // background there and came back drew the setup form again — blank — over a
@@ -3662,6 +3668,12 @@ async function renderSetup() {
     const nowAt = Date.now();
     if (nowAt - setupAt < 8000) return;
     setupAt = nowAt;
+    if (isMixedBuild()) {
+      // The build landed while he was filling the form. Nothing is written: the
+      // same screen, the same one line, and the repair.
+      setupAt = 0;
+      return renderMixedBuild(APP_BUILD, LICENCE_BUILD, BUILD);
+    }
     const f = new FormData(e.target);
     // A centre with no boat and no trip cannot write its first ticket, and the
     // first thing a new manager does is write one. So the two names are asked
@@ -3712,7 +3724,26 @@ async function renderSetup() {
     // A centre opened with the owner's code already has an identity, and its
     // licence is written against it: setup uses that key rather than making a
     // new one, so the phone and the licence row are the same centre.
-    const centreKey = (await meta.get('pendingCentreKey').catch(() => null)) || randomB64(20);
+    // A key is made only for a centre that arrived by an owner's link, which has
+    // no code of its own yet. A centre that came in on a code has its key from
+    // that code, and if the key is not held the code was never verified — a
+    // random key there makes a second centre the panel never issued, and the man
+    // reads «the subscription is not registered» on a subscription that is. It
+    // stops and says so instead.
+    const heldPending = await meta.get('pendingCentreKey').catch(() => null);
+    const cameByLink = !!(await meta.get('inviteToken').catch(() => null));
+    if (!heldPending && !cameByLink) {
+      const line = t2(
+        'الكود ما اتأكدش من السيرفر — مفيش سنتر اتفتح. رجّع النت وافتح الكود تاني.',
+        'The code could not be confirmed with the server — no centre was opened. Get back online and open the code again.',
+      );
+      const box = e.target.querySelector('#setup-err');
+      if (box) box.innerHTML = `<div class="err-row">${esc(line)}</div>`;
+      toast(line, 'err');
+      setupAt = 0;
+      return;
+    }
+    const centreKey = heldPending || randomB64(20);
     // A phone that already holds another centre keeps it: setup switches the
     // same way a typed code does, so the centre it came from is not thrown away.
     const heldKey = await meta.get('centreKey').catch(() => null);
@@ -22860,6 +22891,14 @@ async function swCacheName() {
 // every report about "what he is running" is worth nothing. So it stops here, says
 // the three stamps it found, and repairs the one way that cannot leave a mixture
 // behind: drop the worker, drop every cache, and come back with a fresh number.
+// True while the page and the files it is running are not the same build. Setup
+// asks this before it writes anything: a centre made on a mixed build is a centre
+// whose code the panel never issued, and the man reads «the subscription is not
+// registered» on a subscription that is.
+function isMixedBuild() {
+  return APP_BUILD !== BUILD || LICENCE_BUILD !== BUILD;
+}
+
 function renderMixedBuild(app, lic, page) {
   const app_ = document.getElementById('app') || document.body;
   app_.innerHTML = `<div class="screen center">
@@ -22882,8 +22921,15 @@ function renderMixedBuild(app, lic, page) {
       // from there without asking the server. Each file that decides which build
       // runs is asked for again past that cache, so the reload cannot land on the
       // same mixture it just repaired.
-      for (const f of ['index.html', 'app.css', 'sw.js', 'js/version.js', 'js/app.js', 'js/licence.js', 'js/db.js', 'js/sync.js', 'js/clock.js', 'js/print.js', 'js/ui.js']) {
-        await fetch(f + '?fix=' + Date.now(), { cache: 'reload' }).catch(() => null);
+      // Every file asked for again at its OWN address, past the cache. The query
+      // string this used to add made a new entry in the browser's HTTP cache and
+      // left the real address holding the old copy, so the reload was served the
+      // same mixture again — which is why the button looked dead. A file that
+      // cannot be fetched is not a reason to stop: the rest still get refreshed.
+      const files = ['index.html', 'app.css', 'sw.js', 'manifest.webmanifest'];
+      for (const f of ['version.js', 'app.js', 'licence.js', 'lang.js', 'db.js', 'sync.js', 'clock.js', 'print.js', 'ui.js', 'mrz.js', 'countries.js', 'xlsx.js', 'qr.js', 'welcome.js', 'config.js', 'rules.js', 'iso.js', 'seed-hotels.js', 'seed-boats.js', 'licence-core.js']) files.push('js/' + f);
+      for (const f of files) {
+        await fetch(f, { cache: 'reload' }).catch(() => null);
       }
       try {
         sessionStorage.removeItem('mixed-build');

@@ -1927,6 +1927,8 @@ export const DICT = {
   'الكاميرا مان': 'Camera man',
   'رقم التليفون شكله مش صح — اكتبه بالأرقام زي +20 100 123 4567 (من ٧ لـ ١٥ رقم)': 'That phone number does not look right — write it in digits like +20 100 123 4567 (7 to 15 digits)',
   'الأوضة': 'Room',
+  'تقييم جديد': 'New rating',
+  'تقييم جديد — ★': 'New rating — ★',
 };
 
 // Lines built with numbers or names inside them.

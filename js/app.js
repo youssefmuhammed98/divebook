@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v915';
+export const APP_BUILD = 'divebook-v917';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3353,6 +3353,66 @@ function brandLogo() {
   return `<span class="brand-mark"><img class="brand-logo" src="${esc(own)}" alt="">${mono}</span>`;
 }
 
+// A logo the centre picks at setup. It is stored inside the centre record, and
+// that record travels to the server with everything else the phone writes: a
+// phone photo kept as it came is several megabytes, which is a record the server
+// will not take and a phone that fills up on its first day. So the image is
+// squared and drawn down to a small size before it is ever stored, and what is
+// kept is measured, not hoped for.
+const LOGO_MAX_CHARS = 60000; // ~45 KB of bytes: the whole centre row stays small
+// Nothing leaves this phone with a logo big enough to be refused: a record that
+// cannot be pushed is a centre that does not sync, and the row is the whole
+// centre, not only its picture.
+function cappedCentre(centre) {
+  const out = { ...(centre || {}) };
+  const logo = String(out.logo || '');
+  if (logo && logo.length > LOGO_MAX_CHARS) out.logo = '';
+  return out;
+}
+function drawLogo(dataUrl, size, type, quality) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const g = c.getContext('2d');
+        if (type === 'image/jpeg') {
+          g.fillStyle = '#ffffff';
+          g.fillRect(0, 0, size, size);
+        }
+        const side = Math.min(img.width, img.height);
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        resolve(c.toDataURL(type, quality));
+      } catch (e) {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = dataUrl;
+  });
+}
+// '' when the file is fine but empty, null when it cannot be used at all.
+async function prepareLogo(file) {
+  if (!file || !file.size) return '';
+  if (!/^image\//.test(String(file.type || ''))) return null;
+  if (file.size > 12 * 1024 * 1024) return null;
+  const dataUrl = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+  if (!String(dataUrl).startsWith('data:image/')) return null;
+  const tries = [[256, 'image/png', 1], [256, 'image/jpeg', 0.85], [160, 'image/jpeg', 0.8], [128, 'image/jpeg', 0.75]];
+  for (const [size, type, q] of tries) {
+    const out = await drawLogo(dataUrl, size, type, q);
+    if (out && out.length <= LOGO_MAX_CHARS) return out;
+  }
+  return null;
+}
+
 // A logo that does not load is not drawn at all. Screen headers and the printed
 // sheets both put their image here, so one listener covers both: the header
 // shows the centre's initial, and a paper swaps the image for the monogram the
@@ -3556,6 +3616,7 @@ async function renderSetup() {
             <span class="file-name" id="setup-logo-name">${esc(t('مفيش صورة مختارة'))}</span>
           </span>
         </span>
+        <span class="hint err" id="setup-logo-err" role="alert"></span>
       </label>
       <label>${esc(t('اسم المركب'))}<input name="boat" required placeholder="مثال: Mr. O"></label>
       <label>${esc(t('رحلة النهارده'))}<input name="trip" required placeholder="مثال: Giftun - 1 Dive"></label>
@@ -3584,6 +3645,8 @@ async function renderSetup() {
     logoIn.addEventListener('change', () => {
       const f = logoIn.files && logoIn.files[0];
       logoName.textContent = f ? f.name : t('مفيش صورة مختارة');
+      const err = document.getElementById('setup-logo-err');
+      if (err) err.textContent = '';
     });
   // A second press of «ابدأ» while the first is still writing made a second
   // centre. The code's key lives in pendingCentreKey for one run only, and it
@@ -3594,6 +3657,7 @@ async function renderSetup() {
   // the pending key is cleared only once the centre has actually been made.
   let setupAt = 0;
   $('#setup-form').addEventListener('submit', async (e) => {
+    try {
     e.preventDefault();
     const nowAt = Date.now();
     if (nowAt - setupAt < 8000) return;
@@ -3683,13 +3747,24 @@ async function renderSetup() {
     };
     const logoFile = f.get('logo');
     if (logoFile && logoFile.size) {
-      state.centre.logo = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(logoFile);
-      });
+      const logo = await prepareLogo(logoFile);
+      if (logo === null) {
+        // A picture the app cannot read is said out loud, on the field itself and
+        // once more as a toast: a dead button with no word on it is what this
+        // used to be, and a man cannot tell that from a phone that hung.
+        const line = t2(
+          'الصورة دي مش مقروءة — اختار صورة تانية (PNG أو JPG)، أو سيبها فاضية.',
+          'That picture cannot be read — choose another one (PNG or JPG), or leave it empty.',
+        );
+        const box = e.target.querySelector('#setup-logo-err');
+        if (box) box.textContent = line;
+        toast(line, 'err');
+        setupAt = 0;
+        return;
+      }
+      if (logo) state.centre.logo = logo;
     }
+    state.centre = cappedCentre(state.centre);
     await meta.set('centre', state.centre);
     await store.put('centre', state.centre, 'centre');
     // The invite is claimed here, with the id this phone just derived from its
@@ -3788,6 +3863,19 @@ async function renderSetup() {
     // sits on «بنأكد الاشتراك» for a centre that is paid and online.
     licenceTickNow().catch(() => null);
     renderRecovery(centreKey, await meta.get('recoverySecret'));
+    } catch (err) {
+      // Any fault here used to end in silence: the form stayed open, the button
+      // looked dead, and nothing said whether the centre had been made. It says
+      // so, and it lets him press again.
+      setupAt = 0;
+      const line = t2(
+        'حصل خطأ وانت بتجهز السنتر — جرّب تاني. مفيش حاجة اتمسحت.',
+        'Something went wrong while setting up the centre — try again. Nothing was erased.',
+      );
+      const box = e.target.querySelector('#setup-err');
+      if (box) box.innerHTML = `<div class="err-row">${esc(line)}</div>`;
+      toast(line, 'err');
+    }
   });
 }
 
@@ -12359,7 +12447,7 @@ async function boatListSetupSheet(pairs, onSave) {
     blocks.push(`<div class="card" data-bl="${esc(q.date)}|${esc(q.boatName)}|${esc(q.tripName)}">
       <h3 class="section">${esc(q.boatName)} — ${esc(q.tripName)} <span class="muted">${esc(fmtDate(q.date))}</span></h3>
       <div class="field-grid">
-        ${f('guide1', 'جايد ١', st.guide1)}${f('guide2', 'جايد ٢', st.guide2)}${f('guide3', 'جايد ٣', st.guide3)}${f('cameraMan', 'الكاميرا مان', st.cameraMan)}
+        ${f('guide1', t2('جايد ١', 'Guide 1'), st.guide1)}${f('guide2', t2('جايد ٢', 'Guide 2'), st.guide2)}${f('guide3', t2('جايد ٣', 'Guide 3'), st.guide3)}${f('cameraMan', t2('الكاميرا مان', 'Camera man'), st.cameraMan)}
         ${f('cameraMan', 'Camera man', st.cameraMan)}
         ${f('site1', 'الموقع ١', siteOr(st.site1, ds[0]))}${f('site2', 'الموقع ٢', siteOr(st.site2, ds[1]))}${f('site3', 'الموقع ٣', siteOr(st.site3, ds[2]))}
       </div>
@@ -15444,9 +15532,9 @@ async function boatListSheet({ date, groups }) {
     const rows = boatRows(g.rows);
     body.innerHTML = `<div class="card">
         <div class="field-grid">
-          ${field('guide1', 'جايد ١', st.guide1)}
-          ${field('guide2', 'جايد ٢', st.guide2)}
-          ${field('guide3', 'جايد ٣', st.guide3)}
+          ${field('guide1', t2('جايد ١', 'Guide 1'), st.guide1)}
+          ${field('guide2', t2('جايد ٢', 'Guide 2'), st.guide2)}
+          ${field('guide3', t2('جايد ٣', 'Guide 3'), st.guide3)}
           ${field('cameraMan', 'الكاميرا مان', st.cameraMan)}
           ${field('site1', 'الموقع ١', siteOr(st.site1, defaultSitesOf(g.tripName)[0]))}
           ${field('site2', 'الموقع ٢', siteOr(st.site2, defaultSitesOf(g.tripName)[1]))}

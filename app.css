@@ -1566,6 +1566,11 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
    phone number is laid out left-to-right even inside an Arabic row, so nothing
    can turn "08:30 AM" into "AM 08:30"; an Arabic name stays Arabic. */
 .tvalue, .kv-row b, td, .line { unicode-bidi: isolate; }
+/* A value whose direction is only known once it is read: a Latin name, a
+   passport number, a three-letter country code inside an Arabic screen. The
+   first strong letter decides, and the run is kept apart from the Arabic
+   around it, so AFG never draws as GFA. */
+[dir="auto"], .pick-field, .hotel-row b { unicode-bidi: plaintext; }
 
 /* Printed value cells: every value keeps its own direction, so a date and a slot
    read in the order they are written and "AM" cannot jump to the front. The
@@ -4962,3 +4967,35 @@ body.dup-pending #app { filter: brightness(.6) saturate(.85); transition: filter
 .pay-cur.other{border-color:#e9b94a;color:#e9b94a;background:rgba(233,185,74,.12);font-weight:700}
 /* A sheet over a form that has not changed: the form says the sheet is up. */
 .form-cue{margin:0 0 10px;padding:9px 12px;border-radius:10px;border:1px solid #e9b94a;background:rgba(233,185,74,.12);color:#e9b94a;font-size:13px;font-weight:600}
+
+/* The native date input is the value, not the control: the app's own field
+   draws the date and opens its own sheet, in the app's own language and order.
+   The browser's picker spoke English with a US order on an Arabic phone, and on
+   one Android build the date it returned never reached the field at all. */
+.date-shell .date-native {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; pointer-events: none; border: 0; padding: 0; margin: 0;
+}
+.date-shell .date-open {
+  display: block; width: 100%; margin-top: 6px; padding: 13px 14px;
+  background: var(--field); border: 1px solid var(--line); border-radius: 13px;
+  color: var(--text); font: inherit; font-size: 15px; text-align: start;
+  font-variant-numeric: tabular-nums; cursor: pointer;
+}
+.date-shell .date-open.empty { color: var(--muted-2); }
+.field-grid .date-shell .date-open { padding-inline: 11px; font-size: 13.5px; }
+.date-pick-grid { display: grid; grid-template-columns: 1fr 1.3fr 1fr; gap: 8px; }
+.date-pick-grid label { display: block; }
+.date-pick-grid select { width: 100%; }
+
+/* The date field is a button now — the native control is gone — and a button
+   carries the browser's own white box unless it is told otherwise. It wears the
+   same field as everything beside it, at the same height, on every screen. */
+.date-shell button.date-open {
+  appearance: none; -webkit-appearance: none;
+  background: var(--field); color: var(--text);
+  border: 1px solid var(--line); border-radius: 13px;
+  box-shadow: none; outline: none;
+}
+.date-shell button.date-open:focus-visible { border-color: var(--cyan); }
+.field-grid .date-shell button.date-open { height: 48px; box-sizing: border-box; }

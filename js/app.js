@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v907';
+export const APP_BUILD = 'divebook-v908';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -7888,7 +7888,14 @@ async function runRead(reader) {
       // app does not choose between them — it puts the readings in front of the
       // seller and lets him look at the passport in his hand.
       const readings = Array.isArray(out.numberReadings) ? out.numberReadings.filter((r) => r && r !== out.fields.passportNumber) : [];
-      if (readings.length) {
+      // A number carrying a character that OCR can swap for another is confirmed
+      // even when no second reading satisfies the check digit: «G» and «6» differ
+      // by ten, and at some positions ten times a weight is a multiple of ten, so
+      // the digit cannot settle it. A letter in a passport number is the shape
+      // that gets misread, and asking once costs a tap; a wrong number on a
+      // ticket costs a dive.
+      const looksAmbiguous = /[GOILBSZDQ]/.test(String((out.fields && out.fields.passportNumber) || '').toUpperCase());
+      if (readings.length || looksAmbiguous) {
         // The question is asked again if a redraw takes the sheet away with it:
         // a seller who is left with a question that vanished, and a read that
         // never finishes, cannot scan another passport at all.
@@ -7903,8 +7910,12 @@ async function runRead(reader) {
             };
             const sh = sheet(
               `<div class="pad">
-            <h3>${esc(t('رقم الجواز مش واضح'))}</h3>
-            <p class="muted">${esc(t('الصورة بتدي أكتر من قراءة للرقم، ومفيش حاجة في الجواز بتفرّق بينهم. بص على الرقم في جواز السفر واختار الصح، أو اكتبه بإيدك.'))}</p>
+            <h3>${esc(readings.length ? t('رقم الجواز مش واضح') : t('تأكد من رقم الجواز'))}</h3>
+            <p class="muted">${esc(
+              readings.length
+                ? t('الصورة بتدي أكتر من قراءة للرقم، ومفيش حاجة في الجواز بتفرّق بينهم. بص على الرقم في جواز السفر واختار الصح، أو اكتبه بإيدك.')
+                : t('الرقم فيه حرف ممكن يتقرأ غلط. بص على الرقم في جواز السفر وتأكد منه قبل ما نكمّل، أو اكتبه بإيدك.'),
+            )}</p>
             <div class="btn-row">${all.map((r, i) => `<button class="ghost" data-ppn="${i}" dir="ltr">${esc(r)}</button>`).join('')}</div>
             <label>${esc(t('أو اكتب الرقم'))}<input id="ppn-fix" dir="ltr" autocomplete="off" spellcheck="false" value="${esc(out.fields.passportNumber)}"></label>
             <button class="primary" id="ppn-ok">${esc(t('الرقم صح كده'))}</button>

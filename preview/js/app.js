@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v930';
+export const APP_BUILD = 'divebook-v931';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4731,13 +4731,22 @@ async function renderJoin(arg, query) {
         // account. It belongs in the same branch as a centre with nothing to
         // list: the licence row below is still what decides whether this phone
         // may carry it.
+        let joinRow = null;
         if (r.error === 401 || r.error === 403 || r.error === 404 || r.error === 409 || r.error === 428) {
           let row = null;
+          // The licence lookup is a network call of its own, and on a code the
+          // sync side has never heard of it could hang: the screen then sat on
+          // «بيدوّر على بيانات السنتر…» for ever, which is a button that does
+          // nothing wearing a spinner. Six seconds, then the answer is no.
           try {
-            row = await licenceRow(await centreHash(key));
+            row = await Promise.race([
+              licenceRow(await centreHash(key)),
+              new Promise((res) => setTimeout(() => res(null), 6000)),
+            ]);
           } catch {
             row = null;
           }
+          joinRow = row;
           if (row && row.state === 'active' && !row.retiredAt) {
             // The code IS the centre's identity on the licence server: the
             // licence is written against the hash of this code. Setup used to
@@ -4750,11 +4759,44 @@ async function renderJoin(arg, query) {
             await meta.set('invite', { name: row.name || '', phone: '', paidUntil: row.paidUntil || '' });
             busy(false);
             say(t2('السنتر لسه جديد — بنجهز أول حساب', 'A new centre — setting up the first account'), 'ok');
-            location.hash = '#/setup';
+            // The person is already on #/setup — that is where the code was
+            // typed — so assigning the same hash fires no hashchange and the
+            // screen never redraws: the message said «setting up the first
+            // account» and the form for that account never came. A new centre's
+            // first tap ended on the code screen with a promise on it.
+            if ((location.hash || '').split('?')[0] === '#/setup') route('#/setup');
+            else location.hash = '#/setup';
             return;
           }
         }
         const enWhy = getLang() === 'en';
+        // Three different walls, three different sentences. A code the sync
+        // side has never provisioned (409) is not a code that does not exist,
+        // and a centre whose subscription has lapsed is not a typo: telling a
+        // new centre «could not reach the centre» for any of them is a first
+        // impression the product cannot afford.
+        const notProvisioned = r.error === 409;
+        const lapsed = !notProvisioned && joinRow && joinRow.state && joinRow.state !== 'active';
+        if (notProvisioned) {
+          busy(false);
+          say(
+            enWhy
+              ? 'This code is not active on the server yet. Whoever sold you the subscription has to finish setting it up, then this phone opens the centre.'
+              : 'الكود ده لسه مش متفعّل على السيرفر. اللي عملّك الاشتراك لازم يكمّل تفعيله، وبعدها التليفون ده يفتح السنتر.',
+            'err',
+          );
+          return;
+        }
+        if (lapsed) {
+          busy(false);
+          say(
+            enWhy
+              ? 'This centre’s subscription is not active. Renew it, then open the centre with this code.'
+              : 'اشتراك السنتر ده مش شغّال. جدّده، وبعدها افتح السنتر بالكود ده.',
+            'err',
+          );
+          return;
+        }
         const why = enWhy
           ? r.error === 'network'
             ? 'No connection on this phone'

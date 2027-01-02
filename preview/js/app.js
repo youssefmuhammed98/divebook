@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v924';
+export const APP_BUILD = 'divebook-v926';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -2927,7 +2927,6 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // carries print rules of its own (app.css, body.print-close); every other
   // screen drops the class so nothing else changes.
   if (document.body && !(location.hash || '').startsWith('#/close')) document.body.classList.remove('print-close');
-  wipeSheets();
   // A fresh screen starts untouched; whatever was half-typed on the old one is
   // gone with it, which is why a sync never redraws over a form in use.
   state.formTouched = false;
@@ -2936,6 +2935,12 @@ function page(inner, { nav = true, active = '', back = null, action = null } = {
   // current screen when rows land, every fifteen seconds, and jumping to the
   // top mid-scroll made the list look like it scrolled itself.
   const here = location.hash || '#/home';
+  // A sheet open under his thumb is not wiped by a redraw of the screen he is
+  // already on. Sync, the clock and the licence each redraw every few seconds,
+  // and every one of them used to shut the sheet he was in the middle of: the
+  // cancel sheet, the price sheet, the language sheet. A real move to another
+  // screen still clears it, which is what wipeSheets was for.
+  if (here !== page.hash) wipeSheets();
   const keepY = here === page.hash ? window.scrollY : 0;
   page.hash = here;
   // The subscription strip is a fact about the centre, not about the screen he
@@ -5561,7 +5566,11 @@ function pinSheet(account) {
               // accounts reached the server without one is exactly the centre that
               // needs this push. A missing copy is the case to fill, not a reason
               // to stay silent and keep the PIN on this one phone.
-              pushAccountSafe({
+              // The server answers 403 to anyone but the manager's own session,
+              // so this can succeed only when the man correcting is the manager.
+              // The log says it corrected only when the server actually took it:
+              // a refused push that still wrote «صحّح» was a lie in his record.
+              const fixed = await pushAccountSafe({
                 accountId: fresh.id,
                 name: fresh.name,
                 role: fresh.role,
@@ -5569,7 +5578,9 @@ function pinSheet(account) {
                 pinv: mine,
                 active: fresh.active !== false,
               }).catch(() => null);
-              await logEvent(`دخول صحّح نسخة السيرفر من الرقم السري — ${String(fresh.name || '')}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
+              if (fixed && !fixed.error) {
+                await logEvent(`دخول صحّح نسخة السيرفر من الرقم السري — ${String(fresh.name || '')}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
+              }
             } else {
               serverSays = 'mismatch';
               ok = false;

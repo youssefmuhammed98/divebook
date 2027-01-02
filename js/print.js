@@ -25,6 +25,25 @@ import { getLang } from './lang.js';
 // manager reading the sheet weeks later has to be able to tell why «collected»
 // and «handed over» are different numbers without asking anyone. Same words on
 // every paper, so the explanation is learned once.
+// The centre's address, as it may be shown, printed or sent. A centre that typed
+// a nonsense address printed it on every sheet and the letter went out from it;
+// the mail worker refuses those and uses the company's own, so the app says the
+// same thing in one place and the screen, the paper and the letter agree. An
+// empty field is still empty: a centre that never wrote an address is not the
+// same as one that wrote a broken one.
+export const MAIL_FALLBACK = 'tickets@octode.net';
+const OWNER_MAILBOXES = ['youssefmuhammed550@gmail.com', 'youseefm207@gmail.com'];
+const PLACEHOLDER_MAIL =
+  /@(example\.(com|org|net)|test\.(com|org|net)|domain\.com|email\.com|mail\.local|localhost)$|@[^@]*\.(local|test|invalid|example)$/i;
+export function centreEmailOf(centre = {}) {
+  const typed = String((centre && centre.email) || '').trim();
+  if (!typed) return '';
+  if (OWNER_MAILBOXES.includes(typed.toLowerCase())) return '';
+  if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(typed)) return MAIL_FALLBACK;
+  if (PLACEHOLDER_MAIL.test(typed)) return MAIL_FALLBACK;
+  return typed;
+}
+
 export function defsFoot(W) {
   return `<div class="doc-defs"><div>${W(
     '«التحصيل النهاردة» = فلوس التكتات اللي اتعملت النهاردة.',
@@ -563,9 +582,7 @@ function contactLine(centre = {}) {
   // centre's record says. A centre with an address of its own prints it; one
   // without falls back to its website; one with neither carries the company site
   // alone, so the line is never empty of a way to write.
-  const OWNER_MAILBOXES = ['youssefmuhammed550@gmail.com', 'youseefm207@gmail.com'];
-  const typedMail = String(centre.email || '').trim();
-  const email = OWNER_MAILBOXES.includes(typedMail.toLowerCase()) ? '' : typedMail;
+  const email = centreEmailOf(centre);
   // The same thing twice on one line reads as a fault: a centre whose website
   // is our own domain, or whose email is its website, prints each once.
   const parts = [phone, site, email, site || email ? '' : 'octode.net']
@@ -2063,7 +2080,7 @@ function centreDetails(centre = {}) {
   const addr = String(centre.address || '').trim();
   const phone = String(centre.phone || '').trim();
   const site = String(centre.website || centre.location || '').trim();
-  const email = String(centre.email || '').trim();
+  const email = centreEmailOf(centre);
   if (addr) out.push(`<span>${esc(addr)}</span>`);
   if (phone) out.push(`<span dir="ltr">${esc(phone)}</span>`);
   if (site) out.push(`<span dir="ltr">${esc(site)}</span>`);

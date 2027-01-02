@@ -233,8 +233,21 @@ export function sheet(html, { onClose, full = false } = {}) {
     wrap.remove();
     onClose && onClose();
   };
+  // A sheet used to shut itself the moment the keyboard came up: the phone
+  // moved the page under the thumb, and the click that arrived a moment later
+  // landed on the backdrop. So a backdrop only closes the sheet when the press
+  // started on the backdrop too, and never in the first half second.
+  const openedAt = Date.now();
+  let downOnBackdrop = false;
+  wrap.addEventListener('pointerdown', (e) => {
+    downOnBackdrop = e.target === wrap;
+  }, true);
   wrap.addEventListener('click', (e) => {
-    if (e.target === wrap || e.target.closest('[data-close]')) close();
+    if (e.target.closest('[data-close]')) return close();
+    if (e.target !== wrap) return;
+    if (!downOnBackdrop) return;
+    if (Date.now() - openedAt < 500) return;
+    close();
   });
   return { el: wrap, close };
 }

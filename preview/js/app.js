@@ -5557,16 +5557,18 @@ function pinSheet(account) {
               ok = true;
               const rec = await newPinRecord(String(pin));
               await saveAccount(fresh.id, { ...rec, pinv: mine }).catch(() => null);
-              if (fresh.verifier) {
-                pushAccountSafe({
-                  accountId: fresh.id,
-                  name: fresh.name,
-                  role: fresh.role,
-                  verifier: fresh.verifier,
-                  pinv: mine,
-                  active: fresh.active !== false,
-                }).catch(() => null);
-              }
+              // Pushed even when this row has no account verifier: a centre whose
+              // accounts reached the server without one is exactly the centre that
+              // needs this push. A missing copy is the case to fill, not a reason
+              // to stay silent and keep the PIN on this one phone.
+              pushAccountSafe({
+                accountId: fresh.id,
+                name: fresh.name,
+                role: fresh.role,
+                verifier: fresh.verifier || '',
+                pinv: mine,
+                active: fresh.active !== false,
+              }).catch(() => null);
               await logEvent(`دخول صحّح نسخة السيرفر من الرقم السري — ${String(fresh.name || '')}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
             } else {
               serverSays = 'mismatch';
@@ -5587,6 +5589,22 @@ function pinSheet(account) {
           getLang() === 'en'
             ? 'This account has no PIN on the server yet — the manager sets a new one from his phone, then sign in.'
             : 'الحساب ده لسه مفيش عليه رقم سري على السيرفر — المدير يعمل له رقم سري جديد من تليفونه وتدخل بيه.',
+        );
+        return;
+      }
+      // Tries count wrong digits, not a disagreement. A phone that never held
+      // this account's PIN cannot judge the digits at all: the only thing that
+      // refused them is a server row that may itself be stale, and burning a
+      // try there punished the man for the app's missing copy.
+      const canJudge = !!(fresh.pinHash && fresh.pinSalt);
+      if (!ok && !canJudge && serverSays === 'mismatch') {
+        pin = '';
+        paint();
+        setSession(null);
+        pinMsg(
+          getLang() === 'en'
+            ? 'This phone has no copy of this PIN and the server does not accept it — the manager sets a new one from his phone.'
+            : 'التليفون ده معندهوش نسخة من الرقم السري والسيرفر مش قابله — المدير يعمل رقم جديد من تليفونه.',
         );
         return;
       }
@@ -18785,11 +18803,20 @@ function resetPinSheet(account) {
     const pinv = await pinVerifier(account.id, String(pin));
     await saveAccount(account.id, { ...rec, verifier, pinv });
     const pushed = await pushAccountSafe({ accountId: account.id, name: account.name, role: account.role, verifier, pinv, active: account.active !== false });
-    if (!pushed || pushed.error) flushVerifiers().catch(() => {});
+    const onServer = !!(pushed && !pushed.error);
+    if (!onServer) flushVerifiers().catch(() => {});
     await reload();
     syncNow();
     s.close();
-    toast('اتغير');
+    // The PIN is on this phone whether or not the server took it, and the
+    // difference matters: a PIN the server never received opens here and
+    // nowhere else. He is told which of the two he has.
+    toast(
+      onServer
+        ? 'اتغير — ويفتح بيه من أي تليفون'
+        : 'اتغير على التليفون ده بس — السيرفر مش مستجيب، فمش هيفتح بيه من تليفون تاني غير لما يتبعت',
+      onServer ? 'ok' : 'warn',
+    );
     renderSellers();
   };
 }

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v908';
+export const APP_BUILD = 'divebook-v909';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -22922,7 +22922,7 @@ async function renderSettings() {
     <input type="file" id="s-restore-file" accept="application/json,.json" hidden>
     <button class="card set-row" id="erase-centre" type="button">
       <span class="set-main">
-        <b>امسح بيانات السنتر من السيرفر</b>
+        <b>${esc(t2('امسح بيانات السنتر من السيرفر', 'Erase the centre from the server'))}</b>
         <span class="set-sub">${esc(t2('بيمسح كل حاجة خلاص: الحجوزات والتكتات والضيوف والحسابات وكود السنتر — من السيرفر ومن التليفون. السنتر بيقفل ومش هيفتح تاني، وصاحب التطبيق بيمسحه من اللوحة بعده. مفيش رجوع، ومفيش نسخة احتياطية.', 'Erases everything for good: bookings, tickets, guests, staff accounts and the centre code, from the server and from this phone. The centre closes and never opens again, and the owner deletes it from the panel afterwards. No undo and no backup.'))}</span>
       </span>
       <span class="set-chev">›</span>
@@ -23407,20 +23407,23 @@ async function wipeCentreData() {
 // while the subscription is still live — the code he already holds is the proof —
 // and it takes the centre, its codes, its accounts and its records in one go.
 async function eraseCentreFromServer() {
-  if (!isManager()) return toast('ده للمدير بس', 'err');
+  if (!isManager()) return toast(t2('ده للمدير بس', 'The manager only'), 'err');
   const name = (state.centre && state.centre.name) || '';
   const yes = await askOk({
-    title: 'امسح بيانات السنتر من السيرفر؟',
-    body: 'هيتشال من السيرفر نهائيًا: كل حجوزات «' + name + '» وتكتاته وضيوفه، وكل حسابات الموظفين، وكود السنتر نفسه. الاشتراك في اللوحة بيفضل زي ما هو لحد ما صاحب التطبيق يمسحه. مفيش رجوع من هنا، ومفيش موبايل هيفتح السنتر بعد كده.',
-    ok: 'امسح البيانات',
-    cancel: 'رجوع',
+    title: t2('امسح بيانات السنتر من السيرفر؟', 'Erase the centre from the server?'),
+    body: t2(
+      'هيتشال من السيرفر نهائيًا: كل حجوزات «' + name + '» وتكتاته وضيوفه، وكل حسابات الموظفين، وكود السنتر نفسه. الاشتراك في اللوحة بيفضل زي ما هو لحد ما صاحب التطبيق يمسحه. مفيش رجوع من هنا، ومفيش موبايل هيفتح السنتر بعد كده.',
+      'Removed from the server for good: every booking for «' + name + '», its tickets and guests, every staff account, and the centre code itself. The subscription on the panel stays until the owner deletes it. No undo from here, and no phone will open this centre afterwards.',
+    ),
+    ok: t2('امسح البيانات', 'Erase the data'),
+    cancel: t2('رجوع', 'Back'),
     danger: true,
   });
   if (!yes) return;
   const url = await syncConfig();
   const centreKey = await meta.get('centreKey');
   const session = getSession();
-  if (!url || !centreKey) return toast('مفيش اتصال بالسيرفر', 'err');
+  if (!url || !centreKey) return toast(t2('مفيش اتصال بالسيرفر', 'No connection to the server'), 'err');
   // The phone must stop pushing before the centre is taken apart: a sync that
   // lands between the deletes puts the account row back, and then the centre is
   // half gone — no records, one account, and nothing that can reach it.

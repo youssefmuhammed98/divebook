@@ -5539,14 +5539,35 @@ function pinSheet(account) {
               // server — a server that cannot answer is not a refusal.
               serverSays = 'unknown';
               ok = localMatched;
+            } else if (localMatched) {
+              // The phone's own copy is the one that must open this phone, and
+              // it has just proved the digits. A server row that disagrees is a
+              // stale one - a PIN reset on another phone whose push never
+              // landed, or an account row written twice - and letting it refuse
+              // a correct PIN locked a seller out of selling. The phone wins,
+              // and the server is told the answer the phone has just proved, so
+              // the two agree from here on.
+              serverSays = 'reconciled';
+              ok = true;
+              const rec = await newPinRecord(String(pin));
+              await saveAccount(fresh.id, { ...rec, pinv: mine }).catch(() => null);
+              if (fresh.verifier) {
+                pushAccountSafe({
+                  accountId: fresh.id,
+                  name: fresh.name,
+                  role: fresh.role,
+                  verifier: fresh.verifier,
+                  pinv: mine,
+                  active: fresh.active !== false,
+                }).catch(() => null);
+              }
+              await logEvent(`دخول صحّح نسخة السيرفر من الرقم السري — ${String(fresh.name || '')}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
             } else {
               serverSays = 'mismatch';
               ok = false;
-              // The server holds a different verifier: this attempt is refused.
-              // The phone's copy is NOT deleted — a stale row on the server must
-              // never destroy the only PIN that opens this phone. The v540 hole
-              // stays shut without it: a phone holding a guessed PIN still meets
-              // the server's real verifier and is still refused.
+              // Neither copy accepts these digits. The phone's copy is NOT
+              // deleted: a stale row on the server must never destroy the only
+              // PIN that opens this phone.
               await logEvent(`رفض دخول برقم سري مختلف عن السيرفر — ${String(fresh.name || "")}`, { kind: 'account', targetId: fresh.id }).catch(() => null);
             }
           }

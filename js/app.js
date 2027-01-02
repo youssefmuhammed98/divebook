@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v918';
+export const APP_BUILD = 'divebook-v920';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1442,6 +1442,7 @@ async function recentErrors() {
 
 export async function boot() {
   appBooted = false;
+  try{window.__bootLog=(window.__bootLog||[]).concat('start');}catch(e){}
   // A phone whose store will not open — cleared while the app was open in
   // another tab, or a database the browser refuses — sat on «جارٍ التحميل…»
   // for ever, and a screen that never changes is a dead app. Ten seconds in,
@@ -1516,6 +1517,7 @@ export async function boot() {
   } catch (e) {}
   try {
     await openDb();
+  try{window.__bootLog=(window.__bootLog||[]).concat('db');}catch(e){}
     storeFailed = false;
   } catch (e) {
     // The store really did refuse. That is the one case the stuck screen is for.
@@ -1523,16 +1525,19 @@ export async function boot() {
     throw e;
   }
   await requestPersistent();
+  try{window.__bootLog=(window.__bootLog||[]).concat('persist');}catch(e){}
   // Arabic unless he chose English on this device. The phone's own language is
   // never consulted: a phone set to English, German or anything else opens the
   // app in Arabic the first time.
   setLang((await meta.get('lang')) || 'ar', { apply: false });
   watchLang();
+  try{window.__bootLog=(window.__bootLog||[]).concat('lang');}catch(e){}
   // A logo that will not load is replaced by the centre's initial, on screen and
   // on paper, instead of the browser's broken-image box.
   watchBrokenLogos();
   // The strip belongs to every screen, including the login and setup ones.
   startStrip();
+  try{window.__bootLog=(window.__bootLog||[]).concat('strip');}catch(e){}
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
   window.addEventListener('error', (e) => {
@@ -22899,19 +22904,43 @@ function isMixedBuild() {
   return APP_BUILD !== BUILD || LICENCE_BUILD !== BUILD;
 }
 
-function renderMixedBuild(app, lic, page) {
+async function renderMixedBuild(app, lic, page) {
+  // The phone's own language, read before a word is drawn. This screen used to
+  // come up in Arabic on a phone set to English, because it draws before the
+  // stored language is loaded — and the one moment a centre is already worried
+  // about its app is the worst moment to answer it in a language it did not
+  // choose. Nothing is drawn until the language is known; if the store will not
+  // open, Arabic is the app's own first language and it says so in Arabic.
+  let lang = 'ar';
+  try {
+    await openDb();
+    lang = (await meta.get('lang')) || 'ar';
+  } catch (e) {}
+  try {
+    setLang(lang === 'en' ? 'en' : 'ar', { apply: false });
+  } catch (e) {}
   const app_ = document.getElementById('app') || document.body;
   app_.innerHTML = `<div class="screen center">
-    <h1 class="brand">نسخة مخلوطة</h1>
-    <p class="muted">التطبيق فتح بنسختين: الصفحة ${esc(page)} والملفات ${esc(app)} · ${esc(lic)}.</p>
-    <p class="muted">عشان الأرقام والشاشات تبقى واحدة، دوس الزرار ده — التطبيق هيمسح الكاش ويفتح من جديد.</p>
-    <button class="primary" id="mixed-fix">صلّح وافتح من جديد</button>
+    <h1 class="brand">${esc(t2('نسخة مخلوطة', 'Mixed build'))}</h1>
+    <p class="muted">${esc(
+      t2(
+        `التطبيق فتح بنسختين: الصفحة ${page} والملفات ${app} · ${lic}.`,
+        `The app opened with two builds: the page ${page} and the files ${app} · ${lic}.`,
+      ),
+    )}</p>
+    <p class="muted">${esc(
+      t2(
+        'عشان الأرقام والشاشات تبقى واحدة، دوس الزرار ده — التطبيق هيمسح الكاش ويفتح من جديد.',
+        'So the figures and the screens are one build, tap this button — the app clears the cache and opens again.',
+      ),
+    )}</p>
+    <button class="primary" id="mixed-fix">${esc(t2('صلّح وافتح من جديد', 'Fix it and open again'))}</button>
   </div>`;
   const btn = document.getElementById('mixed-fix');
   if (!btn) return;
   btn.onclick = async () => {
     btn.disabled = true;
-    btn.textContent = 'بيصلّح…';
+    btn.textContent = t2('بيصلّح…', 'Repairing…');
     try {
       const regs = (await navigator.serviceWorker.getRegistrations()).slice();
       for (const r of regs) await r.unregister().catch(() => null);

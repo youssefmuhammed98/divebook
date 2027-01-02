@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v916';
+export const APP_BUILD = 'divebook-v918';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -3175,26 +3175,6 @@ function notifItems() {
       });
     }
   }
-  // A guest's rating lands on the server from his own ticket page, and the centre
-  // used to see it only if somebody opened the ratings screen. It is an arrival
-  // like a booking: it shows in the bell with the score, the boat and the guest's
-  // name, and it opens the ratings screen rather than a ticket.
-  for (const r of (state.ratings && state.ratings.list) || []) {
-    const at = String(r.at || r.when || '');
-    if (!at) continue;
-    const score = Math.round(Number(r.overall || 0));
-    if (!score) continue;
-    const guest = String(r.guest || '').trim() || t('ضيف');
-    out.push({
-      at,
-      when: at,
-      kind: 'rating',
-      id: String(r.serial || r.token || ''),
-      href: '#/ratings',
-      title: 'تقييم جديد',
-      sub: `${guest}${r.boat ? ' · ' + r.boat : ''} · ★ ${score}`,
-    });
-  }
   return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
@@ -3226,7 +3206,7 @@ function renderNotifications() {
         items.length
           ? items
               .map(
-                (n) => `<a class="notif-row" href="${esc(n.href || `#/booking/${n.id}`)}">
+                (n) => `<a class="notif-row" href="#/booking/${esc(n.id)}">
                   <span class="notif-dot ${esc(n.kind)}"></span>
                   <span class="notif-main">
                     <span class="notif-title">${esc(t(n.title))}</span>
@@ -3371,6 +3351,66 @@ function brandLogo() {
   const mono = letter ? `<span class="brand-mono" aria-hidden="true">${esc(letter)}</span>` : '';
   if (!own) return letter ? `<span class="brand-mark no-logo">${mono}</span>` : '';
   return `<span class="brand-mark"><img class="brand-logo" src="${esc(own)}" alt="">${mono}</span>`;
+}
+
+// A logo the centre picks at setup. It is stored inside the centre record, and
+// that record travels to the server with everything else the phone writes: a
+// phone photo kept as it came is several megabytes, which is a record the server
+// will not take and a phone that fills up on its first day. So the image is
+// squared and drawn down to a small size before it is ever stored, and what is
+// kept is measured, not hoped for.
+const LOGO_MAX_CHARS = 60000; // ~45 KB of bytes: the whole centre row stays small
+// Nothing leaves this phone with a logo big enough to be refused: a record that
+// cannot be pushed is a centre that does not sync, and the row is the whole
+// centre, not only its picture.
+function cappedCentre(centre) {
+  const out = { ...(centre || {}) };
+  const logo = String(out.logo || '');
+  if (logo && logo.length > LOGO_MAX_CHARS) out.logo = '';
+  return out;
+}
+function drawLogo(dataUrl, size, type, quality) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const g = c.getContext('2d');
+        if (type === 'image/jpeg') {
+          g.fillStyle = '#ffffff';
+          g.fillRect(0, 0, size, size);
+        }
+        const side = Math.min(img.width, img.height);
+        g.drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, size, size);
+        resolve(c.toDataURL(type, quality));
+      } catch (e) {
+        resolve('');
+      }
+    };
+    img.onerror = () => resolve('');
+    img.src = dataUrl;
+  });
+}
+// '' when the file is fine but empty, null when it cannot be used at all.
+async function prepareLogo(file) {
+  if (!file || !file.size) return '';
+  if (!/^image\//.test(String(file.type || ''))) return null;
+  if (file.size > 12 * 1024 * 1024) return null;
+  const dataUrl = await new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => resolve('');
+    reader.readAsDataURL(file);
+  });
+  if (!String(dataUrl).startsWith('data:image/')) return null;
+  const tries = [[256, 'image/png', 1], [256, 'image/jpeg', 0.85], [160, 'image/jpeg', 0.8], [128, 'image/jpeg', 0.75]];
+  for (const [size, type, q] of tries) {
+    const out = await drawLogo(dataUrl, size, type, q);
+    if (out && out.length <= LOGO_MAX_CHARS) return out;
+  }
+  return null;
 }
 
 // A logo that does not load is not drawn at all. Screen headers and the printed
@@ -3530,6 +3570,12 @@ async function renderInvite(token) {
 }
 
 async function renderSetup() {
+  // A centre made while the page and its files disagree is a centre whose code
+  // the panel never issued: setup reads a code the app could not verify and makes
+  // its own key, and the man is told his subscription is not registered. Setup
+  // does not run on a mixed build at all — it says so in one line and offers the
+  // repair, and nothing is written until the files match the page.
+  if (isMixedBuild()) return renderMixedBuild(APP_BUILD, LICENCE_BUILD, BUILD);
   // A centre that is already made is not made a second time. Setup ends on the
   // codes screen and leaves the address at #/setup, and a phone that went to the
   // background there and came back drew the setup form again — blank — over a
@@ -3576,6 +3622,7 @@ async function renderSetup() {
             <span class="file-name" id="setup-logo-name">${esc(t('مفيش صورة مختارة'))}</span>
           </span>
         </span>
+        <span class="hint err" id="setup-logo-err" role="alert"></span>
       </label>
       <label>${esc(t('اسم المركب'))}<input name="boat" required placeholder="مثال: Mr. O"></label>
       <label>${esc(t('رحلة النهارده'))}<input name="trip" required placeholder="مثال: Giftun - 1 Dive"></label>
@@ -3604,6 +3651,8 @@ async function renderSetup() {
     logoIn.addEventListener('change', () => {
       const f = logoIn.files && logoIn.files[0];
       logoName.textContent = f ? f.name : t('مفيش صورة مختارة');
+      const err = document.getElementById('setup-logo-err');
+      if (err) err.textContent = '';
     });
   // A second press of «ابدأ» while the first is still writing made a second
   // centre. The code's key lives in pendingCentreKey for one run only, and it
@@ -3614,10 +3663,17 @@ async function renderSetup() {
   // the pending key is cleared only once the centre has actually been made.
   let setupAt = 0;
   $('#setup-form').addEventListener('submit', async (e) => {
+    try {
     e.preventDefault();
     const nowAt = Date.now();
     if (nowAt - setupAt < 8000) return;
     setupAt = nowAt;
+    if (isMixedBuild()) {
+      // The build landed while he was filling the form. Nothing is written: the
+      // same screen, the same one line, and the repair.
+      setupAt = 0;
+      return renderMixedBuild(APP_BUILD, LICENCE_BUILD, BUILD);
+    }
     const f = new FormData(e.target);
     // A centre with no boat and no trip cannot write its first ticket, and the
     // first thing a new manager does is write one. So the two names are asked
@@ -3668,7 +3724,26 @@ async function renderSetup() {
     // A centre opened with the owner's code already has an identity, and its
     // licence is written against it: setup uses that key rather than making a
     // new one, so the phone and the licence row are the same centre.
-    const centreKey = (await meta.get('pendingCentreKey').catch(() => null)) || randomB64(20);
+    // A key is made only for a centre that arrived by an owner's link, which has
+    // no code of its own yet. A centre that came in on a code has its key from
+    // that code, and if the key is not held the code was never verified — a
+    // random key there makes a second centre the panel never issued, and the man
+    // reads «the subscription is not registered» on a subscription that is. It
+    // stops and says so instead.
+    const heldPending = await meta.get('pendingCentreKey').catch(() => null);
+    const cameByLink = !!(await meta.get('inviteToken').catch(() => null));
+    if (!heldPending && !cameByLink) {
+      const line = t2(
+        'الكود ما اتأكدش من السيرفر — مفيش سنتر اتفتح. رجّع النت وافتح الكود تاني.',
+        'The code could not be confirmed with the server — no centre was opened. Get back online and open the code again.',
+      );
+      const box = e.target.querySelector('#setup-err');
+      if (box) box.innerHTML = `<div class="err-row">${esc(line)}</div>`;
+      toast(line, 'err');
+      setupAt = 0;
+      return;
+    }
+    const centreKey = heldPending || randomB64(20);
     // A phone that already holds another centre keeps it: setup switches the
     // same way a typed code does, so the centre it came from is not thrown away.
     const heldKey = await meta.get('centreKey').catch(() => null);
@@ -3703,13 +3778,24 @@ async function renderSetup() {
     };
     const logoFile = f.get('logo');
     if (logoFile && logoFile.size) {
-      state.centre.logo = await new Promise((resolve) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => resolve('');
-        reader.readAsDataURL(logoFile);
-      });
+      const logo = await prepareLogo(logoFile);
+      if (logo === null) {
+        // A picture the app cannot read is said out loud, on the field itself and
+        // once more as a toast: a dead button with no word on it is what this
+        // used to be, and a man cannot tell that from a phone that hung.
+        const line = t2(
+          'الصورة دي مش مقروءة — اختار صورة تانية (PNG أو JPG)، أو سيبها فاضية.',
+          'That picture cannot be read — choose another one (PNG or JPG), or leave it empty.',
+        );
+        const box = e.target.querySelector('#setup-logo-err');
+        if (box) box.textContent = line;
+        toast(line, 'err');
+        setupAt = 0;
+        return;
+      }
+      if (logo) state.centre.logo = logo;
     }
+    state.centre = cappedCentre(state.centre);
     await meta.set('centre', state.centre);
     await store.put('centre', state.centre, 'centre');
     // The invite is claimed here, with the id this phone just derived from its
@@ -3808,6 +3894,19 @@ async function renderSetup() {
     // sits on «بنأكد الاشتراك» for a centre that is paid and online.
     licenceTickNow().catch(() => null);
     renderRecovery(centreKey, await meta.get('recoverySecret'));
+    } catch (err) {
+      // Any fault here used to end in silence: the form stayed open, the button
+      // looked dead, and nothing said whether the centre had been made. It says
+      // so, and it lets him press again.
+      setupAt = 0;
+      const line = t2(
+        'حصل خطأ وانت بتجهز السنتر — جرّب تاني. مفيش حاجة اتمسحت.',
+        'Something went wrong while setting up the centre — try again. Nothing was erased.',
+      );
+      const box = e.target.querySelector('#setup-err');
+      if (box) box.innerHTML = `<div class="err-row">${esc(line)}</div>`;
+      toast(line, 'err');
+    }
   });
 }
 
@@ -13153,22 +13252,7 @@ async function pullRatings(force) {
       const centreKey = await meta.get('centreKey');
       const s = getSession();
       const out = await fetchRatings(centreKey, s && s.accountId, s && s.accountKey);
-      if (out && Array.isArray(out.ratings)) {
-        // A rating that was not here before is an arrival, and the man at the desk
-        // should hear it without opening the screen: one line, the score and the
-        // guest, and the bell keeps the row. Only when a list was already held —
-        // the first pull of a phone is history, not news.
-        const before = new Set(((held && held.list) || []).map((r) => String((r && r.serial) || '')));
-        const fresh = out.ratings.filter((r) => r && r.serial && Math.round(Number(r.overall || 0)) > 0 && !before.has(String(r.serial)));
-        state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
-        if (before.size && fresh.length && !state.ratingsQuiet) {
-          const r = fresh[0];
-          const score = Math.round(Number(r.overall || 0));
-          toast(t2(`تقييم جديد — ★${score}`, `New rating — ★${score}`));
-          const bell = document.querySelector('.top-actions .bell');
-          if (bell) bell.outerHTML = notifBell();
-        }
-      }
+      if (out && Array.isArray(out.ratings)) state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
       else if (out && (out.error === 401 || out.error === 403 || out.error === 429))
         // A centre that has not reached the server yet, or an account the
         // server does not know yet, has no ratings — it has not failed. Saying
@@ -22807,6 +22891,14 @@ async function swCacheName() {
 // every report about "what he is running" is worth nothing. So it stops here, says
 // the three stamps it found, and repairs the one way that cannot leave a mixture
 // behind: drop the worker, drop every cache, and come back with a fresh number.
+// True while the page and the files it is running are not the same build. Setup
+// asks this before it writes anything: a centre made on a mixed build is a centre
+// whose code the panel never issued, and the man reads «the subscription is not
+// registered» on a subscription that is.
+function isMixedBuild() {
+  return APP_BUILD !== BUILD || LICENCE_BUILD !== BUILD;
+}
+
 function renderMixedBuild(app, lic, page) {
   const app_ = document.getElementById('app') || document.body;
   app_.innerHTML = `<div class="screen center">
@@ -22829,8 +22921,15 @@ function renderMixedBuild(app, lic, page) {
       // from there without asking the server. Each file that decides which build
       // runs is asked for again past that cache, so the reload cannot land on the
       // same mixture it just repaired.
-      for (const f of ['index.html', 'app.css', 'sw.js', 'js/version.js', 'js/app.js', 'js/licence.js', 'js/db.js', 'js/sync.js', 'js/clock.js', 'js/print.js', 'js/ui.js']) {
-        await fetch(f + '?fix=' + Date.now(), { cache: 'reload' }).catch(() => null);
+      // Every file asked for again at its OWN address, past the cache. The query
+      // string this used to add made a new entry in the browser's HTTP cache and
+      // left the real address holding the old copy, so the reload was served the
+      // same mixture again — which is why the button looked dead. A file that
+      // cannot be fetched is not a reason to stop: the rest still get refreshed.
+      const files = ['index.html', 'app.css', 'sw.js', 'manifest.webmanifest'];
+      for (const f of ['version.js', 'app.js', 'licence.js', 'lang.js', 'db.js', 'sync.js', 'clock.js', 'print.js', 'ui.js', 'mrz.js', 'countries.js', 'xlsx.js', 'qr.js', 'welcome.js', 'config.js', 'rules.js', 'iso.js', 'seed-hotels.js', 'seed-boats.js', 'licence-core.js']) files.push('js/' + f);
+      for (const f of files) {
+        await fetch(f, { cache: 'reload' }).catch(() => null);
       }
       try {
         sessionStorage.removeItem('mixed-build');

@@ -10414,6 +10414,9 @@ function renderTrip() {
     modeTouched = snorkelOnly !== null;
     $('#mode-dive').classList.toggle('on', snorkelOnly === false);
     $('#mode-snorkel').classList.toggle('on', snorkelOnly === true);
+    // A restored draft is the same form drawn again: the blocks follow the mode
+    // that came back with it.
+    paintModeBlocks(snorkelOnly === true);
     party = v.__party ? parseParty(v.__party) : [];
     paidTouched = String((form.querySelector('[name="amountPaid"]') || {}).value || '').trim() !== '';
     paintParty();
@@ -10695,8 +10698,11 @@ function renderTrip() {
     // A snorkel booking has no level, no gas, no kit and no box: the sections
     // belong to the diving ticket and they leave the screen with it.
     paintModeBlocks(snorkel);
-    // The mode is part of the draft like anything else he chose.
-    keep();
+    // The mode is part of the draft like anything else he chose, and it is
+    // written now rather than on the next tick: a seller who picks snorkel and
+    // moves to another screen a second later had his choice dropped, and the
+    // form came back with the diving block on a snorkel ticket.
+    keep(true);
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v911';
+export const APP_BUILD = 'divebook-v912';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -765,6 +765,14 @@ function revFigsOf(totals) {
   return rows.map((r) => `<span class="rev-fig">${esc(money(r.total, r.cur))}</span>`).join('');
 }
 
+// The home row's money figure. It is one of three tiles read as a row, so it is
+// the same size as the two counts beside it, and it steps down only when the
+// figure itself is long: a big number, or more than one currency on the day.
+function homeMoneyFig(list) {
+  const shown = list.map((r) => ({ text: money(r.total, r.cur) }));
+  const long = shown.length > 1 || shown.some((f) => f.text.length > 7);
+  return `<b class="rev-figs${long ? ' long' : ''}">${shown.map((f) => `<span class="nw">${esc(f.text)}</span>`).join('')}</b>`;
+}
 function revFigs(list, field = 'amountPaid') {
   const rows = totalsByCurrency(list, field);
   return (rows.length ? rows : [{ cur: currency(), total: 0 }])
@@ -7284,17 +7292,17 @@ function renderHome() {
     ${isSeller() && !firstPull ? `<h2 class="section">${esc(t('مبيعاتك النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(myTrips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('التحصيل النهاردة'))}</span></div>
+      <div class="stat rev money inrow">${homeMoneyFig(revFigs)}<span>${esc(t('التحصيل النهاردة'))}</span></div>
     </div>${refundLine}${machineCard(state.account && state.account.id)}${handoverCard()}` : ''}
     ${isAssistant() && !firstPull ? `<h2 class="section">${esc(t('السنتر النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${dueFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('الباقي النهاردة'))}</span></div>
+      <div class="stat rev money inrow">${homeMoneyFig(dueFigs)}<span>${esc(t('الباقي النهاردة'))}</span></div>
     </div>` : ''}
     ${(isManager() || isAccountant()) && !firstPull ? `<h2 class="section">${esc(t('السنتر النهارده'))}</h2><div class="stat-grid home-band">
       <div class="stat">${statCard(trips.length, 'trip', { noMark: true })}</div>
       <div class="stat">${statCard(guests, 'guest', { noMark: true })}</div>
-      <div class="stat rev money inrow"><b class="rev-figs">${revFigs.map((r) => `<span class="nw">${esc(money(r.total, r.cur))}</span>`).join('')}</b><span>${esc(t('التحصيل النهاردة'))}</span></div>
+      <div class="stat rev money inrow">${homeMoneyFig(revFigs)}<span>${esc(t('التحصيل النهاردة'))}</span></div>
     </div>${pendingHandoverRows()}${refundLine}${machineCard(null)}` : ''}
     ${isAssistant() ? `<button class="primary" data-go="#/reception">${esc(t('ورقة الرسابشن والطباعة'))}</button>` : ''}
     ${(() => {

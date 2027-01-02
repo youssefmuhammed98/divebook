@@ -5520,6 +5520,11 @@ function pinSheet(account) {
       const localMatched = await verifyPin(fresh, pin);
       let ok = localMatched;
       let serverSays = 'skip';
+      // The account exists on this phone and nowhere that can answer for its
+      // PIN: the server holds no verifier and this device has never held one.
+      // That is not a wrong PIN, and counting it as one locked a seller out of
+      // selling with the right digits in his hand.
+      let unverifiable = false;
       try {
         const centreKey = await meta.get('centreKey');
         if (centreKey && navigator.onLine) {
@@ -5539,6 +5544,7 @@ function pinSheet(account) {
               // server — a server that cannot answer is not a refusal.
               serverSays = 'unknown';
               ok = localMatched;
+              if (!localMatched) unverifiable = true;
             } else if (localMatched) {
               // The phone's own copy is the one that must open this phone, and
               // it has just proved the digits. A server row that disagrees is a
@@ -5573,6 +5579,17 @@ function pinSheet(account) {
           }
         }
       } catch (e) {}
+      if (unverifiable) {
+        pin = '';
+        paint();
+        setSession(null);
+        pinMsg(
+          getLang() === 'en'
+            ? 'This account has no PIN on the server yet — the manager sets a new one from his phone, then sign in.'
+            : 'الحساب ده لسه مفيش عليه رقم سري على السيرفر — المدير يعمل له رقم سري جديد من تليفونه وتدخل بيه.',
+        );
+        return;
+      }
       if (!ok) {
         pin = '';
         paint();

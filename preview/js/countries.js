@@ -273,6 +273,7 @@ export function countryLabel(code) {
   // The code first, then the name in the language the app is reading in: an
   // English screen with «ألمانيا» in it is the mixing he asked us to stop.
   const en = typeof document !== 'undefined' && document.documentElement.lang === 'en';
-  return hit ? `${hit.a3} · ${en ? hit.en : hit.ar}` : c;
+  // The code is Latin inside an Arabic line: isolated, it reads AFG, not GFA.
+  return hit ? `\u2066${hit.a3}\u2069 · ${en ? hit.en : hit.ar}` : c;
 }
 

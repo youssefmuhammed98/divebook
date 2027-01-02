@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v920';
+export const APP_BUILD = 'divebook-v922';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1537,6 +1537,11 @@ export async function boot() {
   watchBrokenLogos();
   // The strip belongs to every screen, including the login and setup ones.
   startStrip();
+  // The bell counts what arrived. Ratings live on the server and were only asked
+  // for when the ratings screen opened, so a phone that never opened it showed a
+  // bell with no ratings in it — a bell that lies until you visit another screen.
+  // One quiet pull at boot, and the strip and the bell agree from the start.
+  pullRatings().catch(() => {});
   try{window.__bootLog=(window.__bootLog||[]).concat('strip');}catch(e){}
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
@@ -3180,6 +3185,37 @@ function notifItems() {
       });
     }
   }
+  // A guest's rating lands on the server from his own ticket page, and the centre
+  // used to see it only if somebody opened the ratings screen. It is an arrival
+  // like a booking: it shows in the bell with the score, the boat and the guest's
+  // name, and it opens the ratings screen rather than a ticket.
+  for (const r of (state.ratings && state.ratings.list) || []) {
+    const at = String(r.at || r.when || '');
+    if (!at) continue;
+    const score = Math.round(Number(r.overall || 0));
+    if (!score) continue;
+    // Who gave it, and which trip: the rating row carried the word «guest» where
+    // a name belongs, which tells a manager nothing. The name comes from the
+    // ticket the rating is on; if that ticket has no name, the serial and the day
+    // are what he can find it by. The word «guest» is never shown.
+    const bk = (state.bookings || []).find((x) => x && String(x.serial || '') === String(r.serial || ''));
+    const name =
+      (bk ? `${bk.firstName || ''} ${bk.lastName || ''}`.trim() : '') ||
+      String(r.guest || '').trim() ||
+      (r.serial ? '#' + r.serial : '') ||
+      String(r.token || '').slice(0, 8);
+    const trip = (bk && (bk.tripName || bk.boatName)) || r.boat || '';
+    const day = r.day || (bk && bk.date) || '';
+    out.push({
+      at,
+      when: at,
+      kind: 'rating',
+      id: String(r.serial || r.token || ''),
+      href: '#/ratings',
+      title: 'تقييم جديد',
+      sub: `${name}${trip ? ' · ' + trip : ''}${day ? ' · ' + fmtDate(day) : ''} · ★ ${score}`,
+    });
+  }
   return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 }
 
@@ -3211,7 +3247,7 @@ function renderNotifications() {
         items.length
           ? items
               .map(
-                (n) => `<a class="notif-row" href="#/booking/${esc(n.id)}">
+                (n) => `<a class="notif-row" href="${esc(n.href || `#/booking/${n.id}`)}">
                   <span class="notif-dot ${esc(n.kind)}"></span>
                   <span class="notif-main">
                     <span class="notif-title">${esc(t(n.title))}</span>
@@ -13257,7 +13293,17 @@ async function pullRatings(force) {
       const centreKey = await meta.get('centreKey');
       const s = getSession();
       const out = await fetchRatings(centreKey, s && s.accountId, s && s.accountKey);
-      if (out && Array.isArray(out.ratings)) state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
+      if (out && Array.isArray(out.ratings)) {
+        const before = new Set(((held && held.list) || []).map((r) => String((r && r.serial) || '')));
+        const fresh = out.ratings.filter((r) => r && r.serial && Math.round(Number(r.overall || 0)) > 0 && !before.has(String(r.serial)));
+        state.ratings = { list: out.ratings, at: Date.now(), scope: out.scope || '' };
+        if (before.size && fresh.length) {
+          const score = Math.round(Number(fresh[0].overall || 0));
+          toast(t2(`تقييم جديد — ★${score}`, `New rating — ★${score}`));
+          const bell = document.querySelector('.top-actions .bell');
+          if (bell) bell.outerHTML = notifBell();
+        }
+      }
       else if (out && (out.error === 401 || out.error === 403 || out.error === 429))
         // A centre that has not reached the server yet, or an account the
         // server does not know yet, has no ratings — it has not failed. Saying

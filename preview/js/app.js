@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v918';
+export const APP_BUILD = 'divebook-v919';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1442,6 +1442,7 @@ async function recentErrors() {
 
 export async function boot() {
   appBooted = false;
+  try{window.__bootLog=(window.__bootLog||[]).concat('start');}catch(e){}
   // A phone whose store will not open — cleared while the app was open in
   // another tab, or a database the browser refuses — sat on «جارٍ التحميل…»
   // for ever, and a screen that never changes is a dead app. Ten seconds in,
@@ -1516,6 +1517,7 @@ export async function boot() {
   } catch (e) {}
   try {
     await openDb();
+  try{window.__bootLog=(window.__bootLog||[]).concat('db');}catch(e){}
     storeFailed = false;
   } catch (e) {
     // The store really did refuse. That is the one case the stuck screen is for.
@@ -1523,16 +1525,19 @@ export async function boot() {
     throw e;
   }
   await requestPersistent();
+  try{window.__bootLog=(window.__bootLog||[]).concat('persist');}catch(e){}
   // Arabic unless he chose English on this device. The phone's own language is
   // never consulted: a phone set to English, German or anything else opens the
   // app in Arabic the first time.
   setLang((await meta.get('lang')) || 'ar', { apply: false });
   watchLang();
+  try{window.__bootLog=(window.__bootLog||[]).concat('lang');}catch(e){}
   // A logo that will not load is replaced by the centre's initial, on screen and
   // on paper, instead of the browser's broken-image box.
   watchBrokenLogos();
   // The strip belongs to every screen, including the login and setup ones.
   startStrip();
+  try{window.__bootLog=(window.__bootLog||[]).concat('strip');}catch(e){}
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
   window.addEventListener('error', (e) => {

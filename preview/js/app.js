@@ -5334,7 +5334,9 @@ function managerRecoverySheet() {
 // only other secret: five free tries and no pause is a door anyone can lean on.
 // Three tries, a pause that doubles while the tries last, then a lock that
 // grows — five minutes, then a quarter of an hour, then an hour.
-const PIN_FREE_TRIES = 3;
+// Ten tries, his instruction: a seller who fumbles a digit twice must not be
+// locked out of selling. The pause and the lock still stop a script.
+const PIN_FREE_TRIES = 10;
 const PIN_LOCKS = [5, 15, 60];
 const PIN_PAUSE_MS = 900;
 

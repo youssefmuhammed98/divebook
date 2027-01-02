@@ -1566,6 +1566,11 @@ body.no-nav .toast { bottom: calc(var(--safe-b) + 18px); }
    phone number is laid out left-to-right even inside an Arabic row, so nothing
    can turn "08:30 AM" into "AM 08:30"; an Arabic name stays Arabic. */
 .tvalue, .kv-row b, td, .line { unicode-bidi: isolate; }
+/* A value whose direction is only known once it is read: a Latin name, a
+   passport number, a three-letter country code inside an Arabic screen. The
+   first strong letter decides, and the run is kept apart from the Arabic
+   around it, so AFG never draws as GFA. */
+[dir="auto"], .pick-field, .hotel-row b { unicode-bidi: plaintext; }
 
 /* Printed value cells: every value keeps its own direction, so a date and a slot
    read in the order they are written and "AM" cannot jump to the front. The

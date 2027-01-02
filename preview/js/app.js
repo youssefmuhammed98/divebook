@@ -1569,6 +1569,29 @@ export async function boot() {
     },
     true,
   );
+  // While a phone is composing a word (Arabic, Japanese) its own characters are
+  // half-built: rewriting the box mid-composition would eat what he is typing,
+  // so the cleanup waits for the composition to end.
+  document.addEventListener(
+    'input',
+    (e) => {
+      const el = e.target;
+      if (!el || !el.matches || !el.matches('input')) return;
+      const type = String(el.getAttribute('type') || 'text').toLowerCase();
+      if (type !== 'text') return;
+      const mode = String(el.getAttribute('inputmode') || '').toLowerCase();
+      if (mode && mode !== 'text') return;
+      if (e.isComposing) return;
+      const plain = plainName(el.value);
+      if (plain === el.value) return;
+      const at = el.selectionStart;
+      el.value = plain;
+      try {
+        el.setSelectionRange(at, at);
+      } catch (err) {}
+    },
+    true,
+  );
   document.addEventListener('input', touched, true);
   document.addEventListener('change', touched, true);
   const centreKey = await meta.get('centreKey');
@@ -8374,8 +8397,8 @@ function renderReview() {
   // digits, no red, nothing to tick: the seller's eyes on the photo are the
   // check, and the ticket simply cannot be made without a name and a number.
   const unread = [
-    ['firstName', 'الاسم الأول', f.firstName],
-    ['lastName', 'اسم العائلة', f.lastName],
+    ['firstName', 'الاسم الأول', plainName(f.firstName)],
+    ['lastName', 'اسم العائلة', plainName(f.lastName)],
     ['passportNumber', 'رقم جواز السفر', f.passportNumber],
     ['dob', 'تاريخ الميلاد', f.dob],
   ].filter(([, , v]) => !String(v || '').trim()).map(([, label]) => label);
@@ -8423,8 +8446,8 @@ function renderReview() {
     <form id="review-form" class="form" novalidate>
       <div class="card">
         <div class="field-grid">
-          ${textField('firstName', 'الاسم الأول', f.firstName, { ltr: true, required: true })}
-          ${textField('lastName', 'اسم العائلة', f.lastName, { ltr: true, required: true })}
+          ${textField('firstName', 'الاسم الأول', plainName(f.firstName), { ltr: true, required: true })}
+          ${textField('lastName', 'اسم العائلة', plainName(f.lastName), { ltr: true, required: true })}
           ${textField('dob', 'تاريخ الميلاد', f.dob, { type: 'date', required: true })}
           ${selectField('sex', 'النوع', f.sex, [['M', 'ذكر'], ['F', 'أنثى'], ['X', 'غير محدد']])}
           ${textField('nationality', 'الدولة (3 حروف)', f.nationality, { ltr: true, maxlength: 3 })}
@@ -8612,8 +8635,31 @@ function parseSearchDate(text) {
   return '';
 }
 
+// A name that arrives from a phone keyboard wearing accents nobody typed on
+// purpose: a layout left on Turkish or German, or a keyboard that keeps its
+// last language, turns «Muz» into «Müz» and «Muzhthhj» into «Müùzhthhj», and
+// that string then prints on a ticket, a boat list and a receipt. Every
+// single-line text box takes the plain letters; Arabic, Cyrillic and anything
+// else that is not a Latin accent is left exactly as it was typed.
+function plainName(v) {
+  return String(v == null ? '' : v)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff]/g, '')
+    .replace(/\u00df/g, 'ss')
+    .replace(/[\u00f8\u00d8]/g, 'o')
+    .replace(/[\u00e6\u00c6]/g, 'ae')
+    .replace(/[\u0153\u0152]/g, 'oe')
+    .replace(/[\u0142\u0141]/g, 'l')
+    .replace(/[\u0111\u0110\u00f0\u00d0]/g, 'd')
+    .replace(/[\u0131\u0130]/g, 'i')
+    .replace(/[\u00fe\u00de]/g, 'th')
+    .normalize('NFC');
+}
+
 function normSearch(s) {
   return String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/[\u064B-\u0652\u0670\u0640]/g, '')
     .replace(/[\u0623\u0625\u0622\u0671]/g, '\u0627')
@@ -8631,7 +8677,7 @@ function normSearch(s) {
 function countryControl({ name = '', dataF = '', value = '' } = {}) {
   const code = String(value || '').trim().toUpperCase();
   return `<div class="country-ctl">
-    <button type="button" class="pick-field country-btn${code ? '' : ' pick-unset'}" data-cpick aria-haspopup="dialog">${code ? esc(countryLabel(code)) : 'اختار الدولة'}<span class="pick-caret">▾</span></button>
+    <button type="button" dir="auto" class="pick-field country-btn${code ? '' : ' pick-unset'}" data-cpick aria-haspopup="dialog">${code ? esc(countryLabel(code)) : 'اختار الدولة'}<span class="pick-caret">▾</span></button>
     <input type="hidden"${name ? ` name="${name}"` : ''}${dataF ? ` data-f="${dataF}"` : ''} value="${esc(code)}">
   </div>`;
 }
@@ -8645,7 +8691,7 @@ function openCountryPicker(current, onPick) {
     `<div class="pick-full">
       <div class="pick-head"><b>${esc(t('الجنسية'))}</b><button class="link" type="button" data-close>${esc(t('إلغاء'))}</button></div>
       <div class="pick-search-wrap">
-        <input id="c-search" class="pick-search" dir="auto" autocomplete="off" autocapitalize="words" placeholder="Germany / ألمانيا / DE / DEU">
+        <input id="c-search" class="pick-search" dir="auto" autocomplete="off" autocapitalize="words" placeholder="\u200EGermany / ألمانيا / DE / DEU">
       </div>
       <div class="hotel-list" id="c-list"></div>
       <div class="pick-foot"><button class="link" id="c-clear" type="button">${esc(t('مسح الدولة — بدون'))}</button></div>

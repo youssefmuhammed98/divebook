@@ -4427,6 +4427,8 @@ label.has-err .input-wrap, label.has-err .input-wrap:focus-within { border-color
 
 /* A cancel request is a decision waiting on the manager, not history. */
 .notif-dot.cancelask { background: var(--warn, #e9b94a); }
+/* A guest's rating arriving: a good thing, so it reads green, not a warning. */
+.notif-dot.rating { background: #4fbf8f; }
 
 /* A row decided after the day was closed: the screen marks it, so the paper
    that goes to the owner carries the same mark. */

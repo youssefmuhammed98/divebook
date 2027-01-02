@@ -59,6 +59,7 @@ import {
   paperDay,
   formNo,
   barcodeSvg,
+  centreEmailOf,
 } from './print.js';
 import { qrSvg, ticketPayload, QR_LINKS, newQrToken, ticketLink } from './qr.js';
 import { MAKADI_HOTELS, registerHotels, hotelPair } from './seed-hotels.js';
@@ -9703,6 +9704,19 @@ function selectField(name, label, value, options, opts = {}) {
 
 // --- new booking, step 2: the trip and the ticket ----------------------
 
+// What a snorkel ticket has no business showing: the diver's level, his
+// authority, his licence number, his dives, his last dive, and the kit and the
+// box. The rule is one function so every draw of the form asks the same
+// question: the mode is the trip's, the seller's pick wins over it, and a form
+// drawn again after either of those keeps the answer.
+const DIVE_ONLY_BLOCKS = ['#more-sec', '#dive-sec', '#dive-card', '#kit-sec', '#kit-card'];
+function paintModeBlocks(snorkel) {
+  for (const id of DIVE_ONLY_BLOCKS) {
+    const el = document.getElementById(id.slice(1));
+    if (el) el.style.display = snorkel ? 'none' : '';
+  }
+}
+
 function renderTrip() {
   if (!canSell()) return goHome();
   let draft = state.draft;
@@ -10678,18 +10692,18 @@ function renderTrip() {
     modeTouched = true;
     $('#mode-dive').classList.toggle('on', snorkel === false);
     $('#mode-snorkel').classList.toggle('on', snorkel === true);
-    // A snorkel booking has no level, no gas, no kit and no box: the three
-    // sections belong to the diving ticket and they leave the screen with it.
-    for (const id of ['#more-sec', '#dive-sec', '#dive-card', '#kit-sec', '#kit-card']) {
-      const el = $(id);
-      if (el) el.style.display = snorkel ? 'none' : '';
-    }
+    // A snorkel booking has no level, no gas, no kit and no box: the sections
+    // belong to the diving ticket and they leave the screen with it.
+    paintModeBlocks(snorkel);
     // The mode is part of the draft like anything else he chose.
     keep();
   };
   $('#mode-dive').onclick = () => setMode(false);
   $('#mode-snorkel').onclick = () => setMode(true);
   followTripMode();
+  // Whatever the mode is now — the trip's, or the seller's own pick restored
+  // with the draft — the blocks follow it, even if this form was drawn again.
+  paintModeBlocks(snorkelOnly === true);
   followTripCurrency();
   prefillTime();
   lockPrice();
@@ -12351,7 +12365,7 @@ function ticketPanel(bk) {
       // must never get a ticket that appears to come from another company, so
       // there is no address to fall back to — not another centre's, not a
       // personal one.
-      const centreMail = String((state.centre && state.centre.email) || '').trim();
+      const centreMail = centreEmailOf(state.centre);
       const busy = sendingNow.has(bk.id);
       // Two different reasons the letter cannot go, and the line says which:
       // the centre never wrote its address, or the app's own sending address is
@@ -14097,7 +14111,7 @@ function renderBooking(id) {
         // mail server would spend it. Its answer arrives on the line under the
         // button when it comes.
         const to = String(bk.guestEmail || '').trim();
-        const from = String((state.centre && state.centre.email) || '').trim();
+        const from = centreEmailOf(state.centre);
         // Said before the share sheet opens, not after: the press leaves for
         // WhatsApp, and a sentence drawn while the page is on its way out is a
         // sentence nobody reads. The email half cannot go without a centre
@@ -21929,6 +21943,15 @@ async function renderCentreInfo() {
         <input id="ci-addr" dir="auto" placeholder="الشارع والمنطقة، مثال: شارع النصر، الغردقة" value="${esc(state.centre.address || '')}">
       </label>
       <label>إيميل السنتر<input id="ci-email" dir="ltr" type="email" inputmode="email" autocapitalize="none" spellcheck="false" autocomplete="off" style="text-align:left" placeholder="info@example.com" value="${esc(state.centre.email || '')}"></label>
+        ${
+          // A centre that typed a broken or placeholder address printed it on
+          // every sheet. The paper and the letter now use the company's own
+          // address instead, and he is told here rather than finding out from a
+          // guest's bounce.
+          state.centre.email && centreEmailOf(state.centre) !== String(state.centre.email || '').trim()
+            ? `<div class="hint">الإيميل ده مش صحيح — الورق والرسايل بيستخدموا ${esc(centreEmailOf(state.centre))} لحد ما تصحّحه</div>`
+            : ''
+        }
       <div class="hint" id="ci-mail-state">${esc(
         mailBroken()
           ? t('إرسال الإيميل من التطبيق مش شغال دلوقتي — السبب عند خدمة الإيميل، وبيتظبط من عند صاحب التطبيق. التكت بيروح واتساب لحد ما يتظبط.')

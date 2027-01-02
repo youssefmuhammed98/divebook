@@ -7719,6 +7719,11 @@ function bindStepTabs() {
   stepTabsBound = true;
   on($('#app'), 'click', '#step-tabs [data-step]', (e, el) => {
     const step = el.dataset.step;
+    // Whatever is typed is written before the screen changes: the step tabs are
+    // a redraw of the same form, and the draft is what carries it across.
+    try {
+      if (window.__tripDraftNow) window.__tripDraftNow();
+    } catch (err) {}
     if (step === 'scan') {
       state.scan = null;
       location.hash = '#/new';
@@ -10490,6 +10495,14 @@ function renderTrip() {
     if (n) touched.add(n);
   };
   form.addEventListener('input', (e) => { noteTouch(e); keep(false); });
+  // A field that loses focus is a field he has finished with, and the draft is
+  // written at once rather than on the next tick: the step tabs and the pickers
+  // redraw this form on a tap, and a value typed a moment before the tap was
+  // still sitting in the debounce when the redraw asked the draft for it. The
+  // guest's email went missing that way and the ticket could never be sent.
+  form.addEventListener('change', () => keep(true));
+  form.addEventListener('focusout', () => keep(true));
+  window.__tripDraftNow = () => keep(true);
   form.addEventListener('change', (e) => { noteTouch(e); keep(true); });
   fillDraft();
   const drop = $('#draft-drop');

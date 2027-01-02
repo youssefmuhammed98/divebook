@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v921';
+export const APP_BUILD = 'divebook-v922';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1537,6 +1537,11 @@ export async function boot() {
   watchBrokenLogos();
   // The strip belongs to every screen, including the login and setup ones.
   startStrip();
+  // The bell counts what arrived. Ratings live on the server and were only asked
+  // for when the ratings screen opened, so a phone that never opened it showed a
+  // bell with no ratings in it — a bell that lies until you visit another screen.
+  // One quiet pull at boot, and the strip and the bell agree from the start.
+  pullRatings().catch(() => {});
   try{window.__bootLog=(window.__bootLog||[]).concat('strip');}catch(e){}
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
@@ -3189,7 +3194,18 @@ function notifItems() {
     if (!at) continue;
     const score = Math.round(Number(r.overall || 0));
     if (!score) continue;
-    const guest = String(r.guest || '').trim() || t('ضيف');
+    // Who gave it, and which trip: the rating row carried the word «guest» where
+    // a name belongs, which tells a manager nothing. The name comes from the
+    // ticket the rating is on; if that ticket has no name, the serial and the day
+    // are what he can find it by. The word «guest» is never shown.
+    const bk = (state.bookings || []).find((x) => x && String(x.serial || '') === String(r.serial || ''));
+    const name =
+      (bk ? `${bk.firstName || ''} ${bk.lastName || ''}`.trim() : '') ||
+      String(r.guest || '').trim() ||
+      (r.serial ? '#' + r.serial : '') ||
+      String(r.token || '').slice(0, 8);
+    const trip = (bk && (bk.tripName || bk.boatName)) || r.boat || '';
+    const day = r.day || (bk && bk.date) || '';
     out.push({
       at,
       when: at,
@@ -3197,7 +3213,7 @@ function notifItems() {
       id: String(r.serial || r.token || ''),
       href: '#/ratings',
       title: 'تقييم جديد',
-      sub: `${guest}${r.boat ? ' · ' + r.boat : ''} · ★ ${score}`,
+      sub: `${name}${trip ? ' · ' + trip : ''}${day ? ' · ' + fmtDate(day) : ''} · ★ ${score}`,
     });
   }
   return out.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());

@@ -2069,6 +2069,12 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .stat.rev.money.inrow b.rev-figs .rev-fig { font-size: 20px; line-height: 1.2; }
 .stat.rev.money.inrow b.rev-figs .rev-fig.sub { font-size: 13px; color: var(--muted); margin-top: 2px; }
 .stat.rev.money.inrow > span { font-size: 10.5px; line-height: 1.25; }
+/* The home row is read as one row: the money figure and its label are the same
+   size as the two counts beside it. The figure steps down only when it is
+   actually long — a big number or a second currency — never because it is 0. */
+.stat-grid.home-band .stat.rev.money b.rev-figs { font-size: 24px; }
+.stat-grid.home-band .stat.rev.money b.rev-figs.long { font-size: 19px; }
+.stat-grid.home-band .stat.rev.money.inrow > span { font-size: 12.5px; line-height: 1.25; }
 
 /* Money in a table cell: one currency per line, aligned with the column, and
    never clipped. The table gives up its fixed layout for these two, so the
@@ -4578,7 +4584,7 @@ label.check input { flex: 0 0 auto; }
 /* Three figures side by side on a report, not three stacked cards: on a phone
    the third one used to sit under the tab bar until he scrolled, so the report
    read as two numbers. Each figure stays whole inside its own card. */
-.stat-grid .stat.rev.money b.rev-figs { font-size: 15px; }
+.stat-grid:not(.home-band) .stat.rev.money b.rev-figs { font-size: 15px; }
 .stat-grid .stat.rev.money b.rev-figs .nw,
 .stat-grid .stat.rev.money b.rev-figs .rev-fig { display: block; }
 

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v910';
+export const APP_BUILD = 'divebook-v911';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -5890,7 +5890,7 @@ function syncLine() {
   if (!worked)
     return `<div class="sync-row quiet"><span id="sync-chip">لسه محصلش مزامنة على الجهاز ده — البيانات محفوظة هنا</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
   // The sentence says what failed. The button says what it does.
-  return `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن. ${esc(syncWhyText(state.syncWhy))}</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
+  return `<div class="sync-row bad"><span id="sync-chip">البيانات مش بتتزامن. ${esc(t(syncWhyText(state.syncWhy)))}</span><button class="link" id="sync-now">زامن دلوقتي</button></div>`;
 }
 
 // The first pull of a phone that just joined, and the time of the last one. A

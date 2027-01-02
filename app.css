@@ -2075,6 +2075,12 @@ html[dir="ltr"] .round-btn[data-back] svg { transform: scaleX(-1); }
 .stat-grid.home-band .stat.rev.money b.rev-figs { font-size: 24px; }
 .stat-grid.home-band .stat.rev.money b.rev-figs.long { font-size: 19px; }
 .stat-grid.home-band .stat.rev.money.inrow > span { font-size: 12.5px; line-height: 1.25; }
+/* The figure inside a stat card is wrapped in a .nw span (so a money figure
+   never breaks across lines). That span used to fall under `.stat span`, which
+   is the label style — 12.5px and grey — so the figure rendered as a small grey
+   number while the two counts beside it were big and amber. A figure keeps the
+   figure's size and colour; only the label under it is small and grey. */
+.stat b .nw { font-size: inherit; color: inherit; }
 
 /* Money in a table cell: one currency per line, aligned with the column, and
    never clipped. The table gives up its fixed layout for these two, so the

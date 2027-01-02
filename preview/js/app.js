@@ -1543,7 +1543,6 @@ export async function boot() {
   // bell with no ratings in it — a bell that lies until you visit another screen.
   // One quiet pull at boot, and the strip and the bell agree from the start.
   pullRatings().catch(() => {});
-  plainNamesOnce().catch(() => {});
   try{window.__bootLog=(window.__bootLog||[]).concat('strip');}catch(e){}
   // Two things that used to disappear into a console: an error thrown while
   // somebody is working, and a promise nobody caught.
@@ -1579,8 +1578,10 @@ export async function boot() {
     (e) => {
       const el = e.target;
       if (!el || !el.matches || !el.matches('input')) return;
+      // Text and search boxes both: a search box is typed into like any other,
+      // and it was the one field the first version of this left alone.
       const type = String(el.getAttribute('type') || 'text').toLowerCase();
-      if (type !== 'text') return;
+      if (type !== 'text' && type !== 'search') return;
       const mode = String(el.getAttribute('inputmode') || '').toLowerCase();
       if (mode && mode !== 'text') return;
       if (e.isComposing) return;
@@ -1770,6 +1771,7 @@ export async function boot() {
   applyAppName().catch(() => {});
   await ensureRates().catch(() => null);
   await reload();
+  plainNamesOnce().catch(() => {});
   await latiniseHotels().catch(() => null);
   await ensureCentreLogo().catch(() => 0);
   // The copy follows the work, not the clock: it is taken when the app opens if
@@ -8707,7 +8709,7 @@ function upgradeDates(root = document) {
 function cleanDrawnFields(root = document) {
   for (const el of root.querySelectorAll('input')) {
     const type = String(el.getAttribute('type') || 'text').toLowerCase();
-    if (type !== 'text') continue;
+    if (type !== 'text' && type !== 'search') continue;
     const mode = String(el.getAttribute('inputmode') || '').toLowerCase();
     if (mode && mode !== 'text') continue;
     if (el.readOnly || el.disabled) continue;

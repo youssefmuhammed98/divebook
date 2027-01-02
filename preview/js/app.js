@@ -10408,6 +10408,19 @@ function renderTrip() {
     const live = !!state.tripDraft || !!(stored && stored.open);
     const v = stored && (stored.v || stored);
     if (!v) return;
+    // What is on the glass right now beats what was written a moment ago. The
+    // draft is written on a short delay, so a trip or a boat picked a second
+    // after the guest's email was typed redrew the form from a draft that did
+    // not have it yet, and the email was gone: a ticket that could never be
+    // sent. Anything typed and not yet stored wins here, and the empty boxes of
+    // a fresh form never overwrite a draft.
+    try {
+      const now = draftNow();
+      for (const [k, val] of Object.entries(now)) {
+        if (k.startsWith('__')) continue;
+        if (String(val == null ? '' : val).trim()) v[k] = val;
+      }
+    } catch (e) {}
     // The passport block comes back with the rest: without it the ticket was
     // written as if a passport had been checked when nobody had seen one.
     if (continuing && stored && stored.passport) state.draft = stored.passport;

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v931';
+export const APP_BUILD = 'divebook-v932';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -4732,17 +4732,21 @@ async function renderJoin(arg, query) {
         // list: the licence row below is still what decides whether this phone
         // may carry it.
         let joinRow = null;
+        let licenceSlow = false;
         if (r.error === 401 || r.error === 403 || r.error === 404 || r.error === 409 || r.error === 428) {
           let row = null;
           // The licence lookup is a network call of its own, and on a code the
           // sync side has never heard of it could hang: the screen then sat on
           // «بيدوّر على بيانات السنتر…» for ever, which is a button that does
-          // nothing wearing a spinner. Six seconds, then the answer is no.
+          // nothing wearing a spinner. Fifteen seconds, because this call can be
+          // slow on a phone, and a timeout is NOT «not provisioned»: it is «ask
+          // again», and the two sentences are different.
           try {
             row = await Promise.race([
               licenceRow(await centreHash(key)),
-              new Promise((res) => setTimeout(() => res(null), 6000)),
+              new Promise((res) => setTimeout(() => res('timeout'), 15000)),
             ]);
+            if (row === 'timeout') licenceSlow = true;
           } catch {
             row = null;
           }
@@ -4777,7 +4781,17 @@ async function renderJoin(arg, query) {
         // impression the product cannot afford.
         const notProvisioned = r.error === 409;
         const lapsed = !notProvisioned && joinRow && joinRow.state && joinRow.state !== 'active';
-        if (notProvisioned) {
+        if (licenceSlow) {
+          busy(false);
+          say(
+            enWhy
+              ? 'The server is still answering — keep the phone online a moment and press again.'
+              : 'السيرفر لسه بيرد — سيب التليفون على النت لحظة واضغط تاني.',
+            'err',
+          );
+          return;
+        }
+        if (notProvisioned && !(joinRow && joinRow.state === 'active' && !joinRow.retiredAt)) {
           busy(false);
           say(
             enWhy

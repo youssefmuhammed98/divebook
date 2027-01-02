@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v928';
+export const APP_BUILD = 'divebook-v930';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1617,7 +1617,7 @@ export async function boot() {
     const b = e.target && e.target.closest ? e.target.closest('[data-date-open]') : null;
     if (!b) return;
     const shell = b.closest('.date-shell');
-    const input = shell && shell.querySelector('input[type="date"]');
+    const input = shell && shell.querySelector('input');
     if (!input) return;
     e.preventDefault();
     openDateSheet(input, b);
@@ -8754,7 +8754,7 @@ function dateField(name, label, value, opts = {}) {
   return `<label class="${opts.span2 ? 'span2' : ''}">
     <span class="lbl-row">${esc(label)}</span>
     <span class="date-shell">
-      <input class="date-native" name="${name}" type="date" value="${esc(v)}" ${opts.required ? 'required' : ''} tabindex="-1" aria-hidden="true">
+      <input class="date-value" name="${name}" type="hidden" value="${esc(v)}">
       <button type="button" class="date-open${v ? '' : ' empty'}" data-date-open="${esc(name)}">${esc(shown)}</button>
     </span>
     ${opts.hint ? `<span class="hint">${esc(opts.hint)}</span>` : ''}
@@ -8830,18 +8830,40 @@ function openDateSheet(input, btn) {
 // echo shows dd/mm/yyyy, so no screen falls back to the browser's white box.
 function upgradeDates(root = document) {
   for (const el of root.querySelectorAll('input[type="date"]')) {
-    if (el.closest('.date-shell')) continue;
-    const shell = document.createElement('span');
+    // A field a screen built inside its own shell is converted too: a shell with
+    // a date control still in it opens the phone's picker, which is exactly the
+    // bug this is here to end. Only a field already carrying a hidden value is
+    // left alone, so drawing the screen twice cannot wrap it twice.
+    const existing = el.closest('.date-shell');
+    if (existing && existing.querySelector('input.date-value')) continue;
+    const shell = existing || document.createElement('span');
     shell.className = 'date-shell';
-    el.classList.add('date-native');
-    el.setAttribute('tabindex', '-1');
+    // The field stops being a date control altogether. Keeping a hidden
+    // <input type="date"> behind the button was not enough: on a real Android
+    // phone the native input still owned the tap, and the phone's own white
+    // «يوم/شهر/سنة» picker came up over the app's Arabic sheet. A hidden input
+    // carries the name and the value for the form; the button is the only thing
+    // that can be touched, so there is no native picker left to open.
+    const hidden = document.createElement('input');
+    hidden.type = 'hidden';
+    for (const a of Array.from(el.attributes)) {
+      if (a.name === 'type' || a.name === 'class' || a.name === 'tabindex' || a.name === 'aria-hidden') continue;
+      hidden.setAttribute(a.name, a.value);
+    }
+    hidden.value = el.value || '';
+    hidden.classList.add('date-value');
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'date-open empty';
-    btn.setAttribute('data-date-open', el.name || '');
+    btn.setAttribute('data-date-open', el.name || el.id || '');
     btn.textContent = getLang() === 'en' ? 'dd/mm/yyyy' : 'يوم/شهر/سنة';
-    el.parentNode.insertBefore(shell, el);
-    shell.appendChild(el);
+    if (!existing) el.parentNode.insertBefore(shell, el);
+    // A shell a screen built for itself carries an echo span instead of a
+    // button; the echo becomes the button so the same tap opens the same sheet.
+    const echo = existing && existing.querySelector('.date-echo');
+    if (echo) echo.remove();
+    el.remove();
+    shell.appendChild(hidden);
     shell.appendChild(btn);
   }
 }
@@ -8862,7 +8884,7 @@ function cleanDrawnFields(root = document) {
 }
 
 function bindDates(root = document) {
-  for (const el of root.querySelectorAll('.date-shell input[type="date"]')) {
+  for (const el of root.querySelectorAll('.date-shell input')) {
     const echo = el.parentElement.querySelector('.date-echo, .date-open');
     const paint = () => {
       if (!echo) return;
@@ -12682,11 +12704,59 @@ function mailLetter(b, centre, from) {
     String(x == null ? '' : x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const para = (t) => (t ? `<p style="margin:0 0 14px">${esc2(t)}</p>` : '');
   const name = String((centre && centre.name) || '').trim();
-  const html = `<div dir="${p.lang === 'ar' ? 'rtl' : 'ltr'}" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;color:#1a1a1a;text-align:${p.lang === 'ar' ? 'right' : 'left'}">
-${para(p.greet)}${para(p.thanks)}${para(p.trip)}<p style="margin:0 0 14px"><img src="cid:ticket.png" alt="ticket" style="width:100%;max-width:430px;border-radius:10px;display:block;${p.lang === 'ar' ? 'margin-right:0;margin-left:auto;' : ''}"></p>${para(p.ticket)}${para(p.phone)}${para(p.closing)}<p style="margin:22px 0 0;color:#5b6b78;font-size:13px;line-height:1.5">${esc2(name)}<br>${esc2(from)}</p>
+  // A letter that is only a picture reads as a picture, and a mail server that
+  // sees one image and no words treats it as one: the deliverability test scored
+  // this letter on that. So the facts a guest needs before he leaves the hotel
+  // are written out — when the boat goes, from where, and what to bring — and
+  // the ticket image sits under them as the copy he shows at boarding.
+  const ar = p.lang === 'ar';
+  const when = [String(b.tripTime || b.slot || '').trim(), fmtDate(b.tripDate)].filter(Boolean).join(' — ');
+  const details = [
+    ar
+      ? `الرحلة: ${String(b.tripName || '').trim() || '—'}${b.boatName ? ` · المركب: ${String(b.boatName).trim()}` : ''}`
+      : `Trip: ${String(b.tripName || '').trim() || '—'}${b.boatName ? ` · Boat: ${String(b.boatName).trim()}` : ''}`,
+    when ? (ar ? `الموعد: ${when}` : `Departure: ${when}`) : '',
+    ar
+      ? 'هات معاك: الباسور، فوطة، واقي شمس، وحاجة تقراها. وأي دواء بتحتاجه.'
+      : 'Bring: your passport, a towel, sun cream and something to read. Any medicine you need.',
+  ].filter(Boolean);
+  const alt = ar
+    ? `تذكرة ${String(b.serial || '').trim()} — ${String(b.tripName || '').trim()} — ${fmtDate(b.tripDate)}`
+    : `Ticket ${String(b.serial || '').trim()} — ${String(b.tripName || '').trim()} — ${fmtDate(b.tripDate)}`;
+  const html = `<div dir="${ar ? 'rtl' : 'ltr'}" style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.65;color:#1a1a1a;text-align:${ar ? 'right' : 'left'}">
+${para(p.greet)}${para(p.thanks)}${para(p.trip)}${details.map((d) => `<p style="margin:0 0 8px">${esc2(d)}</p>`).join('')}<p style="margin:0 0 14px"><img src="cid:ticket.png" alt="${esc2(alt)}" style="width:100%;max-width:430px;border-radius:10px;display:block;${ar ? 'margin-right:0;margin-left:auto;' : ''}"></p>${para(p.ticket)}${para(p.phone)}${para(p.closing)}<p style="margin:22px 0 0;color:#5b6b78;font-size:13px;line-height:1.5">${esc2(name)}<br>${esc2(from)}</p>
 </div>`;
-  const text = `${welcomeMessage(b, centre)}\n\n${name}\n${from}`;
+  const text = `${welcomeMessage(b, centre)}\n${details.join('\n')}\n\n${name}\n${from}`;
   return { html, text };
+}
+
+// The ticket is drawn as a PNG, which is the right file to hand a person and a
+// heavy one to put in a letter: a quarter of a megabyte of pixels for a card
+// that is mostly flat colour. The letter gets a JPEG of the same card — a
+// fraction of the weight, no visible difference at the size it is shown — and
+// anything that cannot be re-encoded keeps the PNG rather than losing the mail.
+// Off until someone can open a real letter and look at the picture: the worker
+// hands the attachment name to the mail service, and the letter points at the
+// image by that name. Renaming it to .jpg without seeing a delivered letter is
+// how a working image becomes a broken one. The text above the picture and its
+// alt are the part of tonight's work that cannot go wrong.
+const MAIL_JPEG = false;
+async function mailPicture(blob) {
+  if (!MAIL_JPEG) return { blob, name: 'ticket.png' };
+  try {
+    const bmp = await createImageBitmap(blob);
+    const c = document.createElement('canvas');
+    c.width = bmp.width;
+    c.height = bmp.height;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.drawImage(bmp, 0, 0);
+    const out = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.86));
+    return out && out.size < blob.size ? { blob: out, name: 'ticket.jpg' } : { blob, name: 'ticket.png' };
+  } catch (e) {
+    return { blob, name: 'ticket.png' };
+  }
 }
 
 // A picture the mail server can carry: base64 without the data: prefix.
@@ -13511,6 +13581,15 @@ function guestSnapshotOf(b) {
   return {
     centreName: (state.centre && state.centre.name) || '',
     logo: (state.centre && state.centre.logo) || '',
+    // The guest's page is drawn by the worker, not here. These three travel with
+    // the snapshot so the page can speak the centre's language around the
+    // ticket — the ticket card itself stays English, as he decided — and so a
+    // guest who needs to ask something has the centre's number on the page
+    // instead of calling the seller's mobile. Nothing changes until the worker
+    // reads them.
+    lang: getLang() === 'en' ? 'en' : 'ar',
+    centrePhone: (state.centre && state.centre.phone) || '',
+    centreWhatsApp: (state.centre && (state.centre.whatsapp || state.centre.phone)) || '',
     guest: lead,
     trip: b.tripName || '',
     boat: b.boatName || '',
@@ -14337,9 +14416,12 @@ function renderBooking(id) {
           if (!to) return { skipped: true };
           if (!from) return { error: 'no-centre-email' };
           let picture = null;
+          let pictureName = 'ticket.png';
           try {
             const file = await ticketFile(bk, state.centre);
-            picture = await blobToBase64(file.blob);
+            const shot = await mailPicture(file.blob);
+            picture = await blobToBase64(shot.blob);
+            pictureName = shot.name;
           } catch (e) {
             picture = null;
           }
@@ -14355,7 +14437,7 @@ function renderBooking(id) {
             html: letter.html,
             // The name here is the cid the letter points at, so the ticket shows
             // where the words say it is instead of sitting under the footer.
-            attachment: { name: 'ticket.png', content: picture },
+            attachment: { name: pictureName, content: picture },
           });
         })();
         letter
@@ -14763,7 +14845,16 @@ function renderBooking(id) {
   if (noShowBtn)
     noShowBtn.onclick = async () => {
       if (await licenceLock(t('التعديل مقفول'))) return;
-      const go = await askOk({ title: t('الضيف مجاش'), body: `${bk.firstName || ''} ${bk.lastName || ''}`, ok: t('اتسجل إنه مجاش') });
+      // The confirm button used to say «اتسجل إنه مجاش» — the sentence for a
+      // thing already done — while the thing had not been done yet. A manager
+      // read it as a notice and pressed «رجوع» thinking the mark was already
+      // there, or pressed it thinking it was only closing a message. The button
+      // asks now; the toast afterwards is what says it was registered.
+      const go = await askOk({
+        title: t('الضيف مجاش'),
+        body: `${bk.firstName || ''} ${bk.lastName || ''}`,
+        ok: t2('أيوة، سجّله', 'Yes, mark it'),
+      });
       if (!go) return;
       await patchBk(bk.id, {
         noShow: { at: stampLocal(), byId: state.account.id, byName: state.account.name },

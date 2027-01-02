@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v926';
+export const APP_BUILD = 'divebook-v927';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -1457,6 +1457,22 @@ export async function boot() {
   setTimeout(() => {
     if (!appBooted && storeFailed) renderStoreStuck();
   }, 10000);
+  // A swap of builds can leave the page waiting on a file for half a minute,
+  // and it used to sit on «جارٍ التحميل…» with nothing said: twenty seconds of a
+  // screen that does not change reads as a dead app. Six seconds in, the splash
+  // says what is happening; twelve in, it offers the way out.
+  setTimeout(() => {
+    if (appBooted) return;
+    const line = document.getElementById('boot-wait');
+    if (!line) return;
+    line.textContent = t2('بنحدّث النسخة — استنى لحظة…', 'Updating the app — one moment…');
+  }, 6000);
+  setTimeout(() => {
+    if (appBooted) return;
+    const line = document.getElementById('boot-wait');
+    if (!line) return;
+    line.innerHTML = `${esc(t2('النسخة بتاخد وقت أطول من المعتاد.', 'The update is taking longer than usual.'))} <a class="link" href="${location.pathname}${location.search ? location.search + '&' : '?'}fresh=${Date.now()}${location.hash}">${esc(t2('افتح من جديد', 'Open again'))}</a>`;
+  }, 12000);
   // A page can come up wearing the new number and running the previous build's
   // JavaScript: the update's reload can beat the new worker's takeover, and the
   // shell and the number are fetched fresh while this script still comes from
@@ -2657,6 +2673,19 @@ window.addEventListener('hashchange', () => {
 });
 
 const goHome = () => (location.hash = '#/home');
+
+// A screen a role may not open says so in one sentence before it goes home.
+// Silent Home is the worst answer: the tap looks broken and the person tries
+// again and again. The app already refuses these screens; this only lets the
+// refusal speak.
+function deniedHome() {
+  toast(
+    isSeller()
+      ? t2('الشاشة دي للمدير', 'That screen belongs to the manager')
+      : t2('الشاشة دي مش متاحة لحسابك', 'That screen is not open to this account'),
+  );
+  return goHome();
+}
 
 // --- a stopped account ---------------------------------------------------
 //
@@ -7940,7 +7969,7 @@ document.addEventListener('click', (e) => {
 });
 
 function renderNew() {
-  if (!canSell()) return goHome();
+  if (!canSell()) return deniedHome();
   // The ticket in his hand is not thrown away by walking back to the scanner:
   // the step tabs sit on every screen, and tapping «مسح» used to leave him with
   // no ticket to return to. The draft is cleared where a ticket ends, not where
@@ -9792,7 +9821,7 @@ function paintModeBlocks(snorkel) {
 }
 
 function renderTrip() {
-  if (!canSell()) return goHome();
+  if (!canSell()) return deniedHome();
   let draft = state.draft;
   if (!draft) {
     // A seller pressing «تكت» to start one was sent to the bookings list with
@@ -12477,7 +12506,7 @@ function ticketPanel(bk) {
       // half will do. He pressed a dead button at the counter and had no way to
       // send the guest anything at all.
       const whyOff = !centreMail
-        ? t('مفيش إيميل للسنتر — التكت هيروح واتساب بس. ضيف الإيميل في «بيانات السنتر» لو عايزه يتبعت كمان.')
+        ? t2('مفيش إيميل للسنتر — التكت بيروح واتساب بس.', 'The centre has no email — the ticket goes by WhatsApp only.')
         : mailBroken()
           ? t('آخر إرسال إيميل فشل — جرّب تاني، الإيميل لسه شغال. التكت بيروح واتساب في نفس الوقت.')
           : '';
@@ -13553,7 +13582,7 @@ function ratingOfSerial(serial) {
 }
 
 function renderRatings() {
-  if (!isManager() && !isSeller()) return goHome();
+  if (!isManager() && !isSeller()) return deniedHome();
   const held = state.ratings || null;
   // Always ask, and let pullRatings decide whether what is held is fresh enough.
   // Asking only when nothing was held meant one empty answer at boot kept the
@@ -13658,7 +13687,7 @@ function renderRatings() {
 }
 
 function renderRating(token) {
-  if (!isManager() && !isSeller()) return goHome();
+  if (!isManager() && !isSeller()) return deniedHome();
   const list = (state.ratings && state.ratings.list) || [];
   const r = list.find((x) => String(x.token || '') === String(token || ''));
   if (!r) {
@@ -14937,7 +14966,7 @@ function askConflict(lines) {
 
 function renderEditBooking(id) {
   // The screen refuses a seller even if he reaches the address himself.
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const bk = state.bookings.find((x) => x.id === id);
   if (!bk) {
     return page(`<div class="empty">${esc(t('الحجز مش موجود'))}</div>`, { active: 'list', back: '#/list' });
@@ -15031,7 +15060,7 @@ function renderEditBooking(id) {
   const form = $('#edit-form');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!isManager()) return goHome();
+    if (!isManager()) return deniedHome();
     if (await licenceLock('التعديل مقفول')) return;
     const v = Object.fromEntries(new FormData(form).entries());
     const next = {
@@ -15584,7 +15613,7 @@ function flipMoney(text) {
 }
 
 function renderReception() {
-  if (!(isAssistant() || isManager())) return goHome();
+  if (!(isAssistant() || isManager())) return deniedHome();
   const date = state.receptionDate || todayISO();
   const isToday = date === todayISO();
   const live = visibleBookings().filter((b) => !b.cancelled && b.tripDate === date);
@@ -16962,7 +16991,7 @@ function renderClose() {
     }, 800);
   }
   state.moneySettling = settling;
-  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return deniedHome();
   const date = closeDate || todayISO();
   const me = state.account;
   // A seller closes his own day and only his own. The manager closes whoever he
@@ -17712,7 +17741,7 @@ function renderCloses() {
   // closes is part of that job: his button dropped him on home with no word.
   // The accountant reads the close log: it is where his amendments show, and his
   // home links here. Without him on this gate the button led back to home.
-  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return goHome();
+  if (!(isSeller() || isManager() || isAccountant() || isAssistant())) return deniedHome();
   const mine = (state.daycloses || []).slice().filter((r) => isManager() || isAccountant() || isAssistant() || r.sellerId === state.account.id).map(repairClose);
   // One row per day and seller. A day closed twice used to print two identical
   // rows and leave him guessing which was the last word: the later ones are
@@ -17856,7 +17885,7 @@ function renderCloses() {
 // the guests on each and the money. The old monthly screen mixed bookings,
 // rooms and hotels; this one answers the only question he asks himself.
 function renderMySales() {
-  if (!(isSeller() || isManager())) return goHome();
+  if (!(isSeller() || isManager())) return deniedHome();
   const month = state.salesMonth || thisMonth();
   // A seller's own month is what he sold; a manager's own month is what HE sold,
   // not the centre's month — the report is where the centre's month lives.
@@ -17928,7 +17957,7 @@ function renderMySales() {
 // today (what it paid, less the collections already recorded against it).
 function renderToday() {
   // The day's tickets are the desk's own list; the assistant runs the desk.
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const day = todayISO();
   const made = state.bookings
     .filter((b) => b.tripDate === day)
@@ -18008,7 +18037,7 @@ function renderManager() {
   // The manager's own board: the centre's day, its money, the ranking and the
   // papers he signs. The accountant has his own money screens — الحسابات, the
   // close, what is still owed — and does not read this one.
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const all = state.bookings;
   // A cancelled ticket is not a departure and not a guest on the boat. The
   // revenue card already left its money out, so counting it here made the
@@ -18144,7 +18173,7 @@ function renderReport() {
   // the day's numbers, and a desk that cannot read them is not running anything.
   // The accountant reads this report: it is the only place that answers «what
   // did each seller sell, and what did he collect» for a range of days.
-  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
+  if (!(isManager() || isAssistant() || isAccountant())) return deniedHome();
   // The picker is the staff list, not the bookings: a seller he added this
   // morning shows up before he has sold anything, and a seller with no sales
   // still gets his own (empty) report.
@@ -18335,7 +18364,7 @@ function renderReport() {
 // One line per missed trip, newest first: name, phone, and the date, trip and
 // boat that was missed. The manager can undo a mark from the booking itself.
 function renderNoShow() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const rows = visibleBookings()
     .filter((b) => b.noShow)
     .sort((a, b) => String(b.tripDate).localeCompare(String(a.tripDate)) || String(b.noShow.at || '').localeCompare(String(a.noShow.at || '')));
@@ -18364,7 +18393,7 @@ function renderNoShow() {
 // --- staff: sellers and assistant managers (manager only) -------------
 
 async function renderSellers() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   // Only an account that is actually locked gets the unlock button: a row of
   // «فك القفل» beside accounts that never locked reads as a fault in the app.
   // The lock lives behind an async read, and waiting for it before the screen
@@ -19130,7 +19159,7 @@ function cdwsRemember() {
 }
 
 async function renderNotify() {
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const sel0 = await cdwsSelection();
   page(
     `<h2 class="section">إشعار الرحلة اليومي (CDWS)</h2>
@@ -19361,7 +19390,7 @@ function renderScan() {
   // him, and the seller who wrote the ticket and has to put his guest on the
   // boat. The screen had no role check at all once, then a check that locked the
   // seller out of his own guest's boarding.
-  if (!(isAssistant() || isManager() || isSeller())) return goHome();
+  if (!(isAssistant() || isManager() || isSeller())) return deniedHome();
   page(
     `<h2 class="section">${esc(t2('مسح البار كود عند الصعود', 'Scan the boarding barcode'))}</h2>
     <div class="card">
@@ -19867,7 +19896,7 @@ function collectedDayLabel(iso, lang) {
 }
 
 function renderAccounts() {
-  if (!(isAccountant() || isManager())) return goHome();
+  if (!(isAccountant() || isManager())) return deniedHome();
   const date = accountsDate || todayISO();
   const all = closeData(date, null).sums;
   const dayFig = (key) => (all && all[key] && all[key].length ? all[key] : []);
@@ -20227,7 +20256,7 @@ function accountsXlsx(kind, date) {
 // The three come from the same closeData() the day close, its paper and the
 // accounts file read, so this screen cannot hold a number the paper does not.
 function renderAccountSeller(arg, query) {
-  if (!(isAccountant() || isManager())) return goHome();
+  if (!(isAccountant() || isManager())) return deniedHome();
   const qp = new URLSearchParams(String(query || '').replace(/^\?/, ''));
   const sellerId = qp.get('s') || '';
   const date = qp.get('d') || accountsDate || todayISO();
@@ -20292,7 +20321,7 @@ function renderExcel() {
   // cannot export its own day is not running anything.
   // The accountant is the seat that hands the centre's numbers to an
   // accountant: the file is his job, and the screen sent him home.
-  if (!(isManager() || isAssistant() || isAccountant())) return goHome();
+  if (!(isManager() || isAssistant() || isAccountant())) return deniedHome();
   const canAll = isManager() || isAccountant();
   page(
     `<h2 class="section">تصدير Excel</h2>
@@ -20454,7 +20483,7 @@ function dayLabel(iso) {
 }
 
 function renderSchedule() {
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const date = state.scheduleDate || todayISO();
   const entries = scheduleOn(date).sort((a, b) => (a.time || '').localeCompare(b.time || ''));
   const boats = itemsOf('boat');
@@ -20559,7 +20588,7 @@ let listsBound = false;
 let staffBound = false;
 
 function renderLists() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
 
   const section = ([type, label]) => {
     const items = allItemsOf(type).filter((i) => !i.deleted);
@@ -20938,7 +20967,7 @@ function logText(raw) {
 }
 
 function renderLog() {
-  if (!(isManager() || isAssistant())) return goHome();
+  if (!(isManager() || isAssistant())) return deniedHome();
   const rows = state.logs.slice(0, 300);
   const groups = [];
   for (const r of rows) {
@@ -20987,7 +21016,7 @@ function srRange() {
 }
 
 function renderSellerReport() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const { from, to } = srRange();
   // Counts are the trips that happen in the range (trip date), the money is
   // what came in during the range (received date). The same two bases as the
@@ -21668,7 +21697,7 @@ function renderOwed() {
   // and can pick one — the accountant's own question is «هيحصل كام، والفلوس اللي
   // مجتش من مين» — the assistant reads it because it is the screen his التحصيل
   // card opens, and a seller sees his own tickets only (visibleBookings).
-  if (!(isSeller() || isManager() || isAssistant() || isAccountant())) return goHome();
+  if (!(isSeller() || isManager() || isAssistant() || isAccountant())) return deniedHome();
   const allOwedRows = owedBookings();
   const picks = isSeller() ? [] : sellerChoices();
   const picked = isSeller() ? state.account.id : state.owedSeller || '';
@@ -21948,7 +21977,7 @@ function renderSearch() {
 // trips that sold. A list, not a chart: on a phone a row of numbers under a
 // name is read in a second, and it can be compared line by line.
 function renderRank() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const month = state.rankMonth || thisMonth();
   const rows = state.bookings.filter((b) => !b.cancelled && String(b.tripDate || '').slice(0, 7) === month);
   const guestsOf = (b) => Number(b.pax || 1) + Number(b.infants || 0);
@@ -22036,7 +22065,7 @@ function renderRank() {
 // settings list, where a seller scrolling for the language switch could change
 // the name on every ticket by accident.
 async function renderCentreInfo() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const centreCode = displayCode(await meta.get('centreKey'));
   page(
     `<h2 class="section">بيانات السنتر</h2>
@@ -22213,7 +22242,7 @@ function langPickerSheet() {
 // The automatic copy keeps running on its own exactly as before — this screen
 // only says what exists and lets him take one now, download one, or restore one.
 async function renderBackup() {
-  if (!isManager()) return goHome();
+  if (!isManager()) return deniedHome();
   const list = await autoBackupIndex();
   // Each row says the size of the file that copy makes, so the number on the
   // card and the number in his file manager are the same number.

@@ -19,7 +19,7 @@ import { LICENCE_BUILD, lastKnownLicence } from './licence.js';
 // this script can still come out of the old cache, so a page could print the
 // new number and run the previous build's code. The stamp travels inside the
 // script, and boot() compares the two before it draws a single screen.
-export const APP_BUILD = 'divebook-v930';
+export const APP_BUILD = 'divebook-v933';
 
 // Which build this page is actually running. The settings screen prints it, and
 // so does the console: a person who calls about something they saw needs an
@@ -10570,12 +10570,21 @@ function renderTrip() {
     if (continuing && stored && stored.passport) state.draft = stored.passport;
     for (const [k, val] of Object.entries(v)) {
       if (k.startsWith('__')) continue;
-      if (touched.has(k)) continue;
       if (!continuing && !live && !SESSION_KEEP.has(k)) continue;
       for (const el of form.querySelectorAll(`[name="${k}"]`)) {
         if (el.type === 'checkbox') el.checked = val === 'on' || val === 'true' || val === true;
         else el.value = val == null ? '' : String(val);
       }
+    }
+    // A date keeps its value in a hidden field and draws the day in its own
+    // words. Without this the field read the empty date placeholder over a date
+    // that was still in the form, which is exactly what he photographed.
+    for (const btn of form.querySelectorAll("[data-date-open]")) {
+      const dn = btn.getAttribute("data-date-open");
+      const dh = form.querySelector("[name=" + JSON.stringify(dn) + "]");
+      const dv = dh ? String(dh.value || "").slice(0, 10) : "";
+      btn.textContent = dv ? fmtDate(dv) : getLang() === "en" ? "dd/mm/yyyy" : "يوم/شهر/سنة";
+      btn.classList.toggle("empty", !dv);
     }
     // A picker keeps its value in a hidden field and draws its own words, so
     // the words are redrawn here: the field then reads the hotel or the boat
